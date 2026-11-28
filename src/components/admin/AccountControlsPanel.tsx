@@ -24,8 +24,10 @@ import { GrantPlayerAccessModal } from "./GrantPlayerAccessModal";
 import { PlayerAccessListModal } from "./PlayerAccessListModal";
 import { PublishSelectedPlayersModal } from "./PublishSelectedPlayersModal";
 import {
+  classifyJugadorForPublication,
   classifySelectedForPublication,
   controlPublicacionOficial,
+  isElegibleParaPublicar,
   mensajePublicacionIndividual,
   mensajePublicacionMasiva,
   reconcilePublicacionLote,
@@ -81,7 +83,11 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
   const [busyJugadorId, setBusyJugadorId] = useState<string | null>(null);
   const [playerSearch, setPlayerSearch] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectionMode, setSelectionMode] = useState<"access" | "publish">("access");
   const [selectedJugadorIds, setSelectedJugadorIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [selectedPublishIds, setSelectedPublishIds] = useState<Set<string>>(
     () => new Set()
   );
   const [grantModalOpen, setGrantModalOpen] = useState(false);
@@ -115,21 +121,38 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
     return { all: on === n, some: on > 0 && on < n, count: on };
   }, [jugadoresEditables]);
 
+  const visibleJugadorIds = useMemo(
+    () => jugadoresFiltrados.map((j) => j.id),
+    [jugadoresFiltrados]
+  );
+
   const selectionBulk = useMemo(() => {
-    const visibleIds = jugadoresFiltrados.map((j) => j.id);
-    const selectedVisible = visibleIds.filter((id) => selectedJugadorIds.has(id));
-    const n = visibleIds.length;
+    const isPublish = selectionMode === "publish";
+    const targetIds = isPublish
+      ? jugadoresFiltrados
+          .filter((j) => isElegibleParaPublicar(j))
+          .map((j) => j.id)
+      : visibleJugadorIds;
+    const activeSet = isPublish ? selectedPublishIds : selectedJugadorIds;
+    const selectedVisible = targetIds.filter((id) => activeSet.has(id));
+    const n = targetIds.length;
     if (n === 0) {
-      return { all: false, some: false, count: 0, visibleIds };
+      return { all: false, some: false, count: 0, targetIds };
     }
     const on = selectedVisible.length;
     return {
       all: on === n,
       some: on > 0 && on < n,
       count: on,
-      visibleIds,
+      targetIds,
     };
-  }, [jugadoresFiltrados, selectedJugadorIds]);
+  }, [
+    jugadoresFiltrados,
+    selectionMode,
+    visibleJugadorIds,
+    selectedJugadorIds,
+    selectedPublishIds,
+  ]);
 
   const selectedJugadoresForGrant = useMemo(
     () => jugadores.filter((j) => selectedJugadorIds.has(j.id)),
@@ -140,25 +163,53 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
     () =>
       classifySelectedForPublication(
         jugadores,
-        selectedJugadorIds,
-        new Set(selectionBulk.visibleIds)
+        selectedPublishIds,
+        new Set(visibleJugadorIds)
       ),
-    [jugadores, selectedJugadorIds, selectionBulk.visibleIds]
+    [jugadores, selectedPublishIds, visibleJugadorIds]
   );
 
-  const toggleJugadorSelection = (jugadorId: string) => {
+  useEffect(() => {
+    const elegibleSet = new Set(
+      jugadores.filter((j) => isElegibleParaPublicar(j)).map((j) => j.id)
+    );
+    setSelectedPublishIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (elegibleSet.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [jugadores]);
+
+  const toggleJugadorSelection = (jugador: AdminJugadorRow) => {
+    if (selectionMode === "publish") {
+      if (!isElegibleParaPublicar(jugador)) return;
+      setSelectedPublishIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(jugador.id)) next.delete(jugador.id);
+        else next.add(jugador.id);
+        return next;
+      });
+      return;
+    }
     setSelectedJugadorIds((prev) => {
       const next = new Set(prev);
-      if (next.has(jugadorId)) next.delete(jugadorId);
-      else next.add(jugadorId);
+      if (next.has(jugador.id)) next.delete(jugador.id);
+      else next.add(jugador.id);
       return next;
     });
   };
 
   const setSelectionForVisible = (selected: boolean) => {
-    setSelectedJugadorIds((prev) => {
+    const setter =
+      selectionMode === "publish" ? setSelectedPublishIds : setSelectedJugadorIds;
+    setter((prev) => {
       const next = new Set(prev);
-      for (const id of selectionBulk.visibleIds) {
+      for (const id of selectionBulk.targetIds) {
         if (selected) next.add(id);
         else next.delete(id);
       }
@@ -360,7 +411,7 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
         refreshed
       );
       setPublishBatchSummary(summary);
-      setSelectedJugadorIds(new Set(summary.reintentablesIds));
+      setSelectedPublishIds(new Set(summary.reintentablesIds));
       setPublishSelectedModalOpen(false);
       onSaved?.();
     } finally {
@@ -641,37 +692,64 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
               </button>
             </div>
             <div className="account-controls__bulk-actions account-controls__bulk-actions--grant">
-              <label
-                className="account-controls__bulk-toggle"
-                title="Seleccionar jugadores visibles para otorgar acceso"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectionBulk.all}
-                  ref={(el) => {
-                    if (el) el.indeterminate = selectionBulk.some;
-                  }}
-                  disabled={bulkBusy || selectionBulk.visibleIds.length === 0}
-                  onChange={() => setSelectionForVisible(!selectionBulk.all)}
-                />
-                <span>
-                  Seleccionar visibles ({selectionBulk.count}/
-                  {selectionBulk.visibleIds.length})
-                </span>
-              </label>
-              <div className="account-controls__bulk-selected-buttons">
-                <button
-                  type="button"
-                  className="account-controls__btn account-controls__btn--primary"
-                  disabled={bulkBusy || publishingSelected || selectedJugadoresForGrant.length === 0}
-                  onClick={() => setGrantModalOpen(true)}
+              <div className="account-controls__selection-left">
+                <div
+                  className="account-controls__mode-switch"
+                  role="group"
+                  aria-label="Modo de selección"
                 >
-                  Otorgar acceso
-                  {selectedJugadoresForGrant.length > 0
-                    ? ` (${selectedJugadoresForGrant.length})`
-                    : ""}
-                </button>
-                {selectedJugadoresForGrant.length > 0 || publishingSelected ? (
+                  <button
+                    type="button"
+                    className={`account-controls__mode-btn${
+                      selectionMode === "access"
+                        ? " account-controls__mode-btn--active"
+                        : ""
+                    }`}
+                    aria-pressed={selectionMode === "access"}
+                    disabled={publishingSelected}
+                    onClick={() => setSelectionMode("access")}
+                  >
+                    Seleccionar para otorgar acceso
+                  </button>
+                  <button
+                    type="button"
+                    className={`account-controls__mode-btn${
+                      selectionMode === "publish"
+                        ? " account-controls__mode-btn--active"
+                        : ""
+                    }`}
+                    aria-pressed={selectionMode === "publish"}
+                    disabled={publishingSelected}
+                    onClick={() => setSelectionMode("publish")}
+                  >
+                    Seleccionar para publicar
+                  </button>
+                </div>
+                <label
+                  className="account-controls__bulk-toggle"
+                  title={
+                    selectionMode === "publish"
+                      ? "Seleccionar únicamente jugadores visibles elegibles para publicar en el sitio oficial"
+                      : "Seleccionar jugadores visibles para otorgar acceso"
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectionBulk.all}
+                    ref={(el) => {
+                      if (el) el.indeterminate = selectionBulk.some;
+                    }}
+                    disabled={bulkBusy || selectionBulk.targetIds.length === 0}
+                    onChange={() => setSelectionForVisible(!selectionBulk.all)}
+                  />
+                  <span>
+                    Seleccionar visibles ({selectionBulk.count}/
+                    {selectionBulk.targetIds.length})
+                  </span>
+                </label>
+              </div>
+              <div className="account-controls__bulk-selected-buttons">
+                {selectionMode === "access" ? (
                   <button
                     type="button"
                     className="account-controls__btn account-controls__btn--primary"
@@ -680,13 +758,29 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                       publishingSelected ||
                       selectedJugadoresForGrant.length === 0
                     }
+                    onClick={() => setGrantModalOpen(true)}
+                  >
+                    Otorgar acceso
+                    {selectedJugadoresForGrant.length > 0
+                      ? ` (${selectedJugadoresForGrant.length})`
+                      : ""}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="account-controls__btn account-controls__btn--primary"
+                    disabled={
+                      bulkBusy ||
+                      publishingSelected ||
+                      publishSelectionPlan.elegibles.length === 0
+                    }
                     onClick={() => setPublishSelectedModalOpen(true)}
                   >
                     {publishingSelected
                       ? "Publicando…"
-                      : `Publicar seleccionados en el sitio (${selectedJugadoresForGrant.length})`}
+                      : `Publicar seleccionados en el sitio (${publishSelectionPlan.elegibles.length})`}
                   </button>
-                ) : null}
+                )}
               </div>
             </div>
           </div>
@@ -696,6 +790,19 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
             const busy = busyJugadorId === j.id;
             const archivado = j.estado === "archivado";
             const publicacion = controlPublicacionOficial(j.publicacion, archivado);
+            const publishClass = classifyJugadorForPublication(j);
+            const isPublishMode = selectionMode === "publish";
+            const isRowSelected = isPublishMode
+              ? selectedPublishIds.has(j.id)
+              : selectedJugadorIds.has(j.id);
+            const isRowSelectDisabled =
+              busy ||
+              bulkBusy ||
+              (isPublishMode && publishClass.categoria !== "elegible");
+            const rowSelectTitle =
+              isPublishMode && publishClass.categoria !== "elegible"
+                ? publishClass.motivo
+                : undefined;
             const meta = [
               j.categoria.replace(/_/g, " "),
               `${j.puntos_totales} pts`,
@@ -712,20 +819,42 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                   archivado ? " account-controls__player--archived" : ""
                 }${j.publicacion.esCedido ? " account-controls__player--cedido" : ""}${
                   j.publicacion.conflicto ? " account-controls__player--conflicto" : ""
-                }${selectedJugadorIds.has(j.id) ? " account-controls__player--selected" : ""}`}
+                }${isRowSelected ? " account-controls__player--selected" : ""}${
+                  isPublishMode && publishClass.categoria !== "elegible"
+                    ? " account-controls__player--publish-locked"
+                    : ""
+                }`}
               >
                 <div className="account-controls__player-main">
-                  <label className="account-controls__player-select">
+                  <label
+                    className={`account-controls__player-select${
+                      isRowSelectDisabled
+                        ? " account-controls__player-select--disabled"
+                        : ""
+                    }`}
+                    title={rowSelectTitle}
+                  >
                     <input
                       type="checkbox"
-                      checked={selectedJugadorIds.has(j.id)}
-                      disabled={busy || bulkBusy}
-                      onChange={() => toggleJugadorSelection(j.id)}
+                      checked={isRowSelected}
+                      disabled={isRowSelectDisabled}
+                      title={rowSelectTitle}
+                      onChange={() => toggleJugadorSelection(j)}
                       aria-label={`Seleccionar ${j.nombre}`}
                     />
                   </label>
                   <div className="account-controls__player-text">
-                    <span className="account-controls__player-name">{j.nombre}</span>
+                    <div className="account-controls__player-name-row">
+                      <span className="account-controls__player-name">{j.nombre}</span>
+                      {isPublishMode && j.publicacion.publicadoGlobal ? (
+                        <span className="account-controls__status-pill account-controls__status-pill--published">
+                          Ya publicado
+                          {j.publicacion.origenNombre
+                            ? ` · ${j.publicacion.origenNombre}`
+                            : ""}
+                        </span>
+                      ) : null}
+                    </div>
                     <span className="account-controls__player-meta">{meta}</span>
                     {publicacion.nota ? (
                       <span
@@ -871,6 +1000,17 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
             <p className="account-controls__batch-summary-note">
               Se verificó el estado actualizado directamente con el servidor.
             </p>
+          ) : null}
+          {publishBatchSummary.yaPublicadosEnServidor.length > 0 ? (
+            <ul className="account-controls__batch-failures">
+              {publishBatchSummary.yaPublicadosEnServidor.map((p) => (
+                <li key={p.jugadorId}>
+                  <strong>{p.nombre}</strong>
+                  {p.rivieraId ? ` (${p.rivieraId})` : ""}: Ya publicado
+                  {p.origenNombre ? ` · ${p.origenNombre}` : ""}.
+                </li>
+              ))}
+            </ul>
           ) : null}
           {publishBatchSummary.fallidos.length > 0 ? (
             <ul className="account-controls__batch-failures">

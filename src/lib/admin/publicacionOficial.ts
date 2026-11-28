@@ -248,6 +248,62 @@ export interface PublicacionSeleccionPlan {
   canConfirm: boolean;
 }
 
+export function classifyJugadorForPublication(
+  j: PublicacionSeleccionJugadorInput,
+  fueraDeFiltro = false
+): PublicacionSeleccionItem {
+  const archivado = j.estado === "archivado";
+  const pub = j.publicacion;
+
+  let categoria: PublicacionSeleccionCategoria;
+  let motivo: string;
+
+  if (archivado) {
+    categoria = "no_elegible";
+    motivo = "El jugador está archivado.";
+  } else if (pub.conflicto) {
+    categoria = "no_elegible";
+    motivo =
+      pub.motivoBloqueo ??
+      "Conflicto de identidad: no se publicará ni se fusionará.";
+  } else if (pub.publicadoGlobal) {
+    categoria = "ya_publicado";
+    motivo = pub.origenNombre
+      ? `Ya publicado en sitio oficial (${pub.origenNombre}). Se omitirá sin duplicar.`
+      : "Ya publicado en el sitio oficial. Se omitirá.";
+  } else if (!pub.puedePublicar) {
+    categoria = "no_elegible";
+    motivo =
+      pub.motivoBloqueo ??
+      (pub.esCedido
+        ? "La cuenta propietaria publica esta identidad."
+        : "No elegible para publicar según las reglas actuales.");
+  } else {
+    categoria = "elegible";
+    motivo =
+      pub.esCedido && pub.origenNombre
+        ? `Publicará su identidad global (origen: ${pub.origenNombre}).`
+        : "Listo para publicar en el sitio oficial.";
+  }
+
+  return {
+    jugadorId: j.id,
+    nombre: j.nombre,
+    rivieraId: pub.rivieraId,
+    esCedido: pub.esCedido,
+    origenNombre: pub.origenNombre,
+    fueraDeFiltro,
+    categoria,
+    motivo,
+  };
+}
+
+export function isElegibleParaPublicar(
+  j: PublicacionSeleccionJugadorInput
+): boolean {
+  return classifyJugadorForPublication(j).categoria === "elegible";
+}
+
 export function classifySelectedForPublication(
   jugadores: readonly PublicacionSeleccionJugadorInput[],
   selectedIds: ReadonlySet<string>,
@@ -261,56 +317,11 @@ export function classifySelectedForPublication(
   for (const j of jugadores) {
     if (!selectedIds.has(j.id)) continue;
 
-    const archivado = j.estado === "archivado";
-    const pub = j.publicacion;
-    const fueraDeFiltro = !visibleIds.has(j.id);
-
-    let categoria: PublicacionSeleccionCategoria;
-    let motivo: string;
-
-    if (archivado) {
-      categoria = "no_elegible";
-      motivo = "El jugador está archivado.";
-    } else if (pub.conflicto) {
-      categoria = "no_elegible";
-      motivo =
-        pub.motivoBloqueo ??
-        "Conflicto de identidad: no se publicará ni se fusionará.";
-    } else if (pub.publicadoGlobal) {
-      categoria = "ya_publicado";
-      motivo =
-        pub.esCedido && pub.origenNombre
-          ? `Ya publicado en sitio oficial (${pub.origenNombre}). Se omitirá sin duplicar.`
-          : "Ya publicado en el sitio oficial. Se omitirá.";
-    } else if (!pub.puedePublicar) {
-      categoria = "no_elegible";
-      motivo =
-        pub.motivoBloqueo ??
-        (pub.esCedido
-          ? "La cuenta propietaria publica esta identidad."
-          : "No elegible para publicar según las reglas actuales.");
-    } else {
-      categoria = "elegible";
-      motivo =
-        pub.esCedido && pub.origenNombre
-          ? `Publicará su identidad global (origen: ${pub.origenNombre}).`
-          : "Listo para publicar en el sitio oficial.";
-    }
-
-    const item: PublicacionSeleccionItem = {
-      jugadorId: j.id,
-      nombre: j.nombre,
-      rivieraId: pub.rivieraId,
-      esCedido: pub.esCedido,
-      origenNombre: pub.origenNombre,
-      fueraDeFiltro,
-      categoria,
-      motivo,
-    };
+    const item = classifyJugadorForPublication(j, !visibleIds.has(j.id));
 
     items.push(item);
-    if (categoria === "elegible") elegibles.push(item);
-    else if (categoria === "ya_publicado") yaPublicados.push(item);
+    if (item.categoria === "elegible") elegibles.push(item);
+    else if (item.categoria === "ya_publicado") yaPublicados.push(item);
     else noElegibles.push(item);
   }
 
@@ -332,9 +343,17 @@ export interface PublicacionLoteFallo {
   retryable: boolean;
 }
 
+export interface PublicacionLoteYaPublicado {
+  jugadorId: string;
+  nombre: string;
+  rivieraId: string | null;
+  origenNombre: string | null;
+}
+
 export interface PublicacionLoteResumen {
   publicados: number;
   omitidos: number;
+  yaPublicadosEnServidor: PublicacionLoteYaPublicado[];
   fallidos: PublicacionLoteFallo[];
   reintentablesIds: string[];
   verificadoTrasPerdidaRespuesta: boolean;
@@ -359,6 +378,7 @@ export function reconcilePublicacionLote(
 
   let publicados = 0;
   let omitidos = preOmitidosCount;
+  const yaPublicadosEnServidor: PublicacionLoteYaPublicado[] = [];
   const fallidos: PublicacionLoteFallo[] = [];
   const reintentablesIds: string[] = [];
   let verificadoTrasPerdidaRespuesta = false;
@@ -413,7 +433,15 @@ export function reconcilePublicacionLote(
 
     if (result.code === "publicado") {
       publicados += 1;
-    } else if (result.code === "ya_publicado" || result.code === "sin_cambio") {
+    } else if (result.code === "ya_publicado") {
+      omitidos += 1;
+      yaPublicadosEnServidor.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+        origenNombre: latest?.publicacion.origenNombre ?? item.origenNombre,
+      });
+    } else if (result.code === "sin_cambio") {
       omitidos += 1;
     } else {
       const motivo =
@@ -437,6 +465,7 @@ export function reconcilePublicacionLote(
   return {
     publicados,
     omitidos,
+    yaPublicadosEnServidor,
     fallidos,
     reintentablesIds,
     verificadoTrasPerdidaRespuesta,
