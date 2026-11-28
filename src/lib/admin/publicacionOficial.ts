@@ -215,3 +215,230 @@ export function mensajePublicacionMasiva(
   }
   return partes.join(". ") + ".";
 }
+
+export type PublicacionSeleccionCategoria =
+  | "elegible"
+  | "ya_publicado"
+  | "no_elegible";
+
+export interface PublicacionSeleccionJugadorInput {
+  id: string;
+  nombre: string;
+  estado: string;
+  publicacion: PublicacionOficialEstado;
+}
+
+export interface PublicacionSeleccionItem {
+  jugadorId: string;
+  nombre: string;
+  rivieraId: string | null;
+  esCedido: boolean;
+  origenNombre: string | null;
+  fueraDeFiltro: boolean;
+  categoria: PublicacionSeleccionCategoria;
+  motivo: string;
+}
+
+export interface PublicacionSeleccionPlan {
+  items: PublicacionSeleccionItem[];
+  elegibles: PublicacionSeleccionItem[];
+  yaPublicados: PublicacionSeleccionItem[];
+  noElegibles: PublicacionSeleccionItem[];
+  fueraDeFiltroCount: number;
+  canConfirm: boolean;
+}
+
+export function classifySelectedForPublication(
+  jugadores: readonly PublicacionSeleccionJugadorInput[],
+  selectedIds: ReadonlySet<string>,
+  visibleIds: ReadonlySet<string>
+): PublicacionSeleccionPlan {
+  const items: PublicacionSeleccionItem[] = [];
+  const elegibles: PublicacionSeleccionItem[] = [];
+  const yaPublicados: PublicacionSeleccionItem[] = [];
+  const noElegibles: PublicacionSeleccionItem[] = [];
+
+  for (const j of jugadores) {
+    if (!selectedIds.has(j.id)) continue;
+
+    const archivado = j.estado === "archivado";
+    const pub = j.publicacion;
+    const fueraDeFiltro = !visibleIds.has(j.id);
+
+    let categoria: PublicacionSeleccionCategoria;
+    let motivo: string;
+
+    if (archivado) {
+      categoria = "no_elegible";
+      motivo = "El jugador está archivado.";
+    } else if (pub.conflicto) {
+      categoria = "no_elegible";
+      motivo =
+        pub.motivoBloqueo ??
+        "Conflicto de identidad: no se publicará ni se fusionará.";
+    } else if (pub.publicadoGlobal) {
+      categoria = "ya_publicado";
+      motivo =
+        pub.esCedido && pub.origenNombre
+          ? `Ya publicado en sitio oficial (${pub.origenNombre}). Se omitirá sin duplicar.`
+          : "Ya publicado en el sitio oficial. Se omitirá.";
+    } else if (!pub.puedePublicar) {
+      categoria = "no_elegible";
+      motivo =
+        pub.motivoBloqueo ??
+        (pub.esCedido
+          ? "La cuenta propietaria publica esta identidad."
+          : "No elegible para publicar según las reglas actuales.");
+    } else {
+      categoria = "elegible";
+      motivo =
+        pub.esCedido && pub.origenNombre
+          ? `Publicará su identidad global (origen: ${pub.origenNombre}).`
+          : "Listo para publicar en el sitio oficial.";
+    }
+
+    const item: PublicacionSeleccionItem = {
+      jugadorId: j.id,
+      nombre: j.nombre,
+      rivieraId: pub.rivieraId,
+      esCedido: pub.esCedido,
+      origenNombre: pub.origenNombre,
+      fueraDeFiltro,
+      categoria,
+      motivo,
+    };
+
+    items.push(item);
+    if (categoria === "elegible") elegibles.push(item);
+    else if (categoria === "ya_publicado") yaPublicados.push(item);
+    else noElegibles.push(item);
+  }
+
+  return {
+    items,
+    elegibles,
+    yaPublicados,
+    noElegibles,
+    fueraDeFiltroCount: items.filter((i) => i.fueraDeFiltro).length,
+    canConfirm: elegibles.length > 0,
+  };
+}
+
+export interface PublicacionLoteFallo {
+  jugadorId: string;
+  nombre: string;
+  rivieraId: string | null;
+  motivo: string;
+  retryable: boolean;
+}
+
+export interface PublicacionLoteResumen {
+  publicados: number;
+  omitidos: number;
+  fallidos: PublicacionLoteFallo[];
+  reintentablesIds: string[];
+  verificadoTrasPerdidaRespuesta: boolean;
+}
+
+export interface PublicacionLoteIntento {
+  item: PublicacionSeleccionItem;
+  result?: PublicacionOficialResult | null;
+  errorMessage?: string;
+  lostResponse?: boolean;
+}
+
+export function reconcilePublicacionLote(
+  intentos: readonly PublicacionLoteIntento[],
+  preOmitidosCount: number,
+  refreshedJugadores: readonly PublicacionSeleccionJugadorInput[]
+): PublicacionLoteResumen {
+  const byId = new Map<string, PublicacionSeleccionJugadorInput>();
+  for (const j of refreshedJugadores) {
+    byId.set(j.id, j);
+  }
+
+  let publicados = 0;
+  let omitidos = preOmitidosCount;
+  const fallidos: PublicacionLoteFallo[] = [];
+  const reintentablesIds: string[] = [];
+  let verificadoTrasPerdidaRespuesta = false;
+
+  for (const intento of intentos) {
+    const { item, result, errorMessage, lostResponse } = intento;
+    const latest = byId.get(item.jugadorId);
+
+    if (lostResponse || errorMessage) {
+      verificadoTrasPerdidaRespuesta = true;
+      if (latest?.publicacion.publicadoGlobal && !latest.publicacion.conflicto) {
+        publicados += 1;
+        continue;
+      }
+      const latestArchivado = latest?.estado === "archivado";
+      const canRetry = latest
+        ? !latestArchivado &&
+          !latest.publicacion.conflicto &&
+          latest.publicacion.puedePublicar
+        : true;
+      const motivo =
+        !canRetry && latest?.publicacion.motivoBloqueo
+          ? latest.publicacion.motivoBloqueo
+          : errorMessage ||
+            "No se recibió confirmación del servidor. Estado verificado: pendiente de publicar.";
+      fallidos.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+        motivo,
+        retryable: canRetry,
+      });
+      if (canRetry) reintentablesIds.push(item.jugadorId);
+      continue;
+    }
+
+    if (!result) {
+      if (latest?.publicacion.publicadoGlobal && !latest.publicacion.conflicto) {
+        publicados += 1;
+      } else {
+        fallidos.push({
+          jugadorId: item.jugadorId,
+          nombre: item.nombre,
+          rivieraId: item.rivieraId,
+          motivo: "El servidor no devolvió estado de publicación.",
+          retryable: true,
+        });
+        reintentablesIds.push(item.jugadorId);
+      }
+      continue;
+    }
+
+    if (result.code === "publicado") {
+      publicados += 1;
+    } else if (result.code === "ya_publicado" || result.code === "sin_cambio") {
+      omitidos += 1;
+    } else {
+      const motivo =
+        result.code === "conflicto"
+          ? "Conflicto de identidad: no se publicó ni se fusionó."
+          : result.code === "prohibido"
+            ? "No puede tener una publicación independiente."
+            : result.code === "no_autorizado"
+              ? "Sin permiso para publicar esta identidad."
+              : mensajePublicacionIndividual(item.nombre, result);
+      fallidos.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+        motivo,
+        retryable: false,
+      });
+    }
+  }
+
+  return {
+    publicados,
+    omitidos,
+    fallidos,
+    reintentablesIds,
+    verificadoTrasPerdidaRespuesta,
+  };
+}

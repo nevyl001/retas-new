@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GAME_MODES, type GameModeId } from "../home/gameModesConfig";
 import {
   bulkUpdateJugadoresAdminControlsForOrganizer,
@@ -22,10 +22,16 @@ import {
 } from "../../lib/rivieraJugadores/emailValidation";
 import { GrantPlayerAccessModal } from "./GrantPlayerAccessModal";
 import { PlayerAccessListModal } from "./PlayerAccessListModal";
+import { PublishSelectedPlayersModal } from "./PublishSelectedPlayersModal";
 import {
+  classifySelectedForPublication,
   controlPublicacionOficial,
   mensajePublicacionIndividual,
   mensajePublicacionMasiva,
+  reconcilePublicacionLote,
+  type PublicacionLoteIntento,
+  type PublicacionLoteResumen,
+  type PublicacionSeleccionItem,
 } from "../../lib/admin/publicacionOficial";
 import "./AccountControlsPanel.css";
 
@@ -79,6 +85,11 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
     () => new Set()
   );
   const [grantModalOpen, setGrantModalOpen] = useState(false);
+  const [publishSelectedModalOpen, setPublishSelectedModalOpen] = useState(false);
+  const [publishingSelected, setPublishingSelected] = useState(false);
+  const [publishBatchSummary, setPublishBatchSummary] =
+    useState<PublicacionLoteResumen | null>(null);
+  const publishingSelectedRef = useRef(false);
   const [accessListJugador, setAccessListJugador] = useState<AdminJugadorRow | null>(
     null
   );
@@ -123,6 +134,16 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
   const selectedJugadoresForGrant = useMemo(
     () => jugadores.filter((j) => selectedJugadorIds.has(j.id)),
     [jugadores, selectedJugadorIds]
+  );
+
+  const publishSelectionPlan = useMemo(
+    () =>
+      classifySelectedForPublication(
+        jugadores,
+        selectedJugadorIds,
+        new Set(selectionBulk.visibleIds)
+      ),
+    [jugadores, selectedJugadorIds, selectionBulk.visibleIds]
   );
 
   const toggleJugadorSelection = (jugadorId: string) => {
@@ -282,6 +303,69 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo actualizar los jugadores");
     } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleConfirmPublishSelected = async (
+    frozenElegibles: PublicacionSeleccionItem[],
+    preOmitidosCount: number
+  ) => {
+    if (publishingSelectedRef.current || frozenElegibles.length === 0) return;
+
+    publishingSelectedRef.current = true;
+    setPublishingSelected(true);
+    setBulkBusy(true);
+    setError("");
+    setNotice("");
+    setPublishBatchSummary(null);
+
+    const intentos: PublicacionLoteIntento[] = [];
+    try {
+      for (const item of frozenElegibles) {
+        try {
+          const result = await updateJugadorAdminControlsForOrganizer(
+            organizadorId,
+            item.jugadorId,
+            { visible_publico: true }
+          );
+          intentos.push({ item, result });
+        } catch (err) {
+          intentos.push({
+            item,
+            lostResponse: true,
+            errorMessage:
+              err instanceof Error
+                ? err.message
+                : "No se recibió respuesta del servidor.",
+          });
+        }
+      }
+
+      let refreshed = jugadores;
+      try {
+        refreshed = await listJugadoresForAdmin(organizadorId);
+        setJugadores(refreshed);
+      } catch (refreshErr) {
+        setError(
+          refreshErr instanceof Error
+            ? `No se pudo reconsultar el estado en el servidor: ${refreshErr.message}`
+            : "No se pudo reconsultar el estado en el servidor tras el lote."
+        );
+      }
+
+      const summary = reconcilePublicacionLote(
+        intentos,
+        preOmitidosCount,
+        refreshed
+      );
+      setPublishBatchSummary(summary);
+      setSelectedJugadorIds(new Set(summary.reintentablesIds));
+      setPublishSelectedModalOpen(false);
+      onSaved?.();
+    } finally {
+      publishingSelectedRef.current = false;
+      setPublishingSelected(false);
       setBulkBusy(false);
     }
   };
@@ -575,17 +659,35 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                   {selectionBulk.visibleIds.length})
                 </span>
               </label>
-              <button
-                type="button"
-                className="account-controls__btn account-controls__btn--primary"
-                disabled={bulkBusy || selectedJugadoresForGrant.length === 0}
-                onClick={() => setGrantModalOpen(true)}
-              >
-                Otorgar acceso
-                {selectedJugadoresForGrant.length > 0
-                  ? ` (${selectedJugadoresForGrant.length})`
-                  : ""}
-              </button>
+              <div className="account-controls__bulk-selected-buttons">
+                <button
+                  type="button"
+                  className="account-controls__btn account-controls__btn--primary"
+                  disabled={bulkBusy || publishingSelected || selectedJugadoresForGrant.length === 0}
+                  onClick={() => setGrantModalOpen(true)}
+                >
+                  Otorgar acceso
+                  {selectedJugadoresForGrant.length > 0
+                    ? ` (${selectedJugadoresForGrant.length})`
+                    : ""}
+                </button>
+                {selectedJugadoresForGrant.length > 0 || publishingSelected ? (
+                  <button
+                    type="button"
+                    className="account-controls__btn account-controls__btn--primary"
+                    disabled={
+                      bulkBusy ||
+                      publishingSelected ||
+                      selectedJugadoresForGrant.length === 0
+                    }
+                    onClick={() => setPublishSelectedModalOpen(true)}
+                  >
+                    {publishingSelected
+                      ? "Publicando…"
+                      : `Publicar seleccionados en el sitio (${selectedJugadoresForGrant.length})`}
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 
@@ -747,6 +849,51 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
           {notice}
         </div>
       ) : null}
+      {publishBatchSummary ? (
+        <div
+          className={`account-controls__banner ${
+            publishBatchSummary.fallidos.length > 0
+              ? "account-controls__banner--warn"
+              : "account-controls__banner--ok"
+          }`}
+          role={publishBatchSummary.fallidos.length > 0 ? "alert" : "status"}
+        >
+          <p className="account-controls__batch-summary-line">
+            <strong>Publicación de seleccionados:</strong>{" "}
+            {publishBatchSummary.publicados}{" "}
+            {publishBatchSummary.publicados === 1 ? "publicado" : "publicados"} ·{" "}
+            {publishBatchSummary.omitidos}{" "}
+            {publishBatchSummary.omitidos === 1 ? "omitido" : "omitidos"} ·{" "}
+            {publishBatchSummary.fallidos.length}{" "}
+            {publishBatchSummary.fallidos.length === 1 ? "fallido" : "fallidos"}.
+          </p>
+          {publishBatchSummary.verificadoTrasPerdidaRespuesta ? (
+            <p className="account-controls__batch-summary-note">
+              Se verificó el estado actualizado directamente con el servidor.
+            </p>
+          ) : null}
+          {publishBatchSummary.fallidos.length > 0 ? (
+            <ul className="account-controls__batch-failures">
+              {publishBatchSummary.fallidos.map((f) => (
+                <li key={f.jugadorId}>
+                  <strong>{f.nombre}</strong>
+                  {f.rivieraId ? ` (${f.rivieraId})` : ""}: {f.motivo}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {publishBatchSummary.reintentablesIds.length > 0 ? (
+            <p className="account-controls__batch-summary-note">
+              Quedaron seleccionados únicamente los{" "}
+              {publishBatchSummary.reintentablesIds.length}{" "}
+              {publishBatchSummary.reintentablesIds.length === 1
+                ? "jugador pendiente que puede reintentarse"
+                : "jugadores pendientes que pueden reintentarse"}
+              .
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {layout === "page" && sectionFilter === "all" ? (
         <div className="account-controls__sections-grid">
@@ -771,6 +918,15 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
           setSelectedJugadorIds(new Set());
         }}
         onError={(message) => setError(message)}
+      />
+      <PublishSelectedPlayersModal
+        open={publishSelectedModalOpen}
+        plan={publishSelectionPlan}
+        submitting={publishingSelected}
+        onCancel={() => {
+          if (!publishingSelected) setPublishSelectedModalOpen(false);
+        }}
+        onConfirm={handleConfirmPublishSelected}
       />
       <PlayerAccessListModal
         open={accessListJugador != null}
