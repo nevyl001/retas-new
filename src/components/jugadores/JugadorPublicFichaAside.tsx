@@ -8,76 +8,153 @@ function formatFechaCorta(iso: string): string {
   return full.replace(/\s+\d{4}$/, "");
 }
 
-interface JugadorPublicFichaAsideProps {
+export interface JugadorPublicFichaAsideProps {
+  /** Total oficial vigente de puntos de ranking (null si falta el dato). */
+  puntosRanking?: number | null;
+  /** Cargando puntaje oficial. */
+  puntosLoading?: boolean;
+  /** Ámbito oficial del puntaje (ej. "Ranking Riviera Open" o nombre del club). */
+  puntosScopeLabel?: string;
+  /** Participaciones deportivas verificadas (excluye ajustes manuales). */
   retas: number;
+  /** Torneos jugados (subconjunto verificado de participaciones). */
   torneosExpress: number;
   victorias: number;
   partidosPerdidos: number;
+  partidosEmpatados?: number;
   winRate: number | null;
+  /** Indica si la fuente oficial de estadísticas ya cargó. */
+  statsAvailable?: boolean;
+  /** Desglose opcional por club cuando el jugador suma en varios clubes. */
+  pointsBreakdownSlot?: React.ReactNode;
 }
 
 export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = ({
+  puntosRanking = null,
+  puntosLoading = false,
+  puntosScopeLabel = "Ranking Riviera Open",
   retas,
   torneosExpress,
   victorias,
   partidosPerdidos,
+  partidosEmpatados = 0,
   winRate,
+  statsAvailable = true,
+  pointsBreakdownSlot,
 }) => {
-  const tieneDuelos = victorias > 0 || partidosPerdidos > 0;
+  const decididos = victorias + partidosPerdidos;
+  const totalPartidos = decididos + partidosEmpatados;
+  const sinPartidos = statsAvailable && totalPartidos === 0;
 
   return (
-    <section className="rjp-ficha-perf" aria-label="Rendimiento">
-      <p className="rjp-ficha-section__eyebrow">Rendimiento</p>
-      <div className="rjp-ficha-perf__bento">
-        <div className="rjp-ficha-perf__cell rjp-ficha-perf__cell--primary">
-          <span className="rjp-ficha-perf__lbl">Victorias</span>
-          <span
-            className={`rjp-ficha-perf__val${
-              victorias === 0 ? " rjp-ficha-perf__val--empty" : ""
-            }`}
-          >
-            {victorias}
-          </span>
-          <span className="rjp-ficha-perf__sub">
-            {tieneDuelos
-              ? `${victorias}G · ${partidosPerdidos}P`
-              : "Sin partidos registrados"}
-          </span>
+    <section className="rjp-summary" aria-label="Resumen deportivo">
+      <div className="rjp-summary__grid">
+        {/* 1. Puntos de ranking */}
+        <div className="rjp-summary__item rjp-summary__item--points">
+          <span className="rjp-summary__label">Puntos de ranking</span>
+          <div className="rjp-summary__value-row">
+            {puntosLoading ? (
+              <span className="rjp-summary__value rjp-summary__value--muted" aria-busy="true">
+                …
+              </span>
+            ) : puntosRanking != null ? (
+              <>
+                <span className="rjp-summary__value">
+                  {puntosRanking.toLocaleString("es-MX")}
+                </span>
+                <span className="rjp-summary__unit">pts</span>
+              </>
+            ) : (
+              <span className="rjp-summary__value rjp-summary__value--muted">
+                Sin datos
+              </span>
+            )}
+          </div>
+          <span className="rjp-summary__sub">{puntosScopeLabel}</span>
         </div>
-        <div className="rjp-ficha-perf__cell rjp-ficha-perf__cell--primary">
-          <span className="rjp-ficha-perf__lbl">Efectividad</span>
-          <span
-            className={`rjp-ficha-perf__val${
-              winRate == null ? " rjp-ficha-perf__val--empty" : ""
-            }`}
-          >
-            {winRate != null ? `${winRate}%` : "—"}
-          </span>
-          <span className="rjp-ficha-perf__sub">
-            {winRate == null ? "Sin duelos decididos" : "% victorias en partidos"}
-          </span>
+
+        {/* 2. Récord de partidos */}
+        <div className="rjp-summary__item rjp-summary__item--record">
+          <span className="rjp-summary__label">Récord de partidos</span>
+          {!statsAvailable ? (
+            <span className="rjp-summary__value rjp-summary__value--text rjp-summary__value--muted">
+              Sin datos
+            </span>
+          ) : sinPartidos ? (
+            <span className="rjp-summary__value rjp-summary__value--text rjp-summary__value--muted">
+              Sin partidos
+            </span>
+          ) : (
+            <>
+              <div className="rjp-summary__record-line">
+                <span className="rjp-summary__value">{victorias}</span>
+                <span className="rjp-summary__record-word">
+                  {victorias === 1 ? "ganado" : "ganados"}
+                </span>
+                <span className="rjp-summary__dot" aria-hidden>·</span>
+                <span className="rjp-summary__value rjp-summary__value--secondary">
+                  {partidosPerdidos}
+                </span>
+                <span className="rjp-summary__record-word">
+                  {partidosPerdidos === 1 ? "perdido" : "perdidos"}
+                </span>
+              </div>
+              <span className="rjp-summary__sub">
+                {decididos} {decididos === 1 ? "partido decidido" : "partidos decididos"}
+              </span>
+            </>
+          )}
         </div>
-        <div className="rjp-ficha-perf__cell rjp-ficha-perf__cell--secondary">
-          <span className="rjp-ficha-perf__lbl">Participaciones</span>
-          <span
-            className={`rjp-ficha-perf__val rjp-ficha-perf__val--sm${
-              retas === 0 ? " rjp-ficha-perf__val--empty" : ""
-            }`}
-          >
-            {retas}
-          </span>
-        </div>
-        <div className="rjp-ficha-perf__cell rjp-ficha-perf__cell--secondary">
-          <span className="rjp-ficha-perf__lbl">Torneos</span>
-          <span
-            className={`rjp-ficha-perf__val rjp-ficha-perf__val--sm${
-              torneosExpress === 0 ? " rjp-ficha-perf__val--empty" : ""
-            }`}
-          >
-            {torneosExpress}
-          </span>
+
+        {/* 3. Porcentaje de victorias */}
+        <div className="rjp-summary__item rjp-summary__item--winrate">
+          <span className="rjp-summary__label">Porcentaje de victorias</span>
+          {!statsAvailable ? (
+            <span className="rjp-summary__value rjp-summary__value--text rjp-summary__value--muted">
+              Sin datos
+            </span>
+          ) : sinPartidos || winRate == null ? (
+            <span className="rjp-summary__value rjp-summary__value--text rjp-summary__value--muted">
+              Sin partidos
+            </span>
+          ) : (
+            <>
+              <div className="rjp-summary__value-row">
+                <span className="rjp-summary__value">{winRate}%</span>
+              </div>
+              <span className="rjp-summary__sub">
+                En {decididos} {decididos === 1 ? "partido" : "partidos"}
+              </span>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Línea discreta de participaciones deportivas verificadas (torneos es subconjunto de participaciones) */}
+      {(retas > 0 || pointsBreakdownSlot) && (
+        <div className="rjp-summary__meta">
+          {retas > 0 && (
+            <p className="rjp-summary__counts">
+              <span>
+                <strong>{retas}</strong>{" "}
+                {retas === 1 ? "participación" : "participaciones"}
+              </span>
+              {torneosExpress > 0 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    incluye <strong>{torneosExpress}</strong>{" "}
+                    {torneosExpress === 1 ? "torneo" : "torneos"}
+                  </span>
+                </>
+              )}
+            </p>
+          )}
+          {pointsBreakdownSlot ? (
+            <div className="rjp-summary__clubs">{pointsBreakdownSlot}</div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 };

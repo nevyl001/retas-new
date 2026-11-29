@@ -166,7 +166,7 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     });
     // Ranking y aside (datos "críticos") se ven aunque el historial secundario
     // haya tenido un dato corrupto.
-    expect(screen.getByText("#5")).toBeInTheDocument();
+    expect(screen.getByText(/#5/)).toBeInTheDocument();
     expect(screen.getByTestId("ficha-aside")).toBeInTheDocument();
   });
 

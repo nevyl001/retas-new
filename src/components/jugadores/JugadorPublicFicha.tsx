@@ -169,6 +169,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   /** Sube tras prefetch de nombres de club para refrescar labels (Hackpadel ≠ Riviera Open). */
   const [clubLabelsEpoch, setClubLabelsEpoch] = useState(0);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
   const [coachingBannerInfo, setCoachingBannerInfo] = useState<{
     active: boolean;
     coachName?: string;
@@ -392,6 +393,9 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       const perdidas = tieneHistorial
         ? fromHist.partidosPerdidos
         : jugador?.stats?.derrotas ?? 0;
+      const empatados = tieneHistorial
+        ? fromHist.partidosEmpatados
+        : jugador?.stats?.empates ?? 0;
       const winRate =
         victorias + perdidas > 0
           ? Math.round((victorias / (victorias + perdidas)) * 100)
@@ -406,7 +410,9 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
           : jugador?.stats?.total_partidos ?? 0,
         victorias,
         partidosPerdidos: perdidas,
+        partidosEmpatados: empatados,
         winRate,
+        statsAvailable: tieneHistorial || jugador?.stats != null || !detailLoading,
       };
     } catch (e) {
       console.warn("[JugadorPublicFicha] profileStats:", errorLogPayload(e));
@@ -415,10 +421,12 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
         eventosJugados: 0,
         victorias: 0,
         partidosPerdidos: 0,
+        partidosEmpatados: 0,
         winRate: null as number | null,
+        statsAvailable: false,
       };
     }
-  }, [historialCompleto, jugador?.stats]);
+  }, [historialCompleto, jugador?.stats, detailLoading]);
 
   const participatingClubIds = useMemo(() => {
     const ids = new Set<string>();
@@ -524,6 +532,20 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     jugador,
     hasOrgContext && !showOfficialRanking
   );
+  const officialPointsValue = showOfficialRanking
+    ? officialRanking.kind === "available"
+      ? officialRanking.puntos
+      : null
+    : careerTotalPending
+      ? null
+      : careerTotalPts;
+  const officialPointsLoading = showOfficialRanking
+    ? detailLoading
+    : careerTotalPending;
+  const officialPointsScope =
+    hasOrgContext && !showOfficialRanking && viewingClubName
+      ? `Ranking ${viewingClubName}`
+      : rankingLabel;
 
   return (
     <ClubExperienceScope
@@ -536,7 +558,8 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
         <FichaTopbar rankingUrl={rankingUrl} />
 
         <div className="rjp-ficha__layout">
-          <div className="rjp-ficha__col rjp-ficha__col--profile">
+          {/* Columna izquierda: identidad del jugador */}
+          <aside className="rjp-ficha__col rjp-ficha__col--identity" aria-label="Identidad del jugador">
             <section className="rjp-ficha-player-card" aria-label="Player card">
               <div
                 className={`rjp-ficha-hero rjp-ficha-hero--editorial${
@@ -653,250 +676,38 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                 </div>
               </div>
 
-              <div className="rjp-ficha-player-card__competitive" aria-label="Puntaje y ranking">
-                <div className="rjp-ficha-player-card__score">
-                  <p className="rjp-ficha-player-card__eyebrow">Puntaje Riviera</p>
-                  <div className="rjp-ficha-player-card__score-val">
-                    {showOfficialRanking ? (
-                      detailLoading ? (
-                        <span className="rjp-ficha-stat__val rjp-pts--na" aria-busy="true">
-                          Cargando ranking…
-                        </span>
-                      ) : officialRanking.kind === "available" ? (
-                        <span className="rjp-ficha-stat__val">
-                          {officialRanking.puntos.toLocaleString("es-MX")} pts
-                        </span>
-                      ) : (
-                        <span className="rjp-ficha-stat__val rjp-pts--na">—</span>
-                      )
-                    ) : careerTotalPending ? (
-                      <span
-                        className="rjp-ficha-stat__val rjp-pts--na"
-                        aria-busy="true"
-                      >
-                        Cargando carrera…
-                      </span>
-                    ) : (
-                      <span className="rjp-ficha-stat__val">
-                        {careerTotalPts.toLocaleString("es-MX")} pts
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="rjp-ficha-player-card__clubs">
-                  <p className="rjp-ficha-player-card__eyebrow">Puntos por club</p>
-                  <JugadorPuntosBreakdown
-                    key={`pts-fold-${clubLabelsEpoch}`}
-                    jugador={jugador}
-                    clubOrganizadorId={viewingOrgId}
-                    hasOrgContext={hasOrgContext}
-                    profileCard
-                    pointsSource={showOfficialRanking ? "official" : "career"}
-                    registrationOrganizerId={registrationOrgId}
-                    className="rjp-ficha-player-card__breakdown"
-                  />
-                </div>
-              </div>
-
-              <JugadorRedesPublicas redes={redes} />
+              <JugadorRedesPublicas redes={redes} className="rjp-ficha-social--compact" />
             </section>
-          </div>
+          </aside>
 
-          <section
-            className="rjp-ficha-position rjp-ficha-surface rjp-ficha-position--desktop"
-            aria-label="Posición actual"
-          >
-            <p className="rjp-ficha-section__eyebrow">Posición actual</p>
-            <div className="rjp-ficha-position__headline">
-              <span
-                className={`rjp-ficha-position__rank${
-                  rankingPos == null ? " rjp-ficha-position__rank--empty" : ""
-                }`}
-              >
-                {rankingVal}
-              </span>
-              <span className="rjp-ficha-position__rank-label">{rankingLabel}</span>
-            </div>
-            <div className="rjp-ficha-position__official">
-              {showOfficialRanking ? (
-                detailLoading ? (
-                  <span className="rjp-ficha-stat__val rjp-pts--na" aria-busy="true">
-                    Cargando ranking…
-                  </span>
-                ) : officialRanking.kind === "available" ? (
-                  <span className="rjp-ficha-stat__val">
-                    {officialRanking.puntos.toLocaleString("es-MX")} pts
-                  </span>
-                ) : (
-                  <span className="rjp-ficha-stat__val rjp-pts--na">—</span>
-                )
-              ) : careerTotalPending ? (
-                <span
-                  className="rjp-ficha-stat__val rjp-pts--na"
-                  aria-busy="true"
-                >
-                  Cargando carrera…
-                </span>
-              ) : (
-                <span className="rjp-ficha-stat__val">
-                  {careerTotalPts.toLocaleString("es-MX")} pts
-                </span>
-              )}
-            </div>
-            <div className="rjp-ficha-position__breakdown">
-              <JugadorPuntosBreakdown
-                key={`pts-breakdown-${clubLabelsEpoch}`}
-                jugador={jugador}
-                clubOrganizadorId={viewingOrgId}
-                hasOrgContext={hasOrgContext}
-                profileCard
-                pointsSource={showOfficialRanking ? "official" : "career"}
-                registrationOrganizerId={registrationOrgId}
-              />
-            </div>
-          </section>
-
-          {/* BANNER PRIVADO Y VERIFICADO: RIVIERA COACHING */}
-          {coachingBannerInfo && (
-            <section
-              className="rjp-ficha-coaching-banner"
-              aria-label="Acceso privado a Riviera Coaching"
-              style={{
-                margin: "1.25rem 0",
-                background: "linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.98) 100%)",
-                border: "1px solid rgba(56, 189, 248, 0.4)",
-                borderRadius: "12px",
-                padding: "1.25rem 1.5rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "1rem",
-                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "1rem", minWidth: "260px", flex: 1 }}>
-                <div
-                  style={{
-                    width: "48px",
-                    height: "48px",
-                    borderRadius: "10px",
-                    background: "linear-gradient(135deg, rgba(56, 189, 248, 0.2) 0%, rgba(14, 165, 233, 0.35) 100%)",
-                    border: "1px solid rgba(56, 189, 248, 0.45)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "#38bdf8",
-                    flexShrink: 0,
-                  }}
-                >
-                  <TablerIcon name="certificate" size={26} />
-                </div>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <span
-                      style={{
-                        fontSize: "0.75rem",
-                        fontWeight: 800,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.08em",
-                        color: "#38bdf8",
-                      }}
-                    >
-                      RIVIERA COACHING • VER MI COACHING
-                    </span>
-                    {coachingBannerInfo.balance != null && (
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          padding: "0.15rem 0.55rem",
-                          borderRadius: "12px",
-                          background: coachingBannerInfo.balance > 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(245, 158, 11, 0.2)",
-                          color: coachingBannerInfo.balance > 0 ? "#34d399" : "#fbbf24",
-                          fontWeight: 700,
-                        }}
-                      >
-                        {coachingBannerInfo.balance} {coachingBannerInfo.balance === 1 ? "clase disponible" : "clases disponibles"}
-                      </span>
-                    )}
-                  </div>
-                  <h3
-                    style={{
-                      margin: "0.25rem 0 0.15rem",
-                      fontSize: "1.05rem",
-                      fontWeight: 700,
-                      color: "#ffffff",
-                    }}
-                  >
-                    {coachingBannerInfo.coachName
-                      ? `Entrenador: ${coachingBannerInfo.coachName}${coachingBannerInfo.clubName ? ` • ${coachingBannerInfo.clubName}` : ""}`
-                      : "Tu seguimiento deportivo oficial"}
-                  </h3>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "0.85rem",
-                      color: "var(--ro-text-secondary, #94a3b8)",
-                    }}
-                  >
-                    Consulta tus clases asignadas, historial de sesiones impartidas y notas de seguimiento.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="coaching-btn coaching-btn--primary"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                  padding: "0.65rem 1.35rem",
-                  fontSize: "0.9rem",
-                  fontWeight: 700,
-                  borderRadius: "8px",
-                  background: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)",
-                  color: "#ffffff",
-                  border: "none",
-                  cursor: "pointer",
-                  boxShadow: "0 4px 14px rgba(14, 165, 233, 0.35)",
-                }}
-                onClick={() => {
-                  window.location.href = "/coaching/mi-coaching";
-                }}
-              >
-                <TablerIcon name="arrow-right" size={16} />
-                Ver Mi Coaching
-              </button>
-            </section>
-          )}
-
-          {jugador && (
-            <JugadorRewardsPanel
-              key={`rewards-${clubLabelsEpoch}`}
-              mode="player"
-              jugadorId={jugador.id}
-              organizadorId={viewingOrgId || registrationOrgId}
-              clubName={getOrganizerDisplayNameSync(viewingOrgId || registrationOrgId)}
-              className="rjp-ficha-rewards"
-              participaciones={historialCompleto}
-              currentUser={user}
-              linkedProfiles={identity?.linkedProfiles}
-              linkedJugadorIds={identity?.linkedJugadorIds}
-              rivieraId={identity?.rivieraId}
-              participatingClubIds={participatingClubIds}
-            />
-          )}
-
-          <div className="rjp-ficha__col rjp-ficha__col--summary">
+          {/* Columna derecha: Resumen deportivo -> Nivel de juego -> Historial de carrera */}
+          <div className="rjp-ficha__col rjp-ficha__col--sport">
             <JugadorPublicFichaAside
+              puntosRanking={officialPointsValue}
+              puntosLoading={officialPointsLoading}
+              puntosScopeLabel={officialPointsScope}
               retas={profileStats.eventosJugados}
               torneosExpress={profileStats.torneosExpress}
               victorias={profileStats.victorias}
               partidosPerdidos={profileStats.partidosPerdidos}
+              partidosEmpatados={profileStats.partidosEmpatados}
               winRate={profileStats.winRate}
+              statsAvailable={profileStats.statsAvailable}
+              pointsBreakdownSlot={
+                <JugadorPuntosBreakdown
+                  key={`pts-breakdown-${clubLabelsEpoch}`}
+                  jugador={jugador}
+                  clubOrganizadorId={viewingOrgId}
+                  hasOrgContext={hasOrgContext}
+                  profileCard
+                  pointsSource={showOfficialRanking ? "official" : "career"}
+                  registrationOrganizerId={registrationOrgId}
+                  className="rjp-summary__breakdown"
+                />
+              }
             />
-            <section className="rjp-ficha-rating rjp-ficha-surface">
+
+            <section className="rjp-ficha-rating" aria-label="Nivel de juego">
               {detailLoading && historialRating.length === 0 ? (
                 <div className="rjp-ficha-skel rjp-ficha-skel--secondary" aria-busy="true">
                   <div className="rjp-ficha-skel__block rjp-ficha-skel__chart" />
@@ -912,22 +723,181 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                 />
               )}
             </section>
-          </div>
 
-          <div className="rjp-ficha__col rjp-ficha__col--historial">
-            {detailLoading && historial.length === 0 ? (
-              <div className="rjp-ficha-skel rjp-ficha-skel--secondary" aria-busy="true">
-                <div className="rjp-ficha-skel__block rjp-ficha-skel__list" />
-              </div>
-            ) : (
-              <JugadorPublicHistorial
-                participaciones={historial}
-                otrosClubesParticipaciones={historialOtrosClubes}
-                categoriaFallback={jugador.categoria}
-              />
-            )}
+            <div className="rjp-ficha__historial-wrap">
+              {detailLoading && historial.length === 0 ? (
+                <div className="rjp-ficha-skel rjp-ficha-skel--secondary" aria-busy="true">
+                  <div className="rjp-ficha-skel__block rjp-ficha-skel__list" />
+                </div>
+              ) : (
+                <JugadorPublicHistorial
+                  participaciones={historial}
+                  otrosClubesParticipaciones={historialOtrosClubes}
+                  categoriaFallback={jugador.categoria}
+                />
+              )}
+            </div>
           </div>
         </div>
+
+        {/* BANNER PRIVADO Y VERIFICADO: RIVIERA COACHING */}
+        {coachingBannerInfo && (
+          <section
+            className="rjp-ficha-coaching-banner"
+            aria-label="Acceso privado a Riviera Coaching"
+            style={{
+              margin: "1.5rem 0 0",
+              background: "linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.98) 100%)",
+              border: "1px solid rgba(56, 189, 248, 0.4)",
+              borderRadius: "12px",
+              padding: "1.25rem 1.5rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "1rem",
+              boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "1rem", minWidth: "260px", flex: 1 }}>
+              <div
+                style={{
+                  width: "48px",
+                  height: "48px",
+                  borderRadius: "10px",
+                  background: "linear-gradient(135deg, rgba(56, 189, 248, 0.2) 0%, rgba(14, 165, 233, 0.35) 100%)",
+                  border: "1px solid rgba(56, 189, 248, 0.45)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#38bdf8",
+                  flexShrink: 0,
+                }}
+              >
+                <TablerIcon name="certificate" size={26} />
+              </div>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <span
+                    style={{
+                      fontSize: "0.75rem",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.08em",
+                      color: "#38bdf8",
+                    }}
+                  >
+                    RIVIERA COACHING • VER MI COACHING
+                  </span>
+                  {coachingBannerInfo.balance != null && (
+                    <span
+                      style={{
+                        fontSize: "0.72rem",
+                        padding: "0.15rem 0.55rem",
+                        borderRadius: "12px",
+                        background: coachingBannerInfo.balance > 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(245, 158, 11, 0.2)",
+                        color: coachingBannerInfo.balance > 0 ? "#34d399" : "#fbbf24",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {coachingBannerInfo.balance} {coachingBannerInfo.balance === 1 ? "clase disponible" : "clases disponibles"}
+                    </span>
+                  )}
+                </div>
+                <h3
+                  style={{
+                    margin: "0.25rem 0 0.15rem",
+                    fontSize: "1.05rem",
+                    fontWeight: 700,
+                    color: "#ffffff",
+                  }}
+                >
+                  {coachingBannerInfo.coachName
+                    ? `Entrenador: ${coachingBannerInfo.coachName}${coachingBannerInfo.clubName ? ` • ${coachingBannerInfo.clubName}` : ""}`
+                    : "Tu seguimiento deportivo oficial"}
+                </h3>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "0.85rem",
+                    color: "var(--ro-text-secondary, #94a3b8)",
+                  }}
+                >
+                  Consulta tus clases asignadas, historial de sesiones impartidas y notas de seguimiento.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="coaching-btn coaching-btn--primary"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.65rem 1.35rem",
+                fontSize: "0.9rem",
+                fontWeight: 700,
+                borderRadius: "8px",
+                background: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)",
+                color: "#ffffff",
+                border: "none",
+                cursor: "pointer",
+                boxShadow: "0 4px 14px rgba(14, 165, 233, 0.35)",
+              }}
+              onClick={() => {
+                window.location.href = "/coaching/mi-coaching";
+              }}
+            >
+              <TablerIcon name="arrow-right" size={16} />
+              Ver Mi Coaching
+            </button>
+          </section>
+        )}
+
+        {/* Al final de la ficha: Riviera Rewards plegable (conserva selector de club y funciones) */}
+        {jugador && (
+          <section className="rjp-rewards-fold" aria-label="Riviera Rewards">
+            <button
+              type="button"
+              className="rjp-rewards-fold__trigger"
+              aria-expanded={rewardsOpen}
+              aria-controls="rjp-rewards-fold-panel"
+              onClick={() => setRewardsOpen((open) => !open)}
+            >
+              <span className="rjp-rewards-fold__title-group">
+                <span className="rjp-rewards-fold__title">Riviera Rewards</span>
+                <span className="rjp-rewards-fold__badge">Programa de recompensas</span>
+              </span>
+              <span className="rjp-rewards-fold__action">
+                <span>{rewardsOpen ? "Ocultar" : "Ver programa y clubes"}</span>
+                <TablerIcon
+                  name={rewardsOpen ? "chevron-up" : "chevron-down"}
+                  size={16}
+                />
+              </span>
+            </button>
+
+            {rewardsOpen ? (
+              <div id="rjp-rewards-fold-panel" className="rjp-rewards-fold__panel">
+                <JugadorRewardsPanel
+                  key={`rewards-${clubLabelsEpoch}`}
+                  mode="player"
+                  jugadorId={jugador.id}
+                  organizadorId={viewingOrgId || registrationOrgId}
+                  clubName={getOrganizerDisplayNameSync(viewingOrgId || registrationOrgId)}
+                  className="rjp-ficha-rewards"
+                  participaciones={historialCompleto}
+                  currentUser={user}
+                  linkedProfiles={identity?.linkedProfiles}
+                  linkedJugadorIds={identity?.linkedJugadorIds}
+                  rivieraId={identity?.rivieraId}
+                  participatingClubIds={participatingClubIds}
+                />
+              </div>
+            ) : null}
+          </section>
+        )}
 
         <footer className="rjp-ficha-footer">
           <span className="rjp-ficha-footer__line" aria-hidden />

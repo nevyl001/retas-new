@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import type { RatingHistorialEntry } from "../../lib/rivieraJugadores/types";
+import { TablerIcon } from "../ui/TablerIcon";
 import "./RatingNivel.css";
 
 const MODO_JUEGO_LABELS: Record<string, string> = {
@@ -8,6 +9,8 @@ const MODO_JUEGO_LABELS: Record<string, string> = {
   equipos: "Reta Equipos",
   duelo_2v2: "Duelo 2 vs 2",
   torneo: "Torneo",
+  liga: "Liga",
+  flex_league: "Flex League",
 };
 
 function modoJuegoLabel(modo: string): string {
@@ -38,6 +41,52 @@ function formatFechaCorta(iso: string): string {
   }
 }
 
+export function formatRatingVariation(item: RatingHistorialEntry): {
+  tone: "up" | "down" | "neutral";
+  deltaText: string;
+  transitionText: string;
+} {
+  const hasBefore =
+    typeof item.rating_antes === "number" && Number.isFinite(item.rating_antes);
+  const hasAfter =
+    typeof item.rating_despues === "number" && Number.isFinite(item.rating_despues);
+  const rawDelta =
+    typeof item.delta === "number" && Number.isFinite(item.delta)
+      ? item.delta
+      : hasBefore && hasAfter
+        ? item.rating_despues - item.rating_antes
+        : 0;
+  const rounded = Math.round(rawDelta * 100) / 100;
+  const transitionText =
+    hasBefore && hasAfter
+      ? `${item.rating_antes.toFixed(2)} → ${item.rating_despues.toFixed(2)}`
+      : hasAfter
+        ? item.rating_despues.toFixed(2)
+        : "—";
+
+  if (Math.abs(rounded) < 0.005) {
+    return {
+      tone: "neutral",
+      deltaText: "Sin cambio",
+      transitionText,
+    };
+  }
+
+  if (rounded > 0) {
+    return {
+      tone: "up",
+      deltaText: `+${rounded.toFixed(2)}`,
+      transitionText,
+    };
+  }
+
+  return {
+    tone: "down",
+    deltaText: `−${Math.abs(rounded).toFixed(2)}`,
+    transitionText,
+  };
+}
+
 interface RatingNivelProps {
   rating: number;
   fiabilidad: number;
@@ -56,6 +105,7 @@ export const RatingNivel: React.FC<RatingNivelProps> = ({
   layout = "embedded",
   density = "default",
 }) => {
+  const [evolutionOpen, setEvolutionOpen] = useState(false);
   const badge = fiabilidadBadge(fiabilidad, partidosJugados);
   const ratingLabel = rating.toFixed(2);
   const fiabPct = Math.round(fiabilidad * 100);
@@ -85,8 +135,99 @@ export const RatingNivel: React.FC<RatingNivelProps> = ({
   const isCompactStandalone =
     layout === "standalone" && density === "compact";
 
-  const movementLimit = isCompactStandalone ? 5 : historial.length;
-  const visibleHistorial = historial.slice(0, movementLimit);
+  if (isCompactStandalone) {
+    const visibleMoves = historial.slice(0, 8);
+    return (
+      <section
+        className="rjp-level"
+        aria-label="Nivel de juego"
+      >
+        <div className="rjp-level__bar">
+          <div className="rjp-level__main">
+            <span className="rjp-level__eyebrow">Nivel de juego</span>
+            <div className="rjp-level__headline">
+              <span className="rjp-level__value">{ratingLabel}</span>
+              {badge ? (
+                <span
+                  className={`rjp-rating-nivel__badge rjp-rating-nivel__badge--${badge.tone}`}
+                >
+                  {badge.label} · {fiabPct}%
+                </span>
+              ) : null}
+            </div>
+            <p className="rjp-level__meta">
+              {partidosJugados === 0
+                ? "Nivel base 3.00 · aún sin partidos considerados para el nivel"
+                : `${partidosJugados} ${
+                    partidosJugados === 1
+                      ? "partido considerado"
+                      : "partidos considerados"
+                  } en el nivel · fiabilidad por volumen de partidos (máxima desde 20)`}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="rjp-level__toggle"
+            aria-expanded={evolutionOpen}
+            aria-controls="rjp-level-evolution-panel"
+            onClick={() => setEvolutionOpen((open) => !open)}
+          >
+            <span>{evolutionOpen ? "Ocultar evolución" : "Ver evolución"}</span>
+            <TablerIcon
+              name={evolutionOpen ? "chevron-up" : "chevron-down"}
+              size={16}
+            />
+          </button>
+        </div>
+
+        {evolutionOpen ? (
+          <div
+            id="rjp-level-evolution-panel"
+            className="rjp-level__panel"
+          >
+            {visibleMoves.length === 0 ? (
+              <p className="rjp-level__empty">
+                {partidosJugados === 0
+                  ? "Aún no hay movimientos de nivel registrados."
+                  : "No hay movimientos recientes disponibles para mostrar."}
+              </p>
+            ) : (
+              <ul className="rjp-level__moves">
+                {visibleMoves.map((item) => {
+                  const v = formatRatingVariation(item);
+                  return (
+                    <li key={item.id} className="rjp-level__move">
+                      <span className="rjp-level__move-date">
+                        {formatFechaCorta(item.fecha)}
+                      </span>
+                      <span className="rjp-level__move-mode">
+                        {modoJuegoLabel(item.modo_juego)}
+                      </span>
+                      <span className="rjp-level__move-change">
+                        <span className="rjp-level__move-transition">
+                          {v.transitionText}
+                        </span>
+                        <span
+                          className={`rjp-level__move-delta rjp-level__move-delta--${v.tone}`}
+                        >
+                          {v.tone === "neutral"
+                            ? v.deltaText
+                            : `(${v.deltaText})`}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </section>
+    );
+  }
+
+  const visibleHistorial = historial;
 
   const rootClass = [
     "rjp-rating-nivel",
@@ -167,28 +308,24 @@ export const RatingNivel: React.FC<RatingNivelProps> = ({
 
       {visibleHistorial.length > 0 ? (
         <div className="rjp-rating-nivel__moves-wrap">
-          <p className="rjp-rating-nivel__moves-title">
-            {isCompactStandalone ? "Evolución reciente" : "Últimos movimientos"}
-          </p>
+          <p className="rjp-rating-nivel__moves-title">Últimos movimientos</p>
           <ul className="rjp-rating-nivel__moves">
             {visibleHistorial.map((item) => {
-              const up = item.delta >= 0;
-              const deltaSign = up ? "+" : "";
+              const v = formatRatingVariation(item);
               return (
                 <li key={item.id} className="rjp-rating-nivel__move">
                   <span
                     className={`rjp-rating-nivel__delta${
-                      up
+                      v.tone === "up"
                         ? " rjp-rating-nivel__delta--up"
-                        : " rjp-rating-nivel__delta--down"
+                        : v.tone === "down"
+                          ? " rjp-rating-nivel__delta--down"
+                          : ""
                     }`}
                   >
-                    <span aria-hidden>{up ? "▲" : "▼"}</span>{" "}
-                    <span className="rjp-rating-nivel__delta-sr">
-                      {up ? "Subió" : "Bajó"}{" "}
-                    </span>
-                    {deltaSign}
-                    {item.delta.toFixed(2)}
+                    {v.tone === "up" ? <span aria-hidden>▲ </span> : null}
+                    {v.tone === "down" ? <span aria-hidden>▼ </span> : null}
+                    {v.deltaText}
                   </span>
                   <span className="rjp-rating-nivel__modo">
                     {modoJuegoLabel(item.modo_juego)}
