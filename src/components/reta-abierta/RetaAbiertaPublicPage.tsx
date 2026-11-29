@@ -899,9 +899,24 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   dto.spots_left <= 2 ? " ra-public__urgency--hot" : ""
                 }`}
               >
-                {dto.spots_left === 1
-                  ? "¡Último lugar!"
-                  : `¡Quedan ${dto.spots_left} lugares!`}
+                {(() => {
+                  const fmt = String(dto.tournament_format ?? "").toLowerCase();
+                  const isPairs = fmt === "parejas" || fmt === "parejas_fijas";
+                  const unit = isPairs ? "parejas" : "jugadores";
+                  const avail =
+                    dto.spots_left === 1
+                      ? isPairs
+                        ? "1 pareja disponible"
+                        : "1 lugar disponible"
+                      : isPairs
+                        ? `${dto.spots_left} parejas disponibles`
+                        : `${dto.spots_left} lugares disponibles`;
+                  return `${dto.confirmed_count}/${dto.capacity} ${unit} · ${avail}`;
+                })()}
+              </span>
+            ) : dto.status === "open" && dto.spots_left <= 0 ? (
+              <span className="ra-public__badge ra-public__badge--full">
+                Cupo completo
               </span>
             ) : (
               <span

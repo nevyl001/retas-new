@@ -125,11 +125,55 @@ function resolveHeadline(
 }
 
 /** Destacado único de cupo (*negrita* nativa WhatsApp). */
-function formatOpenSlotsHeadline(openSlots: number): string | null {
+function formatOpenSlotsHeadline(
+  openSlots: number,
+  opts?: { confirmedCount?: number; capacity?: number; isPairs?: boolean }
+): string | null {
   if (openSlots <= 0) return null;
-  const label =
-    openSlots === 1 ? "1 LUGAR DISPONIBLE" : `${openSlots} LUGARES DISPONIBLES`;
+  const isPairs = Boolean(opts?.isPairs);
+  const label = isPairs
+    ? openSlots === 1
+      ? "1 PAREJA DISPONIBLE"
+      : `${openSlots} PAREJAS DISPONIBLES`
+    : openSlots === 1
+      ? "1 LUGAR DISPONIBLE"
+      : `${openSlots} LUGARES DISPONIBLES`;
+  const cap = Math.max(0, Math.floor(Number(opts?.capacity) || 0));
+  const confirmed = Math.max(0, Math.floor(Number(opts?.confirmedCount) || 0));
+  if (cap > 0) {
+    const unit = isPairs ? "parejas" : "jugadores";
+    return `⭕ *${label}* (${confirmed}/${cap} ${unit})`;
+  }
   return `⭕ *${label}*`;
+}
+
+/** Agrupa parejas juntas cuando la inscripción es por parejas. */
+function formatConfirmedPairsRosterLines(
+  confirmed: { nombre: string; rating?: number | null; preferred_side?: "A" | "B" | null }[],
+  displayFullName: boolean,
+  displayRating: boolean
+): string[] {
+  const formatPlayer = (e: { nombre: string; rating?: number | null }) => {
+    const name = displayNameForShare(e.nombre, displayFullName);
+    const rating =
+      displayRating && e.rating != null
+        ? ` (${Number(e.rating).toFixed(2)})`
+        : "";
+    return `${name}${rating}`;
+  };
+
+  const lines: string[] = [];
+  for (let i = 0; i < confirmed.length; i += 2) {
+    const p1 = confirmed[i];
+    const p2 = confirmed[i + 1];
+    const pairIndex = Math.floor(i / 2) + 1;
+    if (p2) {
+      lines.push(`✓ Pareja ${pairIndex}: ${formatPlayer(p1)} / ${formatPlayer(p2)}`);
+    } else {
+      lines.push(`✓ Pareja ${pairIndex}: ${formatPlayer(p1)}`);
+    }
+  }
+  return lines;
 }
 
 /**
@@ -280,6 +324,8 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
     costo?: string | null;
     /** Premio público (solo si mostrar_premio en entidad). */
     premio?: string | null;
+    /** Formato de torneo/reta (round_robin, teams, parejas, parejas_fijas). */
+    tournament_format?: string | null;
   };
   publicUrl: string;
   clubName: string;
@@ -296,6 +342,8 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
   includePremio?: boolean;
   displayFullName?: boolean;
   productHeadline?: string;
+  /** Fuerza expresión de cupo en parejas o jugadores (si no se indica, se infiere del formato). */
+  registrationUnit?: "jugadores" | "parejas";
 }): string {
   const { dto, publicUrl } = opts;
   const displayFullName = opts.displayFullName !== false;
@@ -309,6 +357,11 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
     opts.includePremio === true ||
     (opts.includePremio !== false && Boolean(premio));
   const mode = dto.mode_type || "reta";
+  const fmt = String(dto.tournament_format ?? "").toLowerCase();
+  const isPairs =
+    opts.registrationUnit === "parejas" ||
+    fmt === "parejas" ||
+    fmt === "parejas_fijas";
   const headline = resolveHeadline(mode, opts.productHeadline, dto.rama_label);
   const confirmed = dto.entries.filter(
     (e) => String(e.status).toLowerCase() === "confirmed"
@@ -327,7 +380,15 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
     clubName: opts.clubName,
   });
 
-  const lines: string[] = [headline];
+  const eventName = dto.name?.trim() || "";
+  const lines: string[] = [];
+  if (
+    eventName &&
+    eventName.toUpperCase() !== headline.toUpperCase()
+  ) {
+    lines.push(`*${eventName}*`);
+  }
+  lines.push(headline);
 
   const range =
     dto.scheduled_until &&
@@ -365,7 +426,11 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
   if (includePremio && premio) lines.push(`🏆 Premio: ${premio}`);
 
   // Una sola línea de cupo (debajo de premio), con aire para que se lea grande.
-  const openSlotsHeadline = formatOpenSlotsHeadline(openSlots);
+  const openSlotsHeadline = formatOpenSlotsHeadline(openSlots, {
+    confirmedCount,
+    capacity: dto.capacity,
+    isPairs,
+  });
   if (openSlotsHeadline) {
     lines.push("");
     lines.push(openSlotsHeadline);
@@ -377,12 +442,18 @@ export function buildRetaAbiertaWhatsAppMessage(opts: {
   const descLine = dto.description?.trim();
   if (descLine) lines.push(descLine);
 
-  const rosterLines = formatConfirmedRosterLines(
-    confirmed,
-    displayFullName,
-    Boolean(dto.display_rating),
-    1
-  );
+  const rosterLines = isPairs
+    ? formatConfirmedPairsRosterLines(
+        confirmed,
+        displayFullName,
+        Boolean(dto.display_rating)
+      )
+    : formatConfirmedRosterLines(
+        confirmed,
+        displayFullName,
+        Boolean(dto.display_rating),
+        1
+      );
   const isFull = dto.capacity > 0 && openSlots <= 0;
   const reserveLines = isFull
     ? formatReserveRosterLines(

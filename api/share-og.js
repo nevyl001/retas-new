@@ -2,7 +2,15 @@
  * Preview compacta para WhatsApp/Facebook (sin imagen grande).
  * URL pública: /s/:slug → rewrite a /api/share-og?slug=
  * Redirige al humano a /jugar/:slug.
+ *
+ * Sirve metadatos OG en el HTML inicial con el nombre real del evento,
+ * sede, inscritos y lugares disponibles consultados en vivo desde Supabase.
  */
+
+const FALLBACK_TITLE = "Convocatoria · Juega en Riviera Open";
+const FALLBACK_DESCRIPTION =
+  "Todos los juegos cuentan. Sube tu ranking y rating — abre el enlace y únete.";
+
 function escapeHtml(s) {
   return String(s)
     .replace(/&/g, "&amp;")
@@ -14,7 +22,9 @@ function escapeHtml(s) {
 function resolveOrigin(req) {
   const envOrigin = (process.env.PUBLIC_APP_ORIGIN || "").replace(/\/$/, "");
   if (envOrigin) return envOrigin;
-  const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+  const proto = String(req.headers["x-forwarded-proto"] || "https")
+    .split(",")[0]
+    .trim();
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
     .split(",")[0]
     .trim();
@@ -22,7 +32,110 @@ function resolveOrigin(req) {
   return "https://appriviera.rivieraopen.com";
 }
 
-module.exports = function shareOg(req, res) {
+function isPairsConvocatoria(dto) {
+  const fmt = String((dto && dto.tournament_format) || "").toLowerCase();
+  return fmt === "parejas" || fmt === "parejas_fijas";
+}
+
+function buildConvocatoriaOgMeta(dto) {
+  if (!dto || dto.ok !== true) {
+    return { title: FALLBACK_TITLE, description: FALLBACK_DESCRIPTION };
+  }
+
+  const rawName = String(dto.name || "").trim();
+  const title = rawName || FALLBACK_TITLE;
+
+  const venue = String(dto.location_label || "").trim();
+  const capacity = Math.max(0, Math.floor(Number(dto.capacity) || 0));
+  const confirmedFromEntries = Array.isArray(dto.entries)
+    ? dto.entries.filter((e) => String(e && e.status).toLowerCase() === "confirmed").length
+    : 0;
+  const confirmed = Math.max(
+    confirmedFromEntries,
+    Math.floor(Number(dto.confirmed_count) || 0)
+  );
+  const spotsLeft =
+    dto.spots_left != null
+      ? Math.max(0, Math.floor(Number(dto.spots_left) || 0))
+      : Math.max(capacity - confirmed, 0);
+  const waitlistCount = Math.max(0, Math.floor(Number(dto.waitlist_count) || 0));
+
+  const isPairs = isPairsConvocatoria(dto);
+  const unitPlural = isPairs ? "parejas" : "jugadores";
+  const inscribedWord = isPairs ? "inscritas" : "inscritos";
+
+  const parts = [];
+  if (venue) parts.push(venue);
+
+  if (capacity > 0) {
+    parts.push(`${confirmed}/${capacity} ${unitPlural} ${inscribedWord}`);
+  } else if (confirmed > 0) {
+    parts.push(`${confirmed} ${unitPlural} ${inscribedWord}`);
+  }
+
+  if (capacity > 0 && spotsLeft <= 0) {
+    parts.push(
+      waitlistCount > 0
+        ? `Cupo completo · ${waitlistCount} en espera`
+        : "Cupo completo"
+    );
+  } else if (spotsLeft === 1) {
+    parts.push(isPairs ? "1 pareja disponible" : "1 lugar disponible");
+  } else if (spotsLeft > 1) {
+    parts.push(
+      isPairs
+        ? `${spotsLeft} parejas disponibles`
+        : `${spotsLeft} lugares disponibles`
+    );
+  }
+
+  const description = parts.length > 0 ? parts.join(" · ") : FALLBACK_DESCRIPTION;
+  return { title, description };
+}
+
+async function fetchPublicConvocatoriaForOg(slug) {
+  const supabaseUrl = (
+    process.env.REACT_APP_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ""
+  ).replace(/\/$/, "");
+  const supabaseKey = (
+    process.env.REACT_APP_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+
+  if (!supabaseUrl || !supabaseKey || typeof fetch !== "function") {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const resp = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/get_tournament_open_registration_public`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ p_slug: slug }),
+        signal: controller.signal,
+      }
+    );
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (!data || data.ok !== true) return null;
+    return data;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function shareOg(req, res) {
   const slug = String(req.query.slug || "").trim();
   if (!slug || !/^[a-zA-Z0-9._-]+$/.test(slug)) {
     res.statusCode = 404;
@@ -34,9 +147,9 @@ module.exports = function shareOg(req, res) {
   const origin = resolveOrigin(req);
   const playUrl = `${origin}/jugar/${encodeURIComponent(slug)}`;
   const canonical = `${origin}/s/${encodeURIComponent(slug)}`;
-  const title = "Convocatoria · Juega en Riviera Open";
-  const description =
-    "Todos los juegos cuentan. Sube tu ranking y rating — abre el enlace y únete.";
+
+  const dto = await fetchPublicConvocatoriaForOg(slug);
+  const { title, description } = buildConvocatoriaOgMeta(dto);
 
   const html = `<!DOCTYPE html>
 <html lang="es">
@@ -61,6 +174,9 @@ module.exports = function shareOg(req, res) {
 
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=60");
+  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=30, must-revalidate");
   res.end(html);
-};
+}
+
+shareOg.buildConvocatoriaOgMeta = buildConvocatoriaOgMeta;
+module.exports = shareOg;

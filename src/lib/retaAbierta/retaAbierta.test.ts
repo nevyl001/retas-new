@@ -594,7 +594,8 @@ describe("WhatsApp share message por modo", () => {
       clubName: "Riviera Open",
       includeLugar: true,
     });
-    expect(text).toMatch(/^ROUND ROBIN · MIXTA\n/);
+    expect(text).toContain("*Reta mixta*");
+    expect(text).toContain("ROUND ROBIN · MIXTA");
     expect(text).toContain("Nivel 5ta Fuerza");
   });
 
@@ -621,7 +622,8 @@ describe("WhatsApp share message por modo", () => {
     });
     expect(text).toContain("💵 Costo: 300");
     expect(text).toContain("🏆 Premio: Overgrips");
-    expect(text).toMatch(/^ROUND ROBIN · MIXTA\n/);
+    expect(text).toContain("*Reta Mixta*");
+    expect(text).toContain("ROUND ROBIN · MIXTA");
   });
 
   it("no imprime costo/premio si el flag está on pero el texto vacío", () => {
