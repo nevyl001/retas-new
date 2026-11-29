@@ -914,13 +914,11 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
               onClick={() => setRewardsOpen((open) => !open)}
             >
               <span className="rjp-rewards-fold__title">Riviera Rewards</span>
-              <span className="rjp-rewards-fold__action">
-                <span>{rewardsOpen ? "Ocultar" : "Ver recompensas"}</span>
-                <TablerIcon
-                  name={rewardsOpen ? "chevron-up" : "chevron-down"}
-                  size={16}
-                />
-              </span>
+              <TablerIcon
+                name={rewardsOpen ? "chevron-up" : "chevron-down"}
+                size={18}
+                className="rjp-rewards-fold__chevron"
+              />
             </button>
 
             {rewardsOpen ? (

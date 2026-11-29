@@ -1171,7 +1171,7 @@
 .rjp-rewards-fold__trigger {
   width: 100%;
   min-height: 52px;
-  padding: 13px 16px;
+  padding: 14px 16px;
   border: none;
   background: transparent;
   color: #ffffff;
@@ -1179,7 +1179,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: 12px;
   cursor: pointer;
   text-align: left;
   transition: background 150ms ease;
@@ -1203,18 +1203,13 @@
   color: #ffffff;
 }
 
-.rjp-rewards-fold__action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+.rjp-rewards-fold__chevron {
   color: var(--rjp-ficha-text-2);
-  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rjp-rewards-fold__panel {
-  padding: 14px 16px 18px;
+  padding: 16px;
   border-top: 1px solid var(--rjp-ficha-hairline-soft);
 }
 
@@ -1231,75 +1226,82 @@
   margin: 0;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-club-selector {
+.rjp-public--ficha .rjp-rewards-embedded {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 0;
-  background: transparent;
-  border: none;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-club-selector-label {
+.rjp-public--ficha .rjp-rewards-club-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.rjp-public--ficha .rjp-rewards-club-label {
   font-family: var(--rjp-ficha-font-body);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rjp-ficha-text-3);
-  margin-right: 2px;
+  white-space: nowrap;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-campaign-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  font-family: var(--rjp-ficha-font-body);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
-}
-
-.rjp-public--ficha .rjp-rewards-fold .rrw-campaign-pill:hover {
-  background: rgba(255, 255, 255, 0.08);
+.rjp-public--ficha .rjp-rewards-club-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 34px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rjp-ficha-hairline);
+  background-color: rgba(255, 255, 255, 0.04);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.72)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.42);
+  font-family: var(--rjp-ficha-font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-campaign-pill--active,
-.rjp-public--ficha .rjp-rewards-fold .rrw-campaign-pill--active:hover {
-  background: #f4f4f5;
-  color: #09090b;
-  border-color: #f4f4f5;
-}
-
-.rjp-public--ficha .rjp-rewards-fold .rrw-campaign-pill:focus-visible {
+.rjp-public--ficha .rjp-rewards-club-select:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-compact-benefits {
-  margin: 0;
-  padding: 0;
-  gap: 8px;
+.rjp-public--ficha .rjp-rewards-club-select option {
+  background-color: #111114;
+  color: #ffffff;
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-compact-benefits li {
-  font-size: 13px;
-  line-height: 1.45;
+.rjp-public--ficha .rjp-rewards-club-static {
+  font-family: var(--rjp-ficha-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rjp-public--ficha .rjp-rewards-copy {
+  margin: 0;
+  font-family: var(--rjp-ficha-font-body);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--rjp-ficha-text-2);
 }
 
-.rjp-public--ficha .rjp-rewards-fold .rrw-compact-benefits strong {
-  color: #ffffff;
+.rjp-public--ficha .rjp-rewards-note {
+  margin: 0;
+  font-family: var(--rjp-ficha-font-body);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--rjp-ficha-text-3);
 }
 
 /* ——— Footer editorial ——— */
