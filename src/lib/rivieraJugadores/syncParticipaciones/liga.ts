@@ -51,6 +51,32 @@ export async function syncLigaJornada(
       (detalle.organizador_id && String(detalle.organizador_id).trim()) ||
       userId;
     if (isFlexLeague(detalle.modalidad)) {
+      const jornadaFlex = detalle.jornadas.find(
+        (j) => j.numero === jornadaNumero
+      );
+      if (!jornadaFlex || jornadaFlex.estado !== "completed") {
+        return { touchedJugadorIds: [], syncFailures: [] };
+      }
+      const { error: flexErr } = await supabase.rpc(
+        "sync_flex_jornada_career_participaciones",
+        { p_jornada_id: jornadaFlex.id }
+      );
+      if (flexErr) {
+        console.error(
+          "[riviera-jugadores] syncLigaJornada(flex): error",
+          flexErr
+        );
+        return {
+          touchedJugadorIds: [],
+          syncFailures: [
+            {
+              code: "sync_failed",
+              message: `No se pudo sincronizar historial de Liga Flex (Jornada ${jornadaNumero}): ${flexErr.message}`,
+              severity: "critical",
+            },
+          ],
+        };
+      }
       return { touchedJugadorIds: [], syncFailures: [] };
     }
     const jornada = detalle.jornadas.find((j) => j.numero === jornadaNumero);
