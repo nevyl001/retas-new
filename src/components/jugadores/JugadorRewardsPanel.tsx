@@ -530,6 +530,43 @@ function PlayerRewardsView({
     };
   }, [jugadorId, propParticipaciones, snapshot]);
 
+  const renderEmbeddedClubSelector = () => {
+    if (availableClubs.length > 1) {
+      return (
+        <div className="rjp-rewards-club-row">
+          <label
+            htmlFor="rjp-rewards-club-select"
+            className="rjp-rewards-club-label"
+          >
+            Club
+          </label>
+          <select
+            id="rjp-rewards-club-select"
+            className="rjp-rewards-club-select"
+            aria-label="Club"
+            value={activeOrgId ?? availableClubs[0]?.organizadorId ?? ""}
+            onChange={(e) => handleSelectClub(e.target.value)}
+          >
+            {availableClubs.map((club) => (
+              <option key={club.organizadorId} value={club.organizadorId}>
+                {club.displayName}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    }
+    const singleClubName =
+      availableClubs[0]?.displayName || currentClubDisplayName;
+    if (!singleClubName) return null;
+    return (
+      <div className="rjp-rewards-club-row">
+        <span className="rjp-rewards-club-label">Club</span>
+        <span className="rjp-rewards-club-static">{singleClubName}</span>
+      </div>
+    );
+  };
+
   // 1. Resumen público de puntos (solo lectura) cuando no hay sesión o está desvinculado,
   // pero el jugador tiene puntos registrados en la campaña/club (ej. Lalo B en Padelito Warehouse)
   if ((!user || unlinked) && publicSummary && publicSummary.length > 0) {
@@ -540,32 +577,34 @@ function PlayerRewardsView({
 
     return (
       <section className={`rjp-ficha-surface rjp-ficha-rewards ${className ?? ""}`} aria-label="Riviera Rewards">
-        <div className="rrw-compact-card rrw-player-panel">
-          {availableClubs.length > 1 && (
-            <div className="rrw-club-selector" role="tablist" aria-label="Clubes de Rewards">
-              <span className="rrw-club-selector-label">Club:</span>
-              {availableClubs.map((club) => {
-                const isSelected = club.organizadorId === activeOrgId;
-                return (
-                  <button
-                    key={club.organizadorId}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={`rrw-campaign-pill ${isSelected ? "rrw-campaign-pill--active" : ""}`}
-                    onClick={() => handleSelectClub(club.organizadorId)}
-                  >
-                    <TablerIcon name="building-community" size={13} />
-                    {club.displayName}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <div className="rrw-compact-card rrw-player-panel rjp-rewards-embedded">
+          {embeddedInAccordion
+            ? renderEmbeddedClubSelector()
+            : availableClubs.length > 1 && (
+                <div className="rrw-club-selector" role="tablist" aria-label="Clubes de Rewards">
+                  <span className="rrw-club-selector-label">Club:</span>
+                  {availableClubs.map((club) => {
+                    const isSelected = club.organizadorId === activeOrgId;
+                    return (
+                      <button
+                        key={club.organizadorId}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        className={`rrw-campaign-pill ${isSelected ? "rrw-campaign-pill--active" : ""}`}
+                        onClick={() => handleSelectClub(club.organizadorId)}
+                      >
+                        <TablerIcon name="building-community" size={13} />
+                        {club.displayName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
           <div className="rrw-compact-header">
             <div>
-              <span className="rrw-kicker">Riviera Rewards</span>
+              {!embeddedInAccordion && <span className="rrw-kicker">Riviera Rewards</span>}
               <h2 className="rrw-compact-title">{selectedPublic.campaign_nombre}</h2>
             </div>
             <span className="rrw-badge rrw-badge--neutral">
@@ -654,43 +693,6 @@ function PlayerRewardsView({
       </section>
     );
   }
-
-  const renderEmbeddedClubSelector = () => {
-    if (availableClubs.length > 1) {
-      return (
-        <div className="rjp-rewards-club-row">
-          <label
-            htmlFor="rjp-rewards-club-select"
-            className="rjp-rewards-club-label"
-          >
-            Club
-          </label>
-          <select
-            id="rjp-rewards-club-select"
-            className="rjp-rewards-club-select"
-            aria-label="Club"
-            value={activeOrgId ?? availableClubs[0]?.organizadorId ?? ""}
-            onChange={(e) => handleSelectClub(e.target.value)}
-          >
-            {availableClubs.map((club) => (
-              <option key={club.organizadorId} value={club.organizadorId}>
-                {club.displayName}
-              </option>
-            ))}
-          </select>
-        </div>
-      );
-    }
-    const singleClubName =
-      availableClubs[0]?.displayName || currentClubDisplayName;
-    if (!singleClubName) return null;
-    return (
-      <div className="rjp-rewards-club-row">
-        <span className="rjp-rewards-club-label">Club</span>
-        <span className="rjp-rewards-club-static">{singleClubName}</span>
-      </div>
-    );
-  };
 
   // 2. Visitante sin sesión iniciada (sin puntos públicos)
   if (!user) {
