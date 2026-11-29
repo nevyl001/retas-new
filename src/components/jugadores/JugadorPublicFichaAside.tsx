@@ -48,8 +48,34 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
 
   return (
     <section className="rjp-summary" aria-label="Resumen deportivo">
+      {/* Móvil (< 960px): franja de 3 columnas iguales Ganados | Perdidos | Victorias */}
+      <div className="rjp-summary__mobile-strip">
+        {!statsAvailable ? (
+          <p className="rjp-summary__mobile-empty">Sin datos</p>
+        ) : sinPartidos ? (
+          <p className="rjp-summary__mobile-empty">Sin partidos</p>
+        ) : (
+          <div className="rjp-summary__mobile-cols">
+            <div className="rjp-summary__mobile-col">
+              <span className="rjp-summary__stat-num">{victorias}</span>
+              <span className="rjp-summary__stat-lbl">Ganados</span>
+            </div>
+            <div className="rjp-summary__mobile-col">
+              <span className="rjp-summary__stat-num">{partidosPerdidos}</span>
+              <span className="rjp-summary__stat-lbl">Perdidos</span>
+            </div>
+            <div className="rjp-summary__mobile-col">
+              <span className="rjp-summary__stat-num">
+                {winRate != null ? `${winRate}%` : "—"}
+              </span>
+              <span className="rjp-summary__stat-lbl">Victorias</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Escritorio (>= 960px): franja de 3 indicadores Puntos | Récord | Victorias */}
       <div className="rjp-summary__grid">
-        {/* 1. Puntos de ranking (móvil: fila 1 izquierda; escritorio: col 1) */}
         <div className="rjp-summary__item rjp-summary__item--points">
           <span className="rjp-summary__label">Puntos de ranking</span>
           <div className="rjp-summary__value-row">
@@ -73,7 +99,6 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
           <span className="rjp-summary__sub">{puntosScopeLabel}</span>
         </div>
 
-        {/* 2. Récord de partidos (móvil: fila 2 ancho completo; escritorio: col 2) */}
         <div className="rjp-summary__item rjp-summary__item--record">
           <span className="rjp-summary__label">Récord de partidos</span>
           {!statsAvailable ? (
@@ -93,7 +118,6 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
                     {victorias === 1 ? "ganado" : "ganados"}
                   </span>
                 </span>
-                <span className="rjp-summary__dot" aria-hidden>·</span>
                 <span className="rjp-summary__record-pair">
                   <span className="rjp-summary__value rjp-summary__value--secondary">
                     {partidosPerdidos}
@@ -110,7 +134,6 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
           )}
         </div>
 
-        {/* 3. Porcentaje de victorias (móvil: fila 1 derecha; escritorio: col 3) */}
         <div className="rjp-summary__item rjp-summary__item--winrate">
           <span className="rjp-summary__label">Porcentaje de victorias</span>
           {!statsAvailable ? (
@@ -129,26 +152,35 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
         </div>
       </div>
 
-      {/* Pie del panel: participaciones y torneos verificados */}
-      {(retas > 0 || pointsBreakdownSlot) && (
+      {/* Pie único: partidos decididos (móvil) + participaciones y torneos verificados */}
+      {(decididos > 0 || retas > 0 || pointsBreakdownSlot) && (
         <div className="rjp-summary__meta">
-          {retas > 0 && (
-            <p className="rjp-summary__counts">
+          <p className="rjp-summary__counts">
+            {decididos > 0 && (
+              <span className="rjp-summary__decided-mobile">
+                <strong>{decididos}</strong>{" "}
+                {decididos === 1 ? "partido decidido" : "partidos decididos"}
+              </span>
+            )}
+            {decididos > 0 && retas > 0 && (
+              <span className="rjp-summary__decided-mobile" aria-hidden>·</span>
+            )}
+            {retas > 0 && (
               <span>
                 <strong>{retas}</strong>{" "}
                 {retas === 1 ? "participación" : "participaciones"}
               </span>
-              {torneosExpress > 0 && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>
-                    incluye <strong>{torneosExpress}</strong>{" "}
-                    {torneosExpress === 1 ? "torneo" : "torneos"}
-                  </span>
-                </>
-              )}
-            </p>
-          )}
+            )}
+            {retas > 0 && torneosExpress > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  incluye <strong>{torneosExpress}</strong>{" "}
+                  {torneosExpress === 1 ? "torneo" : "torneos"}
+                </span>
+              </>
+            )}
+          </p>
           {pointsBreakdownSlot ? (
             <div className="rjp-summary__clubs">{pointsBreakdownSlot}</div>
           ) : null}

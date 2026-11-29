@@ -43,8 +43,11 @@ function hydrateRomcSuiteFromSession(): void {
   if (romcSuiteState !== "unknown") return;
   try {
     const stored = sessionStorage.getItem(ROMC_SUITE_SESSION_KEY);
-    if (stored === "broken") markRomcRpcSuiteUnavailable();
-    else if (stored === "ready") {
+    if (stored === "broken") {
+      // Nunca dejar un estado "broken" persistido entre recargas: un fallo
+      // transitorio de red/aborto en Safari móvil bloquearía puntos y ranking.
+      sessionStorage.removeItem(ROMC_SUITE_SESSION_KEY);
+    } else if (stored === "ready") {
       romcSuiteState = "ready";
       legacyParticipacionesRpcAvailable = true;
     }
@@ -58,7 +61,7 @@ function persistRomcSuiteState(): void {
     if (romcSuiteState === "ready") {
       sessionStorage.setItem(ROMC_SUITE_SESSION_KEY, "ready");
     } else if (romcSuiteState === "broken") {
-      sessionStorage.setItem(ROMC_SUITE_SESSION_KEY, "broken");
+      sessionStorage.removeItem(ROMC_SUITE_SESSION_KEY);
     }
   } catch {
     /* ignore */
@@ -111,7 +114,12 @@ async function ensureRomcSuiteInitialized(): Promise<boolean> {
       );
 
       if (error) {
-        markRomcRpcSuiteUnavailable();
+        if (isBrokenRomcRpcError(error)) {
+          markRomcRpcSuiteUnavailable();
+        } else {
+          // Error transitorio de red o aborto: permitir reintento en la siguiente llamada.
+          romcSuiteInit = null;
+        }
         return false;
       }
 
@@ -169,8 +177,18 @@ export async function resolveOfficialGlobalPuntos(
   );
 
   if (error) {
-    if (isBrokenRomcRpcError(error)) markRomcRpcSuiteUnavailable();
-    return null;
+    if (isBrokenRomcRpcError(error)) {
+      markRomcRpcSuiteUnavailable();
+      return null;
+    }
+    // Reintento único ante fallo transitorio de red en móvil (Safari iOS / cambio de pestaña)
+    const retry = await supabase.rpc(
+      "riviera_official_display_puntos_for_jugador",
+      { p_riviera_jugador_id: jugadorId }
+    );
+    if (retry.error || retry.data == null) return null;
+    const retryPts = typeof retry.data === "number" ? retry.data : Number(retry.data);
+    return Number.isFinite(retryPts) ? retryPts : null;
   }
 
   if (data == null) return null;

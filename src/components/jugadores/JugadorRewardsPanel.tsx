@@ -689,13 +689,11 @@ function PlayerRewardsView({
                 <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
               </div>
               <h2 className="rrw-compact-title rrw-guest-title">Programa de fidelización y recompensas</h2>
+              <p className="rrw-compact-lead rrw-guest-text">
+                Acumula puntos en cada reta con Riviera Rewards. Los jugadores acumulan beneficios exclusivos organizados por los clubes sede, de forma independiente al ranking deportivo.
+              </p>
             </>
           )}
-          <p className="rrw-compact-lead rrw-guest-text">
-            {embeddedInAccordion
-              ? "Acumula puntos en las retas de tu club y consulta sus recompensas. Los puntos Rewards son independientes del ranking deportivo."
-              : "Acumula puntos en cada reta con Riviera Rewards. Los jugadores acumulan beneficios exclusivos organizados por los clubes sede, de forma independiente al ranking deportivo."}
-          </p>
 
           <ul className="rrw-compact-benefits">
             <li>
@@ -756,13 +754,11 @@ function PlayerRewardsView({
                 <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
               </div>
               <h2 className="rrw-compact-title rrw-guest-title">Puntos y Recompensas del Club</h2>
+              <p className="rrw-compact-lead rrw-guest-text">
+                Los saldos y canjes de Riviera Rewards son personales y se acumulan en retas y torneos oficiales organizados por cada club sede, de forma independiente al ranking deportivo.
+              </p>
             </>
           )}
-          <p className="rrw-compact-lead rrw-guest-text">
-            {embeddedInAccordion
-              ? "Acumula puntos en las retas de tu club y consulta sus recompensas. Los puntos Rewards son independientes del ranking deportivo."
-              : "Los saldos y canjes de Riviera Rewards son personales y se acumulan en retas y torneos oficiales organizados por cada club sede, de forma independiente al ranking deportivo."}
-          </p>
 
           <ul className="rrw-compact-benefits">
             <li>

@@ -350,6 +350,30 @@ export const JugadorPublicHistorial: React.FC<JugadorPublicHistorialProps> = ({
       <header className="rjp-hist__header">
         <h2 className="rjp-hist__title">Historial de carrera</h2>
 
+        {/* Móvil (< 640px): selector compacto con el filtro activo y su conteo (sin cortes) */}
+        <div className="rjp-hist__mobile-filter">
+          <label htmlFor="rjp-hist-filter-select" className="rjp-hist__sr-only">
+            Filtrar historial por modalidad
+          </label>
+          <select
+            id="rjp-hist-filter-select"
+            className="rjp-hist__select"
+            value={activeTab}
+            onChange={(e) => handleTabChange(e.target.value as HistorialTab)}
+          >
+            {HISTORIAL_TABS.map((tab) => {
+              const count = counts[tab.id];
+              return (
+                <option key={tab.id} value={tab.id}>
+                  {tab.label}
+                  {count > 0 ? ` (${count})` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        {/* Tablet/Escritorio (>= 640px): pestañas completas */}
         <div
           className="rjp-hist__tabs"
           role="tablist"
