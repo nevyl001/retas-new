@@ -28,6 +28,10 @@ import {
 import { uploadJugadorAvatarCroppedFile } from "../../lib/rivieraJugadores/uploadAvatar";
 import { JugadorAvatarCropModal } from "./JugadorAvatarCropModal";
 import { JugadorAvatarPhotoWelcomeModal } from "./JugadorAvatarPhotoWelcomeModal";
+import {
+  EliminarJugadorModal,
+  type EliminarJugadorModalMode,
+} from "./EliminarJugadorModal";
 import "./jugador-avatar-crop.css";
 import type {
   EnCancha,
@@ -89,6 +93,10 @@ export const JugadorFicha: React.FC<JugadorFichaProps> = ({ slug }) => {
   const [tiktok, setTiktok] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [deleteModalMode, setDeleteModalMode] =
+    useState<EliminarJugadorModalMode | null>(null);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
+  const confirmingDeleteRef = useRef(false);
   const [deletingHistId, setDeletingHistId] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
@@ -217,46 +225,68 @@ export const JugadorFicha: React.FC<JugadorFichaProps> = ({ slug }) => {
     }
   };
 
-  const handleDelete = async () => {
-    if (!jugador) return;
+  const openDeleteModal = () => {
+    setDeleteModalError(null);
+    setDeleteModalMode("delete");
+  };
+
+  const openLeaveModal = () => {
+    setDeleteModalError(null);
+    setDeleteModalMode("remove");
+  };
+
+  const handleConfirmDeleteOrLeave = async () => {
+    if (!jugador || !deleteModalMode || confirmingDeleteRef.current) return;
+    confirmingDeleteRef.current = true;
+    setDeleteModalError(null);
+
+    if (deleteModalMode === "remove") {
+      if (!activeOrgId || !canRemovePlayerFromCurrentClub(jugador, activeOrgId)) {
+        confirmingDeleteRef.current = false;
+        setDeleteModalError(
+          "No tienes permiso para quitar este jugador de este club."
+        );
+        return;
+      }
+      setLeaving(true);
+      try {
+        await removePlayerFromCurrentClub(jugador.id);
+        await syncLegacyPlayersFromRivieraRegistry(activeOrgId);
+        setDeleteModalMode(null);
+        navigateJugadores();
+      } catch (e) {
+        console.error("[jugador-ficha] removePlayerFromCurrentClub failed:", e);
+        setDeleteModalError(mapPlayerMembershipUiError(e));
+      } finally {
+        confirmingDeleteRef.current = false;
+        setLeaving(false);
+      }
+      return;
+    }
+
     const { data: authData } = await supabase.auth.getUser();
     const sessionAuthUid = authData.user?.id ?? null;
     const orgId = sessionAuthUid ?? activeOrgId;
-    if (!orgId || !canDeleteGlobalPlayer(jugador, orgId)) return;
-    const ok = window.confirm(
-      `¿Eliminar a «${jugador.nombre}» del registro?\n\nSe borrarán su historial, puntos y estadísticas en tu club. Esta acción no se puede deshacer.`
-    );
-    if (!ok) return;
+    if (!orgId || !canDeleteGlobalPlayer(jugador, orgId)) {
+      confirmingDeleteRef.current = false;
+      setDeleteModalError(
+        "No tienes permiso para eliminar este jugador desde esta sesión."
+      );
+      return;
+    }
     setDeleting(true);
     try {
       await deleteRivieraJugador(orgId, jugador.id);
+      setDeleteModalMode(null);
       navigateJugadores();
     } catch (e) {
       const msg =
-        e instanceof Error ? e.message : "No se pudo eliminar el jugador";
+        e instanceof Error ? e.message : "No se pudo eliminar el jugador.";
       console.error("[jugador-ficha] deleteRivieraJugador failed:", e);
-      alert(msg);
+      setDeleteModalError(msg);
     } finally {
+      confirmingDeleteRef.current = false;
       setDeleting(false);
-    }
-  };
-
-  const handleLeaveFromClub = async () => {
-    if (!activeOrgId || !jugador) return;
-    if (!canRemovePlayerFromCurrentClub(jugador, activeOrgId)) return;
-    const ok = window.confirm(
-      `¿Quitar a «${jugador.nombre}» de tu club?\n\nEsto solo quitará al jugador de tu club. Su Riviera ID, historial y resultados se conservarán.`
-    );
-    if (!ok) return;
-    setLeaving(true);
-    try {
-      await removePlayerFromCurrentClub(jugador.id);
-      await syncLegacyPlayersFromRivieraRegistry(activeOrgId);
-      navigateJugadores();
-    } catch (e) {
-      alert(mapPlayerMembershipUiError(e));
-    } finally {
-      setLeaving(false);
     }
   };
 
@@ -477,9 +507,9 @@ export const JugadorFicha: React.FC<JugadorFichaProps> = ({ slug }) => {
               variant="danger"
               size="sm"
               loading={leaving}
-              onClick={() => void handleLeaveFromClub()}
+              onClick={openLeaveModal}
             >
-              {leaving ? "Quitando…" : "Quitar de mi club"}
+              {leaving ? "Quitando…" : "Quitar de este club"}
             </Button>
           ) : null}
           {!isGrantedReadOnly && canDelete ? (
@@ -488,7 +518,7 @@ export const JugadorFicha: React.FC<JugadorFichaProps> = ({ slug }) => {
               variant="danger"
               size="sm"
               loading={deleting}
-              onClick={() => void handleDelete()}
+              onClick={openDeleteModal}
             >
               {deleting ? "Eliminando…" : "Eliminar jugador"}
             </Button>
@@ -809,6 +839,33 @@ export const JugadorFicha: React.FC<JugadorFichaProps> = ({ slug }) => {
             setCropFile(null);
           }}
           onConfirm={(file) => void handleCroppedPhoto(file)}
+        />
+        <EliminarJugadorModal
+          open={deleteModalMode !== null}
+          mode={deleteModalMode ?? "delete"}
+          jugadorNombre={jugador.nombre}
+          clubNombre={
+            (
+              user?.user_metadata as
+                | { name?: string; full_name?: string }
+                | undefined
+            )?.name?.trim() ||
+            (
+              user?.user_metadata as
+                | { name?: string; full_name?: string }
+                | undefined
+            )?.full_name?.trim() ||
+            "este club"
+          }
+          submitting={deleting || leaving}
+          error={deleteModalError}
+          onCancel={() => {
+            if (!confirmingDeleteRef.current) {
+              setDeleteModalMode(null);
+              setDeleteModalError(null);
+            }
+          }}
+          onConfirm={() => void handleConfirmDeleteOrLeave()}
         />
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { adjustRankingPuntosManual } from "../../lib/rivieraJugadores/rivieraJugadoresService";
 import type { RivieraJugadorWithStats } from "../../lib/rivieraJugadores/types";
 
@@ -21,12 +21,16 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const operationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setDelta("");
       setMotivo("");
       setError(null);
+      savingRef.current = false;
+      operationIdRef.current = null;
     }
   }, [open, jugador?.id]);
 
@@ -43,6 +47,7 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
     if (!deltaValid || deltaNum === null) {
       setError("Escribe un número distinto de cero (positivo suma, negativo resta).");
       return;
@@ -53,6 +58,13 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
       );
       return;
     }
+    if (!operationIdRef.current) {
+      operationIdRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `ajuste-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -60,8 +72,10 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
         organizadorId,
         jugador.id,
         Math.trunc(deltaNum),
-        motivo.trim()
+        motivo.trim(),
+        { operationId: operationIdRef.current }
       );
+      operationIdRef.current = null;
       await onSaved();
       onClose();
     } catch (err) {
@@ -69,6 +83,7 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
         err instanceof Error ? err.message : "No se pudo guardar el ajuste"
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -95,7 +110,10 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
               type="number"
               step={1}
               value={delta}
-              onChange={(e) => setDelta(e.target.value)}
+              onChange={(e) => {
+                setDelta(e.target.value);
+                operationIdRef.current = null;
+              }}
               placeholder="Ej. 50 o -20"
               autoFocus
               required
@@ -116,7 +134,10 @@ export const JugadorAjustePuntosModal: React.FC<JugadorAjustePuntosModalProps> =
             <input
               id="rj-ajuste-motivo"
               value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
+              onChange={(e) => {
+                setMotivo(e.target.value);
+                operationIdRef.current = null;
+              }}
               placeholder="Ej. Corrección por error de captura"
               maxLength={120}
               required

@@ -2029,13 +2029,13 @@ export async function actualizarParticipacionConLedger(params: {
   return result.participacion_id ?? params.participacionId;
 }
 
-/** Ajuste manual de puntos de ranking (suma o resta vía participación). */
+/** Ajuste manual de puntos de ranking (atómico: historial + ledger oficial). */
 export async function adjustRankingPuntosManual(
   organizadorId: string,
   jugadorId: string,
   delta: number,
   motivo?: string,
-  options?: { bypassPermisoCheck?: boolean }
+  options?: { bypassPermisoCheck?: boolean; operationId?: string }
 ): Promise<void> {
   if (!options?.bypassPermisoCheck) {
     const { fetchOrganizadorAccountSettings } = await import(
@@ -2055,10 +2055,20 @@ export async function adjustRankingPuntosManual(
   }
   const sign = n > 0 ? "+" : "";
   const nota = motivo?.trim();
-  await registrarParticipacion({
+  const operationId = options?.operationId?.trim() || crypto.randomUUID();
+
+  let authorId: string | null = null;
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    authorId = authData.user?.id ?? null;
+  } catch {
+    authorId = null;
+  }
+
+  const payload: RegistrarParticipacionParams = {
     jugadorId,
     tipoEvento: "liga",
-    eventoId: crypto.randomUUID(),
+    eventoId: operationId,
     eventoNombre: nota
       ? `Ajuste manual (${sign}${n} pts): ${nota}`
       : `Ajuste manual (${sign}${n} pts)`,
@@ -2069,8 +2079,24 @@ export async function adjustRankingPuntosManual(
       delta: n,
       motivo: nota || null,
       organizador_id: organizadorId,
+      author_id: authorId,
+      operation_id: operationId,
     },
-  });
+  };
+
+  try {
+    await registrarParticipacionConLedger(payload);
+  } catch (err) {
+    if (
+      isMissingRpcError(
+        err as { code?: string; message?: string; status?: number } | null
+      )
+    ) {
+      await registrarParticipacion(payload);
+    } else {
+      throw err;
+    }
+  }
   invalidatePlayersPool(organizadorId);
   invalidateCareerIdentityCacheForPlayer(jugadorId);
 }
@@ -2178,10 +2204,15 @@ async function enrichOfficialSiteRankingWithLocalPuntos(
       updated_at: "",
     };
     let stats = statsBase;
-    if (localPts != null) {
+    if (romcPts != null) {
       stats = {
         ...stats,
-        puntos_totales: Math.max(stats.puntos_totales, localPts),
+        puntos_totales: romcPts,
+      };
+    } else if (localPts != null) {
+      stats = {
+        ...stats,
+        puntos_totales: localPts,
       };
     }
     return {
@@ -2759,8 +2790,15 @@ export async function deleteRivieraJugador(
       requestedOrgId,
       jugadorId,
     });
+    const rawMsg = (rpcErr.message ?? "").toLowerCase();
+    const isRawSqlConstraint =
+      rpcErr.code === "23503" ||
+      rawMsg.includes("violates foreign key constraint") ||
+      rawMsg.includes("update or delete on table");
     throw new Error(
-      formatSupabaseErrorMessage(rpcErr, "No se pudo eliminar el jugador.")
+      isRawSqlConstraint
+        ? "No se pudo completar la baja del jugador por una referencia activa en el servidor. Intenta nuevamente o contacta soporte."
+        : formatSupabaseErrorMessage(rpcErr, "No se pudo eliminar el jugador.")
     );
   }
 
