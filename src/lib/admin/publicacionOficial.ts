@@ -1,8 +1,10 @@
 export interface PublicacionOficialEstado {
   rivieraId: string | null;
+  officialPlayerKey?: string | null;
   esCedido: boolean;
   publicadoGlobal: boolean;
   publicacionPropia: boolean;
+  perfilPublicadoId?: string | null;
   origenOrganizadorId: string | null;
   origenNombre: string | null;
   conflicto: boolean;
@@ -298,10 +300,100 @@ export function classifyJugadorForPublication(
   };
 }
 
+export function getOfficialIdentityKey(
+  j: PublicacionSeleccionJugadorInput
+): string {
+  const key =
+    j.publicacion.officialPlayerKey?.trim() ||
+    j.publicacion.rivieraId?.trim() ||
+    j.publicacion.perfilPublicadoId?.trim() ||
+    j.id;
+  return key.toLowerCase();
+}
+
+export interface RetiroPermisoResolucion {
+  canRetirar: boolean;
+  targetOrganizadorId: string;
+  targetJugadorId: string;
+  motivo: string;
+}
+
+export function resolveRetiroPublicacionOficial(
+  j: PublicacionSeleccionJugadorInput,
+  organizadorId: string
+): RetiroPermisoResolucion {
+  const pub = j.publicacion;
+  if (j.estado === "archivado") {
+    return {
+      canRetirar: false,
+      targetOrganizadorId: organizadorId,
+      targetJugadorId: j.id,
+      motivo: "El jugador está archivado.",
+    };
+  }
+  if (pub.conflicto) {
+    return {
+      canRetirar: false,
+      targetOrganizadorId: organizadorId,
+      targetJugadorId: j.id,
+      motivo:
+        pub.motivoBloqueo ??
+        "Conflicto de identidad: no se puede retirar automáticamente.",
+    };
+  }
+  if (!pub.publicadoGlobal) {
+    return {
+      canRetirar: false,
+      targetOrganizadorId: organizadorId,
+      targetJugadorId: j.id,
+      motivo: "No está publicado en el sitio oficial.",
+    };
+  }
+  if (pub.puedeRetirar) {
+    return {
+      canRetirar: true,
+      targetOrganizadorId: organizadorId,
+      targetJugadorId: j.id,
+      motivo: "Se retirará del sitio oficial.",
+    };
+  }
+  if (
+    pub.esCedido &&
+    pub.perfilPublicadoId &&
+    pub.origenOrganizadorId
+  ) {
+    return {
+      canRetirar: true,
+      targetOrganizadorId: pub.origenOrganizadorId,
+      targetJugadorId: pub.perfilPublicadoId,
+      motivo: pub.origenNombre
+        ? `Se retirará su identidad oficial (origen: ${pub.origenNombre}).`
+        : "Se retirará su identidad oficial.",
+    };
+  }
+  return {
+    canRetirar: false,
+    targetOrganizadorId: organizadorId,
+    targetJugadorId: j.id,
+    motivo:
+      pub.motivoBloqueo ?? "No tienes permiso para retirar esta publicación.",
+  };
+}
+
 export function isElegibleParaPublicar(
   j: PublicacionSeleccionJugadorInput
 ): boolean {
   return classifyJugadorForPublication(j).categoria === "elegible";
+}
+
+export function isAccionableEnModoPublicacion(
+  j: PublicacionSeleccionJugadorInput,
+  organizadorId: string
+): boolean {
+  return (
+    isElegibleParaPublicar(j) ||
+    resolveRetiroPublicacionOficial(j, organizadorId).canRetirar
+  );
 }
 
 export function classifySelectedForPublication(
@@ -313,9 +405,14 @@ export function classifySelectedForPublication(
   const elegibles: PublicacionSeleccionItem[] = [];
   const yaPublicados: PublicacionSeleccionItem[] = [];
   const noElegibles: PublicacionSeleccionItem[] = [];
+  const seenIdentityKeys = new Set<string>();
 
   for (const j of jugadores) {
     if (!selectedIds.has(j.id)) continue;
+
+    const identityKey = getOfficialIdentityKey(j);
+    if (seenIdentityKeys.has(identityKey)) continue;
+    seenIdentityKeys.add(identityKey);
 
     const item = classifyJugadorForPublication(j, !visibleIds.has(j.id));
 
@@ -332,6 +429,206 @@ export function classifySelectedForPublication(
     noElegibles,
     fueraDeFiltroCount: items.filter((i) => i.fueraDeFiltro).length,
     canConfirm: elegibles.length > 0,
+  };
+}
+
+export interface RetiroSeleccionItem {
+  identityKey: string;
+  jugadorId: string;
+  rowIds: string[];
+  targetOrganizadorId: string;
+  targetJugadorId: string;
+  nombre: string;
+  rivieraId: string | null;
+  esCedido: boolean;
+  origenNombre: string | null;
+  fueraDeFiltro: boolean;
+  motivo: string;
+}
+
+export interface RetiroSeleccionPlan {
+  retirables: RetiroSeleccionItem[];
+  omitidosCount: number;
+  fueraDeFiltroCount: number;
+  canConfirm: boolean;
+}
+
+export function classifySelectedForUnpublication(
+  jugadores: readonly PublicacionSeleccionJugadorInput[],
+  selectedIds: ReadonlySet<string>,
+  visibleIds: ReadonlySet<string>,
+  organizadorId: string
+): RetiroSeleccionPlan {
+  const retirables: RetiroSeleccionItem[] = [];
+  const byIdentity = new Map<string, RetiroSeleccionItem>();
+  let omitidosCount = 0;
+
+  for (const j of jugadores) {
+    if (!selectedIds.has(j.id)) continue;
+
+    const resolucion = resolveRetiroPublicacionOficial(j, organizadorId);
+    if (!resolucion.canRetirar) {
+      omitidosCount += 1;
+      continue;
+    }
+
+    const identityKey = getOfficialIdentityKey(j);
+    const existing = byIdentity.get(identityKey);
+    if (existing) {
+      existing.rowIds.push(j.id);
+      if (!visibleIds.has(j.id)) {
+        existing.fueraDeFiltro = true;
+      }
+      continue;
+    }
+
+    const item: RetiroSeleccionItem = {
+      identityKey,
+      jugadorId: j.id,
+      rowIds: [j.id],
+      targetOrganizadorId: resolucion.targetOrganizadorId,
+      targetJugadorId: resolucion.targetJugadorId,
+      nombre: j.nombre,
+      rivieraId: j.publicacion.rivieraId,
+      esCedido: j.publicacion.esCedido,
+      origenNombre: j.publicacion.origenNombre,
+      fueraDeFiltro: !visibleIds.has(j.id),
+      motivo: resolucion.motivo,
+    };
+    byIdentity.set(identityKey, item);
+    retirables.push(item);
+  }
+
+  return {
+    retirables,
+    omitidosCount,
+    fueraDeFiltroCount: retirables.filter((i) => i.fueraDeFiltro).length,
+    canConfirm: retirables.length > 0,
+  };
+}
+
+export interface RetiroLoteIntento {
+  item: RetiroSeleccionItem;
+  result?: PublicacionOficialResult | null;
+  errorMessage?: string;
+  lostResponse?: boolean;
+}
+
+export interface RetiroLoteYaRetirado {
+  jugadorId: string;
+  nombre: string;
+  rivieraId: string | null;
+}
+
+export interface RetiroLoteResumen {
+  retirados: number;
+  omitidos: number;
+  yaRetiradosEnServidor: RetiroLoteYaRetirado[];
+  fallidos: PublicacionLoteFallo[];
+  reintentablesIds: string[];
+  verificadoTrasPerdidaRespuesta: boolean;
+}
+
+export function reconcileRetiroPublicacionLote(
+  intentos: readonly RetiroLoteIntento[],
+  refreshedJugadores: readonly PublicacionSeleccionJugadorInput[],
+  organizadorId: string
+): RetiroLoteResumen {
+  const byId = new Map<string, PublicacionSeleccionJugadorInput>();
+  for (const j of refreshedJugadores) {
+    byId.set(j.id, j);
+  }
+
+  let retirados = 0;
+  let omitidos = 0;
+  const yaRetiradosEnServidor: RetiroLoteYaRetirado[] = [];
+  const fallidos: PublicacionLoteFallo[] = [];
+  const reintentablesIds: string[] = [];
+  let verificadoTrasPerdidaRespuesta = false;
+
+  for (const intento of intentos) {
+    const { item, result, errorMessage, lostResponse } = intento;
+    const latest = byId.get(item.jugadorId);
+
+    if (lostResponse || errorMessage) {
+      verificadoTrasPerdidaRespuesta = true;
+      if (latest && !latest.publicacion.publicadoGlobal) {
+        retirados += 1;
+        continue;
+      }
+      const latestCanRetry = latest
+        ? resolveRetiroPublicacionOficial(latest, organizadorId).canRetirar
+        : true;
+      const motivo =
+        !latestCanRetry && latest?.publicacion.motivoBloqueo
+          ? latest.publicacion.motivoBloqueo
+          : errorMessage ||
+            "No se recibió confirmación del servidor. Estado verificado: sigue publicado.";
+      fallidos.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+        motivo,
+        retryable: latestCanRetry,
+      });
+      if (latestCanRetry) reintentablesIds.push(...item.rowIds);
+      continue;
+    }
+
+    if (!result) {
+      if (latest && !latest.publicacion.publicadoGlobal) {
+        retirados += 1;
+      } else {
+        fallidos.push({
+          jugadorId: item.jugadorId,
+          nombre: item.nombre,
+          rivieraId: item.rivieraId,
+          motivo: "El servidor no devolvió el estado tras intentar retirar.",
+          retryable: true,
+        });
+        reintentablesIds.push(...item.rowIds);
+      }
+      continue;
+    }
+
+    if (result.code === "retirado") {
+      retirados += 1;
+    } else if (
+      result.code === "sin_cambio" ||
+      (latest && !latest.publicacion.publicadoGlobal)
+    ) {
+      omitidos += 1;
+      yaRetiradosEnServidor.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+      });
+    } else {
+      const motivo =
+        result.code === "no_autorizado"
+          ? "Sin permiso para retirar esta publicación oficial."
+          : result.code === "conflicto"
+            ? "Conflicto de identidad: no se pudo retirar."
+            : result.code === "ya_publicado"
+              ? "No se pudo retirar desde esta cuenta: la publicación sigue activa en su club de origen."
+              : mensajePublicacionIndividual(item.nombre, result);
+      fallidos.push({
+        jugadorId: item.jugadorId,
+        nombre: item.nombre,
+        rivieraId: item.rivieraId,
+        motivo,
+        retryable: false,
+      });
+    }
+  }
+
+  return {
+    retirados,
+    omitidos,
+    yaRetiradosEnServidor,
+    fallidos,
+    reintentablesIds,
+    verificadoTrasPerdidaRespuesta,
   };
 }
 

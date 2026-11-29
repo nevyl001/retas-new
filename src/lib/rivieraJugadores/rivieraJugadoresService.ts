@@ -50,10 +50,7 @@ import {
 } from "./rankingPosition";
 import { resolveOfficialGlobalPuntos } from "./rivieraOfficialActivity";
 import { enrichJugadoresOrganizerScopedStats } from "./organizerScopedStats";
-import {
-  registerJugadorImportBlocklist,
-  isJugadorImportBlocked,
-} from "./jugadorImportBlocklist";
+import { isJugadorImportBlocked } from "./jugadorImportBlocklist";
 import { canDeleteGlobalPlayer } from "./playerMembership";
 import { formatSupabaseErrorMessage } from "./supabaseErrorMessage";
 import { computeJugadorStatsFromParticipaciones } from "./rebuildJugadorStats";
@@ -2711,7 +2708,7 @@ export async function deleteRivieraJugador(
   if (grantMeta) {
     throw new Error(
       "Este jugador está vinculado a tu club por Riviera ID o acceso concedido. " +
-        "Usa «Quitar de mi club» — no se borra su historial global."
+        "Usa «Quitar de este club» — no se borra su historial global."
     );
   }
 
@@ -2769,13 +2766,13 @@ export async function deleteRivieraJugador(
 
   if (rpcErr && rpcMissing) {
     console.warn(
-      "[riviera-jugadores] delete_riviera_jugador RPC no disponible; usando fallback. Ejecuta supabase/delete-riviera-jugador.sql"
+      "[riviera-jugadores] delete_riviera_jugador RPC no disponible; usando baja lógica segura."
     );
   }
 
   const { data: row, error: fetchErr } = await supabase
     .from("riviera_jugadores")
-    .select("id, nombre, legacy_player_id, legacy_liga_jugador_id")
+    .select("id, organizador_id, nombre, estado")
     .eq("id", jugadorId)
     .eq("organizador_id", effectiveOrgId)
     .maybeSingle();
@@ -2795,84 +2792,32 @@ export async function deleteRivieraJugador(
   );
   if (!canDeleteGlobalPlayer(jugadorRow, effectiveOrgId)) {
     throw new Error(
-      "Solo el club de registro puede eliminar este jugador globalmente. " +
-        "Para quitarlo de tu club usa «Quitar de mi club»."
+      "Solo el club de registro puede eliminar este jugador. " +
+        "Para quitarlo de tu club usa «Quitar de este club»."
     );
   }
 
-  const { data: participaciones } = await supabase
-    .from("jugador_participaciones")
-    .select("id")
-    .eq("jugador_id", jugadorId);
-
-  for (const part of participaciones ?? []) {
-    const partId = String((part as { id: string }).id);
-    await supabase.rpc("reverse_riviera_official_ledger_for_participacion", {
-      p_participacion_id: partId,
-    });
-  }
-
-  const { error: partErr } = await supabase
-    .from("jugador_participaciones")
-    .delete()
-    .eq("jugador_id", jugadorId);
-  if (partErr && !isMissingTableError(partErr)) {
-    throw new Error(
-      partErr.message.includes("409") || partErr.code === "23503"
-        ? "No se pudo eliminar el historial (ranking oficial enlazado). Ejecuta supabase/delete-riviera-jugador.sql en Supabase."
-        : partErr.message
-    );
-  }
-
-  const { error: ratingErr } = await supabase
-    .from("rating_historial")
-    .delete()
-    .eq("jugador_id", jugadorId);
-  if (ratingErr && !isMissingTableError(ratingErr)) throw ratingErr;
-
-  const { error: statsErr } = await supabase
-    .from("jugador_stats")
-    .delete()
-    .eq("jugador_id", jugadorId);
-  if (statsErr && !isMissingTableError(statsErr)) throw statsErr;
-
-  const ligaJugadorId = (row.legacy_liga_jugador_id as string | null)?.trim();
-  if (ligaJugadorId) {
-    const { error: ligaErr } = await supabase
-      .from("liga_inscripciones")
-      .delete()
-      .eq("jugador_id", ligaJugadorId);
-    if (ligaErr && !isMissingTableError(ligaErr)) throw ligaErr;
-
-    const { error: inactivoErr } = await supabase
-      .from("liga_jugadores")
-      .update({ estado: "inactivo" })
-      .eq("id", ligaJugadorId)
+  if (row.estado !== "archivado") {
+    const { error: archiveErr } = await supabase
+      .from("riviera_jugadores")
+      .update({
+        estado: "archivado",
+        visible_publico: false,
+      })
+      .eq("id", jugadorId)
       .eq("organizador_id", effectiveOrgId);
-    if (inactivoErr && !isMissingTableError(inactivoErr)) throw inactivoErr;
-  }
 
-  await registerJugadorImportBlocklist(effectiveOrgId, {
-    nombre: String(row.nombre ?? ""),
-    legacyPlayerId: (row.legacy_player_id as string | null) ?? null,
-    legacyLigaJugadorId: ligaJugadorId ?? null,
-  });
-
-  const { error: delErr } = await supabase
-    .from("riviera_jugadores")
-    .delete()
-    .eq("id", jugadorId)
-    .eq("organizador_id", effectiveOrgId);
-
-  if (delErr) {
-    if (isMissingTableError(delErr)) {
-      throw new Error("No se pudo eliminar el jugador del registro.");
+    if (archiveErr) {
+      if (isMissingTableError(archiveErr)) {
+        throw new Error("No se pudo eliminar el jugador del registro.");
+      }
+      throw new Error(
+        formatSupabaseErrorMessage(
+          archiveErr,
+          "No se pudo eliminar el jugador."
+        )
+      );
     }
-    throw new Error(
-      delErr.message.includes("409") || delErr.code === "23503"
-        ? "No se pudo eliminar el jugador (perfil oficial o duelos enlazados). Ejecuta supabase/delete-riviera-jugador.sql en Supabase."
-        : delErr.message
-    );
   }
   invalidatePlayersPool(effectiveOrgId);
   invalidateCareerIdentityCacheForPlayer(jugadorId);

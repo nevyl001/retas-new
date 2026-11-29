@@ -103,6 +103,7 @@ export const JugadorCard: React.FC<JugadorCardProps> = ({
                 className="rj-card__menu-item"
                 onClick={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.closest("details")?.removeAttribute("open");
                   onAjustePuntos();
                 }}
               >
@@ -117,11 +118,12 @@ export const JugadorCard: React.FC<JugadorCardProps> = ({
                 disabled={deleting}
                 onClick={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.closest("details")?.removeAttribute("open");
                   onRemoveFromClub();
                 }}
               >
                 <TablerIcon name="trash" size={16} />
-                Quitar de mi club
+                Quitar de este club
               </button>
             ) : canDelete ? (
               <button
@@ -130,6 +132,7 @@ export const JugadorCard: React.FC<JugadorCardProps> = ({
                 disabled={deleting}
                 onClick={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.closest("details")?.removeAttribute("open");
                   onDelete();
                 }}
               >

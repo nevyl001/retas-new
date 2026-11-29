@@ -166,9 +166,15 @@ function isMissingRpcError(error: { code?: string; message?: string } | null): b
 function asPublicacionEstado(raw: Record<string, unknown>): PublicacionOficialEstado {
   return {
     rivieraId: raw.riviera_id ? String(raw.riviera_id) : null,
+    officialPlayerKey: raw.official_player_key
+      ? String(raw.official_player_key)
+      : null,
     esCedido: raw.es_cedido === true,
     publicadoGlobal: raw.publicado_global === true,
     publicacionPropia: raw.publicacion_propia === true,
+    perfilPublicadoId: raw.perfil_publicado_id
+      ? String(raw.perfil_publicado_id)
+      : null,
     origenOrganizadorId: raw.origen_organizador_id
       ? String(raw.origen_organizador_id)
       : null,

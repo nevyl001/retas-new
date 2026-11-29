@@ -577,11 +577,13 @@
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.account-controls__mode-btn:hover:not(:disabled) {
+.account-controls__mode-btn:hover:not(:disabled):not(.account-controls__mode-btn--active) {
+  background: rgba(255, 255, 255, 0.06);
   color: #f4f4f5;
 }
 
-.account-controls__mode-btn--active {
+.account-controls__mode-btn--active,
+.account-controls__mode-btn--active:hover:not(:disabled) {
   background: #ffffff;
   color: #09090b;
 }
@@ -623,6 +625,23 @@
 
 .account-controls__player--publish-locked .account-controls__player-select input {
   cursor: not-allowed;
+}
+
+.account-controls__btn--unpublish {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.account-controls__btn--unpublish:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fef3c7;
+}
+
+.account-controls__publish-list-item--unpublish {
+  border-color: rgba(245, 158, 11, 0.26);
 }
 
 @media (max-width: 640px) {

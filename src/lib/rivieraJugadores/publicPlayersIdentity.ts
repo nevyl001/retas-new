@@ -220,7 +220,6 @@ async function fetchHostOrgRivieraRowsByLegacy(
       "id, legacy_player_id, nombre, slug, foto_url, rating, nivel, categoria, mano_dominante, en_cancha, pais_codigo, edad"
     )
     .eq("organizador_id", organizadorId.trim())
-    .eq("estado", "activo")
     .in("legacy_player_id", ids);
 
   if (error) {
@@ -241,7 +240,6 @@ async function fetchHostOrgRivieraRowsByLegacy(
         "id, legacy_player_id, nombre, slug, foto_url, rating, nivel, categoria, mano_dominante, en_cancha, pais_codigo, edad"
       )
       .eq("organizador_id", organizadorId.trim())
-      .eq("estado", "activo")
       .in("id", stillMissing);
 
     if (!byIdErr && byId?.length) {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClubExperience } from "../../club-experience";
 import { navigateToAppHome } from "../../lib/appRouting";
 import { useUser } from "../../contexts/UserContext";
@@ -37,6 +37,10 @@ import { JugadorAjustePuntosModal } from "./JugadorAjustePuntosModal";
 import { LoadingProgressHint } from "../ui/LoadingProgressHint";
 import { Button } from "../ui";
 import { JugadorCard } from "./JugadorCard";
+import {
+  EliminarJugadorModal,
+  type EliminarJugadorModalMode,
+} from "./EliminarJugadorModal";
 import { NuevoJugadorModal } from "./NuevoJugadorModal";
 import { navigateJugadorFicha } from "./jugadoresNav";
 import { AgregarJugadorExistenteModal } from "./AgregarJugadorExistenteModal";
@@ -69,6 +73,12 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
   const [error, setError] = useState<string | null>(null);
   const [backfilling, setBackfilling] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteAction, setPendingDeleteAction] = useState<{
+    jugador: RivieraJugadorWithStats;
+    mode: EliminarJugadorModalMode;
+  } | null>(null);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
+  const confirmingDeleteRef = useRef(false);
   const [visibleCount, setVisibleCount] = useState(JUGADORES_PAGE_SIZE);
 
   const load = useCallback(async () => {
@@ -135,57 +145,69 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
 
   const pct = (j: RivieraJugadorWithStats) => jugadorListaPctVictoriasDisplay(j);
 
-  const handleDeleteJugador = async (j: RivieraJugadorWithStats) => {
-    const contextUserId = user?.id ?? null;
-    const { data: authData } = await supabase.auth.getUser();
-    const sessionAuthUid = authData.user?.id ?? null;
-
-    // La RPC exige p_organizador_id = auth.uid(). Usar siempre la sesión.
-    const orgId = sessionAuthUid ?? contextUserId;
-    if (!orgId || !canDeleteGlobalPlayer(j, orgId)) {
-      if (sessionAuthUid && j.organizador_id !== sessionAuthUid) {
-        window.alert(
-          "No puedes eliminar este jugador: tu sesión no es el club de origen."
-        );
-      }
-      return;
-    }
-    const ok = window.confirm(
-      `¿Eliminar a «${j.nombre}» del registro?\n\nSe borrarán su historial, puntos y estadísticas en tu club. Esta acción no se puede deshacer.`
-    );
-    if (!ok) return;
-    setDeletingId(j.id);
-    setError(null);
-    try {
-      await deleteRivieraJugador(orgId, j.id);
-      await load();
-    } catch (e) {
-      const msg =
-        e instanceof Error ? e.message : "No se pudo eliminar el jugador.";
-      console.error("[jugadores-lista] deleteRivieraJugador failed:", e);
-      setError(msg);
-      window.alert(msg);
-    } finally {
-      setDeletingId(null);
-    }
+  const openDeleteJugadorModal = (j: RivieraJugadorWithStats) => {
+    setDeleteModalError(null);
+    setPendingDeleteAction({ jugador: j, mode: "delete" });
   };
 
-  const handleLeaveFromClub = async (j: RivieraJugadorWithStats) => {
+  const openLeaveFromClubModal = (j: RivieraJugadorWithStats) => {
     const orgId = organizadorId ?? user?.id;
     if (!orgId || !canRemovePlayerFromCurrentClub(j, orgId)) return;
-    const ok = window.confirm(
-      `¿Quitar a «${j.nombre}» de tu club?\n\nEsto solo quitará al jugador de tu club. Su Riviera ID, historial y resultados se conservarán.`
-    );
-    if (!ok) return;
+    setDeleteModalError(null);
+    setPendingDeleteAction({ jugador: j, mode: "remove" });
+  };
+
+  const handleCloseDeleteModal = () => {
+    if (confirmingDeleteRef.current) return;
+    setPendingDeleteAction(null);
+    setDeleteModalError(null);
+  };
+
+  const handleConfirmDeleteAction = async () => {
+    if (!pendingDeleteAction || confirmingDeleteRef.current) return;
+    const { jugador: j, mode } = pendingDeleteAction;
+
+    confirmingDeleteRef.current = true;
     setDeletingId(j.id);
+    setDeleteModalError(null);
     setError(null);
     try {
-      await removePlayerFromCurrentClub(j.id);
-      await syncLegacyPlayersFromRivieraRegistry(orgId);
+      if (mode === "remove") {
+        const orgId = organizadorId ?? user?.id;
+        if (!orgId || !canRemovePlayerFromCurrentClub(j, orgId)) {
+          throw new Error("No tienes permiso para quitar este jugador de este club.");
+        }
+        await removePlayerFromCurrentClub(j.id);
+        await syncLegacyPlayersFromRivieraRegistry(orgId);
+        await load();
+        setPendingDeleteAction(null);
+        return;
+      }
+
+      const contextUserId = user?.id ?? null;
+      const { data: authData } = await supabase.auth.getUser();
+      const sessionAuthUid = authData.user?.id ?? null;
+      const orgId = sessionAuthUid ?? contextUserId;
+      if (!orgId || !canDeleteGlobalPlayer(j, orgId)) {
+        throw new Error(
+          "No tienes permiso para eliminar este jugador desde esta sesión."
+        );
+      }
+
+      await deleteRivieraJugador(orgId, j.id);
       await load();
+      setPendingDeleteAction(null);
     } catch (e) {
-      setError(mapPlayerMembershipUiError(e));
+      const msg =
+        mode === "remove"
+          ? mapPlayerMembershipUiError(e)
+          : e instanceof Error
+            ? e.message
+            : "No se pudo eliminar el jugador.";
+      console.error("[jugadores-lista] baja/retiro failed:", e);
+      setDeleteModalError(msg);
     } finally {
+      confirmingDeleteRef.current = false;
       setDeletingId(null);
     }
   };
@@ -392,8 +414,8 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
                   canDelete={canDelete}
                   deleting={deletingId === j.id}
                   onAjustePuntos={() => setAjusteJugador(j)}
-                  onRemoveFromClub={() => void handleLeaveFromClub(j)}
-                  onDelete={() => void handleDeleteJugador(j)}
+                  onRemoveFromClub={() => openLeaveFromClubModal(j)}
+                  onDelete={() => openDeleteJugadorModal(j)}
                 />
               </div>
             );
@@ -468,6 +490,32 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
           onSaved={load}
         />
       )}
+
+      <EliminarJugadorModal
+        open={pendingDeleteAction !== null}
+        mode={pendingDeleteAction?.mode ?? "delete"}
+        jugadorNombre={pendingDeleteAction?.jugador.nombre ?? ""}
+        clubNombre={
+          (
+            user?.user_metadata as
+              | { name?: string; full_name?: string }
+              | undefined
+          )?.name?.trim() ||
+          (
+            user?.user_metadata as
+              | { name?: string; full_name?: string }
+              | undefined
+          )?.full_name?.trim() ||
+          "este club"
+        }
+        submitting={
+          pendingDeleteAction !== null &&
+          deletingId === pendingDeleteAction.jugador.id
+        }
+        error={deleteModalError}
+        onCancel={handleCloseDeleteModal}
+        onConfirm={() => void handleConfirmDeleteAction()}
+      />
     </div>
   );
 };
