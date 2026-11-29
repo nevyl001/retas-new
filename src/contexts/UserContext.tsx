@@ -242,11 +242,12 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
               nextSession.user.user_metadata?.name
             );
 
-            const atAppHome =
-              typeof window !== "undefined" &&
-              normalizeAppPathname(window.location.pathname) === "/";
+            const adminPath =
+              typeof window !== "undefined"
+                ? normalizeAppPathname(window.location.pathname)
+                : "/";
             if (
-              atAppHome &&
+              (adminPath === "/" || adminPath === "/login") &&
               (event === "SIGNED_IN" || event === "init")
             ) {
               navigateToAdminDashboard();

@@ -10,7 +10,12 @@ import {
 } from "../club-experience/manifestResolver";
 import { RIVIERA_DEFAULT_MANIFEST } from "../club-experience/manifests/riviera-default";
 import { RIVIERA_PRODUCT_NAME } from "../club-experience/motherBrand";
-import type { BrandManifest } from "../club-experience/types";
+import {
+  findOrganizerClubBinding,
+  upsertRuntimeOrganizerClubBinding,
+} from "../club-experience/organizerBindingResolver";
+import type { BrandManifest, ClubBrandingKey } from "../club-experience/types";
+import { readClubExperienceCache } from "./organizerResolver";
 import {
   clearOrganizerDisplayNameCache,
   getCachedOrganizerDisplayName,
@@ -163,6 +168,22 @@ export function resolveBrandingSync(
   organizadorId: string | null | undefined
 ): TenantBranding {
   const orgId = normalizeOrganizadorId(organizadorId);
+  if (orgId && !findOrganizerClubBinding(orgId)) {
+    const cached = readClubExperienceCache();
+    if (
+      cached &&
+      normalizeOrganizadorId(cached.organizadorId) === orgId &&
+      cached.brandingKey &&
+      cached.brandingKey !== "riviera"
+    ) {
+      upsertRuntimeOrganizerClubBinding({
+        organizadorId: orgId,
+        brandingKey: cached.brandingKey as ClubBrandingKey,
+        active: true,
+        premiumBrandingEnabled: true,
+      });
+    }
+  }
   const manifest = resolveClubManifest(orgId);
   const isClubBranded = isClubBrandedOrganizer(orgId);
 
