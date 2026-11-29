@@ -23,7 +23,8 @@ export type HistorialModalidadId =
   | "round_robin"
   | "reta_equipos"
   | "americano"
-  | "dual_meet";
+  | "dual_meet"
+  | "ajuste_manual";
 
 export interface HistorialItemView {
   id: string;
@@ -40,6 +41,7 @@ export interface HistorialItemView {
   puntos?: number;
   esCampeon: boolean;
   esSubcampeon: boolean;
+  esAjusteManual?: boolean;
   tipoEvento: JugadorTipoEvento;
 }
 
@@ -52,6 +54,7 @@ const MODALIDAD_ICONS: Record<HistorialModalidadId, string> = {
   reta_equipos: "👥",
   americano: "🎾",
   dual_meet: "🤝",
+  ajuste_manual: "±",
 };
 
 function metaStr(meta: Record<string, unknown>, key: string): string | undefined {
@@ -109,6 +112,10 @@ function isRetaParticipacion(row: JugadorParticipacion): boolean {
 export function resolveModalidadFromParticipacion(
   row: JugadorParticipacion
 ): { id: HistorialModalidadId; label: string } {
+  if (isParticipacionAjusteManual(row)) {
+    return { id: "ajuste_manual", label: "Ajuste de puntos" };
+  }
+
   const meta = row.metadata ?? {};
   const explicit = metaStr(meta, "modalidad");
 
@@ -396,12 +403,12 @@ export function participacionToHistorialItem(
   if ((meta.romc_global === true || meta.romc_cross_club === true) && sourceClub) {
     detalleParts.push(sourceClub);
   }
-  if (row.tipo_evento === "liga" && ligaNombre) {
+  if (!esAjusteManual && row.tipo_evento === "liga" && ligaNombre) {
     detalleParts.push(
       jornadaNum ? `${ligaNombre} · Jornada ${jornadaNum}` : ligaNombre
     );
   }
-  if (balanceLabel) detalleParts.push(balanceLabel);
+  if (!esAjusteManual && balanceLabel) detalleParts.push(balanceLabel);
   const detalle =
     detalleParts.length > 0 ? detalleParts.join(" · ") : undefined;
 
@@ -418,6 +425,7 @@ export function participacionToHistorialItem(
     detalle,
     categoriaLabel,
     eventoDescripcion,
+    esAjusteManual,
     balanceLabel,
     puntos:
       esAjusteManual || row.puntos_obtenidos > 0

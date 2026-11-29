@@ -68,7 +68,7 @@ export const JugadorHistorialList: React.FC<JugadorHistorialListProps> = ({
             <span>Subcampeonatos</span>
           </div>
           <div className="rj-historial-resumen__item">
-            <strong>{items.length}</strong>
+            <strong>{items.filter((it) => !it.esAjusteManual).length}</strong>
             <span>Eventos</span>
           </div>
         </div>
@@ -82,40 +82,68 @@ export const JugadorHistorialList: React.FC<JugadorHistorialListProps> = ({
             </div>
             <div className="rj-historial-timeline__body">
               {variant === "public" ? (
-                <>
-                  <span
-                    className={`rj-historial-timeline__lugar${
-                      it.esCampeon
-                        ? " rj-historial-timeline__lugar--gold"
-                        : it.esSubcampeon
-                          ? " rj-historial-timeline__lugar--silver"
-                          : ""
-                    }`}
-                  >
-                    {it.lugarLabel}
-                  </span>
-                  <p className="rj-historial-timeline__evento">{it.eventoNombre}</p>
-                  <span className="rj-historial-timeline__modalidad">
-                    {it.modalidadLabel}
-                  </span>
-                  {it.eventoDescripcion && (
-                    <p className="rj-historial-timeline__desc">{it.eventoDescripcion}</p>
-                  )}
-                  {it.detalle && (
-                    <p className="rj-historial-timeline__detalle">{it.detalle}</p>
-                  )}
-                  <p className="rj-historial-timeline__fecha">
-                    <span className="rj-historial-timeline__fecha-text">
-                      {formatHistorialFecha(it.fecha)}
-                    </span>
-                    {it.puntos != null && it.puntos !== 0 && (
-                      <span className="rj-historial-timeline__pts">
-                        {it.puntos > 0 ? "+" : ""}
-                        {it.puntos.toLocaleString("es-MX")} pts
-                      </span>
+                it.esAjusteManual ? (
+                  <>
+                    <div className="rj-historial-timeline__ajuste-head">
+                      <p className="rj-historial-timeline__evento">
+                        {it.eventoNombre}
+                      </p>
+                      {it.puntos != null && it.puntos !== 0 && (
+                        <span className="rj-historial-timeline__pts">
+                          {it.puntos > 0 ? "+" : ""}
+                          {it.puntos.toLocaleString("es-MX")} pts
+                        </span>
+                      )}
+                    </div>
+                    {it.eventoDescripcion && (
+                      <p className="rj-historial-timeline__desc">
+                        Motivo: {it.eventoDescripcion}
+                      </p>
                     )}
-                  </p>
-                </>
+                    <p className="rj-historial-timeline__fecha">
+                      <span className="rj-historial-timeline__fecha-text">
+                        {[it.detalle, formatHistorialFecha(it.fecha)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className={`rj-historial-timeline__lugar${
+                        it.esCampeon
+                          ? " rj-historial-timeline__lugar--gold"
+                          : it.esSubcampeon
+                            ? " rj-historial-timeline__lugar--silver"
+                            : ""
+                      }`}
+                    >
+                      {it.lugarLabel}
+                    </span>
+                    <p className="rj-historial-timeline__evento">{it.eventoNombre}</p>
+                    <span className="rj-historial-timeline__modalidad">
+                      {it.modalidadLabel}
+                    </span>
+                    {it.eventoDescripcion && (
+                      <p className="rj-historial-timeline__desc">{it.eventoDescripcion}</p>
+                    )}
+                    {it.detalle && (
+                      <p className="rj-historial-timeline__detalle">{it.detalle}</p>
+                    )}
+                    <p className="rj-historial-timeline__fecha">
+                      <span className="rj-historial-timeline__fecha-text">
+                        {formatHistorialFecha(it.fecha)}
+                      </span>
+                      {it.puntos != null && it.puntos !== 0 && (
+                        <span className="rj-historial-timeline__pts">
+                          {it.puntos > 0 ? "+" : ""}
+                          {it.puntos.toLocaleString("es-MX")} pts
+                        </span>
+                      )}
+                    </p>
+                  </>
+                )
               ) : (
                 <>
                   <div className="rj-historial-timeline__head">

@@ -2129,3 +2129,15 @@
 .rj-autocomplete__item .rj-granted-badge {
   margin-top: 0;
 }
+
+.rj-historial-timeline__ajuste-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rj-historial-timeline__ajuste-head .rj-historial-timeline__pts {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

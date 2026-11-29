@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from "react";
 import type {
   JugadorParticipacion,
-  JugadorTipoEvento,
   RivieraJugadorCategoria,
 } from "../../lib/rivieraJugadores/types";
-import { filterParticipacionesHistorialVisible } from "../../lib/rivieraJugadores/historialDisplay";
+import {
+  filterParticipacionesHistorialVisible,
+  isParticipacionAjusteManual,
+} from "../../lib/rivieraJugadores/historialDisplay";
 import { JugadorHistorialList } from "./JugadorHistorialList";
 
 type HistorialTab = "todos" | "torneos" | "liga" | "americano" | "retas";
@@ -20,20 +22,21 @@ const HISTORIAL_TABS: { id: HistorialTab; label: string }[] = [
 const PAGE_SIZE = 6;
 
 function matchesHistorialTab(
-  tipo: JugadorTipoEvento,
+  row: JugadorParticipacion,
   tab: HistorialTab
 ): boolean {
+  if (tab === "todos") return true;
+  if (isParticipacionAjusteManual(row)) return false;
+
   switch (tab) {
-    case "todos":
-      return true;
     case "torneos":
-      return tipo === "torneo_express";
+      return row.tipo_evento === "torneo_express";
     case "liga":
-      return tipo === "liga";
+      return row.tipo_evento === "liga";
     case "americano":
-      return tipo === "americano";
+      return row.tipo_evento === "americano";
     case "retas":
-      return tipo === "reta" || tipo === "duelo_2v2";
+      return row.tipo_evento === "reta" || row.tipo_evento === "duelo_2v2";
     default:
       return true;
   }
@@ -78,6 +81,7 @@ export const JugadorPublicHistorial: React.FC<JugadorPublicHistorialProps> = ({
       retas: 0,
     };
     for (const row of visibleParticipaciones) {
+      if (isParticipacionAjusteManual(row)) continue;
       if (row.tipo_evento === "torneo_express") base.torneos += 1;
       if (row.tipo_evento === "liga") base.liga += 1;
       if (row.tipo_evento === "americano") base.americano += 1;
@@ -91,7 +95,7 @@ export const JugadorPublicHistorial: React.FC<JugadorPublicHistorialProps> = ({
   const filtered = useMemo(
     () =>
       visibleParticipaciones.filter((row) =>
-        matchesHistorialTab(row.tipo_evento, activeTab)
+        matchesHistorialTab(row, activeTab)
       ),
     [visibleParticipaciones, activeTab]
   );
