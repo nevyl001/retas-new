@@ -40,6 +40,8 @@ interface UserContextType {
   userProfile: UserProfile | null;
   session: Session | null;
   loading: boolean;
+  initError: string | null;
+  retrySessionInit: () => Promise<void>;
   isStudentOnly: boolean;
   isCoachOnly: boolean;
   signUp: (
@@ -93,6 +95,8 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
+  const [initAttempt, setInitAttempt] = useState(0);
   const userIdRef = useRef<string | null>(null);
   const applySessionGenerationRef = useRef(0);
 
@@ -292,19 +296,20 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
               nextSession.user.user_metadata?.name
             );
 
-            const atAppHome =
-              typeof window !== "undefined" &&
-              normalizeAppPathname(window.location.pathname) === "/";
-            const atStudentAccess =
-              typeof window !== "undefined" &&
-              normalizeAppPathname(window.location.pathname).startsWith("/coaching/acceso-alumno");
+            const normalizedPath =
+              typeof window !== "undefined"
+                ? normalizeAppPathname(window.location.pathname)
+                : "/";
+            const atAppHome = normalizedPath === "/";
+            const atLogin = normalizedPath === "/login";
+            const atStudentAccess = normalizedPath.startsWith("/coaching/acceso-alumno");
             const hasStudentActivationToken =
               typeof window !== "undefined" &&
               new URLSearchParams(window.location.search).has("token");
 
             if (
               isCoachOnly &&
-              atAppHome &&
+              (atAppHome || atLogin) &&
               (event === "SIGNED_IN" || event === "init")
             ) {
               window.history.replaceState({}, "", "/coaching/mi-espacio");
@@ -312,7 +317,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
               window.dispatchEvent(new Event(PATH_SYNC_EVENT));
             } else if (
               isStudentOnly &&
-              (atAppHome || (atStudentAccess && !hasStudentActivationToken)) &&
+              (atAppHome || atLogin || (atStudentAccess && !hasStudentActivationToken)) &&
               (event === "SIGNED_IN" || event === "init")
             ) {
               window.history.replaceState({}, "", "/coaching/mi-coaching");
@@ -349,15 +354,35 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
       }
     };
 
-    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
-      if (!isMounted) return;
-      void applySession(initialSession, "init");
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: initialSession }, error: sessionError }) => {
+        if (!isMounted) return;
+        if (sessionError) {
+          setInitError(
+            "No pudimos verificar tu sesión. Revisa tu conexión e intenta nuevamente."
+          );
+          endBrandingTransition("bootstrap");
+          setLoading(false);
+          return;
+        }
+        setInitError(null);
+        void applySession(initialSession, "init");
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setInitError(
+          "No pudimos inicializar AppRiviera. Revisa tu conexión e intenta nuevamente."
+        );
+        endBrandingTransition("bootstrap");
+        setLoading(false);
+      });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isMounted) return;
+      setInitError(null);
       void applySession(nextSession, event);
     });
 
@@ -365,7 +390,13 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchUserProfile]);
+  }, [fetchUserProfile, initAttempt]);
+
+  const retrySessionInit = useCallback(async () => {
+    setInitError(null);
+    setLoading(true);
+    setInitAttempt((n) => n + 1);
+  }, []);
 
   const signUp = async (_email: string, _password: string, _name: string) => {
     return {
@@ -488,6 +519,8 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     userProfile,
     session,
     loading,
+    initError,
+    retrySessionInit,
     isStudentOnly,
     isCoachOnly,
     signUp,

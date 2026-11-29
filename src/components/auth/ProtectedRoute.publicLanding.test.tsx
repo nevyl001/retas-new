@@ -1,16 +1,20 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { AuthPage } from "./AuthPage";
 
 let mockUser: { id: string } | null = null;
 let mockLoading = false;
+let mockInitError: string | null = null;
+const mockRetrySessionInit = jest.fn();
 
 jest.mock("../../contexts/UserContext", () => ({
   useUser: () => ({
     user: mockUser,
     loading: mockLoading,
+    initError: mockInitError,
+    retrySessionInit: mockRetrySessionInit,
     signIn: jest.fn(),
     signUp: jest.fn(),
     resetPassword: jest.fn(),
@@ -31,10 +35,12 @@ jest.mock("../../lib/supabaseClient", () => ({
   },
 }));
 
-describe("Public root vs /login routing and disabled self-registration", () => {
+describe("Public root vs /login routing, session restore, and disabled self-registration", () => {
   beforeEach(() => {
     mockUser = null;
     mockLoading = false;
+    mockInitError = null;
+    mockRetrySessionInit.mockClear();
     window.history.replaceState({}, "", "/");
   });
 
@@ -53,7 +59,35 @@ describe("Public root vs /login routing and disabled self-registration", () => {
     expect(screen.queryByText(/Crear cuenta/i)).not.toBeInTheDocument();
   });
 
-  it("renders login-only AuthPage at /login when unauthenticated, without signup CTA", () => {
+  it("shows visible 'Abriendo AppRiviera…' state while restoring session on /login", () => {
+    mockLoading = true;
+    window.history.replaceState({}, "", "/login");
+    render(
+      <ProtectedRoute>
+        <div>Private Panel</div>
+      </ProtectedRoute>
+    );
+
+    expect(screen.getByText("Abriendo AppRiviera…")).toBeInTheDocument();
+  });
+
+  it("shows an in-page retry button when session initialization fails on /login", () => {
+    mockInitError = "No pudimos verificar tu sesión.";
+    window.history.replaceState({}, "", "/login");
+    render(
+      <ProtectedRoute>
+        <div>Private Panel</div>
+      </ProtectedRoute>
+    );
+
+    expect(
+      screen.getByText("No pudimos verificar tu sesión.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(mockRetrySessionInit).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders login-only AuthPage at /login when unauthenticated (or after expired session), without signup CTA", () => {
     window.history.replaceState({}, "", "/login");
     render(
       <ProtectedRoute>
@@ -93,9 +127,9 @@ describe("Public root vs /login routing and disabled self-registration", () => {
     expect(screen.queryByText(/Crear cuenta/i)).not.toBeInTheDocument();
   });
 
-  it("renders private children when authenticated", () => {
+  it("renders private children immediately when authenticated on /login without black screen", () => {
     mockUser = { id: "org-1" };
-    window.history.replaceState({}, "", "/");
+    window.history.replaceState({}, "", "/login");
     render(
       <ProtectedRoute>
         <div>Private Panel</div>

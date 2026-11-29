@@ -173,33 +173,9 @@ function parsePublicAmericanoBoardTournamentId(pathname: string): string | null 
 }
 
 function AppContent() {
-  const { user, loading: authLoading, isStudentOnly } = useUser();
+  const { user, loading: authLoading, isStudentOnly, isCoachOnly } = useUser();
   const { isAdminLoggedIn, loading: adminLoading } = useAdmin();
   const appPathname = useSyncPathname();
-
-  useEffect(() => {
-    if (authLoading || !user) return;
-    const path = normalizeAppPathname(appPathname);
-    if (path === "/login") {
-      navigateAppTo(isStudentOnly ? "/coaching/mi-coaching" : "/");
-      return;
-    }
-    if (!isStudentOnly) return;
-    if (
-      path === "/" ||
-      path.startsWith("/reta/") ||
-      path.startsWith("/liga") ||
-      path.startsWith("/torneo-express") ||
-      path.startsWith("/duelo-2v2") ||
-      path.startsWith("/rewards") ||
-      (path.startsWith("/coaching") &&
-        !path.startsWith("/coaching/mi-coaching") &&
-        !path.startsWith("/coaching/alumno") &&
-        !path.startsWith("/coaching/acceso-alumno"))
-    ) {
-      navigateAppTo("/coaching/mi-coaching");
-    }
-  }, [authLoading, user, isStudentOnly, appPathname]);
 
   useEffect(() => {
     syncPwaInstallabilityForSession({
@@ -232,6 +208,41 @@ function AppContent() {
     }
     return resolveAppViewFromPath(currentPath);
   });
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    const path = normalizeAppPathname(appPathname);
+    if (path === "/login" || currentView === "login") {
+      const targetPath = isStudentOnly
+        ? "/coaching/mi-coaching"
+        : isCoachOnly
+          ? "/coaching/mi-espacio"
+          : "/";
+      const targetView: AppView =
+        isStudentOnly || isCoachOnly ? "coaching" : "main";
+      if (normalizeAppPathname(window.location.pathname) !== targetPath) {
+        window.history.replaceState({}, "", targetPath);
+        window.dispatchEvent(new Event(PATH_SYNC_EVENT));
+      }
+      setCurrentView(targetView);
+      return;
+    }
+    if (!isStudentOnly) return;
+    if (
+      path === "/" ||
+      path.startsWith("/reta/") ||
+      path.startsWith("/liga") ||
+      path.startsWith("/torneo-express") ||
+      path.startsWith("/duelo-2v2") ||
+      path.startsWith("/rewards") ||
+      (path.startsWith("/coaching") &&
+        !path.startsWith("/coaching/mi-coaching") &&
+        !path.startsWith("/coaching/alumno") &&
+        !path.startsWith("/coaching/acceso-alumno"))
+    ) {
+      navigateAppTo("/coaching/mi-coaching");
+    }
+  }, [authLoading, user, isStudentOnly, isCoachOnly, appPathname, currentView]);
 
   const [restoringRetaFromUrl, setRestoringRetaFromUrl] = useState(() =>
     Boolean(parseRetaIdFromPath(window.location.pathname))
@@ -456,6 +467,10 @@ function AppContent() {
       originalReplaceState.apply(window.history, args);
       setTimeout(checkCurrentPath, 0);
     };
+
+    // Sincronizar en montaje por si algún efecto anterior (p. ej. redirección desde /login)
+    // cambió la URL antes de registrar los listeners de historial.
+    checkCurrentPath();
 
     return () => {
       window.removeEventListener("popstate", handlePopState);
@@ -1022,6 +1037,15 @@ function AppContent() {
               <RetaAbiertaPublicPage key={retaAbiertaSlug} slug={retaAbiertaSlug} />
             </Suspense>
           </ErrorBoundary>
+        )}
+
+        {currentView === "login" && user && (
+          <div className="loading-container" role="status" aria-live="polite">
+            <div className="loading-spinner">
+              <div className="spinner" />
+              <p>Abriendo AppRiviera…</p>
+            </div>
+          </div>
         )}
 
         {currentView === "legal" && <PrivacidadTerminosPage />}

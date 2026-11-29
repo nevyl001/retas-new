@@ -40,7 +40,7 @@ function isPublicAppPath(pathname: string): boolean {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
-  const { user, loading } = useUser();
+  const { user, loading, initError, retrySessionInit } = useUser();
   const { isBrandingReady, isBrandingTransitioning } = useClubExperience();
   const currentPath = useSyncPathname();
 
@@ -64,10 +64,38 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 
   if (loading || isBrandingTransitioning || !isBrandingReady) {
     return (
-      <div className="loading-container">
+      <div className="loading-container" role="status" aria-live="polite">
         <div className="loading-spinner">
           <div className="spinner"></div>
-          <p>⏳ Cargando...</p>
+          <p>Abriendo AppRiviera…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user && initError && isLoginPath(currentPath)) {
+    return (
+      <div className="loading-container" role="alert">
+        <div className="loading-spinner">
+          <p>{initError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              void retrySessionInit();
+            }}
+            style={{
+              marginTop: 12,
+              padding: "10px 20px",
+              borderRadius: 8,
+              border: "none",
+              background: "#ffffff",
+              color: "#09090b",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Reintentar
+          </button>
         </div>
       </div>
     );
