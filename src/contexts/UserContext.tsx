@@ -367,31 +367,12 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     };
   }, [fetchUserProfile]);
 
-  const signUp = async (email: string, password: string, name: string) => {
-    try {
-      const redirectUrl = getAuthEmailRedirectUrl(
-        AUTH_CONFIG.EMAIL_CONFIRM_REDIRECT
-      );
-
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            name: name,
-          },
-          emailRedirectTo: redirectUrl,
-        },
-      });
-
-      if (error) {
-        return { error };
-      }
-
-      return { error: null };
-    } catch (error) {
-      return { error };
-    }
+  const signUp = async (_email: string, _password: string, _name: string) => {
+    return {
+      error: new Error(
+        "El registro público no está habilitado. Solo cuentas autorizadas pueden iniciar sesión."
+      ),
+    };
   };
 
   const signIn = async (email: string, password: string) => {

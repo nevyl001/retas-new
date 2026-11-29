@@ -1,8 +1,7 @@
-import React, { useState } from "react";
+import React from "react";
 import { ClubIdentity } from "../../club-experience";
 import { TablerIcon } from "../ui/TablerIcon";
 import { LoginForm } from "./LoginForm";
-import { RegisterForm } from "./RegisterForm";
 import { AppSiteFooter } from "../legal/AppSiteFooter";
 import "./AuthPage.css";
 
@@ -28,12 +27,6 @@ const AUTH_FEATURES = [
 ] as const;
 
 export const AuthPage: React.FC = () => {
-  const [isLoginMode, setIsLoginMode] = useState(true);
-
-  const toggleMode = () => {
-    setIsLoginMode(!isLoginMode);
-  };
-
   return (
     <div className="auth-page ro-surface-dark">
       <div className="auth-visual-panel">
@@ -84,11 +77,7 @@ export const AuthPage: React.FC = () => {
       <div className="auth-form-panel">
         <div className="auth-form-panel__stack">
           <div className="auth-form-panel__card-wrap">
-            {isLoginMode ? (
-              <LoginForm onToggleMode={toggleMode} />
-            ) : (
-              <RegisterForm onToggleMode={toggleMode} />
-            )}
+            <LoginForm />
           </div>
 
           <AppSiteFooter className="auth-page-foot" />

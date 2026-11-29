@@ -6,6 +6,7 @@ export const PATH_SYNC_EVENT = "riviera:pathname-sync";
 
 export type AppView =
   | "main"
+  | "login"
   | "winner"
   | "public"
   | "public-americano"
@@ -229,6 +230,7 @@ export function navigateToReta(tournamentId: string): void {
 export function resolveAppViewFromPath(pathname: string): AppView {
   const currentPath = normalizeAppPathname(pathname);
 
+  if (currentPath === "/login") return "login";
   if (currentPath === "/auth/callback") return "auth-callback";
   if (currentPath === "/auth/reset-password") return "auth-reset-password";
   if (currentPath === "/privacidad-terminos") return "legal";
@@ -308,6 +310,7 @@ export function pathRequiresUserSession(pathname: string): boolean {
   if (/^\/reta-abierta\/[^/]+/i.test(path)) return false;
   if (path === "/admin-login" || path === "/admin-dashboard") return false;
   if (path === "/admin/dev/player-debug") return false;
+  if (path === "/login") return false;
   if (path === "/auth/callback") return false;
   if (path === "/auth/reset-password") return false;
   if (path === "/privacidad-terminos") return false;

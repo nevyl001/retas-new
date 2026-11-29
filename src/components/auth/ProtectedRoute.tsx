@@ -10,14 +10,21 @@ import { isJugadoresPublicPath } from "../jugadores/JugadoresRouter";
 import { isLigaPublicPath } from "../liga/LigaRouter";
 import { isTorneoExpressPublicPath } from "../torneo-express/TorneoExpressRouter";
 import { isRetaAbiertaPublicPath } from "../../lib/retaAbierta/retaAbiertaService";
+import { useSyncPathname } from "../torneo-express/torneoExpressNav";
+import { PublicRivieraIdLanding } from "../public/PublicRivieraIdLanding";
 import { AuthPage } from "./AuthPage";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
 }
 
+function isLoginPath(pathname: string): boolean {
+  return normalizeAppPathname(pathname) === "/login";
+}
+
 function isPublicAppPath(pathname: string): boolean {
   const path = normalizeAppPathname(pathname);
+  if (isLoginPath(path)) return false;
   if (!pathRequiresUserSession(path)) return true;
   if (path.includes("/public/")) return true;
   if (isJugadoresPublicPath(path)) return true;
@@ -35,12 +42,13 @@ function isPublicAppPath(pathname: string): boolean {
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const { user, loading } = useUser();
   const { isBrandingReady, isBrandingTransitioning } = useClubExperience();
-  const currentPath =
-    typeof window !== "undefined" ? window.location.pathname : "";
+  const currentPath = useSyncPathname();
 
   useEffect(() => {
     if (loading || user || isBrandingTransitioning || !isBrandingReady) return;
-    if (!pathRequiresUserSession(normalizeAppPathname(currentPath))) return;
+    const normalized = normalizeAppPathname(currentPath);
+    if (isLoginPath(normalized)) return;
+    if (!pathRequiresUserSession(normalized)) return;
     resetProtectedPathToAppHome();
   }, [
     loading,
@@ -66,7 +74,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   }
 
   if (!user) {
-    return <AuthPage />;
+    if (isLoginPath(currentPath)) {
+      return <AuthPage />;
+    }
+    return <PublicRivieraIdLanding />;
   }
 
   return <>{children}</>;

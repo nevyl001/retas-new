@@ -178,8 +178,13 @@ function AppContent() {
   const appPathname = useSyncPathname();
 
   useEffect(() => {
-    if (authLoading || !user || !isStudentOnly) return;
+    if (authLoading || !user) return;
     const path = normalizeAppPathname(appPathname);
+    if (path === "/login") {
+      navigateAppTo(isStudentOnly ? "/coaching/mi-coaching" : "/");
+      return;
+    }
+    if (!isStudentOnly) return;
     if (
       path === "/" ||
       path.startsWith("/reta/") ||
@@ -951,6 +956,7 @@ function AppContent() {
       <ProtectedRoute>
         {/* Solo mostrar UserHeader cuando NO estemos en vista pública NI en admin */}
         {currentView !== "public" &&
+          currentView !== "login" &&
           currentView !== "public-americano" &&
           currentView !== "public-vista-publica-americano" &&
           !isTorneoExpressPublic &&

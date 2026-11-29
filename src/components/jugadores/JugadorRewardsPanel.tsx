@@ -705,13 +705,6 @@ function PlayerRewardsView({
               </div>
             </li>
           </ul>
-
-          <div className="rrw-compact-cta-wrap rrw-guest-action">
-            <a href="/login" className="rrw-compact-btn rrw-guest-btn">
-              <TablerIcon name="user-circle" size={15} />
-              Iniciar sesión para consultar tus puntos
-            </a>
-          </div>
         </div>
       </section>
     );

@@ -7,6 +7,7 @@ export function shouldKeepDocumentMotherBrand(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
 
   if (
+    path === "/login" ||
     path === "/auth/callback" ||
     path === "/auth/reset-password" ||
     path === "/admin-login" ||

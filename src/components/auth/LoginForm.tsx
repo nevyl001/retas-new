@@ -8,10 +8,10 @@ import { PasswordField } from "./PasswordField";
 import "./AuthForms.css";
 
 interface LoginFormProps {
-  onToggleMode: () => void;
+  onToggleMode?: () => void;
 }
 
-export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
+export const LoginForm: React.FC<LoginFormProps> = () => {
   const [showForgot, setShowForgot] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -118,15 +118,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
             </Button>
           </div>
         </form>
-
-        <footer className="auth-footer">
-          <p>
-            ¿Primera vez aquí?{" "}
-            <button type="button" onClick={onToggleMode} className="auth-toggle-btn">
-              Crear cuenta gratis
-            </button>
-          </p>
-        </footer>
       </div>
     </div>
   );
