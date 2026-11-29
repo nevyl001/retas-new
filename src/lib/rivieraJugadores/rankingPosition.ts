@@ -45,12 +45,12 @@ export function rankingPuntosClubLocal(
 ): number {
   const org = organizadorId?.trim();
   if (org) {
+    if (j.pointsBreakdown && j.pointsBreakdown.currentClubPoints != null) {
+      return j.pointsBreakdown.currentClubPoints;
+    }
     const career = careerResultFromJugador(j);
     if (career?.puntosByOrg.has(org)) {
       return career.puntosByOrg.get(org) ?? 0;
-    }
-    if (j.pointsBreakdown && j.pointsBreakdown.currentClubPoints != null) {
-      return j.pointsBreakdown.currentClubPoints;
     }
   }
   return jugadorPuntosLocales(j);

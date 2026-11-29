@@ -235,63 +235,32 @@ REVOKE ALL ON FUNCTION public.try_write_riviera_official_ledger(uuid) FROM PUBLI
 REVOKE EXECUTE ON FUNCTION public.try_write_riviera_official_ledger(uuid) FROM anon;
 GRANT EXECUTE ON FUNCTION public.try_write_riviera_official_ledger(uuid) TO authenticated;
 
--- ── 3) Reconciliación idempotente de ajustes manuales históricos faltantes ───
-CREATE OR REPLACE FUNCTION public.reconcile_manual_adjustments_official_ledger()
+-- ── 3) Reconciliación puntual por participacion_id (sin barrido global) ─────
+DROP FUNCTION IF EXISTS public.reconcile_manual_adjustments_official_ledger();
+
+CREATE OR REPLACE FUNCTION public.reconcile_manual_adjustment_participacion(
+  p_participacion_id uuid
+)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  v_row record;
-  v_res jsonb;
-  v_inserted integer := 0;
-  v_skipped integer := 0;
-  v_already integer := 0;
   v_role text := COALESCE(auth.role(), '');
 BEGIN
   IF v_role = 'anon' THEN
     RAISE EXCEPTION 'No autorizado' USING ERRCODE = '42501';
   END IF;
   IF v_role = 'authenticated' AND NOT public.is_master_admin() THEN
-    RAISE EXCEPTION 'Solo el administrador general puede ejecutar esta reconciliación'
+    RAISE EXCEPTION 'Solo el administrador general puede ejecutar esta reconciliación puntual'
       USING ERRCODE = '42501';
   END IF;
 
-  FOR v_row IN
-    SELECT jp.id
-    FROM public.jugador_participaciones jp
-    WHERE (jp.metadata ->> 'subtipo') = 'ajuste_manual'
-      AND COALESCE(jp.puntos_obtenidos, 0) <> 0
-      AND NOT EXISTS (
-        SELECT 1
-        FROM public.riviera_official_points_ledger l
-        WHERE l.participacion_id = jp.id
-      )
-    ORDER BY jp.created_at ASC, jp.id ASC
-  LOOP
-    v_res := public.try_write_riviera_official_ledger(v_row.id);
-    IF v_res ->> 'status' = 'inserted' THEN
-      v_inserted := v_inserted + 1;
-    ELSIF v_res ->> 'status' = 'already_exists' THEN
-      v_already := v_already + 1;
-    ELSE
-      v_skipped := v_skipped + 1;
-    END IF;
-  END LOOP;
-
-  RETURN jsonb_build_object(
-    'ok', true,
-    'inserted', v_inserted,
-    'already_exists', v_already,
-    'skipped', v_skipped
-  );
+  RETURN public.try_write_riviera_official_ledger(p_participacion_id);
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.reconcile_manual_adjustments_official_ledger() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.reconcile_manual_adjustments_official_ledger() FROM anon;
-GRANT EXECUTE ON FUNCTION public.reconcile_manual_adjustments_official_ledger() TO authenticated;
-
--- Ejecutar reconciliación una vez al aplicar la migración (idempotente: repetirla agrega 0).
-SELECT public.reconcile_manual_adjustments_official_ledger();
+REVOKE ALL ON FUNCTION public.reconcile_manual_adjustment_participacion(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.reconcile_manual_adjustment_participacion(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.reconcile_manual_adjustment_participacion(uuid) TO authenticated;

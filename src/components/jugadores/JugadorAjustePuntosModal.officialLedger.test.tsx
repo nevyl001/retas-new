@@ -348,8 +348,8 @@ describe("Regresión ajustes manuales de puntos → historial + ledger oficial +
     expect(sql).toMatch(/DROP CONSTRAINT IF EXISTS riviera_official_points_ledger_points_check/i);
     expect(sql).toMatch(/subtipo'\)\s*=\s*'ajuste_manual'\s*AND\s*points\s*<>\s*0/i);
     expect(sql).not.toMatch(/RETURN jsonb_build_object\('status', 'skipped', 'reason', 'ajuste_manual'\)/i);
-    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.reconcile_manual_adjustments_official_ledger/i);
-    expect(sql).toMatch(/NOT EXISTS\s*\(\s*SELECT 1\s+FROM public\.riviera_official_points_ledger/i);
+    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.reconcile_manual_adjustment_participacion/i);
+    expect(sql).not.toMatch(/SELECT public\.reconcile_manual_adjustments_official_ledger\(\)/i);
     expect(sql).toMatch(/ON CONFLICT \(participacion_id\) DO UPDATE/i);
   });
 });

@@ -21,7 +21,7 @@ import {
 } from "./playerIdentityService";
 import { resolvePlayerPointsBreakdown } from "./playerPointsBreakdown";
 import { logRankingPointsAudit, snapshotFromBreakdown } from "./rankingPointsAudit";
-import type { RivieraJugadorWithStats } from "./types";
+import type { JugadorParticipacion, RivieraJugadorWithStats } from "./types";
 
 type RosterBatchEntry = {
   bundle: CareerIdentityBundle;
@@ -121,9 +121,38 @@ async function resolveRosterCareerIdentityBatch(
 
   if (linkageByAnchor.size === 0) return result;
 
-  const byIdsRows = allLinkedIds.size
-    ? await listParticipacionesForJugadorIds(Array.from(allLinkedIds), 500)
-    : [];
+  const linkedIdList = Array.from(allLinkedIds);
+  const byIdsRows: JugadorParticipacion[] = [];
+  if (linkedIdList.length > 0) {
+    // Evita truncar jugadores antiguos por el límite global de PostgREST (1000 filas)
+    // o por un p_limit único de 500 compartido entre todo el roster.
+    const CHUNK_SIZE = 10;
+    const CHUNK_LIMIT = 1000;
+    const chunks: string[][] = [];
+    for (let i = 0; i < linkedIdList.length; i += CHUNK_SIZE) {
+      chunks.push(linkedIdList.slice(i, i + CHUNK_SIZE));
+    }
+
+    const chunkResults = await Promise.all(
+      chunks.map(async (chunk) => {
+        const rows = (await listParticipacionesForJugadorIds(chunk, CHUNK_LIMIT)) ?? [];
+        if (rows.length >= CHUNK_LIMIT && chunk.length > 1) {
+          // Si un lote saturó las 1000 filas, consultar por jugador para no omitir historial.
+          const perPlayer = await Promise.all(
+            chunk.map(
+              async (id) =>
+                (await listParticipacionesForJugadorIds([id], 500)) ?? []
+            )
+          );
+          return perPlayer.flat();
+        }
+        return rows;
+      })
+    );
+    for (const chunkRows of chunkResults) {
+      byIdsRows.push(...chunkRows);
+    }
+  }
 
   for (const jugador of jugadores) {
     const linkage = linkageByAnchor.get(jugador.id);
