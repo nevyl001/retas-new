@@ -79,6 +79,8 @@ interface JugadorRewardsPanelProps {
   rivieraId?: string | null;
   /** IDs de organizadores donde el jugador tiene participaciones o carrera deportiva */
   participatingClubIds?: string[];
+  /** True cuando vive dentro del acordeón de la ficha pública (evita encabezados duplicados e iconos repetidos). */
+  embeddedInAccordion?: boolean;
 }
 
 export const JugadorRewardsPanel: React.FC<JugadorRewardsPanelProps> = ({
@@ -94,6 +96,7 @@ export const JugadorRewardsPanel: React.FC<JugadorRewardsPanelProps> = ({
   linkedJugadorIds,
   rivieraId,
   participatingClubIds,
+  embeddedInAccordion = false,
 }) => {
   if (mode === "admin") {
     if (!organizadorId) return null;
@@ -118,6 +121,7 @@ export const JugadorRewardsPanel: React.FC<JugadorRewardsPanelProps> = ({
       linkedJugadorIds={linkedJugadorIds}
       rivieraId={rivieraId}
       participatingClubIds={participatingClubIds}
+      embeddedInAccordion={embeddedInAccordion}
     />
   );
 };
@@ -148,6 +152,7 @@ function PlayerRewardsView({
   linkedJugadorIds,
   rivieraId,
   participatingClubIds,
+  embeddedInAccordion = false,
 }: {
   jugadorId: string;
   organizadorId?: string | null;
@@ -165,6 +170,7 @@ function PlayerRewardsView({
   linkedJugadorIds?: string[];
   rivieraId?: string | null;
   participatingClubIds?: string[];
+  embeddedInAccordion?: boolean;
 }) {
   const userContext = React.useContext(UserContext || FallbackUserContext);
   const user = currentUser !== undefined ? currentUser : (userContext?.user ?? null);
@@ -656,7 +662,7 @@ function PlayerRewardsView({
         <div className="rrw-compact-card rrw-guest-card">
           {availableClubs.length > 1 && (
             <div className="rrw-club-selector" role="tablist" aria-label="Clubes de Rewards">
-              <span className="rrw-club-selector-label">Club:</span>
+              <span className="rrw-club-selector-label">{embeddedInAccordion ? "Club" : "Club:"}</span>
               {availableClubs.map((club) => {
                 const isSelected = club.organizadorId === activeOrgId;
                 return (
@@ -668,7 +674,7 @@ function PlayerRewardsView({
                     className={`rrw-campaign-pill ${isSelected ? "rrw-campaign-pill--active" : ""}`}
                     onClick={() => handleSelectClub(club.organizadorId)}
                   >
-                    <TablerIcon name="building-community" size={13} />
+                    {!embeddedInAccordion && <TablerIcon name="building-community" size={13} />}
                     {club.displayName}
                   </button>
                 );
@@ -676,13 +682,19 @@ function PlayerRewardsView({
             </div>
           )}
 
-          <div className="rrw-compact-header rrw-guest-badge">
-            <span className="rrw-kicker">Riviera Rewards</span>
-            <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
-          </div>
-          <h2 className="rrw-compact-title rrw-guest-title">Programa de fidelización y recompensas</h2>
+          {!embeddedInAccordion && (
+            <>
+              <div className="rrw-compact-header rrw-guest-badge">
+                <span className="rrw-kicker">Riviera Rewards</span>
+                <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
+              </div>
+              <h2 className="rrw-compact-title rrw-guest-title">Programa de fidelización y recompensas</h2>
+            </>
+          )}
           <p className="rrw-compact-lead rrw-guest-text">
-            Acumula puntos en cada reta con Riviera Rewards. Los jugadores acumulan beneficios exclusivos organizados por los clubes sede, de forma independiente al ranking deportivo.
+            {embeddedInAccordion
+              ? "Acumula puntos en las retas de tu club y consulta sus recompensas. Los puntos Rewards son independientes del ranking deportivo."
+              : "Acumula puntos en cada reta con Riviera Rewards. Los jugadores acumulan beneficios exclusivos organizados por los clubes sede, de forma independiente al ranking deportivo."}
           </p>
 
           <ul className="rrw-compact-benefits">
@@ -717,7 +729,7 @@ function PlayerRewardsView({
         <div className="rrw-compact-card rrw-guest-card">
           {availableClubs.length > 1 && (
             <div className="rrw-club-selector" role="tablist" aria-label="Clubes de Rewards">
-              <span className="rrw-club-selector-label">Club:</span>
+              <span className="rrw-club-selector-label">{embeddedInAccordion ? "Club" : "Club:"}</span>
               {availableClubs.map((club) => {
                 const isSelected = club.organizadorId === activeOrgId;
                 return (
@@ -729,7 +741,7 @@ function PlayerRewardsView({
                     className={`rrw-campaign-pill ${isSelected ? "rrw-campaign-pill--active" : ""}`}
                     onClick={() => handleSelectClub(club.organizadorId)}
                   >
-                    <TablerIcon name="building-community" size={13} />
+                    {!embeddedInAccordion && <TablerIcon name="building-community" size={13} />}
                     {club.displayName}
                   </button>
                 );
@@ -737,13 +749,19 @@ function PlayerRewardsView({
             </div>
           )}
 
-          <div className="rrw-compact-header rrw-guest-badge">
-            <span className="rrw-kicker">Riviera Rewards</span>
-            <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
-          </div>
-          <h2 className="rrw-compact-title rrw-guest-title">Puntos y Recompensas del Club</h2>
+          {!embeddedInAccordion && (
+            <>
+              <div className="rrw-compact-header rrw-guest-badge">
+                <span className="rrw-kicker">Riviera Rewards</span>
+                <span className="rrw-badge rrw-badge--neutral">Programa Oficial</span>
+              </div>
+              <h2 className="rrw-compact-title rrw-guest-title">Puntos y Recompensas del Club</h2>
+            </>
+          )}
           <p className="rrw-compact-lead rrw-guest-text">
-            Los saldos y canjes de Riviera Rewards son personales y se acumulan en retas y torneos oficiales organizados por cada club sede, de forma independiente al ranking deportivo.
+            {embeddedInAccordion
+              ? "Acumula puntos en las retas de tu club y consulta sus recompensas. Los puntos Rewards son independientes del ranking deportivo."
+              : "Los saldos y canjes de Riviera Rewards son personales y se acumulan en retas y torneos oficiales organizados por cada club sede, de forma independiente al ranking deportivo."}
           </p>
 
           <ul className="rrw-compact-benefits">

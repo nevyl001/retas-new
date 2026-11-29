@@ -49,7 +49,7 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
   return (
     <section className="rjp-summary" aria-label="Resumen deportivo">
       <div className="rjp-summary__grid">
-        {/* 1. Puntos de ranking */}
+        {/* 1. Puntos de ranking (móvil: fila 1 izquierda; escritorio: col 1) */}
         <div className="rjp-summary__item rjp-summary__item--points">
           <span className="rjp-summary__label">Puntos de ranking</span>
           <div className="rjp-summary__value-row">
@@ -65,7 +65,7 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
                 <span className="rjp-summary__unit">pts</span>
               </>
             ) : (
-              <span className="rjp-summary__value rjp-summary__value--muted">
+              <span className="rjp-summary__value rjp-summary__value--text rjp-summary__value--muted">
                 Sin datos
               </span>
             )}
@@ -73,7 +73,7 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
           <span className="rjp-summary__sub">{puntosScopeLabel}</span>
         </div>
 
-        {/* 2. Récord de partidos */}
+        {/* 2. Récord de partidos (móvil: fila 2 ancho completo; escritorio: col 2) */}
         <div className="rjp-summary__item rjp-summary__item--record">
           <span className="rjp-summary__label">Récord de partidos</span>
           {!statsAvailable ? (
@@ -87,16 +87,20 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
           ) : (
             <>
               <div className="rjp-summary__record-line">
-                <span className="rjp-summary__value">{victorias}</span>
-                <span className="rjp-summary__record-word">
-                  {victorias === 1 ? "ganado" : "ganados"}
+                <span className="rjp-summary__record-pair">
+                  <span className="rjp-summary__value">{victorias}</span>
+                  <span className="rjp-summary__record-word">
+                    {victorias === 1 ? "ganado" : "ganados"}
+                  </span>
                 </span>
                 <span className="rjp-summary__dot" aria-hidden>·</span>
-                <span className="rjp-summary__value rjp-summary__value--secondary">
-                  {partidosPerdidos}
-                </span>
-                <span className="rjp-summary__record-word">
-                  {partidosPerdidos === 1 ? "perdido" : "perdidos"}
+                <span className="rjp-summary__record-pair">
+                  <span className="rjp-summary__value rjp-summary__value--secondary">
+                    {partidosPerdidos}
+                  </span>
+                  <span className="rjp-summary__record-word">
+                    {partidosPerdidos === 1 ? "perdido" : "perdidos"}
+                  </span>
                 </span>
               </div>
               <span className="rjp-summary__sub">
@@ -106,7 +110,7 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
           )}
         </div>
 
-        {/* 3. Porcentaje de victorias */}
+        {/* 3. Porcentaje de victorias (móvil: fila 1 derecha; escritorio: col 3) */}
         <div className="rjp-summary__item rjp-summary__item--winrate">
           <span className="rjp-summary__label">Porcentaje de victorias</span>
           {!statsAvailable ? (
@@ -118,19 +122,14 @@ export const JugadorPublicFichaAside: React.FC<JugadorPublicFichaAsideProps> = (
               Sin partidos
             </span>
           ) : (
-            <>
-              <div className="rjp-summary__value-row">
-                <span className="rjp-summary__value">{winRate}%</span>
-              </div>
-              <span className="rjp-summary__sub">
-                En {decididos} {decididos === 1 ? "partido" : "partidos"}
-              </span>
-            </>
+            <div className="rjp-summary__value-row">
+              <span className="rjp-summary__value">{winRate}%</span>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Línea discreta de participaciones deportivas verificadas (torneos es subconjunto de participaciones) */}
+      {/* Pie del panel: participaciones y torneos verificados */}
       {(retas > 0 || pointsBreakdownSlot) && (
         <div className="rjp-summary__meta">
           {retas > 0 && (

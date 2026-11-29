@@ -155,15 +155,6 @@ export const RatingNivel: React.FC<RatingNivelProps> = ({
                 </span>
               ) : null}
             </div>
-            <p className="rjp-level__meta">
-              {partidosJugados === 0
-                ? "Nivel base 3.00 · aún sin partidos considerados para el nivel"
-                : `${partidosJugados} ${
-                    partidosJugados === 1
-                      ? "partido considerado"
-                      : "partidos considerados"
-                  } en el nivel · fiabilidad por volumen de partidos (máxima desde 20)`}
-            </p>
           </div>
 
           <button
@@ -186,6 +177,16 @@ export const RatingNivel: React.FC<RatingNivelProps> = ({
             id="rjp-level-evolution-panel"
             className="rjp-level__panel"
           >
+            <p className="rjp-level__meta">
+              {partidosJugados === 0
+                ? "Nivel base 3.00 · aún sin partidos considerados para el nivel"
+                : `${partidosJugados} ${
+                    partidosJugados === 1
+                      ? "partido considerado"
+                      : "partidos considerados"
+                  } en el nivel · fiabilidad por volumen de partidos (máxima desde 20)`}
+            </p>
+
             {visibleMoves.length === 0 ? (
               <p className="rjp-level__empty">
                 {partidosJugados === 0

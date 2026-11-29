@@ -123,6 +123,7 @@ interface PublicCareerRowView {
   fechaLabel: string;
   eventoNombre: string;
   subMeta: string;
+  mobileDateVenue: string;
   resultadoLabel: string;
   jornadaPtsLabel?: string;
   rankingPtsLabel: string;
@@ -167,6 +168,9 @@ function buildPublicCareerRow(
       fechaLabel,
       eventoNombre: title,
       subMeta: [item.categoriaLabel, clubLabel].filter(Boolean).join(" · "),
+      mobileDateVenue: [fechaLabel, clubLabel ?? item.categoriaLabel]
+        .filter(Boolean)
+        .join(" · "),
       resultadoLabel: cleanReason ?? "Movimiento administrativo",
       rankingPtsLabel,
       rankingPtsTone: pts > 0 ? "positive" : pts < 0 ? "negative" : "neutral",
@@ -184,6 +188,9 @@ function buildPublicCareerRow(
         : item.modalidadLabel;
 
   const subMetaParts = [formatoSub, clubLabel].filter(Boolean);
+  const mobileDateVenue = [fechaLabel, clubLabel ?? formatoSub]
+    .filter(Boolean)
+    .join(" · ");
   const lugarClean = formatOrdinalEditorial(item.lugarLabel);
   const balanceClean = formatBalanceEditorial(item.balanceLabel);
 
@@ -225,6 +232,7 @@ function buildPublicCareerRow(
     fechaLabel,
     eventoNombre: item.eventoNombre,
     subMeta: subMetaParts.join(" · "),
+    mobileDateVenue,
     resultadoLabel: resultadoParts.join(" · "),
     jornadaPtsLabel,
     rankingPtsLabel,
@@ -425,6 +433,10 @@ export const JugadorPublicHistorial: React.FC<JugadorPublicHistorialProps> = ({
                       </span>
                     ) : null}
                   </div>
+
+                  <span className="rjp-hist-row__mobile-meta">
+                    {row.mobileDateVenue}
+                  </span>
 
                   <span
                     className={`rjp-hist-row__pts rjp-hist-row__pts--${row.rankingPtsTone}`}
