@@ -1,6 +1,11 @@
 import { applyBrandingSyncForOrganizador } from "./BrandingService";
 import { shouldKeepDocumentMotherBrand } from "./documentMotherBrandPath";
 import { readClubExperienceCache } from "./organizerResolver";
+import {
+  findOrganizerClubBinding,
+  upsertRuntimeOrganizerClubBinding,
+} from "../club-experience/organizerBindingResolver";
+import type { ClubBrandingKey } from "../club-experience/types";
 import { debugLog } from "../lib/debug/debugLog";
 
 const PREMIUM_KEYS = new Set([
@@ -33,6 +38,19 @@ export function applyCachedClubExperienceIfSafe(): boolean {
 
   const cached = readClubExperienceCache();
   if (!cached || !PREMIUM_KEYS.has(cached.brandingKey)) return false;
+
+  // Tenants con upgrade resuelto por BD (p. ej. padelito-warehouse) no tienen
+  // binding estático en ORGANIZADOR_CLUB_BINDINGS: sembrar el binding runtime
+  // desde la caché evita pintar Riviera por defecto y borrar la caché antes de
+  // que termine la consulta async.
+  if (cached.organizadorId && !findOrganizerClubBinding(cached.organizadorId)) {
+    upsertRuntimeOrganizerClubBinding({
+      organizadorId: cached.organizadorId,
+      brandingKey: cached.brandingKey as ClubBrandingKey,
+      active: true,
+      premiumBrandingEnabled: true,
+    });
+  }
 
   applyBrandingSyncForOrganizador(cached.organizadorId);
   debugLog("[branding] cache:applied", {

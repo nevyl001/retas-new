@@ -17,7 +17,15 @@
     if (!raw) return;
     var parsed = JSON.parse(raw);
     var key = parsed && parsed.brandingKey;
-    if (key !== "padel-court-series" && key !== "hack-padel") return;
+    if (
+      key !== "padel-court-series" &&
+      key !== "hack-padel" &&
+      key !== "valvidub-sports" &&
+      key !== "padelito-warehouse" &&
+      key !== "acapulco-padel-tour"
+    ) {
+      return;
+    }
     document.documentElement.setAttribute("data-brand", key);
     document.documentElement.setAttribute("data-club", key);
     document.documentElement.classList.remove("branding-bootstrapping");

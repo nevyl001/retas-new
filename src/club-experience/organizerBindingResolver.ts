@@ -11,6 +11,25 @@ export function setRuntimeOrganizerClubBindings(
   runtimeBindings = bindings;
 }
 
+export function upsertRuntimeOrganizerClubBinding(
+  binding: ClubOrganizerBinding
+): void {
+  const targetId = normalizeOrganizadorId(binding.organizadorId);
+  if (!targetId) return;
+  const idx = runtimeBindings.findIndex(
+    (b) => normalizeOrganizadorId(b.organizadorId) === targetId
+  );
+  if (idx >= 0) {
+    runtimeBindings = [
+      ...runtimeBindings.slice(0, idx),
+      binding,
+      ...runtimeBindings.slice(idx + 1),
+    ];
+  } else {
+    runtimeBindings = [...runtimeBindings, binding];
+  }
+}
+
 /** @deprecated Usar setRuntimeOrganizerClubBindings */
 export const setRuntimeClubBindings = setRuntimeOrganizerClubBindings;
 
