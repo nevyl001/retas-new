@@ -53,7 +53,7 @@ describe("Public root vs /login routing, session restore, and disabled self-regi
     );
 
     expect(
-      screen.getByRole("heading", { name: "Bienvenido a Riviera Open" })
+      screen.getByRole("heading", { name: "Riviera Open" })
     ).toBeInTheDocument();
     expect(screen.queryByText(/Bienvenido de vuelta/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Crear cuenta/i)).not.toBeInTheDocument();
@@ -114,7 +114,7 @@ describe("Public root vs /login routing, session restore, and disabled self-regi
     );
 
     expect(
-      screen.getByRole("heading", { name: "Bienvenido a Riviera Open" })
+      screen.getByRole("heading", { name: "Riviera Open" })
     ).toBeInTheDocument();
     expect(screen.queryByText(/Crear cuenta/i)).not.toBeInTheDocument();
   });

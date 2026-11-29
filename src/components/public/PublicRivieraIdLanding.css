@@ -1,119 +1,154 @@
-/* Entrada pública por Riviera ID — Estética oficial Riviera Open (negro, blanco y grises) */
+/* Entrada pública por Riviera ID — Identidad oficial Riviera Open (negro, blanco y grafito)
+   Estilos estrictamente encapsulados en .rpl-* para preservar /login, dashboard y branding de clubes. */
 
 .rpl-page {
   min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
-  background-color: #050506;
-  background-image: radial-gradient(
-    ellipse 70% 50% at 50% 0%,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(5, 5, 6, 0) 70%
-  );
+  background-color: #000000;
   color: #ffffff;
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 20px;
+  padding: clamp(32px, 5vw, 56px) clamp(20px, 5vw, 64px);
   box-sizing: border-box;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark;
 }
 
-.rpl-container {
+.rpl-page *,
+.rpl-page *::before,
+.rpl-page *::after {
+  box-sizing: border-box;
+}
+
+.rpl-shell {
   width: 100%;
-  max-width: 420px;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  align-items: center;
+  gap: clamp(32px, 4.5vw, 72px);
+}
+
+/* Columna izquierda: marca, titular y formulario alineados a la izquierda */
+.rpl-content {
+  width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 24px;
+  align-items: flex-start;
+  text-align: left;
+  gap: 32px;
 }
 
-.rpl-brand {
+.rpl-brand-block {
+  width: 100%;
   display: flex;
-  justify-content: center;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
 }
 
 .rpl-logo {
-  width: 60px;
-  height: 60px;
+  width: 52px;
+  height: 52px;
+  aspect-ratio: 1 / 1;
   object-fit: contain;
   display: block;
+  flex-shrink: 0;
 }
 
 .rpl-header {
-  text-align: center;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .rpl-title {
   margin: 0;
-  font-family: "Bebas Neue", Impact, sans-serif;
-  font-size: clamp(2.5rem, 8vw, 3.35rem);
+  font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+  font-size: clamp(3.25rem, 6.2vw, 5.5rem);
   font-weight: 400;
-  line-height: 0.98;
-  letter-spacing: 0.04em;
+  font-synthesis: none;
+  line-height: 0.92;
+  letter-spacing: 0.03em;
   color: #ffffff;
+  white-space: nowrap;
 }
 
 .rpl-subtitle {
   margin: 0;
-  font-family: "Manrope", sans-serif;
-  font-size: 0.96rem;
+  max-width: 400px;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 1rem;
   font-weight: 400;
-  line-height: 1.5;
-  color: #a1a1aa;
+  line-height: 1.55;
+  color: #a3a3a8;
 }
 
 .rpl-form {
+  width: 100%;
+  max-width: 400px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
 .rpl-field {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .rpl-label {
-  font-family: "Manrope", sans-serif;
-  font-size: 0.82rem;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: #d4d4d8;
 }
 
 .rpl-input {
   width: 100%;
-  box-sizing: border-box;
   height: 52px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid #27272a;
-  background-color: #111114;
+  border: 1px solid #2a2a30;
+  background-color: #121215;
   color: #ffffff;
-  font-family: "Manrope", sans-serif;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 1rem;
   font-weight: 500;
   letter-spacing: 0.04em;
   outline: none;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .rpl-input::placeholder {
-  color: #63636e;
+  color: #6b6b76;
+  font-weight: 400;
   letter-spacing: 0.04em;
+}
+
+.rpl-input:hover:not(:disabled) {
+  border-color: #3f3f48;
 }
 
 .rpl-input:focus {
   border-color: #ffffff;
-  background-color: #16161a;
+  background-color: #16161b;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2);
+}
+
+.rpl-input[aria-invalid="true"] {
+  border-color: #a1a1aa;
 }
 
 .rpl-input:disabled {
@@ -122,16 +157,17 @@
 }
 
 .rpl-error {
-  margin: 0;
-  padding: 12px 14px;
+  margin: 2px 0 0;
+  padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid #3f3f46;
-  background-color: #18181b;
+  background-color: #141418;
   color: #f4f4f5;
-  font-family: "Manrope", sans-serif;
-  font-size: 0.9rem;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.45;
-  text-align: center;
+  text-align: left;
 }
 
 .rpl-submit {
@@ -140,17 +176,17 @@
   border: none;
   border-radius: 10px;
   background-color: #ffffff;
-  color: #09090b;
-  font-family: "Manrope", sans-serif;
-  font-size: 0.98rem;
+  color: #000000;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.96875rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   cursor: pointer;
   transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
 }
 
 .rpl-submit:hover:not(:disabled) {
-  background-color: #e4e4e7;
+  background-color: #e5e5e7;
 }
 
 .rpl-submit:active:not(:disabled) {
@@ -167,18 +203,142 @@
   cursor: wait;
 }
 
-@media (max-width: 480px) {
+/* Columna derecha: ilustración vectorial de cancha de pádel */
+.rpl-visual {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rpl-court-wrap {
+  width: 100%;
+  max-width: 660px;
+}
+
+.rpl-court-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Animación única de entrada de la cancha (1.45 s total, estática al terminar) */
+.rpl-court-perimeter {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: rpl-draw-perimeter 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 forwards;
+}
+
+.rpl-court-interior {
+  opacity: 0;
+  animation: rpl-fade-in 0.55s ease-out 0.55s 1 forwards;
+}
+
+.rpl-court-net {
+  opacity: 0;
+  animation: rpl-fade-in 0.55s ease-out 0.78s 1 forwards;
+}
+
+.rpl-court-enclosure {
+  opacity: 0;
+  animation: rpl-fade-in 0.6s ease-out 0.85s 1 forwards;
+}
+
+@keyframes rpl-draw-perimeter {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rpl-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpl-court-perimeter,
+  .rpl-court-interior,
+  .rpl-court-net,
+  .rpl-court-enclosure {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Tablet y móvil: una sola columna, cancha como cierre visual centrado */
+@media (max-width: 959px) {
   .rpl-page {
-    padding: 20px 18px;
-    align-items: center;
+    align-items: flex-start;
+    padding: 32px 24px 36px;
   }
 
-  .rpl-container {
-    gap: 20px;
+  .rpl-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    max-width: 480px;
+  }
+
+  .rpl-content {
+    gap: 24px;
+  }
+
+  .rpl-brand-block {
+    gap: 16px;
   }
 
   .rpl-logo {
-    width: 52px;
-    height: 52px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .rpl-header {
+    gap: 10px;
+  }
+
+  .rpl-subtitle {
+    font-size: 0.95rem;
+  }
+
+  .rpl-form {
+    max-width: 100%;
+    gap: 14px;
+  }
+
+  .rpl-visual {
+    padding-top: 4px;
+  }
+
+  .rpl-court-wrap {
+    max-width: 440px;
+    margin: 0 auto;
+  }
+}
+
+/* Pantallas muy estrechas (320 px): cero desbordamiento horizontal y titular en una línea */
+@media (max-width: 380px) {
+  .rpl-page {
+    padding: 24px 20px 28px;
+  }
+
+  .rpl-shell {
+    gap: 24px;
+  }
+
+  .rpl-title {
+    font-size: 3.25rem;
+    letter-spacing: 0.015em;
+  }
+
+  .rpl-subtitle {
+    font-size: 0.9rem;
   }
 }

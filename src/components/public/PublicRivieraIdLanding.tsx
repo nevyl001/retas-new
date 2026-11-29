@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { navigateAppTo } from "../../lib/appRouting";
+import { PadelCourtIllustration } from "./PadelCourtIllustration";
 import "./PublicRivieraIdLanding.css";
 
 const NOT_FOUND_MESSAGE =
@@ -58,69 +59,77 @@ export const PublicRivieraIdLanding: React.FC = () => {
 
   return (
     <main className="rpl-page">
-      <div className="rpl-container">
-        <div className="rpl-brand">
-          <img
-            src="/logo-riviera.png"
-            alt="Riviera Open"
-            className="rpl-logo"
-            width={64}
-            height={64}
-          />
-        </div>
-
-        <header className="rpl-header">
-          <h1 className="rpl-title">Bienvenido a Riviera Open</h1>
-          <p className="rpl-subtitle">
-            Ingresa tu Riviera ID para ver tu perfil y consultar tu ranking.
-          </p>
-        </header>
-
-        <form className="rpl-form" onSubmit={handleSubmit} noValidate>
-          <div className="rpl-field">
-            <label className="rpl-label" htmlFor="riviera-id-input">
-              Riviera ID
-            </label>
-            <input
-              id="riviera-id-input"
-              name="rivieraId"
-              type="text"
-              className="rpl-input"
-              value={rivieraIdInput}
-              onChange={(e) => {
-                setRivieraIdInput(e.target.value);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              placeholder="RIV-00000011"
-              autoComplete="off"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="text"
-              disabled={loading}
-              aria-invalid={errorMessage ? "true" : "false"}
-              aria-describedby={errorMessage ? "riviera-id-error" : undefined}
+      <div className="rpl-shell">
+        <section className="rpl-content" aria-labelledby="rpl-heading">
+          <div className="rpl-brand-block">
+            <img
+              src="/logo-riviera.png"
+              alt="Riviera Open"
+              className="rpl-logo"
+              width={52}
+              height={52}
             />
+
+            <header className="rpl-header">
+              <h1 id="rpl-heading" className="rpl-title">
+                Riviera Open
+              </h1>
+              <p className="rpl-subtitle">
+                Ingresa tu Riviera ID para consultar tu perfil y tu ranking.
+              </p>
+            </header>
           </div>
 
-          {errorMessage && (
-            <p
-              id="riviera-id-error"
-              className="rpl-error"
-              role="alert"
-            >
-              {errorMessage}
-            </p>
-          )}
+          <form className="rpl-form" onSubmit={handleSubmit} noValidate>
+            <div className="rpl-field">
+              <label className="rpl-label" htmlFor="riviera-id-input">
+                Riviera ID
+              </label>
+              <input
+                id="riviera-id-input"
+                name="rivieraId"
+                type="text"
+                className="rpl-input"
+                value={rivieraIdInput}
+                onChange={(e) => {
+                  setRivieraIdInput(e.target.value);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                placeholder="RIV-00000011"
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="text"
+                disabled={loading}
+                aria-invalid={errorMessage ? "true" : "false"}
+                aria-describedby={errorMessage ? "riviera-id-error" : undefined}
+              />
 
-          <button
-            type="submit"
-            className="rpl-submit"
-            disabled={loading}
-          >
-            {loading ? "Consultando…" : "Ver mi perfil"}
-          </button>
-        </form>
+              {errorMessage && (
+                <p
+                  id="riviera-id-error"
+                  className="rpl-error"
+                  role="alert"
+                >
+                  {errorMessage}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="rpl-submit"
+              disabled={loading}
+            >
+              {loading ? "Consultando…" : "Ver mi perfil"}
+            </button>
+          </form>
+        </section>
+
+        <div className="rpl-visual">
+          <PadelCourtIllustration />
+        </div>
       </div>
     </main>
   );

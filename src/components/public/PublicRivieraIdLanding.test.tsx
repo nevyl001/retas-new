@@ -26,11 +26,11 @@ describe("PublicRivieraIdLanding", () => {
 
     expect(screen.getByAltText("Riviera Open")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Bienvenido a Riviera Open" })
+      screen.getByRole("heading", { name: "Riviera Open" })
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Ingresa tu Riviera ID para ver tu perfil y consultar tu ranking."
+        "Ingresa tu Riviera ID para consultar tu perfil y tu ranking."
       )
     ).toBeInTheDocument();
 
