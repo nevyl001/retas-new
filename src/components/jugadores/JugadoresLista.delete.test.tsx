@@ -325,9 +325,12 @@ describe("JugadoresLista — Eliminar jugador sin romper FK ni historial deporti
     });
 
     // Buscar a A en el directorio filtrado
-    fireEvent.change(screen.getByPlaceholderText("Buscar por nombre…"), {
-      target: { value: "Jugador A" },
-    });
+    fireEvent.change(
+      screen.getByPlaceholderText("Buscar por nombre o Riviera ID"),
+      {
+        target: { value: "Jugador A" },
+      }
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Jugador A Prueba")).toBeInTheDocument();

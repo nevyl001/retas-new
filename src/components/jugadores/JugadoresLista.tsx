@@ -330,29 +330,31 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
           </div>
         </div>
 
-        <JugadoresGeneroTabs
-          genero={genero}
-          onChange={(g) => navigateJugadoresLista(g)}
-        />
-
-        {!loading && !error && summary.total > 0 && (
-          <p className="rj-summary">
-            {summary.total} jugador{summary.total === 1 ? "" : "es"} ·{" "}
-            {summary.activos} activo{summary.activos === 1 ? "" : "s"}{" "}
-            recientemente
-          </p>
-        )}
+        <div className="rj-page__subbar">
+          <JugadoresGeneroTabs
+            genero={genero}
+            onChange={(g) => navigateJugadoresLista(g)}
+          />
+          {!loading && !error && summary.total > 0 && (
+            <p className="rj-summary">
+              {summary.total} jugador{summary.total === 1 ? "" : "es"} ·{" "}
+              {summary.activos} activo{summary.activos === 1 ? "" : "s"}{" "}
+              recientemente
+            </p>
+          )}
+        </div>
 
         <div className="rj-filters">
           <input
             className="rj-search"
             type="search"
-            placeholder="Buscar por nombre…"
+            placeholder="Buscar por nombre o Riviera ID"
+            aria-label="Buscar por nombre o Riviera ID"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <select
-            className="riviera-input"
+            className="riviera-input rj-cat-select"
             value={nivelFilter}
             onChange={(e) => setNivelFilter(e.target.value)}
             aria-label="Filtrar por categoría"
@@ -388,39 +390,53 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
         )}
         {!loading && !error && jugadores.length === 0 && (
           <p className="rj-empty">
-            Aún no hay {RIVIERA_GENERO_REGISTRY_TITLE[genero]} en el registro.
-            Crea el primero o ejecuta la migración desde players/liga.
+            {search.trim()
+              ? `No encontramos jugadores para «${search.trim()}».`
+              : `Aún no hay ${RIVIERA_GENERO_REGISTRY_TITLE[genero]} en el registro. Crea el primero o ejecuta la migración desde players/liga.`}
           </p>
         )}
 
-        <div className="rj-cards" role="list">
-          {jugadoresOrdenados.slice(0, visibleCount).map((j) => {
-            const puntos = rankingPuntosJugadorLista(j, orgIdForPoints);
-            const orgId = organizadorId ?? user?.id;
-            const canRemove = canRemovePlayerFromCurrentClub(j, orgId);
-            const canDelete = canDeleteGlobalPlayer(j, orgId);
-            return (
-              <div key={j.id} role="listitem">
-                <JugadorCard
-                  jugador={j}
-                  puntos={puntos}
-                  partidosCount={jugadorListaPartidosDisplay(j)}
-                  pctLabel={pct(j)}
-                  showEditar={Boolean(canDelete && !canRemove)}
-                  showAjustePuntos={Boolean(
-                    canDelete && !canRemove && permiteAjustePuntosManuales
-                  )}
-                  canRemove={canRemove}
-                  canDelete={canDelete}
-                  deleting={deletingId === j.id}
-                  onAjustePuntos={() => setAjusteJugador(j)}
-                  onRemoveFromClub={() => openLeaveFromClubModal(j)}
-                  onDelete={() => openDeleteJugadorModal(j)}
-                />
-              </div>
-            );
-          })}
-        </div>
+        {jugadoresOrdenados.length > 0 && (
+          <div className="rj-directory">
+            <div className="rj-dir__head" aria-hidden="true">
+              <span>Jugador</span>
+              <span>Categoría</span>
+              <span className="rj-dir__col-num">Puntos</span>
+              <span className="rj-dir__col-num">Partidos</span>
+              <span className="rj-dir__col-num">Victorias</span>
+              <span className="rj-dir__col-actions">Acciones</span>
+            </div>
+
+            <div className="rj-dir__rows" role="list">
+              {jugadoresOrdenados.slice(0, visibleCount).map((j) => {
+                const puntos = rankingPuntosJugadorLista(j, orgIdForPoints);
+                const orgId = organizadorId ?? user?.id;
+                const canRemove = canRemovePlayerFromCurrentClub(j, orgId);
+                const canDelete = canDeleteGlobalPlayer(j, orgId);
+                return (
+                  <div key={j.id} role="listitem" className="rj-dir__item">
+                    <JugadorCard
+                      jugador={j}
+                      puntos={puntos}
+                      partidosCount={jugadorListaPartidosDisplay(j)}
+                      pctLabel={pct(j)}
+                      showEditar={Boolean(canDelete && !canRemove)}
+                      showAjustePuntos={Boolean(
+                        canDelete && !canRemove && permiteAjustePuntosManuales
+                      )}
+                      canRemove={canRemove}
+                      canDelete={canDelete}
+                      deleting={deletingId === j.id}
+                      onAjustePuntos={() => setAjusteJugador(j)}
+                      onRemoveFromClub={() => openLeaveFromClubModal(j)}
+                      onDelete={() => openDeleteJugadorModal(j)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {!loading && !error && jugadoresOrdenados.length > visibleCount && (
           <div className="rj-load-more">

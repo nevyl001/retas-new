@@ -937,10 +937,6 @@ export async function listRivieraJugadoresPrivate(
 
   rows = await mergeGrantedJugadoresIntoList(organizadorId, rows, opts?.genero);
 
-  if (opts?.search?.trim()) {
-    const sq = opts.search.trim().toLowerCase();
-    rows = rows.filter((r) => r.nombre.toLowerCase().includes(sq));
-  }
   if (opts?.nivel) {
     rows = rows.filter((r) => r.categoria === opts.nivel);
   }
@@ -949,6 +945,22 @@ export async function listRivieraJugadoresPrivate(
     rows = await enrichJugadoresOrganizerScopedStats(organizadorId, rows);
   }
   rows = await enrichJugadoresWithRivieraId(rows);
+
+  if (opts?.search?.trim()) {
+    const sq = opts.search.trim().toLowerCase();
+    const sqCompact = sq.replace(/[^a-z0-9]/g, "");
+    rows = rows.filter((r) => {
+      if (r.nombre.toLowerCase().includes(sq)) return true;
+      const rid = (r.riviera_id ?? "").trim().toLowerCase();
+      if (!rid) return false;
+      if (rid.includes(sq)) return true;
+      if (sqCompact && rid.replace(/[^a-z0-9]/g, "").includes(sqCompact)) {
+        return true;
+      }
+      return false;
+    });
+  }
+
   if (cacheKey) {
     setCachedRivieraJugadoresList(cacheKey, rows);
   }
@@ -1003,9 +1015,6 @@ async function listRivieraJugadoresWithCacheKey(
       q = q.or("genero.eq.M,genero.is.null");
     }
 
-    if (opts?.search?.trim()) {
-      q = q.ilike("nombre", `%${opts.search.trim()}%`);
-    }
     if (opts?.nivel) {
       q = q.eq("categoria", opts.nivel);
     }
@@ -1039,10 +1048,6 @@ async function listRivieraJugadoresWithCacheKey(
 
   rows = await mergeGrantedJugadoresIntoList(organizadorId, rows, opts?.genero);
 
-  if (opts?.search?.trim()) {
-    const sq = opts.search.trim().toLowerCase();
-    rows = rows.filter((r) => r.nombre.toLowerCase().includes(sq));
-  }
   if (opts?.nivel) {
     rows = rows.filter((r) => r.categoria === opts.nivel);
   }
@@ -1051,6 +1056,22 @@ async function listRivieraJugadoresWithCacheKey(
     rows = await enrichJugadoresOrganizerScopedStats(organizadorId, rows);
   }
   rows = await enrichJugadoresWithRivieraId(rows);
+
+  if (opts?.search?.trim()) {
+    const sq = opts.search.trim().toLowerCase();
+    const sqCompact = sq.replace(/[^a-z0-9]/g, "");
+    rows = rows.filter((r) => {
+      if (r.nombre.toLowerCase().includes(sq)) return true;
+      const rid = (r.riviera_id ?? "").trim().toLowerCase();
+      if (!rid) return false;
+      if (rid.includes(sq)) return true;
+      if (sqCompact && rid.replace(/[^a-z0-9]/g, "").includes(sqCompact)) {
+        return true;
+      }
+      return false;
+    });
+  }
+
   if (cacheKey) {
     setCachedRivieraJugadoresList(cacheKey, rows);
   }

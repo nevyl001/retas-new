@@ -1,46 +1,100 @@
-/* Registro de Jugadores — Riviera Open */
+/* Registro de Jugadores — Directorio compacto (Manrope + Bebas Neue en título principal) */
 
 .rj-page {
   min-height: 100%;
   background: var(--bg-canvas);
   color: var(--ro-text-primary);
-  padding-bottom: 2rem;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding-bottom: 2.5rem;
 }
 
 .rj-page__inner {
   width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 1rem 1.5rem 2.5rem;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 1rem 1rem 2.5rem;
   box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .rj-page__inner {
+    padding: 1.25rem 1.75rem 3rem;
+  }
 }
 
 @media (min-width: 1024px) {
   .rj-page__inner {
-    padding: 1.5rem clamp(1.5rem, 2.5vw, 2.25rem) 3rem;
+    padding: 1.5rem clamp(1.75rem, 3vw, 2.75rem) 3.5rem;
   }
 }
 
+/* Franja 1: título y acciones */
 .rj-page__top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 0.75rem 1.25rem;
+  margin: 0.5rem 0 1rem;
 }
 
 .rj-page__title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin: 0 0 0.25rem;
-  letter-spacing: -0.02em;
+  font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+  font-size: clamp(2rem, 3.6vw, 2.6rem);
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0.03em;
+  line-height: 0.96;
+  margin: 0 0 0.2rem;
+  color: var(--ro-text-primary);
 }
 
 .rj-page__sub {
   margin: 0;
   font-size: 0.875rem;
   color: var(--ro-text-muted);
+}
+
+.rj-page__top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rj-page__secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Franja 2: Varonil / Femenil junto al conteo de jugadores */
+.rj-page__subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.rj-page__subbar .rj-genero-tabs {
+  margin-bottom: 0;
+}
+
+.rj-page__subbar .rj-genero-tabs__btn:focus-visible {
+  outline: 2px solid var(--ro-accent);
+  outline-offset: 2px;
+}
+
+.rj-page__subbar .rj-genero-tabs__btn--active,
+.rj-page__subbar .rj-genero-tabs__btn--active:hover,
+.rj-page__subbar .rj-genero-tabs__btn--active:focus {
+  background: var(--ro-accent) !important;
+  color: var(--ro-text-on-accent) !important;
+  font-weight: 700;
+  box-shadow: none;
 }
 
 .rj-btn {
@@ -51,10 +105,18 @@
   padding: 0.55rem 1rem;
   border-radius: 10px;
   border: none;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-weight: 600;
   font-size: 0.875rem;
   cursor: pointer;
   transition: transform 0.15s, opacity 0.15s;
+}
+
+.rj-btn:focus-visible,
+.rj-filters > .rj-cat-select:focus-visible,
+.rj-checkbox-pill:has(input:focus-visible) {
+  outline: 2px solid var(--ro-accent);
+  outline-offset: 2px;
 }
 
 .rj-btn--primary {
@@ -97,28 +159,87 @@
 }
 
 .rj-summary {
-  margin: 0 0 0.85rem;
+  margin: 0;
   font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--ro-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
+/* Franja 3: Buscador (<= 420px en escritorio, ancho completo en móvil) + categoría + actividad reciente */
 .rj-filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
 
-@media (min-width: 640px) {
+.rj-search {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.12));
+  background: var(--ro-bg-elevated);
+  color: var(--ro-text-primary);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+  box-sizing: border-box;
+  transition: border-color 140ms ease;
+}
+
+.rj-search:focus-visible {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 1px;
+}
+
+.rj-search::placeholder {
+  color: var(--ro-text-muted);
+}
+
+.rj-filters > .rj-cat-select {
+  flex: 1 1 160px;
+  min-height: 40px;
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+}
+
+.rj-checkbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.12));
+  background: var(--ro-bg-elevated);
+  color: var(--ro-text-primary);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
   .rj-filters {
     flex-wrap: nowrap;
-    align-items: center;
   }
 
-  .rj-filters > .riviera-input {
+  .rj-search {
+    flex: 0 1 420px;
+    max-width: 420px;
+  }
+
+  .rj-filters > .rj-cat-select {
     flex: 0 0 auto;
     width: auto;
-    min-width: 11rem;
+    min-width: 11.5rem;
   }
 
   .rj-filters > .rj-checkbox-pill {
@@ -126,159 +247,257 @@
   }
 }
 
-.rj-search {
-  flex: 1 1 200px;
-  min-width: 0;
-  padding: 0.65rem 0.85rem;
-  border-radius: 10px;
-  border: 1px solid var(--ro-border);
-  background: var(--ro-bg-elevated);
-  color: var(--ro-text-primary);
-  font-size: 0.9375rem;
-}
-
-@media (min-width: 640px) {
-  .rj-search {
-    flex: 1 1 auto;
-  }
-}
-
-.rj-search::placeholder {
-  color: var(--ro-text-muted);
-}
-
-.rj-checkbox-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0.65rem 0.75rem;
-  border-radius: 10px;
-  border: 1px solid var(--ro-border);
-  background: var(--ro-bg-elevated);
-  color: var(--ro-text-primary);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-/* —— Grid de tarjetas de jugador (no tabla, no lista de 1 columna) —— */
-.rj-cards {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-@media (min-width: 640px) {
-  .rj-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-}
-
-@media (min-width: 1440px) {
-  .rj-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
-}
-
-/* Tarjeta compacta: foto+nombre dominan, categoría rápida, stats en una
-   sola línea secundaria. El menú ⋯ flota aparte (no consume su propia
-   columna) para que la tarjeta no crezca de alto sin necesidad. */
-.rj-card {
-  position: relative;
+/* —— Directorio unificado en una sola superficie con divisores sutiles —— */
+.rj-directory {
   width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  border-radius: 12px;
-  border: 1px solid var(--ro-border);
+  border-radius: 14px;
+  border: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.1));
   background: var(--ro-bg-elevated);
-  transition: border-color 0.15s, background 0.15s;
+  overflow: visible;
 }
 
-.rj-card:hover {
-  border-color: var(--ro-border-accent, var(--ro-border));
-  background: var(--ro-bg-card-hover, var(--ro-bg-elevated));
+.rj-dir__head {
+  display: none;
 }
 
-.rj-card__main {
+.rj-dir__rows {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 12px 58px 12px 12px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
 }
 
-.rj-card__top {
+.rj-dir__item {
+  border-bottom: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.rj-dir__item:last-child {
+  border-bottom: none;
+}
+
+/* Fila móvil (< 960px): ficha horizontal (foto izq, identidad centro, ⋯ der) + pie compacto */
+.rj-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "player actions"
+    "footer footer";
+  gap: 8px 10px;
+  align-items: center;
+  padding: 12px 14px;
+  transition: background-color 140ms ease;
+}
+
+.rj-row:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.rj-row__player {
+  grid-area: player;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   min-width: 0;
 }
 
-.rj-card__name {
-  font-size: 0.9375rem;
+.rj-row__avatar-btn {
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.rj-row__avatar-btn:focus-visible {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 2px;
+}
+
+.rj-row__avatar.rj-avatar--sm {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+
+.rj-row__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rj-row__name-btn {
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--ro-text-primary);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
-  color: var(--ro-text-primary);
 }
 
-.rj-card__meta {
+.rj-row__name-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rj-row__name-btn:focus-visible {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Riviera ID + botón copiar siempre juntos y visibles desde 320px */
+.rj-row__id-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+}
+
+.rj-row__id-code {
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ro-text-secondary);
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: nowrap;
+}
+
+.rj-row__id-missing {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ro-text-muted);
+}
+
+.rj-row__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ro-text-muted);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.rj-row__copy-btn:hover {
+  color: var(--ro-text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rj-row__copy-btn:focus-visible {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 1px;
+}
+
+.rj-row__copy-btn--copied {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.rj-row__copied-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Columnas de escritorio ocultas en móvil */
+.rj-row__category,
+.rj-row__stat {
+  display: none;
+}
+
+/* Línea inferior en móvil: categoría + procedencia + stats en una línea que envuelve */
+.rj-row__mobile-footer {
+  grid-area: footer;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
-  padding-left: 50px;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.rj-row__cat-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
   min-width: 0;
 }
 
 .rj-card__cat.rj-cat-badge {
-  font-size: 0.625rem;
-  padding: 0.15rem 0.4rem;
+  font-size: 0.68rem;
+  padding: 0.14rem 0.45rem;
 }
 
-.rj-card__line {
-  font-size: 0.75rem;
-  line-height: 1.4;
+.rj-row__origin {
+  font-size: 0.7rem;
+}
+
+.rj-row__mobile-stats {
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--ro-text-muted);
-  padding-left: 50px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
 }
 
-.rj-card__line--muted {
+.rj-row__mobile-stats--muted {
   font-style: italic;
 }
 
-/* —— Menú ⋯: flota sobre la tarjeta, no dispara la navegación —— */
+/* Acciones (⋯) */
+.rj-row__actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .rj-card__menu {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+  position: relative;
 }
 
 .rj-card__menu-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ro-touch-target-min, 44px);
-  height: var(--ro-touch-target-min, 44px);
-  min-width: var(--ro-touch-target-min, 44px);
-  min-height: var(--ro-touch-target-min, 44px);
-  border: 1px solid var(--ro-border);
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--ro-scrim-modal);
+  background: transparent;
   color: var(--ro-text-secondary);
   cursor: pointer;
   list-style: none;
@@ -292,16 +511,21 @@
 }
 
 .rj-card__menu-trigger:hover {
-  border-color: var(--ro-border);
+  border-color: var(--ro-border-subtle, rgba(255, 255, 255, 0.12));
   color: var(--ro-text-primary);
-  background: var(--ro-bg-elevated);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.rj-card__menu-trigger:focus-visible {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 2px;
 }
 
 .rj-card__menu-list {
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  z-index: 20;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -324,6 +548,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--ro-text-primary);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 0.8125rem;
   font-weight: 600;
   text-align: left;
@@ -346,6 +571,94 @@
 
 .rj-card__menu-item--danger:hover {
   background: rgba(239, 68, 68, 0.12);
+}
+
+/* —— Escritorio (>= 960px): directorio en filas de ~64px con 6 columnas alineadas —— */
+@media (min-width: 960px) {
+  .rj-dir__head {
+    display: grid;
+    grid-template-columns:
+      minmax(250px, 1.9fr)
+      minmax(170px, 1.1fr)
+      96px
+      86px
+      150px
+      48px;
+    gap: 16px;
+    align-items: center;
+    padding: 11px 20px;
+    border-bottom: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.1));
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ro-text-muted);
+  }
+
+  .rj-dir__col-num,
+  .rj-dir__col-actions {
+    text-align: right;
+  }
+
+  .rj-row {
+    grid-template-columns:
+      minmax(250px, 1.9fr)
+      minmax(170px, 1.1fr)
+      96px
+      86px
+      150px
+      48px;
+    grid-template-areas: "player category pts matches winrate actions";
+    gap: 16px;
+    min-height: 64px;
+    padding: 10px 20px;
+    align-items: center;
+  }
+
+  .rj-row__category {
+    grid-area: category;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .rj-row__stat {
+    display: block;
+    text-align: right;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ro-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .rj-row__stat--pts {
+    grid-area: pts;
+    font-weight: 700;
+  }
+
+  .rj-row__stat--matches {
+    grid-area: matches;
+    color: var(--ro-text-secondary);
+  }
+
+  .rj-row__stat--winrate {
+    grid-area: winrate;
+    color: var(--ro-text-secondary);
+  }
+
+  .rj-row__stat--empty {
+    font-size: 0.78rem;
+    font-weight: 500;
+    font-style: italic;
+    color: var(--ro-text-muted);
+  }
+
+  .rj-row__mobile-footer {
+    display: none;
+  }
 }
 
 .rj-card__menu-item:disabled {
