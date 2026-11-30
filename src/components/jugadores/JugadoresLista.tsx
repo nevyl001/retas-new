@@ -397,45 +397,34 @@ export const JugadoresLista: React.FC<{ genero?: RivieraJugadorGenero }> = ({
         )}
 
         {jugadoresOrdenados.length > 0 && (
-          <div className="rj-directory">
-            <div className="rj-dir__head" aria-hidden="true">
-              <span>Jugador</span>
-              <span>Categoría</span>
-              <span className="rj-dir__col-num">Puntos</span>
-              <span className="rj-dir__col-num">Partidos</span>
-              <span className="rj-dir__col-num">Victorias</span>
-              <span className="rj-dir__col-actions">Acciones</span>
-            </div>
-
-            <div className="rj-dir__rows" role="list">
-              {jugadoresOrdenados.slice(0, visibleCount).map((j) => {
-                const puntos = rankingPuntosJugadorLista(j, orgIdForPoints);
-                const orgId = organizadorId ?? user?.id;
-                const canRemove = canRemovePlayerFromCurrentClub(j, orgId);
-                const canDelete = canDeleteGlobalPlayer(j, orgId);
-                return (
-                  <div key={j.id} role="listitem" className="rj-dir__item">
-                    <JugadorCard
-                      jugador={j}
-                      puntos={puntos}
-                      partidosCount={jugadorListaPartidosDisplay(j)}
-                      pctLabel={pct(j)}
-                      showEditar={Boolean(canDelete && !canRemove)}
-                      showAjustePuntos={Boolean(
-                        canDelete && !canRemove && permiteAjustePuntosManuales
-                      )}
-                      canRemove={canRemove}
-                      canDelete={canDelete}
-                      deleting={deletingId === j.id}
-                      onAjustePuntos={() => setAjusteJugador(j)}
-                      onRemoveFromClub={() => openLeaveFromClubModal(j)}
-                      onDelete={() => openDeleteJugadorModal(j)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <ul className="rj-cards-grid" aria-label="Listado de jugadores">
+            {jugadoresOrdenados.slice(0, visibleCount).map((j) => {
+              const puntos = rankingPuntosJugadorLista(j, orgIdForPoints);
+              const orgId = organizadorId ?? user?.id;
+              const canRemove = canRemovePlayerFromCurrentClub(j, orgId);
+              const canDelete = canDeleteGlobalPlayer(j, orgId);
+              return (
+                <li key={j.id} className="rj-cards-grid__item">
+                  <JugadorCard
+                    jugador={j}
+                    puntos={puntos}
+                    partidosCount={jugadorListaPartidosDisplay(j)}
+                    pctLabel={pct(j)}
+                    showEditar={Boolean(canDelete && !canRemove)}
+                    showAjustePuntos={Boolean(
+                      canDelete && !canRemove && permiteAjustePuntosManuales
+                    )}
+                    canRemove={canRemove}
+                    canDelete={canDelete}
+                    deleting={deletingId === j.id}
+                    onAjustePuntos={() => setAjusteJugador(j)}
+                    onRemoveFromClub={() => openLeaveFromClubModal(j)}
+                    onDelete={() => openDeleteJugadorModal(j)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
         )}
 
         {!loading && !error && jugadoresOrdenados.length > visibleCount && (

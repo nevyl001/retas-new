@@ -1,30 +1,28 @@
-/* Registro de Jugadores — Directorio compacto (Manrope + Bebas Neue en título principal) */
+/* Registro de Jugadores — Cuadrícula compacta a ancho completo (Manrope + Bebas Neue en título principal) */
 
 .rj-page {
+  width: 100%;
+  min-width: 0;
   min-height: 100%;
   background: var(--bg-canvas);
   color: var(--ro-text-primary);
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  padding-bottom: 2.5rem;
+  padding-bottom: 2rem;
+  box-sizing: border-box;
 }
 
 .rj-page__inner {
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 1rem 1rem 2.5rem;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.5rem 2.5rem;
   box-sizing: border-box;
-}
-
-@media (min-width: 768px) {
-  .rj-page__inner {
-    padding: 1.25rem 1.75rem 3rem;
-  }
 }
 
 @media (min-width: 1024px) {
   .rj-page__inner {
-    padding: 1.5rem clamp(1.75rem, 3vw, 2.75rem) 3.5rem;
+    padding: 1.5rem clamp(1.5rem, 2.5vw, 2.25rem) 3rem;
   }
 }
 
@@ -232,8 +230,8 @@
   }
 
   .rj-search {
-    flex: 0 1 420px;
-    max-width: 420px;
+    flex: 1 1 280px;
+    max-width: none;
   }
 
   .rj-filters > .rj-cat-select {
@@ -247,133 +245,161 @@
   }
 }
 
-/* —— Directorio unificado en una sola superficie con divisores sutiles —— */
-.rj-directory {
+/* —— Cuadrícula de tarjetas compactas a 100% del ancho útil —— */
+.rj-cards-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   width: 100%;
-  border-radius: 14px;
-  border: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.1));
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 540px) {
+  .rj-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .rj-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .rj-cards-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .rj-cards-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1800px) {
+  .rj-cards-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.rj-cards-grid__item {
+  min-width: 0;
+  display: flex;
+}
+
+.rj-pcard {
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.09));
   background: var(--ro-bg-elevated);
-  overflow: visible;
-}
-
-.rj-dir__head {
-  display: none;
-}
-
-.rj-dir__rows {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.rj-dir__item {
-  border-bottom: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.07));
+.rj-pcard:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.03);
 }
 
-.rj-dir__item:last-child {
-  border-bottom: none;
-}
-
-/* Fila móvil (< 960px): ficha horizontal (foto izq, identidad centro, ⋯ der) + pie compacto */
-.rj-row {
+/* Arriba: avatar 38px + nombre y Riviera ID + menú ⋯ */
+.rj-pcard__top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "player actions"
-    "footer footer";
-  gap: 8px 10px;
-  align-items: center;
-  padding: 12px 14px;
-  transition: background-color 140ms ease;
-}
-
-.rj-row:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.rj-row__player {
-  grid-area: player;
-  display: flex;
-  align-items: center;
-  gap: 11px;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
   min-width: 0;
 }
 
-.rj-row__avatar-btn {
+.rj-pcard__avatar-btn {
   padding: 0;
   margin: 0;
   border: none;
   background: transparent;
-  border-radius: 999px;
   cursor: pointer;
+  border-radius: 999px;
   flex-shrink: 0;
   display: inline-flex;
+  line-height: 0;
 }
 
-.rj-row__avatar-btn:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--ro-accent));
+.rj-pcard__avatar-btn:focus-visible {
+  outline: 2px solid var(--ro-accent);
   outline-offset: 2px;
 }
 
-.rj-row__avatar.rj-avatar--sm {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  font-size: 0.9rem;
+.rj-pcard__avatar.rj-avatar--sm {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  font-size: 0.8rem;
 }
 
-.rj-row__identity {
+.rj-pcard__identity {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  min-width: 0;
-  flex: 1 1 auto;
+  gap: 2px;
 }
 
-.rj-row__name-btn {
+.rj-pcard__name-btn {
   padding: 0;
   margin: 0;
   border: none;
   background: transparent;
   color: var(--ro-text-primary);
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 0.9rem;
+  font-weight: 600;
   line-height: 1.25;
   text-align: left;
   cursor: pointer;
   max-width: 100%;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
 }
 
-.rj-row__name-btn:hover {
+.rj-pcard__name-btn:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.rj-row__name-btn:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--ro-accent));
+.rj-pcard__name-btn:focus-visible {
+  outline: 2px solid var(--ro-accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
 
-/* Riviera ID + botón copiar siempre juntos y visibles desde 320px */
-.rj-row__id-line {
+/* Riviera ID completo + botón copiar pegado al código */
+.rj-pcard__id-line {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  min-height: 24px;
+  min-height: 20px;
 }
 
-.rj-row__id-code {
+.rj-pcard__id-code {
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--ro-text-secondary);
   user-select: text;
@@ -381,73 +407,60 @@
   white-space: nowrap;
 }
 
-.rj-row__id-missing {
-  font-size: 0.75rem;
+.rj-pcard__id-missing {
+  font-size: 0.72rem;
   font-weight: 500;
   color: var(--ro-text-muted);
 }
 
-.rj-row__copy-btn {
+.rj-pcard__copy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 28px;
-  height: 26px;
-  padding: 0 6px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--ro-text-muted);
-  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 0.72rem;
-  font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
   flex-shrink: 0;
   touch-action: manipulation;
   transition: color 140ms ease, background-color 140ms ease;
 }
 
-.rj-row__copy-btn:hover {
+.rj-pcard__copy-btn:hover {
   color: var(--ro-text-primary);
   background: rgba(255, 255, 255, 0.08);
 }
 
-.rj-row__copy-btn:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--ro-accent));
+.rj-pcard__copy-btn:focus-visible {
+  outline: 2px solid var(--ro-accent);
   outline-offset: 1px;
 }
 
-.rj-row__copy-btn--copied {
+.rj-pcard__copy-btn--copied {
   color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
+  background: rgba(74, 222, 128, 0.14);
 }
 
-.rj-row__copied-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1;
+.rj-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-/* Columnas de escritorio ocultas en móvil */
-.rj-row__category,
-.rj-row__stat {
-  display: none;
-}
-
-/* Línea inferior en móvil: categoría + procedencia + stats en una línea que envuelve */
-.rj-row__mobile-footer {
-  grid-area: footer;
+/* En medio: bandera, categoría y procedencia */
+.rj-pcard__meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-.rj-row__cat-line {
-  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 6px;
@@ -455,32 +468,37 @@
 }
 
 .rj-card__cat.rj-cat-badge {
+  font-size: 0.67rem;
+  padding: 0.12rem 0.42rem;
+}
+
+.rj-pcard__origin {
   font-size: 0.68rem;
-  padding: 0.14rem 0.45rem;
 }
 
-.rj-row__origin {
-  font-size: 0.7rem;
-}
-
-.rj-row__mobile-stats {
-  font-size: 0.78rem;
+/* Abajo: estadísticas en una línea legible */
+.rj-pcard__stats {
+  margin: 0;
+  font-size: 0.77rem;
   font-weight: 500;
   color: var(--ro-text-muted);
   font-variant-numeric: tabular-nums;
-  line-height: 1.35;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.rj-row__mobile-stats--muted {
+.rj-pcard__stats--muted {
   font-style: italic;
 }
 
-/* Acciones (⋯) */
-.rj-row__actions {
-  grid-area: actions;
+/* Acciones (⋯) en esquina superior derecha */
+.rj-pcard__actions {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
+  margin: -2px -4px 0 0;
 }
 
 .rj-card__menu {
@@ -491,10 +509,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -517,7 +535,7 @@
 }
 
 .rj-card__menu-trigger:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline: 2px solid var(--ro-accent);
   outline-offset: 2px;
 }
 
@@ -571,94 +589,6 @@
 
 .rj-card__menu-item--danger:hover {
   background: rgba(239, 68, 68, 0.12);
-}
-
-/* —— Escritorio (>= 960px): directorio en filas de ~64px con 6 columnas alineadas —— */
-@media (min-width: 960px) {
-  .rj-dir__head {
-    display: grid;
-    grid-template-columns:
-      minmax(250px, 1.9fr)
-      minmax(170px, 1.1fr)
-      96px
-      86px
-      150px
-      48px;
-    gap: 16px;
-    align-items: center;
-    padding: 11px 20px;
-    border-bottom: 1px solid var(--ro-border-subtle, rgba(255, 255, 255, 0.1));
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ro-text-muted);
-  }
-
-  .rj-dir__col-num,
-  .rj-dir__col-actions {
-    text-align: right;
-  }
-
-  .rj-row {
-    grid-template-columns:
-      minmax(250px, 1.9fr)
-      minmax(170px, 1.1fr)
-      96px
-      86px
-      150px
-      48px;
-    grid-template-areas: "player category pts matches winrate actions";
-    gap: 16px;
-    min-height: 64px;
-    padding: 10px 20px;
-    align-items: center;
-  }
-
-  .rj-row__category {
-    grid-area: category;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .rj-row__stat {
-    display: block;
-    text-align: right;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--ro-text-primary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .rj-row__stat--pts {
-    grid-area: pts;
-    font-weight: 700;
-  }
-
-  .rj-row__stat--matches {
-    grid-area: matches;
-    color: var(--ro-text-secondary);
-  }
-
-  .rj-row__stat--winrate {
-    grid-area: winrate;
-    color: var(--ro-text-secondary);
-  }
-
-  .rj-row__stat--empty {
-    font-size: 0.78rem;
-    font-weight: 500;
-    font-style: italic;
-    color: var(--ro-text-muted);
-  }
-
-  .rj-row__mobile-footer {
-    display: none;
-  }
 }
 
 .rj-card__menu-item:disabled {
