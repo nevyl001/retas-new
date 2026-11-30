@@ -1203,16 +1203,20 @@
   .flex-pub-round-nav {
     width: 100%;
     overflow-x: visible;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
-    gap: 6px;
+    gap: clamp(2px, 1vw, 6px);
     padding-bottom: 0;
   }
 
   .flex-pub-round-nav__btn {
-    flex: 0 1 auto;
-    padding: 6px 10px;
-    font-size: 11px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 92px;
+    padding: 6px clamp(2px, 1vw, 8px);
+    font-size: clamp(8.5px, 2.5vw, 11px);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
   .flex-pub-match-card {
