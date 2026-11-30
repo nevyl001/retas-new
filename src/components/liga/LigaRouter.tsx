@@ -79,6 +79,12 @@ export function isLigaPublicPath(pathname: string): boolean {
   );
 }
 
+/** Pantalla completa pública solo en la vista pública de jornada/pantalla, no en el resumen público de la liga. */
+export function isLigaPublicFullscreenPath(pathname: string): boolean {
+  const kind = parseLigaPath(pathname).kind;
+  return kind === "publicaJornada" || kind === "publicaPantalla";
+}
+
 export const LigaRouter: React.FC<{ pathname: string }> = ({ pathname }) => {
   const route = parseLigaPath(pathname);
 

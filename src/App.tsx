@@ -43,7 +43,10 @@ import {
   readAmericanoTournamentIdFromSession,
 } from "./lib/americanoDinamicoStorage";
 import { isTorneoExpressPublicPath } from "./components/torneo-express/TorneoExpressRouter";
-import { isLigaPublicPath } from "./components/liga/LigaRouter";
+import {
+  isLigaPublicFullscreenPath,
+  isLigaPublicPath,
+} from "./components/liga/LigaRouter";
 import { isDuelo2v2PublicPath } from "./components/duelo-2v2/Duelo2v2Router";
 import { isJugadoresPublicPath } from "./components/jugadores/JugadoresRouter";
 import {
@@ -965,9 +968,13 @@ function AppContent() {
     .filter(Boolean)
     .join(" ");
 
+  const showPublicFullscreenButton =
+    isPublicSpectatorView &&
+    (!isLigaPublic || isLigaPublicFullscreenPath(appPathname));
+
   return (
     <div className={appShellClass}>
-      {isPublicSpectatorView ? <PublicFullscreenButton /> : null}
+      {showPublicFullscreenButton ? <PublicFullscreenButton /> : null}
       <ProtectedRoute>
         {/* Solo mostrar UserHeader cuando NO estemos en vista pública NI en admin */}
         {currentView !== "public" &&
