@@ -313,11 +313,13 @@
 }
 
 .flex-pub-rounds-header__right {
+  flex: 1 1 100%;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px 12px;
+  justify-content: center;
+  gap: 8px 10px;
 }
 
 .flex-pub-round-status-badge {
@@ -364,6 +366,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
+  width: 100%;
   gap: 6px;
 }
 
@@ -371,8 +375,9 @@
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -382,6 +387,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background 150ms ease,
@@ -1191,18 +1197,22 @@
 
   .flex-pub-rounds-header__right {
     width: 100%;
-    justify-content: flex-start;
+    justify-content: center;
   }
 
   .flex-pub-round-nav {
     width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    padding-bottom: 2px;
+    overflow-x: visible;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding-bottom: 0;
   }
 
   .flex-pub-round-nav__btn {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    padding: 6px 10px;
+    font-size: 11px;
   }
 
   .flex-pub-match-card {

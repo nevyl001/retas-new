@@ -606,7 +606,8 @@ const FlexPublicJornadaBody: React.FC<{
                         <h2 className="flex-pub-rounds-header__title">
                           RONDA {String(visibleRound ?? 1).padStart(2, "0")}
                         </h2>
-                        {activeRoundMeta ? (
+                        {activeRoundMeta &&
+                        activeRoundMeta.estado !== "confirmada" ? (
                           <span
                             className={`flex-pub-round-status-badge flex-pub-round-status-badge--${activeRoundMeta.estado}`}
                           >
@@ -648,9 +649,6 @@ const FlexPublicJornadaBody: React.FC<{
                                 }}
                               >
                                 <span>RONDA {item.ronda}</span>
-                                <span className="flex-pub-round-nav__state">
-                                  {roundVisualStateLabel(item.estado)}
-                                </span>
                               </button>
                             );
                           })}
