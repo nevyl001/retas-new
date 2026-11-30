@@ -1,7 +1,7 @@
 /* ─── Liga Jornada Admin — dashboard de captura ─── */
 
 .liga-page.liga-jornada-admin-page {
-  --jornada-admin-max: 1600px;
+  --jornada-admin-max: none;
   --jornada-admin-surface: var(
     --liga-surface-deep,
     var(--ro-bg-surface, var(--bg-card))
@@ -32,16 +32,12 @@
 }
 
 .jornada-admin {
-  max-width: var(--jornada-admin-max);
-  margin: 0 auto;
-  padding: 0 16px 32px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 32px;
   box-sizing: border-box;
-}
-
-@media (min-width: 768px) {
-  .jornada-admin {
-    padding-inline: 24px;
-  }
 }
 
 /* Header */

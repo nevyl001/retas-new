@@ -3,16 +3,26 @@
 /* Shell visual: riviera-app-shell.css (.liga-page) */
 
 .liga-page {
+  --mode-shell-pad-x: clamp(1.5rem, 2.5vw, 2.25rem);
   font-family: var(--liga-font-body);
+  padding-inline: var(--mode-shell-pad-x);
   padding-bottom: max(var(--liga-space-lg, 24px), env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  .liga-page {
+    --mode-shell-pad-x: clamp(14px, 3.8vw, 20px);
+    padding-inline: var(--mode-shell-pad-x);
+  }
 }
 
 .liga-page__inner {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: var(--mode-content-max, none);
-  margin: 0 auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
   box-sizing: border-box;
 }
 
@@ -391,10 +401,10 @@
 
 .liga-home__grid {
   list-style: none;
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
   width: 100%;
-  max-width: 1480px;
+  max-width: none;
   display: grid;
   grid-template-columns: 1fr;
   gap: 0.75rem;
@@ -3781,7 +3791,7 @@
 /* ─── LigaNueva — configurador premium (solo UI) ─── */
 
 .liga-page.liga-nueva .liga-page__inner {
-  max-width: min(1240px, 100%);
+  max-width: none;
 }
 
 /* Evita el stack vertical amontonado de .riviera-back-toolbar (column). */
