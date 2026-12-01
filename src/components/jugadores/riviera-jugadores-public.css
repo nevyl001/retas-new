@@ -100,7 +100,10 @@
 
 /* Ranking: padding responsive definido en riviera-jugadores-public-ranking.css */
 .rjp-public--ranking .rjp-public__inner {
-  max-width: 900px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
 }
 
 @keyframes rjp-fade-in {
