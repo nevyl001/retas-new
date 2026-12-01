@@ -970,6 +970,7 @@ function AppContent() {
 
   const showPublicFullscreenButton =
     isPublicSpectatorView &&
+    !isRetaAbiertaPublic &&
     (!isLigaPublic || isLigaPublicFullscreenPath(appPathname));
 
   return (
