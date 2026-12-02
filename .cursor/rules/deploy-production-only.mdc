@@ -5,13 +5,14 @@ alwaysApply: true
 
 # Despliegue — solo Production
 
-Cuando el usuario pida publicar, subir, deploy o “súbelo”:
+Cuando el usuario pida publicar, subir, deploy o “súbelo”, **o al terminar un fix/ajuste visual o funcional que ya se validó localmente (tsc/tests relevantes)**:
 
 1. **Commit y push a `origin/main`** (o merge a `main` y push). Production despliega desde `main`.
-2. **No** dejar el trabajo solo en Preview / branches de feature sin llegar a `main`.
-3. **No** dual-deploy (Preview + Production a la vez como “publicación”). Si Vercel genera Preview al push de un branch, eso no cuenta como publicación: la publicación válida es Production en `main`.
-4. Tras el push, confirmar el deploy de **Production** (commit SHA en Production Ready/success).
-5. Si hay migraciones Supabase necesarias para el cambio, aplicarlas en el proyecto de producción vinculado antes o junto al deploy frontend.
-6. No crear commits vacíos ni re-pushes si `origin/main` ya tiene el cambio y Production ya está en ese SHA.
+2. **No** preguntar “¿lo subo?” ni esperar otra confirmación: subir de una.
+3. **No** dejar el trabajo solo en Preview / branches de feature sin llegar a `main`.
+4. **No** dual-deploy (Preview + Production a la vez como “publicación”). Si Vercel genera Preview al push de un branch, eso no cuenta como publicación: la publicación válida es Production en `main`.
+5. Tras el push, confirmar el deploy de **Production** (commit SHA en Production Ready/success).
+6. Si hay migraciones Supabase necesarias para el cambio, aplicarlas en el proyecto de producción vinculado antes o junto al deploy frontend.
+7. No crear commits vacíos ni re-pushes si `origin/main` ya tiene el cambio y Production ya está en ese SHA.
 
-Excepción: solo si el usuario pide explícitamente un Preview o un PR sin merge a `main`.
+Excepción: solo si el usuario pide explícitamente un Preview, un PR sin merge a `main`, o dice que **no** suba todavía.

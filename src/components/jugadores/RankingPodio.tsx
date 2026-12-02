@@ -72,7 +72,13 @@ export const RankingPodio: React.FC<{
   clubOrganizadorId?: string | null;
   internalClub?: boolean;
   onSelect: (slug: string) => void;
-}> = ({ jugadores, ranks, clubOrganizadorId = null, internalClub = false, onSelect }) => {
+}> = ({
+  jugadores,
+  ranks,
+  clubOrganizadorId = null,
+  internalClub = false,
+  onSelect,
+}) => {
   if (jugadores.length === 0) return null;
 
   return (
@@ -93,23 +99,26 @@ export const RankingPodio: React.FC<{
               if (jugador.slug) onSelect(jugador.slug);
             }}
           >
-            <span className="rjp-podio__media">
-              <PodioPortrait fotoUrl={jugador.foto_url} nombre={jugador.nombre} />
-              <span className="rjp-podio__shade" aria-hidden />
-            </span>
-            <span className="rjp-podio__meta">
+            <span className="rjp-podio__portrait">
+              <PodioPortrait
+                fotoUrl={jugador.foto_url}
+                nombre={jugador.nombre}
+              />
               <span className="rjp-podio__rank" aria-hidden>
                 {displayRank}º
               </span>
-              <span className="rjp-podio__name">{jugador.nombre}</span>
-              <RivieraIdBadgeFromJugador jugador={jugador} embedded />
-              <RankingPtsDisplay
-                jugador={jugador as RivieraJugadorWithStats}
-                clubOrganizadorId={clubOrganizadorId}
-                internalClub={internalClub}
-                className="rjp-podio__pts"
-                variant="stacked"
-              />
+              <span className="rjp-podio__shade" aria-hidden />
+              <span className="rjp-podio__meta">
+                <span className="rjp-podio__name">{jugador.nombre}</span>
+                <RivieraIdBadgeFromJugador jugador={jugador} embedded />
+                <RankingPtsDisplay
+                  jugador={jugador as RivieraJugadorWithStats}
+                  clubOrganizadorId={clubOrganizadorId}
+                  internalClub={internalClub}
+                  className="rjp-podio__pts"
+                  variant="stacked"
+                />
+              </span>
             </span>
           </button>
         );
