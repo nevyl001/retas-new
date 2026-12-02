@@ -2,6 +2,25 @@ export type RivieraCamSessionState =
   | { authenticated: false }
   | { authenticated: true; displayName: string; expiresAt: string };
 
+const PUBLIC_UNAVAILABLE_ES =
+  "No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.";
+
+/** Nunca mostrar códigos internos crudos al jugador. */
+function publicErrorMessage(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string" || !raw.trim()) return fallback;
+  const t = raw.trim();
+  if (
+    t === "service_unavailable" ||
+    t === "service unavailable" ||
+    /^missing_env:/i.test(t) ||
+    /^rpc_error/i.test(t) ||
+    /^mail_provider/i.test(t)
+  ) {
+    return PUBLIC_UNAVAILABLE_ES;
+  }
+  return t;
+}
+
 async function parseJson(res: Response): Promise<Record<string, unknown>> {
   try {
     return (await res.json()) as Record<string, unknown>;
@@ -26,16 +45,15 @@ export async function fetchRivieraCamSession(): Promise<RivieraCamSessionState> 
   return { authenticated: false };
 }
 
-export async function requestRivieraCamCode(input: {
+/** Login en un paso: Riviera ID + correo → sesión. */
+export async function loginRivieraCam(input: {
   rivieraId: string;
   email: string;
 }): Promise<{
   ok: boolean;
   status: number;
-  challengeId?: string;
+  displayName?: string;
   expiresAt?: string;
-  mailMode?: string;
-  mailLabel?: string;
   error?: string;
 }> {
   const res = await fetch("/api/rivieracam/request", {
@@ -52,48 +70,6 @@ export async function requestRivieraCamCode(input: {
     return {
       ok: true,
       status: res.status,
-      challengeId: String(data.challengeId || ""),
-      expiresAt: String(data.expiresAt || ""),
-      mailMode: typeof data.mailMode === "string" ? data.mailMode : undefined,
-      mailLabel: typeof data.mailLabel === "string" ? data.mailLabel : undefined,
-    };
-  }
-  return {
-    ok: false,
-    status: res.status,
-    error:
-      typeof data.error === "string"
-        ? data.error
-        : "No se pudo continuar. Inténtalo de nuevo.",
-  };
-}
-
-export async function verifyRivieraCamCode(input: {
-  challengeId: string;
-  code: string;
-  rivieraId?: string;
-}): Promise<{
-  ok: boolean;
-  status: number;
-  displayName?: string;
-  expiresAt?: string;
-  error?: string;
-}> {
-  const res = await fetch("/api/rivieracam/verify", {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      challengeId: input.challengeId,
-      code: input.code,
-      rivieraId: input.rivieraId,
-    }),
-  });
-  const data = await parseJson(res);
-  if (res.ok && data.ok === true) {
-    return {
-      ok: true,
-      status: res.status,
       displayName: String(data.displayName || ""),
       expiresAt: String(data.expiresAt || ""),
     };
@@ -101,10 +77,12 @@ export async function verifyRivieraCamCode(input: {
   return {
     ok: false,
     status: res.status,
-    error:
-      typeof data.error === "string"
-        ? data.error
-        : "Código incorrecto o vencido. Solicita uno nuevo si es necesario.",
+    error: publicErrorMessage(
+      data.error,
+      res.status >= 500
+        ? PUBLIC_UNAVAILABLE_ES
+        : "Revisa que tu Riviera ID y tu correo coincidan con los de tu registro"
+    ),
   };
 }
 

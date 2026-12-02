@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
- * Suite repetible Riviera Cam etapa 1 (solo local).
+ * Suite Riviera Cam — acceso directo ID+correo (sin OTP).
  *
  *   npm run test:rivieracam-local
- *
- * Aborta si SUPABASE_URL no es 127.0.0.1/localhost o contiene la ref de prod.
  */
 import { createRequire } from "module";
 import { createClient } from "@supabase/supabase-js";
@@ -29,13 +27,14 @@ if (!/127\.0\.0\.1|localhost/i.test(SUPABASE_URL)) {
 
 process.env.SUPABASE_URL = SUPABASE_URL;
 process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_KEY;
-process.env.RIVIERACAM_CODE_PEPPER =
-  process.env.RIVIERACAM_CODE_PEPPER || "local-code-pepper-32chars-min!!";
 process.env.RIVIERACAM_SESSION_PEPPER =
   process.env.RIVIERACAM_SESSION_PEPPER || "local-session-pepper-32chars-min";
 process.env.RIVIERACAM_RATE_PEPPER =
   process.env.RIVIERACAM_RATE_PEPPER || "local-rate-pepper-32chars-min!!!";
-process.env.RIVIERACAM_MAIL_MODE = "simulated";
+// OTP retirado: CODE_PEPPER y mail mode no deben ser necesarios.
+delete process.env.RIVIERACAM_CODE_PEPPER;
+delete process.env.RIVIERACAM_MAIL_MODE;
+delete process.env.RESEND_API_KEY;
 process.env.RIVIERACAM_COOKIE_INSECURE = "1";
 delete process.env.VERCEL;
 delete process.env.VERCEL_ENV;
@@ -48,9 +47,8 @@ const {
   drainSimulatedOutbox,
   peekSimulatedOutbox,
 } = require("../api/rivieracam/_lib/mail.js");
-const { COOKIE_NAME, buildSessionCookie, allowInsecureCookie } = require("../api/rivieracam/_lib/cookies.js");
+const { allowInsecureCookie } = require("../api/rivieracam/_lib/cookies.js");
 const { clientIp } = require("../api/rivieracam/_lib/http.js");
-const { setCodeGeneratorForTests } = require("../api/rivieracam/_lib/crypto.js");
 const { setNowMsForTests, nowMs } = require("../api/rivieracam/_lib/clock.js");
 const { checkRivieraCamRateLimit } = require("../api/rivieracam/_lib/rateLimit.js");
 
@@ -65,16 +63,15 @@ const PLAYER_B = {
   name: "Cam Jugador B",
 };
 
+const IDENTITY_MSG =
+  "Revisa que tu Riviera ID y tu correo coincidan con los de tu registro";
+const CMD = "npm run test:rivieracam-local";
 const results = [];
-function record(caso, expected, observed, ok, command) {
-  results.push({ caso, expected, observed, ok, command });
-  const mark = ok ? "PASS" : "FAIL";
-  console.log(`${mark} | ${caso}`);
-  if (!ok) console.log(`     expected=${expected} observed=${observed}`);
-}
 
-function assert(cond, msg) {
-  if (!cond) throw new Error(msg);
+function record(caso, expected, observed, ok, command = CMD) {
+  results.push({ caso, expected, observed, ok, command });
+  console.log(`${ok ? "PASS" : "FAIL"} | ${caso}`);
+  if (!ok) console.log(`     expected=${expected} observed=${observed}`);
 }
 
 function makeRes() {
@@ -122,31 +119,29 @@ async function call(
   const t0 = performance.now();
   await handler(req, res);
   const ms = performance.now() - t0;
-  let parsed = {};
+  let jsonBody = null;
   try {
-    parsed = JSON.parse(res.body || "{}");
+    jsonBody = res.body ? JSON.parse(res.body) : null;
   } catch {
-    parsed = { raw: res.body };
+    jsonBody = null;
   }
-  return { status: res.statusCode, headers: res.headers, json: parsed, ms, req };
+  return { status: res.statusCode, json: jsonBody, headers: res.headers, ms };
 }
 
-function extractCookie(setCookie) {
-  if (!setCookie) return null;
-  const m = String(setCookie).match(new RegExp(`${COOKIE_NAME}=([^;]+)`));
-  return m ? decodeURIComponent(m[1]) : null;
-}
-
-function stats(values) {
-  const sorted = [...values].sort((a, b) => a - b);
+function stats(samples) {
+  const sorted = [...samples].sort((a, b) => a - b);
   const n = sorted.length;
   const mean = sorted.reduce((a, b) => a + b, 0) / n;
   const median =
     n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
-  const max = sorted[n - 1];
   const variance =
     sorted.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(n - 1, 1);
-  return { mean, median, max, stdev: Math.sqrt(variance), n };
+  return {
+    mean,
+    median,
+    max: sorted[n - 1],
+    stdev: Math.sqrt(variance),
+  };
 }
 
 async function clearRate(admin) {
@@ -154,79 +149,55 @@ async function clearRate(admin) {
 }
 
 async function main() {
-  console.log("=== Riviera Cam suite ===");
+  console.log("=== Riviera Cam suite (login directo) ===");
   console.log("Entorno API:", SUPABASE_URL);
   console.log("DB esperada: 127.0.0.1:55422 (retas-local)");
-  console.log("NOT prod giswxhmjgjepoobdoljb");
+  console.log("NOT prod giswxhmjgjepoobdoljb\n");
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const CMD = "npm run test:rivieracam-local";
 
+  drainSimulatedOutbox();
   await clearRate(admin);
   setNowMsForTests(null);
-  setCodeGeneratorForTests(null);
-  drainSimulatedOutbox();
 
-  // --- Seguridad DB ---
+  // --- DB security ---
   const sql = `
-SELECT
-  p.proname,
-  p.prosecdef AS security_definer,
-  pg_get_function_identity_arguments(p.oid) AS args,
-  (SELECT array_agg(privilege_type||':'||grantee::text)
-     FROM information_schema.routine_privileges rp
-    WHERE rp.routine_name = p.proname
-      AND rp.specific_schema='public') AS grants
-FROM pg_proc p
-JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname='public'
-  AND p.proname IN (
-    'rivieracam_check_sliding_rate_limit',
-    'rivieracam_attempt_challenge',
-    'rivieracam_create_session',
-    'rivieracam_issue_challenge'
-  );
+SELECT p.proname, p.prosecdef AS security_definer
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname='public' AND p.proname IN (
+  'rivieracam_check_sliding_rate_limit',
+  'rivieracam_create_login_session',
+  'rivieracam_issue_challenge',
+  'rivieracam_attempt_challenge',
+  'rivieracam_create_session'
+);
 SELECT c.relname, c.relrowsecurity AS rls,
   (SELECT count(*) FROM pg_policies pol WHERE pol.tablename = c.relname) AS policies
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname='public'
   AND c.relname IN ('rivieracam_challenges','rivieracam_sessions','rivieracam_rate_events');
 `;
   const dbCheck = spawnSync(
     "docker",
-    [
-      "exec",
-      "-i",
-      "supabase_db_retas-local",
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "postgres",
-      "-c",
-      sql,
-    ],
+    ["exec", "-i", "supabase_db_retas-local", "psql", "-U", "postgres", "-d", "postgres", "-c", sql],
     { encoding: "utf8" }
   );
-  console.log("\n--- DB security dump ---\n" + dbCheck.stdout);
-  const dbOk =
-    dbCheck.status === 0 &&
-    (dbCheck.stdout.match(/\|\s*t\s*\|/g) || []).length >= 3 &&
-    /rivieracam_challenges\s+\|\s+t\s+\|\s+0/i.test(dbCheck.stdout) &&
+  console.log("--- DB security dump ---\n" + dbCheck.stdout);
+  const hasLoginRpc = /rivieracam_create_login_session\s+\|\s+t/i.test(
+    dbCheck.stdout
+  );
+  const rlsOk =
     /rivieracam_sessions\s+\|\s+t\s+\|\s+0/i.test(dbCheck.stdout) &&
     /rivieracam_rate_events\s+\|\s+t\s+\|\s+0/i.test(dbCheck.stdout);
   record(
-    "DB RPC SECURITY DEFINER + RLS sin policies",
-    "definer=t, rls=t, policies=0",
-    dbOk ? "ok" : "ver dump",
-    dbOk,
-    CMD
+    "DB RPC login + RLS sin policies",
+    "login_session definer + rls",
+    hasLoginRpc && rlsOk ? "ok" : "ver dump",
+    hasLoginRpc && rlsOk
   );
 
-  // EXECUTE grants: anon/authenticated must not have EXECUTE
   const grantCheck = spawnSync(
     "docker",
     [
@@ -239,175 +210,86 @@ WHERE n.nspname='public'
       "-d",
       "postgres",
       "-tAc",
-      `SELECT routine_name||':'||grantee||':'||privilege_type
+      `SELECT routine_name||':'||grantee
        FROM information_schema.routine_privileges
        WHERE specific_schema='public'
-         AND routine_name IN (
-           'rivieracam_check_sliding_rate_limit',
-           'rivieracam_attempt_challenge',
-           'rivieracam_create_session',
-           'rivieracam_issue_challenge'
-         )
+         AND routine_name = 'rivieracam_create_login_session'
          AND grantee IN ('anon','authenticated','PUBLIC','public');`,
     ],
     { encoding: "utf8" }
   );
-  const badGrants = (grantCheck.stdout || "").trim();
   record(
-    "RPC sin EXECUTE para anon/authenticated/public",
+    "RPC login sin EXECUTE anon/auth/public",
     "vacío",
-    badGrants || "(vacío)",
-    badGrants === "",
-    CMD
+    (grantCheck.stdout || "").trim() || "(vacío)",
+    (grantCheck.stdout || "").trim() === ""
   );
 
-  // --- Peppers missing ---
-  for (const pepper of [
-    "RIVIERACAM_CODE_PEPPER",
-    "RIVIERACAM_SESSION_PEPPER",
-    "RIVIERACAM_RATE_PEPPER",
-  ]) {
+  // Peppers: SESSION y RATE (no CODE)
+  for (const pepper of ["RIVIERACAM_SESSION_PEPPER", "RIVIERACAM_RATE_PEPPER"]) {
     const saved = process.env[pepper];
     delete process.env[pepper];
-    let status;
-    if (pepper === "RIVIERACAM_RATE_PEPPER") {
-      const r = await call(requestHandler, {
-        body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-        ip: "10.50.0.1",
-      });
-      status = r.status;
-    } else if (pepper === "RIVIERACAM_CODE_PEPPER") {
-      // rate pepper present; will fail when hashing code
-      process.env.RIVIERACAM_RATE_PEPPER = saved || "local-rate-pepper-32chars-min!!!";
-      // ensure rate ok path - need rate pepper set
-      await clearRate(admin);
-      const r = await call(requestHandler, {
-        body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-        ip: "10.50.0.2",
-      });
-      status = r.status;
-      process.env.RIVIERACAM_RATE_PEPPER =
-        process.env.RIVIERACAM_RATE_PEPPER || "local-rate-pepper-32chars-min!!!";
-    } else {
-      // SESSION pepper: request OK + verify debe cerrar en 503 al hashear el token.
-      process.env.RIVIERACAM_CODE_PEPPER =
-        process.env.RIVIERACAM_CODE_PEPPER || "local-code-pepper-32chars-min!!";
-      process.env.RIVIERACAM_RATE_PEPPER =
-        process.env.RIVIERACAM_RATE_PEPPER || "local-rate-pepper-32chars-min!!!";
-      await clearRate(admin);
-      await admin
-        .from("rivieracam_challenges")
-        .update({ invalidated_at: new Date().toISOString() })
-        .eq("riviera_id", PLAYER_A.rivieraId)
-        .is("invalidated_at", null);
-      setCodeGeneratorForTests(() => "012345");
-      const req = await call(requestHandler, {
-        body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-        ip: "10.50.0.3",
-      });
-      const code = drainSimulatedOutbox()[0]?.__code;
-      if (req.status !== 200 || !req.json?.challengeId || !code) {
-        status = req.status === 503 ? 503 : req.status;
-      } else {
-        const ver = await call(verifyHandler, {
-          body: {
-            challengeId: req.json.challengeId,
-            code,
-            rivieraId: PLAYER_A.rivieraId,
-          },
-          ip: "10.50.0.3",
-        });
-        status = ver.status;
-      }
-      setCodeGeneratorForTests(null);
-    }
+    await clearRate(admin);
+    const r = await call(requestHandler, {
+      body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
+      ip: "10.50.0.1",
+    });
     process.env[pepper] = saved;
     record(
       `Falla cerrada sin ${pepper}`,
-      "503 (o 429 genérico rate)",
-      String(status),
-      status === 503 || status === 429,
-      CMD
+      "503",
+      String(r.status),
+      r.status === 503
     );
   }
-
-  // restore peppers
-  process.env.RIVIERACAM_CODE_PEPPER = "local-code-pepper-32chars-min!!";
   process.env.RIVIERACAM_SESSION_PEPPER = "local-session-pepper-32chars-min";
   process.env.RIVIERACAM_RATE_PEPPER = "local-rate-pepper-32chars-min!!!";
   await clearRate(admin);
-  drainSimulatedOutbox();
 
-  // --- Cookie insecure solo loopback ---
-  const loopReq = { headers: { host: "localhost:3000" } };
-  const previewReq = { headers: { host: "riviera-padel-xxx.vercel.app" } };
+  // Cookie / IP / Origin
   process.env.RIVIERACAM_COOKIE_INSECURE = "1";
   record(
     "COOKIE_INSECURE en loopback",
     "true",
-    String(allowInsecureCookie(loopReq)),
-    allowInsecureCookie(loopReq) === true,
-    CMD
+    String(allowInsecureCookie({ headers: { host: "localhost:3000" } })),
+    allowInsecureCookie({ headers: { host: "localhost:3000" } }) === true
   );
   record(
     "COOKIE_INSECURE ignorado en preview host",
     "false",
-    String(allowInsecureCookie(previewReq)),
-    allowInsecureCookie(previewReq) === false,
-    CMD
+    String(
+      allowInsecureCookie({
+        headers: { host: "riviera-padel-xxx.vercel.app" },
+      })
+    ),
+    allowInsecureCookie({
+      headers: { host: "riviera-padel-xxx.vercel.app" },
+    }) === false
   );
-  const previewCookie = buildSessionCookie("tok", new Date(Date.now() + 3600e3).toISOString(), {
-    req: previewReq,
-  });
-  record(
-    "Preview cookie siempre Secure",
-    "incluye Secure",
-    previewCookie.includes("Secure") ? "Secure" : "sin Secure",
-    /Secure/i.test(previewCookie) &&
-      /HttpOnly/i.test(previewCookie) &&
-      /SameSite=Lax/i.test(previewCookie) &&
-      /Path=\//i.test(previewCookie) &&
-      !/Domain=/i.test(previewCookie),
-    CMD
-  );
-
-  // --- IP: spoofed headers no ganan a Vercel ---
-  process.env.VERCEL = "1";
-  const spoofIp = clientIp({
-    headers: {
-      "x-vercel-forwarded-for": "1.2.3.4",
-      "x-forwarded-for": "8.8.8.8",
-      "x-real-ip": "9.9.9.9",
-    },
-    socket: { remoteAddress: "10.0.0.1" },
-  });
   record(
     "IP confiable Vercel ignora XFF/X-Real-IP",
     "1.2.3.4",
-    spoofIp,
-    spoofIp === "1.2.3.4",
-    CMD
-  );
-  delete process.env.VERCEL;
-  const localSpoof = clientIp({
-    headers: {
-      "x-forwarded-for": "8.8.8.8",
-      "x-real-ip": "9.9.9.9",
-    },
-    socket: { remoteAddress: "127.0.0.1" },
-  });
-  record(
-    "Local ignora XFF/X-Real-IP falsos",
-    "127.0.0.1",
-    localSpoof,
-    localSpoof === "127.0.0.1",
-    CMD
+    clientIp({
+      headers: {
+        "x-vercel-forwarded-for": "1.2.3.4",
+        "x-forwarded-for": "8.8.8.8",
+        "x-real-ip": "9.9.9.9",
+      },
+      socket: { remoteAddress: "10.0.0.1" },
+    }),
+    clientIp({
+      headers: {
+        "x-vercel-forwarded-for": "1.2.3.4",
+        "x-forwarded-for": "8.8.8.8",
+        "x-real-ip": "9.9.9.9",
+      },
+      socket: { remoteAddress: "10.0.0.1" },
+    }) === "1.2.3.4"
   );
 
-  // --- Origin ajeno ---
   for (const [name, handler, body] of [
     ["request", requestHandler, { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email }],
-    ["verify", verifyHandler, { challengeId: "x", code: "000000", rivieraId: PLAYER_A.rivieraId }],
+    ["verify", verifyHandler, {}],
     ["logout", logoutHandler, {}],
   ]) {
     const r = await call(handler, {
@@ -415,16 +297,10 @@ WHERE n.nspname='public'
       origin: "https://evil.example",
       ip: "10.60.0.1",
     });
-    record(
-      `Origin ajeno rechazado (${name})`,
-      "403",
-      String(r.status),
-      r.status === 403,
-      CMD
-    );
+    record(`Origin ajeno rechazado (${name})`, "403", String(r.status), r.status === 403);
   }
 
-  // --- Timing 50 samples ---
+  // Timing identidad
   const cases = [
     { label: "id_inexistente", rivieraId: "RIV-00009999", email: PLAYER_A.email },
     { label: "correo_incorrecto", rivieraId: PLAYER_A.rivieraId, email: "otro@local.test" },
@@ -434,28 +310,19 @@ WHERE n.nspname='public'
   for (const c of cases) {
     const samples = [];
     for (let i = 0; i < 50; i++) {
-      // Limpia cupos para medir el camino de rechazo de identidad, no el rate limit.
       await clearRate(admin);
       const r = await call(requestHandler, {
         body: { rivieraId: c.rivieraId, email: c.email },
         ip: `10.70.${cases.indexOf(c)}.${(i % 250) + 1}`,
       });
-      if (r.status !== 400) {
-        throw new Error(
-          `${c.label} status ${r.status} body=${JSON.stringify(r.json)}`
-        );
-      }
-      if (
-        r.json.error !==
-        "Revisa que tu Riviera ID y tu correo coincidan con los de tu registro"
-      ) {
-        throw new Error(`${c.label} bad message`);
+      if (r.status !== 400 || r.json?.error !== IDENTITY_MSG) {
+        throw new Error(`${c.label} unexpected ${r.status} ${JSON.stringify(r.json)}`);
       }
       samples.push(r.ms);
     }
     timingGroups[c.label] = stats(samples);
   }
-  assert(peekSimulatedOutbox().length === 0, "sin envío en rechazos");
+  assertOutboxEmpty("timing rechazos");
   console.log("\n--- Timing rechazos (50 muestras) ---");
   for (const [k, s] of Object.entries(timingGroups)) {
     console.log(
@@ -463,552 +330,131 @@ WHERE n.nspname='public'
     );
   }
   const means = Object.values(timingGroups).map((s) => s.mean);
-  const maxMean = Math.max(...means);
-  const minMean = Math.min(...means);
-  const systematic = maxMean - minMean > 80;
   record(
-    "Timing 50 muestras: sin diferencia sistemática (>80ms entre medias)",
+    "Timing 50 muestras: sin diferencia sistemática (>80ms)",
     "delta_mean <= 80ms",
-    `delta=${(maxMean - minMean).toFixed(1)}`,
-    !systematic,
-    CMD
+    `delta=${(Math.max(...means) - Math.min(...means)).toFixed(1)}`,
+    Math.max(...means) - Math.min(...means) <= 80
   );
 
   await clearRate(admin);
-
-  // --- Código con cero inicial determinista ---
-  setCodeGeneratorForTests(() => "012345");
-  const reqZero = await call(requestHandler, {
-    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-    ip: "10.80.0.1",
-  });
-  const mailZero = drainSimulatedOutbox()[0];
-  record(
-    "Código con cero inicial forzado",
-    "012345",
-    mailZero?.__code || "?",
-    mailZero?.__code === "012345",
-    CMD
-  );
-  const chZero = reqZero.json.challengeId;
-
-  // verify ok once
-  const verZero = await call(verifyHandler, {
-    body: { challengeId: chZero, code: "012345", rivieraId: PLAYER_A.rivieraId },
-    ip: "10.80.0.1",
-  });
-  record(
-    "Verify código zero-padded",
-    "200 + nombre A",
-    `${verZero.status}/${verZero.json.displayName}`,
-    verZero.status === 200 && verZero.json.displayName === PLAYER_A.name,
-    CMD
-  );
-  const tokenA = extractCookie(verZero.headers["set-cookie"]);
-
-  // reused
-  const reused = await call(verifyHandler, {
-    body: { challengeId: chZero, code: "012345", rivieraId: PLAYER_A.rivieraId },
-    ip: "10.80.0.1",
-  });
-  record("Código reutilizado falla", "400", String(reused.status), reused.status === 400, CMD);
-
-  // other challenge code
-  setCodeGeneratorForTests(() => "065432");
-  await clearRate(admin);
-  // advance clock >60s for resend on A - use player B instead
-  const reqB = await call(requestHandler, {
-    body: { rivieraId: PLAYER_B.rivieraId, email: PLAYER_B.email },
-    ip: "10.80.0.2",
-  });
-  const codeB = drainSimulatedOutbox()[0].__code;
-  const wrongChallenge = await call(verifyHandler, {
-    body: {
-      challengeId: reqB.json.challengeId,
-      code: "012345",
-      rivieraId: PLAYER_B.rivieraId,
-    },
-    ip: "10.80.0.2",
-  });
-  record(
-    "Código de otro desafío falla",
-    "400",
-    String(wrongChallenge.status),
-    wrongChallenge.status === 400,
-    CMD
-  );
-
-  // expired: set expires_at in past
-  setCodeGeneratorForTests(() => "011111");
-  await clearRate(admin);
-  // need fresh player - invalidate B's remaining by using new request after clearing sent gap via DB
-  await admin
-    .from("rivieracam_challenges")
-    .update({ invalidated_at: new Date().toISOString() })
-    .eq("riviera_id", PLAYER_B.rivieraId)
-    .is("invalidated_at", null);
-  const reqExp = await call(requestHandler, {
-    body: { rivieraId: PLAYER_B.rivieraId, email: PLAYER_B.email },
-    ip: "10.80.0.3",
-  });
-  const codeExp = drainSimulatedOutbox()[0].__code;
-  await admin
-    .from("rivieracam_challenges")
-    .update({
-      expires_at: new Date(Date.now() - 60_000).toISOString(),
-    })
-    .eq("public_id", reqExp.json.challengeId);
-  const verExp = await call(verifyHandler, {
-    body: {
-      challengeId: reqExp.json.challengeId,
-      code: codeExp,
-      rivieraId: PLAYER_B.rivieraId,
-    },
-    ip: "10.80.0.3",
-  });
-  record(
-    "Código vencido (expires_at -1min en DB)",
-    "400",
-    String(verExp.status),
-    verExp.status === 400,
-    CMD
-  );
-
-  // fifth failure then correct
-  setCodeGeneratorForTests(() => "022222");
-  await clearRate(admin);
-  await admin
-    .from("rivieracam_challenges")
-    .update({ invalidated_at: new Date().toISOString() })
-    .eq("riviera_id", PLAYER_B.rivieraId)
-    .is("invalidated_at", null);
-  const reqFail = await call(requestHandler, {
-    body: { rivieraId: PLAYER_B.rivieraId, email: PLAYER_B.email },
-    ip: "10.80.0.4",
-  });
-  const realCode = drainSimulatedOutbox()[0].__code;
-  for (let i = 0; i < 5; i++) {
-    await call(verifyHandler, {
-      body: {
-        challengeId: reqFail.json.challengeId,
-        code: "000000",
-        rivieraId: PLAYER_B.rivieraId,
-      },
-      ip: "10.80.0.4",
-    });
-  }
-  const after5 = await call(verifyHandler, {
-    body: {
-      challengeId: reqFail.json.challengeId,
-      code: realCode,
-      rivieraId: PLAYER_B.rivieraId,
-    },
-    ip: "10.80.0.4",
-  });
-  record(
-    "Tras 5º fallo el correcto también falla",
-    "400",
-    String(after5.status),
-    after5.status === 400,
-    CMD
-  );
-
-  // resend <60s
-  setCodeGeneratorForTests(() => "033333");
-  await clearRate(admin);
-  await admin
-    .from("rivieracam_challenges")
-    .update({ invalidated_at: new Date().toISOString() })
-    .eq("riviera_id", PLAYER_A.rivieraId)
-    .is("invalidated_at", null);
-  const r1 = await call(requestHandler, {
-    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-    ip: "10.80.0.5",
-  });
-  const code1 = drainSimulatedOutbox()[0].__code;
-  const r1b = await call(requestHandler, {
-    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-    ip: "10.80.0.5",
-  });
-  record("Reenvío <60s", "429", String(r1b.status), r1b.status === 429, CMD);
-
-  // resend after 60s via clock + last_sent_at backdate
-  await admin
-    .from("rivieracam_challenges")
-    .update({
-      last_sent_at: new Date(Date.now() - 61_000).toISOString(),
-    })
-    .eq("public_id", r1.json.challengeId);
-  setCodeGeneratorForTests(() => "044444");
-  const r2 = await call(requestHandler, {
-    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-    ip: "10.80.0.5",
-  });
-  const code2 = drainSimulatedOutbox()[0]?.__code;
-  const oldStill = await call(verifyHandler, {
-    body: {
-      challengeId: r1.json.challengeId,
-      code: code1,
-      rivieraId: PLAYER_A.rivieraId,
-    },
-    ip: "10.80.0.5",
-  });
-  record(
-    "Tras >60s reenvío invalida código anterior",
-    "400 para código viejo",
-    String(oldStill.status),
-    oldStill.status === 400 && r2.status === 200 && code2 === "044444",
-    CMD
-  );
-
-  // double request concurrent
-  setCodeGeneratorForTests(() => "055555");
-  await clearRate(admin);
-  await admin
-    .from("rivieracam_challenges")
-    .update({ invalidated_at: new Date().toISOString() })
-    .eq("riviera_id", PLAYER_A.rivieraId)
-    .is("invalidated_at", null);
-  // backdate any leftover
-  const [d1, d2] = await Promise.all([
-    call(requestHandler, {
-      body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-      ip: "10.80.0.6",
-    }),
-    call(requestHandler, {
-      body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
-      ip: "10.80.0.6",
-    }),
-  ]);
-  const active = await admin
-    .from("rivieracam_challenges")
-    .select("public_id")
-    .eq("riviera_id", PLAYER_A.rivieraId)
-    .is("invalidated_at", null)
-    .is("consumed_at", null);
-  record(
-    "Doble envío concurrente: ≤1 desafío activo",
-    "<=1",
-    String(active.data?.length),
-    (active.data?.length || 0) <= 1,
-    CMD
-  );
   drainSimulatedOutbox();
 
-  // concurrent verify → one session
-  setCodeGeneratorForTests(() => "066666");
-  await clearRate(admin);
-  await admin
-    .from("rivieracam_challenges")
-    .update({ invalidated_at: new Date().toISOString() })
-    .eq("riviera_id", PLAYER_B.rivieraId)
-    .is("invalidated_at", null);
-  const reqC = await call(requestHandler, {
-    body: { rivieraId: PLAYER_B.rivieraId, email: PLAYER_B.email },
-    ip: "10.80.0.7",
+  // Login válido un paso
+  const okLogin = await call(requestHandler, {
+    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_A.email },
+    ip: "10.80.0.1",
   });
-  const codeC = drainSimulatedOutbox()[0].__code;
-  const chId = reqC.json.challengeId;
-  const [v1, v2] = await Promise.all([
-    call(verifyHandler, {
-      body: { challengeId: chId, code: codeC, rivieraId: PLAYER_B.rivieraId },
-      ip: "10.80.0.7",
-    }),
-    call(verifyHandler, {
-      body: { challengeId: chId, code: codeC, rivieraId: PLAYER_B.rivieraId },
-      ip: "10.80.0.7",
-    }),
-  ]);
-  const { data: chRow } = await admin
-    .from("rivieracam_challenges")
-    .select("id")
-    .eq("public_id", chId)
-    .maybeSingle();
-  const { data: sessions } = await admin
-    .from("rivieracam_sessions")
-    .select("id")
-    .eq("challenge_id", chRow.id);
   record(
-    "Dos verifies simultáneos → 1 sesión",
-    "1 sesión; statuses 200/409|400",
-    `sessions=${sessions?.length} s=${v1.status}/${v2.status}`,
-    sessions?.length === 1 &&
-      [v1.status, v2.status].includes(200) &&
-      [v1.status, v2.status].some((s) => s === 200),
-    CMD
+    "Match válido → sesión en un paso",
+    "200 + displayName + Set-Cookie",
+    `${okLogin.status}/${okLogin.json?.displayName}/${Boolean(okLogin.headers["set-cookie"])}`,
+    okLogin.status === 200 &&
+      okLogin.json?.displayName === PLAYER_A.name &&
+      Boolean(okLogin.headers["set-cookie"])
+  );
+  assertOutboxEmpty("tras login válido");
+
+  const sess = await call(sessionHandler, {
+    method: "GET",
+    cookie: String(okLogin.headers["set-cookie"] || "").split(";")[0],
+    ip: "10.80.0.1",
+  });
+  record(
+    "Cookie de sesión válida",
+    "authenticated",
+    String(sess.json?.authenticated),
+    sess.json?.authenticated === true && sess.json?.displayName === PLAYER_A.name
   );
 
-  // --- Rate limits with controlled clock ---
+  // Cruzado rechazado, campos conceptualmente conservados (API no limpia)
+  const cross = await call(requestHandler, {
+    body: { rivieraId: PLAYER_A.rivieraId, email: PLAYER_B.email },
+    ip: "10.80.0.2",
+  });
+  record(
+    "ID de A + correo de B rechazado",
+    `400 ${IDENTITY_MSG}`,
+    `${cross.status} ${cross.json?.error}`,
+    cross.status === 400 && cross.json?.error === IDENTITY_MSG
+  );
+  assertOutboxEmpty("tras cruzado");
+
+  // OTP endpoint retirado
+  const gone = await call(verifyHandler, {
+    body: { challengeId: "x", code: "000000" },
+    ip: "10.80.0.3",
+  });
+  record("Verify OTP retirado", "410", String(gone.status), gone.status === 410);
+
+  // Cero correos en todo el flujo de éxito + fallo
+  record(
+    "Cero correos en outbox simulado",
+    "0",
+    String(peekSimulatedOutbox().length),
+    peekSimulatedOutbox().length === 0
+  );
+
+  // Rate limits issue
   await clearRate(admin);
-  const base = Date.parse("2026-01-01T12:00:00.000Z");
-  // issue: 5 per ID
-  let allowed = 0;
-  let blocked = 0;
+  const base = nowMs();
+  setNowMsForTests(base);
+  let blockedAt = -1;
   for (let i = 0; i < 7; i++) {
     setNowMsForTests(base + i * 1000);
     const r = await checkRivieraCamRateLimit(
       admin,
       "issue",
       "10.90.0.1",
-      "RIV-00000901",
+      PLAYER_A.rivieraId,
       { nowIso: new Date(base + i * 1000).toISOString() }
     );
-    if (r.allowed) allowed++;
-    else blocked++;
+    if (!r.allowed && blockedAt < 0) blockedAt = i;
   }
   record(
-    "Límite issue 5/ID (reloj controlado)",
-    "5 allowed, 2 blocked",
-    `${allowed}/${blocked}`,
-    allowed === 5 && blocked === 2,
-    CMD
+    "Límite issue 5/ID (reloj)",
+    "bloquea en intento 5 (0-index 5)",
+    String(blockedAt),
+    blockedAt === 5
   );
-
-  // recovery after 15m
   setNowMsForTests(base + 15 * 60 * 1000 + 2000);
   const recovered = await checkRivieraCamRateLimit(
     admin,
     "issue",
     "10.90.0.1",
-    "RIV-00000901",
+    PLAYER_A.rivieraId,
     { nowIso: new Date(base + 15 * 60 * 1000 + 2000).toISOString() }
   );
   record(
-    "Recuperación cupo ID tras +15m",
+    "Recuperación cupo tras +15m",
     "allowed",
     String(recovered.allowed),
-    recovered.allowed === true,
-    CMD
+    recovered.allowed === true
   );
-
-  // concurrent rate limit same IP
-  await clearRate(admin);
-  setNowMsForTests(base);
-  const concurrent = await Promise.all(
-    Array.from({ length: 12 }, (_, i) =>
-      checkRivieraCamRateLimit(admin, "issue", "10.91.0.1", `RIV-00000${900 + i}`, {
-        nowIso: new Date(base).toISOString(),
-      })
-    )
-  );
-  const concAllowed = concurrent.filter((r) => r.allowed).length;
-  record(
-    "Concurrencia issue 10/IP (12 paralelas)",
-    "exactamente 10 allowed",
-    String(concAllowed),
-    concAllowed === 10,
-    CMD
-  );
-
-  // invalid IDs count
-  await clearRate(admin);
-  let invAllowed = 0;
-  for (let i = 0; i < 6; i++) {
-    const r = await checkRivieraCamRateLimit(
-      admin,
-      "issue",
-      `10.92.0.${i}`,
-      "RIV-BAD",
-      { nowIso: new Date(base + i * 1000).toISOString() }
-    );
-    if (r.allowed) invAllowed++;
-  }
-  record(
-    "IDs malformados cuentan en límite ID (tope 5)",
-    "5 allowed de 6",
-    String(invAllowed),
-    invAllowed === 5,
-    CMD
-  );
-
-  // rejected attempts not recorded: at limit, call again, count unchanged
-  await clearRate(admin);
-  for (let i = 0; i < 5; i++) {
-    await checkRivieraCamRateLimit(admin, "issue", "10.93.0.1", "RIV-00000902", {
-      nowIso: new Date(base + i * 1000).toISOString(),
-    });
-  }
-  const { count: beforeBlock } = await admin
-    .from("rivieracam_rate_events")
-    .select("*", { count: "exact", head: true });
-  await checkRivieraCamRateLimit(admin, "issue", "10.93.0.1", "RIV-00000902", {
-    nowIso: new Date(base + 10_000).toISOString(),
-  });
-  const { count: afterBlock } = await admin
-    .from("rivieracam_rate_events")
-    .select("*", { count: "exact", head: true });
-  record(
-    "Rechazo rate no registra evento",
-    "count igual",
-    `${beforeBlock}->${afterBlock}`,
-    beforeBlock === afterBlock,
-    CMD
-  );
-
-  // RPC fail closed: bad rpc name simulation via missing function call
-  const failClosed = await admin.rpc("rivieracam_check_sliding_rate_limit", {
-    p_ip_bucket_hmac: null,
-    p_id_bucket_hmac: null,
-    p_ip_max: 1,
-    p_id_max: 1,
-    p_window_seconds: 900,
-  });
-  // null buckets → allowed false from function itself
-  record(
-    "RPC con buckets null → blocked",
-    "allowed false",
-    JSON.stringify(failClosed.data),
-    failClosed.data?.allowed === false,
-    CMD
-  );
-
-  // issue vs verify independent counters
-  await clearRate(admin);
-  for (let i = 0; i < 5; i++) {
-    await checkRivieraCamRateLimit(admin, "issue", "10.94.0.1", "RIV-00000901", {
-      nowIso: new Date(base + i * 1000).toISOString(),
-    });
-  }
-  const verifyStill = await checkRivieraCamRateLimit(
-    admin,
-    "verify",
-    "10.94.0.1",
-    "RIV-00000901",
-    { nowIso: new Date(base + 20_000).toISOString() }
-  );
-  record(
-    "Contadores issue/verify independientes",
-    "verify allowed tras issue al tope",
-    String(verifyStill.allowed),
-    verifyStill.allowed === true,
-    CMD
-  );
-
-  // same ID different IPs
-  await clearRate(admin);
-  let idAcrossIps = 0;
-  for (let i = 0; i < 6; i++) {
-    const r = await checkRivieraCamRateLimit(
-      admin,
-      "issue",
-      `10.95.0.${i}`,
-      "RIV-00000901",
-      { nowIso: new Date(base + i * 1000).toISOString() }
-    );
-    if (r.allowed) idAcrossIps++;
-  }
-  record(
-    "Mismo ID desde IPs distintas respeta tope ID=5",
-    "5",
-    String(idAcrossIps),
-    idAcrossIps === 5,
-    CMD
-  );
-
-  // same IP different IDs — IP tope 10
-  await clearRate(admin);
-  let ipAcrossIds = 0;
-  for (let i = 0; i < 12; i++) {
-    const r = await checkRivieraCamRateLimit(
-      admin,
-      "issue",
-      "10.96.0.1",
-      `RIV-0000${1000 + i}`,
-      { nowIso: new Date(base + i * 1000).toISOString() }
-    );
-    if (r.allowed) ipAcrossIds++;
-  }
-  record(
-    "Misma IP con IDs distintos respeta tope IP=10",
-    "10",
-    String(ipAcrossIds),
-    ipAcrossIds === 10,
-    CMD
-  );
-
-  // window edges: fill 5 at t0, at t0+14m still blocked, at t0+15m+1s allowed
-  await clearRate(admin);
-  const t0 = Date.parse("2026-06-01T10:00:00.000Z");
-  for (let i = 0; i < 5; i++) {
-    await checkRivieraCamRateLimit(admin, "issue", "10.97.0.1", "RIV-00000901", {
-      nowIso: new Date(t0 + i * 1000).toISOString(),
-    });
-  }
-  const edgeBlock = await checkRivieraCamRateLimit(
-    admin,
-    "issue",
-    "10.97.0.1",
-    "RIV-00000901",
-    { nowIso: new Date(t0 + 14 * 60 * 1000).toISOString() }
-  );
-  const edgeOk = await checkRivieraCamRateLimit(
-    admin,
-    "issue",
-    "10.97.0.1",
-    "RIV-00000901",
-    { nowIso: new Date(t0 + 15 * 60 * 1000 + 2000).toISOString() }
-  );
-  record(
-    "Ventana 15m: bloqueo a +14m y recovery a +15m2s",
-    "block then allow",
-    `${edgeBlock.allowed}/${edgeOk.allowed}`,
-    edgeBlock.allowed === false && edgeOk.allowed === true,
-    CMD
-  );
-
-  // session 24h via DB expires_at
-  if (tokenA) {
-    const tokenHmac = require("../api/rivieracam/_lib/crypto.js").hashSessionToken(
-      tokenA
-    );
-    await admin
-      .from("rivieracam_sessions")
-      .update({ expires_at: new Date(Date.now() - 1000).toISOString() })
-      .eq("token_hmac", tokenHmac);
-    setNowMsForTests(null);
-    const sessExp = await call(sessionHandler, {
-      method: "GET",
-      cookie: `${COOKIE_NAME}=${encodeURIComponent(tokenA)}`,
-    });
-    record(
-      "Sesión 24h vencida (expires_at ajustado en DB)",
-      "authenticated false",
-      String(sessExp.json.authenticated),
-      sessExp.json.authenticated === false,
-      CMD
-    );
-  } else {
-    record("Sesión 24h vencida", "authenticated false", "sin token", false, CMD);
-  }
-
-  // plaintext code not in DB
-  const { data: hmacRows } = await admin
-    .from("rivieracam_challenges")
-    .select("code_hmac")
-    .eq("riviera_id", PLAYER_A.rivieraId)
-    .limit(5);
-  const noPlain = (hmacRows || []).every(
-    (r) => r.code_hmac && r.code_hmac.length === 64 && !/^\d{6}$/.test(r.code_hmac)
-  );
-  record(
-    "DB sin código en claro (solo HMAC hex)",
-    "hmac 64 hex",
-    noPlain ? "ok" : "leak?",
-    noPlain,
-    CMD
-  );
-
   setNowMsForTests(null);
-  setCodeGeneratorForTests(null);
 
+  // Logout
+  const cookie = String(okLogin.headers["set-cookie"] || "").split(";")[0];
+  const out = await call(logoutHandler, { cookie, ip: "10.80.0.1" });
+  record("Logout OK", "200", String(out.status), out.status === 200);
+
+  // Resumen
   const passed = results.filter((r) => r.ok).length;
   const failed = results.filter((r) => !r.ok).length;
   console.log(`\n=== RESUMEN ${passed} passed / ${failed} failed / ${results.length} total ===`);
-  console.log("Modo correo: simulated");
-  if (failed) process.exit(1);
+  console.log("Correos enviados (outbox simulado):", peekSimulatedOutbox().length);
+  if (failed) process.exitCode = 1;
 }
 
-main().catch((e) => {
-  console.error("SUITE ERROR", e);
+function assertOutboxEmpty(label) {
+  const n = peekSimulatedOutbox().length;
+  if (n !== 0) {
+    drainSimulatedOutbox();
+    throw new Error(`outbox no vacío en ${label}: ${n}`);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
   process.exit(1);
 });

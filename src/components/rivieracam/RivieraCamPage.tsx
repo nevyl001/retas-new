@@ -1,24 +1,20 @@
 import React, { useEffect, useState } from "react";
 import {
   fetchRivieraCamSession,
+  loginRivieraCam,
   logoutRivieraCam,
-  requestRivieraCamCode,
-  verifyRivieraCamCode,
 } from "../../lib/rivieracam/rivieracamApi";
 import "./rivieracam.css";
 
-type Step = "welcome" | "code" | "authed";
+type Step = "welcome" | "authed";
 
 export const RivieraCamPage: React.FC = () => {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [step, setStep] = useState<Step>("welcome");
   const [rivieraId, setRivieraId] = useState("");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [challengeId, setChallengeId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [mailLabel, setMailLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -40,44 +36,18 @@ export const RivieraCamPage: React.FC = () => {
     };
   }, []);
 
-  const onContinue = async (e: React.FormEvent) => {
+  const onEnter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setSubmitting(true);
     setError(null);
-    setMailLabel(null);
     try {
-      const res = await requestRivieraCamCode({ rivieraId, email });
+      const res = await loginRivieraCam({ rivieraId, email });
       if (!res.ok) {
-        setError(res.error || "No se pudo continuar.");
-        return;
-      }
-      setChallengeId(res.challengeId || null);
-      setCode("");
-      if (res.mailMode === "simulated" && res.mailLabel) {
-        setMailLabel(res.mailLabel);
-      } else {
-        setMailLabel(null);
-      }
-      setStep("code");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting || !challengeId) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await verifyRivieraCamCode({
-        challengeId,
-        code,
-        rivieraId,
-      });
-      if (!res.ok) {
-        setError(res.error || "Código incorrecto o vencido.");
+        setError(
+          res.error ||
+            "Revisa que tu Riviera ID y tu correo coincidan con los de tu registro"
+        );
         return;
       }
       setDisplayName(res.displayName || "Jugador");
@@ -87,45 +57,14 @@ export const RivieraCamPage: React.FC = () => {
     }
   };
 
-  const onResend = async () => {
-    if (submitting) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await requestRivieraCamCode({ rivieraId, email });
-      if (!res.ok) {
-        setError(res.error || "No se pudo reenviar.");
-        return;
-      }
-      setChallengeId(res.challengeId || null);
-      setCode("");
-      if (res.mailMode === "simulated" && res.mailLabel) {
-        setMailLabel(res.mailLabel);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onCorrectData = () => {
-    setStep("welcome");
-    setChallengeId(null);
-    setCode("");
-    setError(null);
-    setMailLabel(null);
-  };
-
   const onLogout = async () => {
     if (submitting) return;
     setSubmitting(true);
     try {
       await logoutRivieraCam();
       setDisplayName("");
-      setChallengeId(null);
-      setCode("");
       setStep("welcome");
       setError(null);
-      setMailLabel(null);
     } finally {
       setSubmitting(false);
     }
@@ -155,7 +94,7 @@ export const RivieraCamPage: React.FC = () => {
         </header>
 
         {step === "welcome" ? (
-          <form className="rcam__card" onSubmit={onContinue} noValidate>
+          <form className="rcam__card" onSubmit={onEnter} noValidate>
             <h1 className="rcam__title">Bienvenido a Riviera Cam</h1>
             <p className="rcam__lead">
               Ingresa tu Riviera ID y el correo con el que te registraste en
@@ -203,71 +142,8 @@ export const RivieraCamPage: React.FC = () => {
               className="rcam__btn rcam__btn--primary"
               disabled={submitting}
             >
-              {submitting ? "Continuando…" : "Continuar"}
-            </button>
-          </form>
-        ) : null}
-
-        {step === "code" ? (
-          <form className="rcam__card" onSubmit={onVerify} noValidate>
-            <h1 className="rcam__title">Confirma tu correo</h1>
-            <p className="rcam__lead">
-              {mailLabel
-                ? mailLabel
-                : "Escribe el código que enviamos a tu correo registrado"}
-            </p>
-
-            <label className="rcam__field">
-              <span className="rcam__label">Código de acceso</span>
-              <input
-                className="rcam__input rcam__input--code"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                placeholder="000000"
-                value={code}
-                onChange={(e) =>
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                required
-                disabled={submitting}
-              />
-            </label>
-
-            {error ? (
-              <p className="rcam__error" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              className="rcam__btn rcam__btn--primary"
-              disabled={submitting || code.length !== 6}
-            >
               {submitting ? "Entrando…" : "Entrar a Riviera Cam"}
             </button>
-
-            <div className="rcam__actions">
-              <button
-                type="button"
-                className="rcam__btn rcam__btn--ghost"
-                onClick={onResend}
-                disabled={submitting}
-              >
-                Reenviar código
-              </button>
-              <button
-                type="button"
-                className="rcam__btn rcam__btn--ghost"
-                onClick={onCorrectData}
-                disabled={submitting}
-              >
-                Corregir mis datos
-              </button>
-            </div>
           </form>
         ) : null}
 

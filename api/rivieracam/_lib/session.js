@@ -31,21 +31,55 @@ async function loadValidSession(admin, req) {
   };
 }
 
-async function createSessionForChallenge(admin, {
-  challengeId,
-  displayName,
-  now = nowMs(),
-}) {
-  const token = randomOpaqueId(32);
-  let tokenHmac;
+function hashTokenOrThrow(token) {
   try {
-    tokenHmac = hashSessionToken(token);
+    return hashSessionToken(token);
   } catch (err) {
     if (err && err.code === "CONFIG") throw err;
     const wrapped = new Error("session_hash_failed");
     wrapped.code = "CONFIG";
     throw wrapped;
   }
+}
+
+/** Sesión tras match Riviera ID + correo (sin OTP / sin challenge). */
+async function createLoginSession(admin, {
+  jugadorId,
+  displayName,
+  now = nowMs(),
+}) {
+  const token = randomOpaqueId(32);
+  const tokenHmac = hashTokenOrThrow(token);
+  const expiresAt = new Date(now + SESSION_TTL_MS).toISOString();
+
+  const { data, error } = await admin.rpc("rivieracam_create_login_session", {
+    p_jugador_id: jugadorId,
+    p_token_hmac: tokenHmac,
+    p_display_name: displayName,
+    p_expires_at: expiresAt,
+  });
+
+  if (error || !data || data.ok !== true) {
+    return { ok: false, reason: data?.error || data?.reason || "create_failed" };
+  }
+
+  return {
+    ok: true,
+    token,
+    expiresAt: data.expires_at || expiresAt,
+    displayName: data.display_name || displayName,
+    jugadorId: data.jugador_id || jugadorId,
+  };
+}
+
+/** @deprecated OTP retirado; se conserva por compatibilidad de migraciones antiguas. */
+async function createSessionForChallenge(admin, {
+  challengeId,
+  displayName,
+  now = nowMs(),
+}) {
+  const token = randomOpaqueId(32);
+  const tokenHmac = hashTokenOrThrow(token);
   const expiresAt = new Date(now + SESSION_TTL_MS).toISOString();
 
   const { data, error } = await admin.rpc("rivieracam_create_session", {
@@ -57,11 +91,6 @@ async function createSessionForChallenge(admin, {
 
   if (error || !data || data.ok !== true) {
     return { ok: false, reason: data?.reason || "create_failed" };
-  }
-
-  // Si reused=true pero nuestro token no coincide, la carrera ganó otro verify.
-  if (data.reused === true) {
-    // Solo devolvemos ok si el hash coincide (create_session ya lo comprobó).
   }
 
   return {
@@ -89,6 +118,7 @@ async function revokeSession(admin, req) {
 module.exports = {
   SESSION_TTL_MS,
   loadValidSession,
+  createLoginSession,
   createSessionForChallenge,
   revokeSession,
   buildSessionCookie,

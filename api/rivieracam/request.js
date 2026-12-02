@@ -1,9 +1,8 @@
 /**
  * POST /api/rivieracam/request
- * Solicita o reenvía un código de acceso Riviera Cam.
+ * Acceso en un paso: Riviera ID + correo → sesión (sin OTP ni correo).
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
-const { getMailMode } = require("./_lib/env");
 const {
   json,
   readJsonBody,
@@ -17,15 +16,17 @@ const {
 const { resolveOfficialIdentityMatch } = require("./_lib/identity");
 const { checkRivieraCamRateLimit } = require("./_lib/rateLimit");
 const {
-  randomOpaqueId,
-  generateSixDigitCode,
-  hashCodeForChallenge,
-} = require("./_lib/crypto");
-const { sendRivieraCamAccessCode } = require("./_lib/mail");
-const { nowMs, nowIso } = require("./_lib/clock");
+  createLoginSession,
+  buildSessionCookie,
+} = require("./_lib/session");
+const {
+  PUBLIC_UNAVAILABLE,
+  logConfigCheck,
+  logSafeReason,
+  pepperMissingReason,
+} = require("./_lib/safeLog");
 
-const CODE_TTL_MS = 10 * 60 * 1000;
-const RESEND_GAP_MS = 60 * 1000;
+const ROUTE = "request";
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -50,15 +51,17 @@ module.exports = async function handler(req, res) {
   const ip = clientIp(req);
   const started = Date.now();
 
+  logConfigCheck(ROUTE);
+
   let admin;
   try {
     admin = createAdminClient();
   } catch (err) {
-    if (err && err.code === "CONFIG") {
-      json(res, 503, { ok: false, error: "service_unavailable" });
-      return;
-    }
-    json(res, 503, { ok: false, error: "service_unavailable" });
+    logSafeReason(
+      ROUTE,
+      err && err.code === "CONFIG" ? pepperMissingReason(err) : "admin_client_error"
+    );
+    json(res, 503, { ok: false, error: PUBLIC_UNAVAILABLE });
     return;
   }
 
@@ -67,9 +70,11 @@ module.exports = async function handler(req, res) {
     rate = await checkRivieraCamRateLimit(admin, "issue", ip, rivieraIdRaw);
   } catch (err) {
     if (err && err.code === "CONFIG") {
-      json(res, 503, { ok: false, error: "service_unavailable" });
+      logSafeReason(ROUTE, pepperMissingReason(err));
+      json(res, 503, { ok: false, error: PUBLIC_UNAVAILABLE });
       return;
     }
+    logSafeReason(ROUTE, "rate_limit_rpc_error");
     json(res, 429, { ok: false, error: RATE_LIMIT_MESSAGE });
     return;
   }
@@ -92,84 +97,48 @@ module.exports = async function handler(req, res) {
       };
     }
 
-    const publicId = randomOpaqueId(18);
-    let code;
-    let codeHmac;
+    let session;
     try {
-      code = generateSixDigitCode();
-      codeHmac = hashCodeForChallenge(publicId, code);
+      session = await createLoginSession(admin, {
+        jugadorId: match.jugadorId,
+        displayName: match.displayName,
+      });
     } catch (err) {
       if (err && err.code === "CONFIG") {
-        return { status: 503, body: { ok: false, error: "service_unavailable" } };
+        logSafeReason(ROUTE, pepperMissingReason(err));
+        return { status: 503, body: { ok: false, error: PUBLIC_UNAVAILABLE } };
       }
       throw err;
     }
-    const expiresAt = new Date(nowMs() + CODE_TTL_MS).toISOString();
-    const sentAt = nowIso();
 
-    // Emisión atómica bajo advisory lock (invalidar previos + insertar).
-    const { data: issued, error: issueError } = await admin.rpc(
-      "rivieracam_issue_challenge",
-      {
-        p_public_id: publicId,
-        p_jugador_id: match.jugadorId,
-        p_riviera_id: match.rivieraId,
-        p_code_hmac: codeHmac,
-        p_expires_at: expiresAt,
-        p_last_sent_at: sentAt,
-        p_resend_gap_seconds: Math.floor(RESEND_GAP_MS / 1000),
-        p_now: sentAt,
-      }
-    );
-
-    if (issueError) {
-      return { status: 503, body: { ok: false, error: "service_unavailable" } };
-    }
-    if (!issued || issued.ok !== true) {
-      if (issued && issued.error === "resend_gap") {
-        return {
-          status: 429,
-          body: { ok: false, error: RATE_LIMIT_MESSAGE },
-        };
-      }
-      return { status: 503, body: { ok: false, error: "service_unavailable" } };
+    if (!session.ok) {
+      logSafeReason(ROUTE, "rpc_error:create_login_session");
+      return { status: 503, body: { ok: false, error: PUBLIC_UNAVAILABLE } };
     }
 
-    const mailMode = getMailMode();
-    const sendResult = await sendRivieraCamAccessCode({
-      mode: mailMode,
-      to: match.email,
-      displayName: match.displayName,
-      code,
-      testTransport: req.__rivieracamTestTransport || undefined,
-    });
-
-    // El código en claro deja de existir tras el envío (no se loguea).
-    if (!sendResult.ok) {
-      await admin
-        .from("rivieracam_challenges")
-        .update({ invalidated_at: nowIso() })
-        .eq("public_id", publicId);
-      return {
-        status: 503,
-        body: { ok: false, error: "No pudimos enviar el código. Inténtalo más tarde." },
-      };
-    }
-
-    const response = {
-      ok: true,
-      challengeId: publicId,
-      expiresAt,
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        displayName: session.displayName,
+        expiresAt: session.expiresAt,
+      },
+      session,
     };
-    if (mailMode === "simulated") {
-      response.mailMode = "simulated";
-      response.mailLabel = "Envío simulado de prueba";
-    } else {
-      response.mailMode = "real";
-    }
-
-    return { status: 200, body: response };
   });
+
+  if (result.session && result.session.ok) {
+    const secure =
+      String(req.headers["x-forwarded-proto"] || "").includes("https") ||
+      process.env.NODE_ENV === "production";
+    res.setHeader(
+      "Set-Cookie",
+      buildSessionCookie(result.session.token, result.session.expiresAt, {
+        req,
+        secure,
+      })
+    );
+  }
 
   json(res, result.status, result.body);
 };
