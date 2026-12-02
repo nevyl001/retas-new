@@ -493,12 +493,13 @@
 
 .rjp-podio__media {
   position: relative;
-  display: grid;
-  place-items: end center;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   width: 100%;
   min-height: 5.5rem;
   overflow: hidden;
-  background: #1a1a1f;
+  background: #141418;
 }
 
 .rjp-podio__slot--gold .rjp-podio__media {
@@ -512,11 +513,13 @@
 }
 
 .rjp-podio__photo {
-  width: 100%;
+  display: block;
+  width: auto;
+  max-width: 100%;
   height: 100%;
+  max-height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  display: block;
 }
 
 .rjp-podio__photo--fallback {
@@ -541,13 +544,13 @@
   gap: 0.2rem;
   min-width: 0;
   padding: 0.65rem 0.7rem;
-  background: transparent;
+  background: #0e0e11;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .rjp-podio__slot--silver .rjp-podio__meta,
 .rjp-podio__slot--bronze .rjp-podio__meta {
   padding: 0.5rem 0.55rem 0.6rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .rjp-podio__rank {
@@ -634,8 +637,8 @@
     grid-template-areas: "silver gold bronze";
     align-items: end;
     gap: 0.75rem;
-    max-width: none;
-    margin-inline: 0;
+    max-width: min(56rem, 100%);
+    margin-inline: auto;
   }
 
   .rjp-podio__slot,
@@ -648,53 +651,56 @@
     grid-template-rows: none;
   }
 
+  /* Retrato: la foto cabe entera; meta debajo (sin overlay). */
   .rjp-podio__media {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
     min-height: 0;
-    height: clamp(10rem, 22vw, 14rem);
-    aspect-ratio: auto;
+    aspect-ratio: 4 / 5;
   }
 
   .rjp-podio__slot--gold .rjp-podio__media {
-    height: clamp(11.5rem, 25vw, 16rem);
+    aspect-ratio: 3 / 4;
   }
 
   .rjp-podio__slot--silver .rjp-podio__media,
   .rjp-podio__slot--bronze .rjp-podio__media {
     min-height: 0;
-    aspect-ratio: auto;
+    aspect-ratio: 4 / 5;
+  }
+
+  .rjp-podio__photo {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    object-position: center bottom;
   }
 
   .rjp-podio__shade {
-    display: block;
-    position: absolute;
-    inset: auto 0 0;
-    height: 42%;
-    background: linear-gradient(
-      180deg,
-      transparent 0%,
-      rgba(8, 8, 10, 0.88) 100%
-    );
-    pointer-events: none;
+    display: none;
   }
 
   .rjp-podio__meta {
     position: relative;
     z-index: 1;
-    margin-top: -2.75rem;
-    padding: 0.75rem 0.8rem 0.85rem;
-    border-top: none;
-    background: transparent;
+    flex: 0 0 auto;
+    margin-top: 0;
+    padding: 0.7rem 0.75rem 0.8rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    background: #0e0e11;
   }
 
   .rjp-podio__slot--silver .rjp-podio__meta,
   .rjp-podio__slot--bronze .rjp-podio__meta {
-    border-top: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .rjp-podio__name {
     font-size: 1.05rem;
-    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+    text-shadow: none;
   }
 
   .rjp-podio__rank {
