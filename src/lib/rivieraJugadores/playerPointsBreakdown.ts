@@ -5,7 +5,6 @@
 import { getCachedOrganizerDisplayName } from "../organizer/organizerDisplayName";
 import {
   attachCareerPuntosToJugador,
-  buildJugadorHomeOrgMapFromParticipaciones,
   computeCareerPointsByClubFromParticipaciones,
   sortCareerClubsForDisplay,
 } from "./careerPointsByClub";
@@ -162,26 +161,10 @@ export async function resolvePlayerPointsBreakdown(
   const viewOrg = currentOrganizadorId?.trim() || null;
 
   if (participaciones?.length) {
-    const linkedIds = Array.from(
-      new Set(
-        [
-          jugador.id,
-          jugador.grantedAccess?.sourceJugadorId,
-          ...(identity?.linkedJugadorIds ?? []),
-        ]
-          .map((id) => id?.trim())
-          .filter(Boolean) as string[]
-      )
-    );
     const enriched = await enrichParticipacionesOrganizadorFromEvents(
       participaciones
     );
-    const homeMap = await buildJugadorHomeOrgMapFromParticipaciones(
-      enriched,
-      linkedIds
-    );
     const career = computeCareerPointsByClubFromParticipaciones(enriched, {
-      jugadorHomeOrgById: homeMap,
       viewingOrganizadorId: viewOrg,
       includeViewingOrgWithZero: Boolean(viewOrg),
     });

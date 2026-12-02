@@ -16,6 +16,11 @@ import { listInternalClubJugadoresRanking } from "../../lib/rivieraJugadores/riv
 import { resolveOrganizerDisplayName } from "../../lib/organizer/organizerDisplayName";
 import { subscribeRivieraRanking } from "../../lib/rivieraJugadores/subscribeRivieraRanking";
 import { rankingPosicionesFromSortedForClub, rankingPuntosClubLocal } from "../../lib/rivieraJugadores/rankingPosition";
+import {
+  invalidatePublicRankingCache,
+  readPublicRankingCache,
+  writePublicRankingCache,
+} from "../../lib/rivieraJugadores/publicRankingCache";
 import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import {
   prefetchOrganizerDisplayNames,
@@ -235,6 +240,9 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
   const [rulesOpen, setRulesOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [view, setView] = useState<RankingView>(readInitialRankingView);
+  const loadGenerationRef = useRef(0);
+  const activeSelectionRef = useRef({ orgId, categoria, genero });
+  activeSelectionRef.current = { orgId, categoria, genero };
 
   const handleViewChange = useCallback((next: RankingView) => {
     setView(next);
@@ -313,8 +321,17 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
     [orgId, rankingRanks, jugadoresVisibles]
   );
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
+  const load = useCallback(async (opts?: { silent?: boolean; bypassCache?: boolean }) => {
     const silent = opts?.silent ?? false;
+    const bypassCache = opts?.bypassCache ?? false;
+    const generation = ++loadGenerationRef.current;
+    const selection = { orgId, categoria, genero };
+
+    const isCurrent = () =>
+      generation === loadGenerationRef.current &&
+      activeSelectionRef.current.orgId === selection.orgId &&
+      activeSelectionRef.current.categoria === selection.categoria &&
+      activeSelectionRef.current.genero === selection.genero;
 
     if (!orgId) {
       setJugadores([]);
@@ -327,8 +344,20 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
 
     if (!silent) {
       setLoading(true);
+      setError(null);
+      if (!bypassCache) {
+        const cached = readPublicRankingCache(orgId, categoria, genero);
+        if (cached) {
+          setJugadores(cached);
+        } else {
+          // Evita podio/tabla de otra categoría/género bajo el encabezado nuevo.
+          setJugadores([]);
+        }
+      }
+    } else {
+      setError(null);
     }
-    setError(null);
+
     try {
       void resolveOrganizerDisplayName(orgId);
       const rows = await listInternalClubJugadoresRanking(
@@ -337,6 +366,8 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
         genero,
         PUBLIC_ORGANIZER_RPC_FALLBACK
       );
+      if (!isCurrent()) return;
+      writePublicRankingCache(orgId, categoria, genero, rows);
       setJugadores(rows);
       void prefetchOrganizerDisplayNames([
         orgId,
@@ -348,12 +379,15 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
             []
         ),
       ]).then(() => {
+        if (!isCurrent()) return;
         setJugadores((prev) => (prev === rows ? [...prev] : prev));
       });
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : "No se pudo cargar el ranking");
+      if (!silent) setJugadores([]);
     } finally {
-      if (!silent) {
+      if (!silent && isCurrent()) {
         setLoading(false);
       }
     }
@@ -370,12 +404,16 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
     if (!orgId || view !== "ranking") return;
 
     return subscribeRivieraRanking(orgId, () => {
-      void loadRef.current({ silent: true });
+      invalidatePublicRankingCache(orgId);
+      void loadRef.current({ silent: true, bypassCache: true });
     });
   }, [orgId, view]);
 
   useVisiblePolling({
-    callback: () => loadRef.current({ silent: true }),
+    callback: () => {
+      invalidatePublicRankingCache(orgId);
+      void loadRef.current({ silent: true, bypassCache: true });
+    },
     intervalMs: RIVIERA_RANKING_PUBLIC_POLL_INTERVAL_MS,
     enabled: Boolean(orgId),
     runImmediately: false,

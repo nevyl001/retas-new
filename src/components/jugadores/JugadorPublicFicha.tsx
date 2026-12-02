@@ -106,6 +106,8 @@ function useLatestGuard() {
 function handoffToJugador(
   handoff: NonNullable<ReturnType<typeof takePublicFichaHandoff>>
 ): RivieraJugadorWithStats {
+  const org = handoff.organizadorId;
+  const puntos = handoff.puntosClub;
   return {
     id: handoff.jugadorId,
     nombre: handoff.nombre,
@@ -113,7 +115,7 @@ function handoffToJugador(
     foto_url: handoff.fotoUrl,
     categoria: handoff.categoria as RivieraJugadorWithStats["categoria"],
     genero: (handoff.genero as RivieraJugadorWithStats["genero"]) ?? "M",
-    organizador_id: handoff.organizadorId,
+    organizador_id: org,
     estado: "activo",
     visible_publico: true,
     riviera_id: handoff.rivieraId,
@@ -121,7 +123,7 @@ function handoffToJugador(
     rating_partidos: 0,
     rating_fiabilidad: null,
     stats:
-      handoff.puntosClub != null
+      puntos != null
         ? {
             jugador_id: handoff.jugadorId,
             total_partidos: 0,
@@ -138,10 +140,24 @@ function handoffToJugador(
             sets_contra_total: 0,
             racha_actual: "",
             ultima_actividad: null,
-            puntos_totales: handoff.puntosClub,
+            puntos_totales: puntos,
             updated_at: new Date().toISOString(),
           }
         : undefined,
+    ...(puntos != null
+      ? {
+          careerPuntosByClub: [{ organizadorId: org, puntos }],
+          careerPuntosTotal: puntos,
+          pointsBreakdown: {
+            currentClubPoints: puntos,
+            careerTotalAllClubs: puntos,
+            officialGlobalPoints: null,
+            pointsByClub: [
+              { organizador_id: org, club_name: "", points: puntos },
+            ],
+          },
+        }
+      : {}),
   } as unknown as RivieraJugadorWithStats;
 }
 
@@ -216,6 +232,12 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                 stats: heroJugador.stats ?? prev.stats,
                 riviera_id: heroJugador.riviera_id ?? prev.riviera_id,
                 foto_url: heroJugador.foto_url ?? prev.foto_url,
+                careerPuntosByClub:
+                  heroJugador.careerPuntosByClub ?? prev.careerPuntosByClub,
+                pointsBreakdown:
+                  heroJugador.pointsBreakdown ?? prev.pointsBreakdown,
+                officialPuntosGlobal:
+                  heroJugador.officialPuntosGlobal ?? prev.officialPuntosGlobal,
               };
             });
             setHeroLoading(false);
@@ -223,6 +245,27 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
           onRankingPosReady: (pos) => {
             if (!isCurrent()) return;
             if (pos != null && pos > 0) setRankingPos(pos);
+          },
+          onPointsReady: (pointsJugador) => {
+            if (!isCurrent()) return;
+            setJugador((prev) => {
+              if (!prev) return pointsJugador;
+              return {
+                ...prev,
+                ...pointsJugador,
+                stats: pointsJugador.stats ?? prev.stats,
+                riviera_id: pointsJugador.riviera_id ?? prev.riviera_id,
+                foto_url: pointsJugador.foto_url ?? prev.foto_url,
+                careerPuntosByClub:
+                  pointsJugador.careerPuntosByClub ?? prev.careerPuntosByClub,
+                pointsBreakdown:
+                  pointsJugador.pointsBreakdown ?? prev.pointsBreakdown,
+                officialPuntosGlobal:
+                  pointsJugador.officialPuntosGlobal ??
+                  prev.officialPuntosGlobal,
+              };
+            });
+            setHeroLoading(false);
           },
         }),
         { timeoutMs: LOAD_TIMEOUT_MS, label: "El perfil del jugador" }
@@ -546,7 +589,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       ? null
       : careerTotalPts;
   const officialPointsLoading = showOfficialRanking
-    ? detailLoading
+    ? officialRanking.kind !== "available" && detailLoading
     : careerTotalPending;
   const officialPointsScope =
     hasOrgContext && !showOfficialRanking && viewingClubName

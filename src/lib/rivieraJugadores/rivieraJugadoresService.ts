@@ -2497,6 +2497,18 @@ export async function listInternalClubJugadoresRanking(
   genero: RivieraJugadorGenero = "M",
   options?: RatingRpcFallbackOptions
 ): Promise<RivieraJugadorWithStats[]> {
+  const { listInternalClubRankingResumen } = await import(
+    "./internalClubRankingResumen"
+  );
+  const resumen = await listInternalClubRankingResumen(
+    organizadorId,
+    categoria,
+    genero
+  );
+  if (resumen) {
+    return stripOfficialPuntosFromInternalClubRanking(resumen, organizadorId);
+  }
+
   const generoParam = genero === "F" ? "F" : "M";
   const rpcParams = {
     p_organizador_id: organizadorId,

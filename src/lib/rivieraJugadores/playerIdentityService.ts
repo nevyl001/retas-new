@@ -7,7 +7,6 @@
  */
 import {
   attachCareerPuntosToJugador,
-  buildJugadorHomeOrgMapFromParticipaciones,
   computeCareerPointsByClubFromParticipaciones,
   type CareerPointsByClubResult,
 } from "./careerPointsByClub";
@@ -128,6 +127,10 @@ export type GetPublicPlayerProfileInput = {
    * sin esperar carrera/historial/rating.
    */
   onRankingPosReady?: (posicion: number | null) => void;
+  /**
+   * Paint progresivo de puntos (club local u oficiales) sin esperar historial/rating.
+   */
+  onPointsReady?: (jugador: RivieraJugadorWithStats) => void;
 };
 
 export type GetAdminPlayerProfileInput = {
@@ -470,12 +473,7 @@ export async function resolvePlayerPoints(
   const enriched = await enrichParticipacionesOrganizadorFromEvents(
     bundle.participaciones
   );
-  const homeMap = await buildJugadorHomeOrgMapFromParticipaciones(
-    enriched,
-    identity.linkedJugadorIds
-  );
   return computeCareerPointsByClubFromParticipaciones(enriched, {
-    jugadorHomeOrgById: homeMap,
     viewingOrganizadorId: identity.viewingOrganizadorId,
     includeViewingOrgWithZero: Boolean(identity.viewingOrganizadorId),
   });
@@ -559,6 +557,7 @@ export async function getPublicPlayerProfileData(
     skipRankingPosicion = false,
     onHeroReady,
     onRankingPosReady,
+    onPointsReady,
   } = params;
 
   const org = viewingOrgId?.trim() || null;
@@ -571,10 +570,12 @@ export async function getPublicPlayerProfileData(
     : { kind: "slug", slug: slug?.trim() ?? "" };
 
   const { normalizeRivieraGenero } = await import("./genero");
+  const { resolveOfficialGlobalPuntos } = await import("./rivieraOfficialActivity");
 
   // Hero lite + # temprano (RPC 0024) sin esperar identidad/carrera/rating.
   let early: RivieraJugadorWithStats | null = null;
   let posicionPromise: Promise<number | null> = Promise.resolve(null);
+  let officialPuntosPromise: Promise<number | null> | null = null;
 
   if (org && playerId?.trim()) {
     try {
@@ -591,6 +592,9 @@ export async function getPublicPlayerProfileData(
         } catch {
           /* ignore */
         }
+        officialPuntosPromise = resolveOfficialGlobalPuntos(early.id).catch(
+          () => null
+        );
         if (!skipRankingPosicion) {
           const genero = normalizeRivieraGenero(early.genero) ?? "M";
           const { getClubRankingPosicionForJugador } = await import(
@@ -648,6 +652,12 @@ export async function getPublicPlayerProfileData(
     /* el caller no debe tumbar el perfil */
   }
 
+  if (!officialPuntosPromise) {
+    officialPuntosPromise = resolveOfficialGlobalPuntos(jugador.id).catch(
+      () => null
+    );
+  }
+
   // Si no hubo early (slug/rivieraId), dispara # ahora — aún antes de carrera.
   const needsLatePosicion = !skipRankingPosicion && org && early == null;
   if (needsLatePosicion) {
@@ -673,16 +683,36 @@ export async function getPublicPlayerProfileData(
       });
   }
 
+  // Puntos oficiales en paralelo con carrera: la ficha no espera el historial.
+  const officialEarlyPromise = officialPuntosPromise.then((pts) => {
+    if (pts == null || !Number.isFinite(pts)) return pts;
+    const withOfficial: RivieraJugadorWithStats = {
+      ...jugador,
+      officialPuntosGlobal: pts,
+    };
+    try {
+      onPointsReady?.(withOfficial);
+    } catch {
+      /* ignore */
+    }
+    return pts;
+  });
+
   // Carrera en paralelo con # (si # ya iba en vuelo desde early).
   const careerBundle = await resolvePlayerCareer(identity, historialLimit);
   const historialGlobal = careerBundle.participaciones;
-  const career = await resolvePlayerPoints(identity, careerBundle);
+  const [career, officialEarly] = await Promise.all([
+    resolvePlayerPoints(identity, careerBundle),
+    officialEarlyPromise,
+  ]);
 
   const careerJugador = await attachCareerPuntosToJugador(jugador, {
     linkedJugadorIds: identity.linkedJugadorIds,
     participaciones: historialGlobal,
     viewingOrganizadorId: org,
     includeViewingOrgWithZero: hasOrgContext,
+    preloadedOfficialGlobalPuntos:
+      officialEarly !== undefined ? officialEarly : undefined,
   });
 
   const careerFields = {
@@ -694,6 +724,11 @@ export async function getPublicPlayerProfileData(
       : {}),
   };
   jugador = { ...jugador, ...careerFields };
+  try {
+    onPointsReady?.(jugador);
+  } catch {
+    /* ignore */
+  }
 
   const [ratingView, localRankingPosFromLite, localContext] = await Promise.all([
     loadUnifiedRatingViewForJugador(jugador, {

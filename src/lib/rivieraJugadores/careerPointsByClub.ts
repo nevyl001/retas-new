@@ -178,13 +178,9 @@ export async function getCareerPointsByClub(
   }
 
   const enriched = await enrichParticipacionesOrganizadorFromEvents(rows);
-  const homeMap = await buildJugadorHomeOrgMapFromParticipaciones(
-    enriched,
-    linkedIds
-  );
-
+  // resolveParticipacionOrganizadorId ignora home org: atribuye por metadata/
+  // evento del club anfitrión. No consultar riviera_jugadores aquí.
   return computeCareerPointsByClubFromParticipaciones(enriched, {
-    jugadorHomeOrgById: homeMap,
     viewingOrganizadorId: params.viewingOrganizadorId,
     includeViewingOrgWithZero: params.includeViewingOrgWithZero,
   });
@@ -257,12 +253,8 @@ export async function attachCareerPuntosToJugador(
   }
 
   const enriched = await enrichParticipacionesOrganizadorFromEvents(rows);
-  const homeMap = await buildJugadorHomeOrgMapFromParticipaciones(
-    enriched,
-    linkedIds
-  );
+  // Home-org lookup omitido: no afecta el club de puntos (ver resolveParticipacionOrganizadorId).
   const career = computeCareerPointsByClubFromParticipaciones(enriched, {
-    jugadorHomeOrgById: homeMap,
     viewingOrganizadorId: options?.viewingOrganizadorId,
     includeViewingOrgWithZero: options?.includeViewingOrgWithZero,
   });
