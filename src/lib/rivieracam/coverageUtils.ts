@@ -1,8 +1,8 @@
+import type { CoverageSegment } from "./types";
 import {
-  CoverageSegment,
   RIVIERACAM_TIMELINE_END_MIN,
   RIVIERACAM_TIMELINE_START_MIN,
-} from "./demoCatalog";
+} from "./types";
 
 export type InstantStatus =
   | { kind: "recorded"; segment: CoverageSegment }

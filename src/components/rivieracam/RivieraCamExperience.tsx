@@ -1,12 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RIVIERACAM_DEMO_CLUBS,
-  RIVIERACAM_TIMELINE_END_MIN,
-  RIVIERACAM_TIMELINE_START_MIN,
+  loadCoverageForCourt,
+  loadRivieraCamCatalog,
+  resolvePlayableVideoUrl,
+} from "../../lib/rivieracam/catalog";
+import type {
+  CoverageSegment,
   RivieraCamClub,
   RivieraCamCourt,
-  getDemoCoverageForCourt,
-} from "../../lib/rivieracam/demoCatalog";
+} from "../../lib/rivieracam/types";
+import {
+  RIVIERACAM_TIMELINE_END_MIN,
+  RIVIERACAM_TIMELINE_START_MIN,
+} from "../../lib/rivieracam/types";
 import {
   civilDateInTimeZone,
   clampTimelineMin,
@@ -90,30 +96,54 @@ export const RivieraCamExperience: React.FC<Props> = ({
   onLogout,
   loggingOut = false,
 }) => {
-  const clubs = RIVIERACAM_DEMO_CLUBS;
-  const [clubId, setClubId] = useState(clubs[0]?.id || "");
+  const [clubs, setClubs] = useState<RivieraCamClub[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [clubId, setClubId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [clubPickerOpen, setClubPickerOpen] = useState(false);
   const [view, setView] = useState<View>("courts");
   const [courtId, setCourtId] = useState<string | null>(null);
+  const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
+  const [playUrl, setPlayUrl] = useState<string | null>(null);
 
   const club = useMemo(
-    () => clubs.find((c) => c.id === clubId) || clubs[0],
+    () => clubs.find((c) => c.id === clubId) || clubs[0] || null,
     [clubs, clubId]
   );
 
-  const today = civilDateInTimeZone(club?.timeZone || "America/Mexico_City");
+  const timeZone = club?.timeZone || "America/Mexico_City";
+  const today = civilDateInTimeZone(timeZone);
   const yesterday = shiftCivilDate(today, -1);
   const [selectedDate, setSelectedDate] = useState(yesterday);
   const [selectedMin, setSelectedMin] = useState(20 * 60 + 40);
   const dateInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (clubs.length === 1 && clubs[0]) {
-      setClubId(clubs[0].id);
-    }
-  }, [clubs]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const next = await loadRivieraCamCatalog();
+        if (cancelled) return;
+        setClubs(next);
+        if (next.length === 1) {
+          setClubId(next[0].id);
+        } else if (next.length > 0) {
+          setClubId((prev) =>
+            next.some((c) => c.id === prev) ? prev : next[0].id
+          );
+        } else {
+          setClubId("");
+        }
+      } finally {
+        if (!cancelled) setCatalogReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -125,27 +155,48 @@ export const RivieraCamExperience: React.FC<Props> = ({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!courtId || view === "courts") {
+      setCoverage([]);
+      return;
+    }
+    (async () => {
+      const segs = await loadCoverageForCourt(courtId);
+      if (!cancelled) setCoverage(segs);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courtId, view, selectedDate]);
+
   const selectClub = (next: RivieraCamClub) => {
     setClubId(next.id);
     setClubPickerOpen(false);
     setCourtId(null);
     setView("courts");
+    setPlayUrl(null);
     setSelectedDate(shiftCivilDate(civilDateInTimeZone(next.timeZone), -1));
     setSelectedMin(20 * 60 + 40);
   };
 
   const openCourt = (court: RivieraCamCourt) => {
     setCourtId(court.id);
+    setPlayUrl(null);
     setView("find");
   };
 
   const court = club?.courts.find((c) => c.id === courtId) || null;
-  const coverage = courtId ? getDemoCoverageForCourt(courtId) : [];
   const status = statusAtMinute(coverage, selectedMin);
+  const playableUrl =
+    status.kind === "recorded"
+      ? resolvePlayableVideoUrl(status.segment)
+      : null;
   const timeValue = minutesToLabel(clampTimelineMin(selectedMin));
 
   const goBackToCourts = () => {
     setView("courts");
+    setPlayUrl(null);
   };
 
   const goBackToFind = () => {
@@ -158,8 +209,38 @@ export const RivieraCamExperience: React.FC<Props> = ({
     setSelectedMin(clampTimelineMin(mins));
   };
 
+  const openRecording = () => {
+    if (!playableUrl) return;
+    setPlayUrl(playableUrl);
+    setView("player");
+  };
+
   const timelineSpan =
     RIVIERACAM_TIMELINE_END_MIN - RIVIERACAM_TIMELINE_START_MIN;
+
+  const seekBy = (deltaSec: number) => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, el.currentTime + deltaSec);
+  };
+
+  const togglePlay = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) {
+      void el.play();
+    } else {
+      el.pause();
+    }
+  };
+
+  const requestFullscreen = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen();
+    }
+  };
 
   return (
     <div className="rcam rcam--app">
@@ -204,7 +285,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
       </header>
 
       <main className="rcam-main">
-        {view === "courts" && club ? (
+        {!catalogReady ? (
+          <p className="rcam__status">Cargando canchas…</p>
+        ) : null}
+
+        {catalogReady && clubs.length === 0 ? (
+          <section className="rcam-empty" aria-live="polite">
+            <h1 className="rcam-courts__title">Riviera Cam</h1>
+            <p className="rcam-empty__msg">
+              Este club aún no tiene canchas disponibles en Riviera Cam
+            </p>
+          </section>
+        ) : null}
+
+        {catalogReady && view === "courts" && club ? (
           <section className="rcam-courts" aria-label="Canchas del club">
             <div className="rcam-courts__heading">
               <h1 className="rcam-courts__title">{club.name}</h1>
@@ -246,30 +340,39 @@ export const RivieraCamExperience: React.FC<Props> = ({
             ) : null}
 
             <h2 className="rcam-section-label">Canchas</h2>
-            <div className="rcam-grid">
-              {club.courts.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="rcam-court-card"
-                  onClick={() => openCourt(c)}
-                >
-                  <div className="rcam-court-card__media">
-                    {c.photoUrl ? (
-                      <img src={c.photoUrl} alt="" loading="lazy" />
-                    ) : (
-                      <CourtPlaceholder name={c.name} />
-                    )}
-                  </div>
-                  <div className="rcam-court-card__foot">
-                    <span className="rcam-court-card__name">{c.name}</span>
-                    <span className="rcam-court-card__arrow" aria-hidden="true">
-                      →
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {club.courts.length === 0 ? (
+              <p className="rcam-empty__msg" role="status">
+                Este club aún no tiene canchas disponibles en Riviera Cam
+              </p>
+            ) : (
+              <div className="rcam-grid">
+                {club.courts.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="rcam-court-card"
+                    onClick={() => openCourt(c)}
+                  >
+                    <div className="rcam-court-card__media">
+                      {c.photoUrl ? (
+                        <img src={c.photoUrl} alt="" loading="lazy" />
+                      ) : (
+                        <CourtPlaceholder name={c.name} />
+                      )}
+                    </div>
+                    <div className="rcam-court-card__foot">
+                      <span className="rcam-court-card__name">{c.name}</span>
+                      <span
+                        className="rcam-court-card__arrow"
+                        aria-hidden="true"
+                      >
+                        →
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         ) : null}
 
@@ -292,9 +395,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
               <button
                 type="button"
                 className={
-                  selectedDate === today
-                    ? "rcam-chip is-active"
-                    : "rcam-chip"
+                  selectedDate === today ? "rcam-chip is-active" : "rcam-chip"
                 }
                 onClick={() => setSelectedDate(today)}
               >
@@ -408,11 +509,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 </li>
                 <li>
                   <span className="rcam-legend__swatch rcam-legend__swatch--pending" />
-                  Disponibilidad pendiente
+                  Horarios de grabación pendientes
                 </li>
               </ul>
 
-              {status.kind === "recorded" ? (
+              {status.kind === "recorded" && playableUrl ? (
                 <p className="rcam-status-line">
                   Intervalo grabado: {formatSegmentInterval(status.segment)}
                 </p>
@@ -425,11 +526,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
             </div>
 
             <div className="rcam-cta">
-              {status.kind === "recorded" ? (
+              {playableUrl ? (
                 <button
                   type="button"
                   className="rcam__btn rcam__btn--primary"
-                  onClick={() => setView("player")}
+                  onClick={openRecording}
                 >
                   Ver grabación
                 </button>
@@ -452,9 +553,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
                   ) : null}
                 </>
               ) : null}
-              {status.kind === "pending" ? (
+              {!playableUrl && status.kind !== "gap" ? (
                 <p className="rcam-cta__msg" role="status">
-                  Disponibilidad pendiente
+                  Horarios de grabación pendientes
                 </p>
               ) : null}
             </div>
@@ -476,30 +577,59 @@ export const RivieraCamExperience: React.FC<Props> = ({
             </p>
 
             <div className="rcam-player__stage">
-              {/* Sin archivo de video autorizado en esta etapa — no se inventa un MP4. */}
-              <div className="rcam-player__frame">
-                <p className="rcam-player__pending-title">
-                  Disponibilidad pendiente
-                </p>
-                <p className="rcam-player__pending-copy">
-                  La conexión del grabador (DVR) llega en la etapa 2. Aquí se
-                  reproducirá el video horizontal de esta cancha.
-                </p>
-              </div>
-              <div className="rcam-player__controls" aria-label="Controles">
-                <button type="button" className="rcam-ctrl" disabled>
-                  −10 s
-                </button>
-                <button type="button" className="rcam-ctrl rcam-ctrl--main" disabled>
-                  Reproducir
-                </button>
-                <button type="button" className="rcam-ctrl" disabled>
-                  +10 s
-                </button>
-                <button type="button" className="rcam-ctrl" disabled>
-                  Pantalla completa
-                </button>
-              </div>
+              {playUrl ? (
+                <>
+                  <div className="rcam-player__frame rcam-player__frame--video">
+                    <video
+                      ref={videoRef}
+                      className="rcam-player__video"
+                      src={playUrl}
+                      controls={false}
+                      playsInline
+                      preload="metadata"
+                    />
+                  </div>
+                  <div className="rcam-player__controls" aria-label="Controles">
+                    <button
+                      type="button"
+                      className="rcam-ctrl"
+                      onClick={() => seekBy(-10)}
+                    >
+                      −10 s
+                    </button>
+                    <button
+                      type="button"
+                      className="rcam-ctrl rcam-ctrl--main"
+                      onClick={togglePlay}
+                    >
+                      Reproducir / Pausar
+                    </button>
+                    <button
+                      type="button"
+                      className="rcam-ctrl"
+                      onClick={() => seekBy(10)}
+                    >
+                      +10 s
+                    </button>
+                    <button
+                      type="button"
+                      className="rcam-ctrl"
+                      onClick={requestFullscreen}
+                    >
+                      Pantalla completa
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="rcam-player__frame">
+                  <p className="rcam-player__pending-title">
+                    Horarios de grabación pendientes
+                  </p>
+                  <p className="rcam-player__pending-copy">
+                    Todavía no hay un video reproducible para este horario.
+                  </p>
+                </div>
+              )}
             </div>
           </section>
         ) : null}

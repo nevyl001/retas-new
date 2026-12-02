@@ -14,10 +14,12 @@ describe("rivieracam coverageUtils", () => {
   it("distingue hueco y siguiente grabación en Cancha Central demo", () => {
     const segs = getDemoCoverageForCourt("aca-c1");
     const atGap = statusAtMinute(segs, 20 * 60 + 42);
-    expect(atGap.kind).toBe("gap");
-    if (atGap.kind === "gap") {
-      expect(atGap.nextRecordedStartMin).toBe(20 * 60 + 45);
-    }
+    expect(atGap).toEqual(
+      expect.objectContaining({
+        kind: "gap",
+        nextRecordedStartMin: 20 * 60 + 45,
+      })
+    );
     const atRecorded = statusAtMinute(segs, 20 * 60 + 30);
     expect(atRecorded.kind).toBe("recorded");
   });

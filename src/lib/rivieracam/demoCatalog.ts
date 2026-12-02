@@ -1,32 +1,12 @@
 /**
- * Catálogo de demostración local para Riviera Cam (etapa UI).
- * No representa datos de producción ni del DVR.
+ * Catálogo de demostración — solo desarrollo local (npm start).
+ * No debe importarse de forma estática desde el grafo de producción.
  */
-
-export type RivieraCamCourt = {
-  id: string;
-  name: string;
-  /** Foto horizontal real si existe; null → composición monocromática */
-  photoUrl: string | null;
-};
-
-export type RivieraCamClub = {
-  id: string;
-  name: string;
-  /** IANA TZ — hora local del club */
-  timeZone: string;
-  courts: RivieraCamCourt[];
-};
-
-/** Segmento de cobertura en minutos desde 00:00 (hora local del club). */
-export type CoverageSegment = {
-  startMin: number;
-  endMin: number;
-  kind: "recorded" | "gap" | "pending";
-};
-
-export const RIVIERACAM_TIMELINE_START_MIN = 7 * 60;
-export const RIVIERACAM_TIMELINE_END_MIN = 23 * 60;
+import type { CoverageSegment, RivieraCamClub } from "./types";
+import {
+  RIVIERACAM_TIMELINE_END_MIN,
+  RIVIERACAM_TIMELINE_START_MIN,
+} from "./types";
 
 /** Dos clubes de demostración — cada uno solo muestra sus canchas. */
 export const RIVIERACAM_DEMO_CLUBS: RivieraCamClub[] = [
@@ -83,7 +63,7 @@ export const RIVIERACAM_DEMO_CLUBS: RivieraCamClub[] = [
 
 /**
  * Cobertura demo por cancha (independiente de fecha calendario en esta etapa).
- * Sirve para distinguir grabado / hueco / pendiente sin DVR.
+ * Sin videoUrl: no hay archivo demo autorizado → no se ofrece «Ver grabación».
  */
 const DEMO_COVERAGE_BY_COURT: Record<string, CoverageSegment[]> = {
   "aca-c1": [
@@ -121,18 +101,11 @@ const DEMO_COVERAGE_BY_COURT: Record<string, CoverageSegment[]> = {
 export function getDemoCoverageForCourt(courtId: string): CoverageSegment[] {
   return (
     DEMO_COVERAGE_BY_COURT[courtId] || [
-      { startMin: RIVIERACAM_TIMELINE_START_MIN, endMin: RIVIERACAM_TIMELINE_END_MIN, kind: "pending" },
+      {
+        startMin: RIVIERACAM_TIMELINE_START_MIN,
+        endMin: RIVIERACAM_TIMELINE_END_MIN,
+        kind: "pending",
+      },
     ]
   );
-}
-
-export function findDemoClub(clubId: string): RivieraCamClub | undefined {
-  return RIVIERACAM_DEMO_CLUBS.find((c) => c.id === clubId);
-}
-
-export function findDemoCourt(
-  clubId: string,
-  courtId: string
-): RivieraCamCourt | undefined {
-  return findDemoClub(clubId)?.courts.find((c) => c.id === courtId);
 }
