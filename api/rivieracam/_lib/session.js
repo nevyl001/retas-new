@@ -4,6 +4,7 @@ const {
   buildClearSessionCookie,
   readSessionToken,
 } = require("./cookies");
+const { nowMs } = require("./clock");
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -19,7 +20,7 @@ async function loadValidSession(admin, req) {
 
   if (error || !data) return null;
   if (data.revoked_at) return null;
-  if (new Date(data.expires_at).getTime() <= Date.now()) return null;
+  if (new Date(data.expires_at).getTime() <= nowMs()) return null;
 
   return {
     sessionId: data.id,
@@ -33,10 +34,18 @@ async function loadValidSession(admin, req) {
 async function createSessionForChallenge(admin, {
   challengeId,
   displayName,
-  now = Date.now(),
+  now = nowMs(),
 }) {
   const token = randomOpaqueId(32);
-  const tokenHmac = hashSessionToken(token);
+  let tokenHmac;
+  try {
+    tokenHmac = hashSessionToken(token);
+  } catch (err) {
+    if (err && err.code === "CONFIG") throw err;
+    const wrapped = new Error("session_hash_failed");
+    wrapped.code = "CONFIG";
+    throw wrapped;
+  }
   const expiresAt = new Date(now + SESSION_TTL_MS).toISOString();
 
   const { data, error } = await admin.rpc("rivieracam_create_session", {

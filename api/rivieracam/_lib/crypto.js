@@ -1,5 +1,7 @@
 const crypto = require("crypto");
 
+let codeGeneratorOverride = null;
+
 function requirePepper(name) {
   const value = String(process.env[name] || "").trim();
   if (!value || value.length < 16) {
@@ -32,9 +34,29 @@ function randomOpaqueId(bytes = 24) {
 
 /** Código de exactamente 6 dígitos, incluidos ceros iniciales. */
 function generateSixDigitCode() {
-  // 000000–999999 uniforme
+  if (typeof codeGeneratorOverride === "function") {
+    const forced = String(codeGeneratorOverride());
+    if (!/^\d{6}$/.test(forced)) {
+      throw new Error("invalid_test_code_generator");
+    }
+    return forced;
+  }
+  // Solo local/simulado: código fijo opcional para pruebas de navegador.
+  // Nunca aplica si RIVIERACAM_MAIL_MODE=real.
+  const fixed = String(process.env.RIVIERACAM_TEST_FIXED_CODE || "").trim();
+  if (
+    fixed &&
+    /^\d{6}$/.test(fixed) &&
+    String(process.env.RIVIERACAM_MAIL_MODE || "").toLowerCase() === "simulated"
+  ) {
+    return fixed;
+  }
   const n = crypto.randomInt(0, 1000000);
   return String(n).padStart(6, "0");
+}
+
+function setCodeGeneratorForTests(fn) {
+  codeGeneratorOverride = typeof fn === "function" ? fn : null;
 }
 
 function hashCodeForChallenge(challengePublicId, code) {
@@ -58,6 +80,7 @@ module.exports = {
   timingSafeEqualHex,
   randomOpaqueId,
   generateSixDigitCode,
+  setCodeGeneratorForTests,
   hashCodeForChallenge,
   hashSessionToken,
   hashRateBucket,

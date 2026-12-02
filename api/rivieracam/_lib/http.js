@@ -42,42 +42,62 @@ async function readJsonBody(req) {
 
 function requireSameOrigin(req, res) {
   const origin = req.headers.origin || "";
+  if (origin) {
+    if (isAllowedOrigin(origin)) return true;
+    json(res, 403, { ok: false, error: "origin_rejected" });
+    return false;
+  }
+
+  // Sin Origin: solo Referer permitido (misma allowlist). No confiar en Host solo
+  // para mutaciones, salvo loopback local sin Referer (vercel dev / pruebas).
   const referer = req.headers.referer || "";
-  if (origin && isAllowedOrigin(origin)) return true;
-  if (!origin && referer) {
+  if (referer) {
     try {
       const refOrigin = new URL(referer).origin;
       if (isAllowedOrigin(refOrigin)) return true;
     } catch {
       /* ignore */
     }
+    json(res, 403, { ok: false, error: "origin_rejected" });
+    return false;
   }
-  // Same-origin navigations without Origin on some browsers: allow when host matches.
-  if (!origin) {
-    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
-      .split(",")[0]
-      .trim();
-    if (host && /localhost|127\.0\.0\.1|rivieraopen\.com|vercel\.app/i.test(host)) {
-      return true;
-    }
+
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const hostname = host.replace(/:\d+$/, "");
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return true;
   }
+
   json(res, 403, { ok: false, error: "origin_rejected" });
   return false;
 }
 
+/**
+ * IP confiable:
+ * - En Vercel: solo `x-vercel-forwarded-for` (la plataforma lo fija).
+ * - `x-forwarded-for` / `x-real-ip` del cliente NO sustituyen esa IP.
+ * - Local / tests: socket, o `x-vercel-forwarded-for` para simular Vercel.
+ */
 function clientIp(req) {
-  // Vercel: x-vercel-forwarded-for / x-real-ip son confiables en la plataforma.
-  const vercel =
-    String(req.headers["x-vercel-forwarded-for"] || "")
-      .split(",")[0]
-      .trim() ||
-    String(req.headers["x-real-ip"] || "").trim();
-  if (vercel) return vercel;
-  // Local / vercel dev
-  const fwd = String(req.headers["x-forwarded-for"] || "")
+  const vercelFwd = String(req.headers["x-vercel-forwarded-for"] || "")
     .split(",")[0]
     .trim();
-  if (fwd && process.env.NODE_ENV !== "production") return fwd;
+
+  const onVercel =
+    String(process.env.VERCEL || "") === "1" ||
+    Boolean(process.env.VERCEL_ENV);
+
+  if (onVercel) {
+    return vercelFwd || "unknown";
+  }
+
+  // Fuera de Vercel: aceptar x-vercel-forwarded-for solo como inyección de prueba
+  // (no x-forwarded-for / x-real-ip, que el cliente puede falsificar).
+  if (vercelFwd) return vercelFwd;
+
   return String(req.socket?.remoteAddress || "unknown");
 }
 

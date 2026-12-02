@@ -1,5 +1,6 @@
 const { hashRateBucket } = require("./crypto");
 const { normalizeRivieraIdInput } = require("./identity");
+const { nowIso } = require("./clock");
 
 const WINDOW_SECONDS = 900;
 
@@ -11,9 +12,10 @@ const LIMITS = {
 /**
  * @param {'issue'|'verify'} kind
  * @param {string} ip
- * @param {string} rivieraIdRaw — puede ser inválido; igual cuenta
+ * @param {string} rivieraIdRaw
+ * @param {{ nowIso?: string }} [opts]
  */
-async function checkRivieraCamRateLimit(admin, kind, ip, rivieraIdRaw) {
+async function checkRivieraCamRateLimit(admin, kind, ip, rivieraIdRaw, opts = {}) {
   const limits = LIMITS[kind] || LIMITS.issue;
   const normalized =
     normalizeRivieraIdInput(rivieraIdRaw) ||
@@ -28,11 +30,11 @@ async function checkRivieraCamRateLimit(admin, kind, ip, rivieraIdRaw) {
     p_ip_max: limits.ip,
     p_id_max: limits.id,
     p_window_seconds: WINDOW_SECONDS,
+    p_now: opts.nowIso || nowIso(),
   });
 
   if (error || !data) {
-    // Falla cerrado
-    return { allowed: false, failedClosed: true };
+    return { allowed: false, failedClosed: true, error: error?.message || null };
   }
 
   return { allowed: data.allowed === true, failedClosed: false };

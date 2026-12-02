@@ -23,7 +23,7 @@ module.exports = async function handler(req, res) {
     admin = createAdminClient();
   } catch {
     // Aun sin admin, limpiar cookie localmente.
-    res.setHeader("Set-Cookie", buildClearSessionCookie({ secure: false }));
+    res.setHeader("Set-Cookie", buildClearSessionCookie({ req }));
     json(res, 200, { ok: true });
     return;
   }
@@ -34,9 +34,6 @@ module.exports = async function handler(req, res) {
     /* ignore */
   }
 
-  const secure =
-    String(req.headers["x-forwarded-proto"] || "").includes("https") ||
-    process.env.NODE_ENV === "production";
-  res.setHeader("Set-Cookie", buildClearSessionCookie({ secure }));
+  res.setHeader("Set-Cookie", buildClearSessionCookie({ req }));
   json(res, 200, { ok: true });
 };

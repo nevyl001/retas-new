@@ -50,12 +50,22 @@ module.exports = async function handler(req, res) {
     return;
   }
 
-  const rate = await checkRivieraCamRateLimit(
-    admin,
-    "verify",
-    ip,
-    rivieraIdHint || challengeId
-  );
+  let rate;
+  try {
+    rate = await checkRivieraCamRateLimit(
+      admin,
+      "verify",
+      ip,
+      rivieraIdHint || challengeId
+    );
+  } catch (err) {
+    if (err && err.code === "CONFIG") {
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
+    json(res, 429, { ok: false, error: RATE_LIMIT_MESSAGE });
+    return;
+  }
   if (!rate.allowed) {
     json(res, 429, { ok: false, error: RATE_LIMIT_MESSAGE });
     return;
@@ -72,7 +82,7 @@ module.exports = async function handler(req, res) {
   let codeHmac;
   try {
     codeHmac = hashCodeForChallenge(challengeId, code);
-  } catch {
+  } catch (err) {
     json(res, 503, { ok: false, error: "service_unavailable" });
     return;
   }
@@ -101,10 +111,19 @@ module.exports = async function handler(req, res) {
 
   const displayName = String(player?.nombre || "").trim() || "Jugador";
 
-  const session = await createSessionForChallenge(admin, {
-    challengeId: attempt.challenge_id,
-    displayName,
-  });
+  let session;
+  try {
+    session = await createSessionForChallenge(admin, {
+      challengeId: attempt.challenge_id,
+      displayName,
+    });
+  } catch (err) {
+    if (err && err.code === "CONFIG") {
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
+    throw err;
+  }
 
   if (!session.ok) {
     json(res, 409, {
@@ -120,7 +139,10 @@ module.exports = async function handler(req, res) {
 
   res.setHeader(
     "Set-Cookie",
-    buildSessionCookie(session.token, session.expiresAt, { secure })
+    buildSessionCookie(session.token, session.expiresAt, {
+      req,
+      secure,
+    })
   );
   json(res, 200, {
     ok: true,

@@ -22,6 +22,7 @@ const {
   hashCodeForChallenge,
 } = require("./_lib/crypto");
 const { sendRivieraCamAccessCode } = require("./_lib/mail");
+const { nowMs, nowIso } = require("./_lib/clock");
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const RESEND_GAP_MS = 60 * 1000;
@@ -52,12 +53,26 @@ module.exports = async function handler(req, res) {
   let admin;
   try {
     admin = createAdminClient();
-  } catch {
+  } catch (err) {
+    if (err && err.code === "CONFIG") {
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
     json(res, 503, { ok: false, error: "service_unavailable" });
     return;
   }
 
-  const rate = await checkRivieraCamRateLimit(admin, "issue", ip, rivieraIdRaw);
+  let rate;
+  try {
+    rate = await checkRivieraCamRateLimit(admin, "issue", ip, rivieraIdRaw);
+  } catch (err) {
+    if (err && err.code === "CONFIG") {
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
+    json(res, 429, { ok: false, error: RATE_LIMIT_MESSAGE });
+    return;
+  }
   if (!rate.allowed) {
     json(res, 429, { ok: false, error: RATE_LIMIT_MESSAGE });
     return;
@@ -77,50 +92,46 @@ module.exports = async function handler(req, res) {
       };
     }
 
-    // Reenvío: mínimo 60s desde el último envío activo del mismo Riviera ID.
-    const { data: recent } = await admin
-      .from("rivieracam_challenges")
-      .select("id, last_sent_at, public_id")
-      .eq("riviera_id", match.rivieraId)
-      .is("invalidated_at", null)
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const publicId = randomOpaqueId(18);
+    let code;
+    let codeHmac;
+    try {
+      code = generateSixDigitCode();
+      codeHmac = hashCodeForChallenge(publicId, code);
+    } catch (err) {
+      if (err && err.code === "CONFIG") {
+        return { status: 503, body: { ok: false, error: "service_unavailable" } };
+      }
+      throw err;
+    }
+    const expiresAt = new Date(nowMs() + CODE_TTL_MS).toISOString();
+    const sentAt = nowIso();
 
-    if (recent?.last_sent_at) {
-      const elapsed = Date.now() - new Date(recent.last_sent_at).getTime();
-      if (elapsed < RESEND_GAP_MS) {
+    // Emisión atómica bajo advisory lock (invalidar previos + insertar).
+    const { data: issued, error: issueError } = await admin.rpc(
+      "rivieracam_issue_challenge",
+      {
+        p_public_id: publicId,
+        p_jugador_id: match.jugadorId,
+        p_riviera_id: match.rivieraId,
+        p_code_hmac: codeHmac,
+        p_expires_at: expiresAt,
+        p_last_sent_at: sentAt,
+        p_resend_gap_seconds: Math.floor(RESEND_GAP_MS / 1000),
+        p_now: sentAt,
+      }
+    );
+
+    if (issueError) {
+      return { status: 503, body: { ok: false, error: "service_unavailable" } };
+    }
+    if (!issued || issued.ok !== true) {
+      if (issued && issued.error === "resend_gap") {
         return {
           status: 429,
           body: { ok: false, error: RATE_LIMIT_MESSAGE },
         };
       }
-    }
-
-    // Invalidar desafíos previos activos.
-    await admin
-      .from("rivieracam_challenges")
-      .update({ invalidated_at: new Date().toISOString() })
-      .eq("riviera_id", match.rivieraId)
-      .is("invalidated_at", null)
-      .is("consumed_at", null);
-
-    const publicId = randomOpaqueId(18);
-    const code = generateSixDigitCode();
-    const codeHmac = hashCodeForChallenge(publicId, code);
-    const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString();
-
-    const { error: insertError } = await admin.from("rivieracam_challenges").insert({
-      public_id: publicId,
-      jugador_id: match.jugadorId,
-      riviera_id: match.rivieraId,
-      code_hmac: codeHmac,
-      expires_at: expiresAt,
-      last_sent_at: new Date().toISOString(),
-    });
-
-    if (insertError) {
       return { status: 503, body: { ok: false, error: "service_unavailable" } };
     }
 
@@ -137,7 +148,7 @@ module.exports = async function handler(req, res) {
     if (!sendResult.ok) {
       await admin
         .from("rivieracam_challenges")
-        .update({ invalidated_at: new Date().toISOString() })
+        .update({ invalidated_at: nowIso() })
         .eq("public_id", publicId);
       return {
         status: 503,

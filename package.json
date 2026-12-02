@@ -41,6 +41,7 @@
     "verify:career-integrity": "npm run test:career-pipeline && npm run test:player-points && npm run test:career-integrity && npm run test:career-integrity-strict && npm run audit:career-integrity -- --offline && npm run verify:public-player",
     "test:career-integrity-strict": "react-scripts test --watchAll=false --testPathPattern=careerIntegrity.strict.test.ts",
     "test:participaciones-mensual-sql": "RUN_SQL_INTEGRATION=1 NODE_OPTIONS=--experimental-vm-modules react-scripts test --watchAll=false --testPathPattern=participacionesMensualRpc.integration.test.ts",
+    "test:rivieracam-local": "node scripts/rivieracam-stage1.suite.mjs",
     "e2e:public-player-profile": "node scripts/validate-career-totals-ui.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
