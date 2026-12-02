@@ -1,6 +1,9 @@
 /**
  * Catálogo de demostración — solo desarrollo local (npm start).
  * No debe importarse de forma estática desde el grafo de producción.
+ *
+ * La foto panorámica autorizada se usa como portada editorial de Riviera Cam,
+ * no como foto de sede. Las canchas demo sin foto propia usan pieza gráfica.
  */
 import type { CoverageSegment, RivieraCamClub } from "./types";
 import {
@@ -18,12 +21,12 @@ export const RIVIERACAM_DEMO_CLUBS: RivieraCamClub[] = [
       {
         id: "aca-c1",
         name: "Cancha Central",
-        photoUrl: "/images/cancha-riviera.jpg",
+        photoUrl: null,
       },
       {
         id: "aca-c2",
         name: "Cancha 2",
-        photoUrl: "/images/cancha-riviera.jpg",
+        photoUrl: null,
       },
       {
         id: "aca-c3",
