@@ -68,7 +68,6 @@ function PodioPortrait({
 
 export const RankingPodio: React.FC<{
   jugadores: RankingPodioJugador[];
-  /** Posiciones reales (empates comparten número). Índice alineado con `jugadores`. */
   ranks?: number[];
   clubOrganizadorId?: string | null;
   internalClub?: boolean;
@@ -96,21 +95,20 @@ export const RankingPodio: React.FC<{
           >
             <span className="rjp-podio__media">
               <PodioPortrait fotoUrl={jugador.foto_url} nombre={jugador.nombre} />
-              <span className="rjp-podio__shade" aria-hidden />
               <span className="rjp-podio__rank" aria-hidden>
                 {displayRank}º
               </span>
-              <span className="rjp-podio__meta">
-                <span className="rjp-podio__name">{jugador.nombre}</span>
-                <RivieraIdBadgeFromJugador jugador={jugador} embedded />
-                <RankingPtsDisplay
-                  jugador={jugador as RivieraJugadorWithStats}
-                  clubOrganizadorId={clubOrganizadorId}
-                  internalClub={internalClub}
-                  className="rjp-podio__pts"
-                  variant="stacked"
-                />
-              </span>
+            </span>
+            <span className="rjp-podio__meta">
+              <span className="rjp-podio__name">{jugador.nombre}</span>
+              <RivieraIdBadgeFromJugador jugador={jugador} embedded />
+              <RankingPtsDisplay
+                jugador={jugador as RivieraJugadorWithStats}
+                clubOrganizadorId={clubOrganizadorId}
+                internalClub={internalClub}
+                className="rjp-podio__pts"
+                variant="stacked"
+              />
             </span>
           </button>
         );
