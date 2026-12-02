@@ -4,6 +4,7 @@ import {
   loginRivieraCam,
   logoutRivieraCam,
 } from "../../lib/rivieracam/rivieracamApi";
+import { RivieraCamExperience } from "./RivieraCamExperience";
 import "./rivieracam.css";
 
 type Step = "welcome" | "authed";
@@ -21,6 +22,21 @@ export const RivieraCamPage: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
+        // Solo localhost: atajo de revisión visual sin sesión real.
+        const host =
+          typeof window !== "undefined" ? window.location.hostname : "";
+        const preview =
+          (host === "localhost" || host === "127.0.0.1") &&
+          new URLSearchParams(window.location.search).get(
+            "previewExperience"
+          ) === "1";
+        if (preview) {
+          if (!cancelled) {
+            setDisplayName("Cam Jugador A");
+            setStep("authed");
+          }
+          return;
+        }
         const session = await fetchRivieraCamSession();
         if (cancelled) return;
         if (session.authenticated) {
@@ -80,6 +96,16 @@ export const RivieraCamPage: React.FC = () => {
     );
   }
 
+  if (step === "authed") {
+    return (
+      <RivieraCamExperience
+        playerName={displayName || "Jugador"}
+        onLogout={onLogout}
+        loggingOut={submitting}
+      />
+    );
+  }
+
   return (
     <div className="rcam">
       <div className="rcam__shell">
@@ -93,76 +119,57 @@ export const RivieraCamPage: React.FC = () => {
           />
         </header>
 
-        {step === "welcome" ? (
-          <form className="rcam__card" onSubmit={onEnter} noValidate>
-            <h1 className="rcam__title">Bienvenido a Riviera Cam</h1>
-            <p className="rcam__lead">
-              Ingresa tu Riviera ID y el correo con el que te registraste en
-              Riviera Open para acceder a las cámaras
-            </p>
+        <form className="rcam__card" onSubmit={onEnter} noValidate>
+          <h1 className="rcam__title">Bienvenido a Riviera Cam</h1>
+          <p className="rcam__lead">
+            Ingresa tu Riviera ID y el correo con el que te registraste en
+            Riviera Open para acceder a las cámaras
+          </p>
 
-            <label className="rcam__field">
-              <span className="rcam__label">Riviera ID</span>
-              <input
-                className="rcam__input"
-                name="rivieraId"
-                autoComplete="username"
-                inputMode="text"
-                placeholder="RIV-00000309"
-                value={rivieraId}
-                onChange={(e) => setRivieraId(e.target.value)}
-                required
-                disabled={submitting}
-              />
-            </label>
-
-            <label className="rcam__field">
-              <span className="rcam__label">Correo registrado</span>
-              <input
-                className="rcam__input"
-                name="email"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                disabled={submitting}
-              />
-            </label>
-
-            {error ? (
-              <p className="rcam__error" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              className="rcam__btn rcam__btn--primary"
+          <label className="rcam__field">
+            <span className="rcam__label">Riviera ID</span>
+            <input
+              className="rcam__input"
+              name="rivieraId"
+              autoComplete="username"
+              inputMode="text"
+              placeholder="RIV-00000309"
+              value={rivieraId}
+              onChange={(e) => setRivieraId(e.target.value)}
+              required
               disabled={submitting}
-            >
-              {submitting ? "Entrando…" : "Entrar a Riviera Cam"}
-            </button>
-          </form>
-        ) : null}
+            />
+          </label>
 
-        {step === "authed" ? (
-          <section className="rcam__card rcam__card--authed">
-            <h1 className="rcam__title">Bienvenido, {displayName}</h1>
-            <p className="rcam__lead">
-              Tu acceso a Riviera Cam está verificado
-            </p>
-            <button
-              type="button"
-              className="rcam__btn rcam__btn--primary"
-              onClick={onLogout}
+          <label className="rcam__field">
+            <span className="rcam__label">Correo registrado</span>
+            <input
+              className="rcam__input"
+              name="email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
               disabled={submitting}
-            >
-              {submitting ? "Cerrando…" : "Cerrar sesión"}
-            </button>
-          </section>
-        ) : null}
+            />
+          </label>
+
+          {error ? (
+            <p className="rcam__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            className="rcam__btn rcam__btn--primary"
+            disabled={submitting}
+          >
+            {submitting ? "Entrando…" : "Entrar a Riviera Cam"}
+          </button>
+        </form>
       </div>
     </div>
   );
