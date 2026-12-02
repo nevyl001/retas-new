@@ -48,14 +48,28 @@
 }
 
 .rjp-ranking {
+  --rjp-rank-font-display: var(
+    --font-display,
+    var(--ro-font-heading, "Stack Sans Headline", "Inter", system-ui, sans-serif)
+  );
+  --rjp-rank-font-body: var(
+    --font-body,
+    var(--ro-font-body, "Inter", system-ui, sans-serif)
+  );
+  --rjp-rank-cols: 3rem 2.5rem minmax(0, 1.35fr) minmax(7.5rem, 0.9fr) minmax(
+      5.5rem,
+      0.7fr
+    )
+    5.75rem 1.25rem;
   width: 100%;
   max-width: none;
   margin-inline: 0;
+  font-family: var(--rjp-rank-font-body);
 }
 
 /* —— Hero compacto —— */
 .rjp-ranking-hero {
-  margin-bottom: 1rem;
+  margin-bottom: 0.85rem;
   padding: 0.15rem 0 0;
   animation: rjp-fade-in 0.4s ease-out both;
 }
@@ -65,7 +79,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.45rem;
 }
 
 .rjp-ranking-hero__brand {
@@ -73,13 +87,21 @@
   min-width: 0;
 }
 
+.rjp-ranking-hero__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+}
+
 .rjp-ranking-hero__title {
   margin: 0;
-  font-size: clamp(1.35rem, 4.8vw, 1.85rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-family: var(--rjp-rank-font-display);
+  font-size: clamp(1.45rem, 5vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
-  line-height: 1.12;
+  line-height: 1.08;
 }
 
 .rjp-ranking-hero__meta {
@@ -87,7 +109,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem 0.35rem;
-  margin: 0.4rem 0 0;
+  margin: 0.35rem 0 0;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -99,12 +121,27 @@
 }
 
 .rjp-ranking-hero__count {
-  margin: 0.45rem 0 0;
-  font-size: 0.8125rem;
+  margin: 0;
+  font-size: 0.875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--brand-accent, var(--accent-gold, var(--text-secondary)));
+  letter-spacing: 0.01em;
+  color: var(--brand-accent, var(--ro-accent, var(--text-secondary)));
+}
+
+/* Controles: 2 filas conceptuales */
+.rjp-ranking-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0 0 1rem;
+}
+
+.rjp-ranking-controls__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
 }
 
 /* Legacy header hooks (disclaimer / official link still used in rules) */
@@ -125,13 +162,13 @@
 .rjp-public--ranking .rjp-ranking-genero-tabs.rj-genero-tabs {
   display: flex;
   width: 100%;
-  max-width: 28rem;
-  margin: 0 0 1rem;
+  max-width: none;
+  margin: 0;
   padding: 0.25rem;
   gap: 0.25rem;
   border-radius: 12px;
-  border: 1px solid var(--border-default);
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .rjp-public--ranking .rjp-ranking-genero-tabs .rj-genero-tabs__btn {
@@ -158,13 +195,13 @@
 .rjp-view-tabs {
   display: flex;
   width: 100%;
-  max-width: 28rem;
-  margin: 0 0 1rem;
+  max-width: none;
+  margin: 0;
   padding: 0.25rem;
   gap: 0.25rem;
   border-radius: 12px;
-  border: 1px solid var(--border-default);
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .rjp-view-tabs__btn {
@@ -193,15 +230,6 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-accent, var(--accent-gold)) 55%, transparent);
 }
 
-@media (min-width: 900px) {
-  .rjp-view-tabs {
-    width: auto;
-    min-width: 16rem;
-    max-width: 20rem;
-    margin: 0 0 1.1rem;
-  }
-}
-
 /* —— Bloque principal —— */
 .rjp-ranking-main {
   margin-bottom: 1.25rem;
@@ -210,14 +238,15 @@
 /* Categorías: scroll horizontal móvil / wrap desktop */
 .rjp-ranking-cats {
   display: flex;
-  gap: 0.5rem;
-  margin: 0 0 0.85rem;
-  padding: 0.15rem 0 0.35rem;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.1rem 0 0.2rem;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
+  min-width: 0;
 }
 
 .rjp-ranking-cats::-webkit-scrollbar {
@@ -276,7 +305,9 @@
 
 /* Buscador local */
 .rjp-ranking-toolbar {
-  margin: 0 0 0.85rem;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .rjp-ranking-search {
@@ -338,6 +369,10 @@
 
 .rjp-ranking-body {
   min-height: 8rem;
+  border-radius: 14px;
+  background: rgba(10, 10, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 0.65rem 0.55rem 0.75rem;
 }
 
 /* Empty */
@@ -388,15 +423,17 @@
   cursor: pointer;
 }
 
-/* —— Podio compacto: retrato + meta dentro de la card —— */
+/* —— Podio: móvil = líder horizontal + 2/3 debajo; desktop = 2-1-3 —— */
 .rjp-podio {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: "silver gold bronze";
-  align-items: stretch;
-  gap: 0.5rem;
-  margin: 0 0 0.85rem;
-  max-width: 26rem;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    "gold gold"
+    "silver bronze";
+  gap: 0.55rem;
+  margin: 0 0 1rem;
+  width: 100%;
+  max-width: none;
 }
 
 .rjp-podio__slot--gold {
@@ -412,20 +449,36 @@
 }
 
 .rjp-podio__slot {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr);
+  align-items: stretch;
   min-width: 0;
   min-height: 44px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  background: rgba(12, 12, 14, 0.92);
+  border-radius: 14px;
+  background: #111114;
   color: inherit;
   font-family: inherit;
   cursor: pointer;
   text-align: left;
   overflow: hidden;
   transition: border-color 0.15s ease;
+}
+
+.rjp-podio__slot--gold {
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+  border-color: color-mix(
+    in srgb,
+    var(--ro-medal-gold, #d4af37) 45%,
+    transparent
+  );
+}
+
+.rjp-podio__slot--silver,
+.rjp-podio__slot--bronze {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto;
 }
 
 .rjp-podio__slot:disabled {
@@ -438,44 +491,24 @@
   outline-offset: 2px;
 }
 
-.rjp-podio__slot--gold {
-  border-color: color-mix(
-    in srgb,
-    var(--ro-medal-gold, #d4af37) 50%,
-    transparent
-  );
-}
-
-.rjp-podio__slot--silver {
-  border-color: color-mix(
-    in srgb,
-    var(--ro-medal-silver, #c0c0c0) 35%,
-    transparent
-  );
-}
-
-.rjp-podio__slot--bronze {
-  border-color: color-mix(
-    in srgb,
-    var(--ro-medal-bronze, #cd7f32) 35%,
-    transparent
-  );
-}
-
 .rjp-podio__media {
   position: relative;
   display: grid;
   place-items: end center;
   width: 100%;
-  height: 6.75rem;
+  min-height: 5.5rem;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%),
-    #17171b;
+  background: #1a1a1f;
 }
 
 .rjp-podio__slot--gold .rjp-podio__media {
-  height: 7.25rem;
+  min-height: 6.75rem;
+}
+
+.rjp-podio__slot--silver .rjp-podio__media,
+.rjp-podio__slot--bronze .rjp-podio__media {
+  min-height: 7.5rem;
+  aspect-ratio: 4 / 5;
 }
 
 .rjp-podio__photo {
@@ -489,62 +522,59 @@
 .rjp-podio__photo--fallback {
   display: grid;
   place-items: center;
-  font-size: 0.9375rem;
-  font-weight: 750;
+  font-family: var(--rjp-rank-font-display);
+  font-size: 1rem;
+  font-weight: 700;
   letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.5);
 }
 
-.rjp-podio__rank {
-  position: absolute;
-  top: 0.35rem;
-  left: 0.35rem;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.4rem;
-  min-height: 1.15rem;
-  padding: 0.08rem 0.3rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(8, 8, 10, 0.72);
-  font-size: 0.5625rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  color: #fff;
-}
-
-.rjp-podio__slot--gold .rjp-podio__rank {
-  border-color: color-mix(
-    in srgb,
-    var(--ro-medal-gold, #d4af37) 65%,
-    transparent
-  );
-  color: var(--ro-medal-gold, #d4af37);
+.rjp-podio__shade {
+  display: none;
 }
 
 .rjp-podio__meta {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.15rem;
-  padding: 0.45rem 0.5rem 0.5rem;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.65rem 0.7rem;
+  background: transparent;
+}
+
+.rjp-podio__slot--silver .rjp-podio__meta,
+.rjp-podio__slot--bronze .rjp-podio__meta {
+  padding: 0.5rem 0.55rem 0.6rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(8, 8, 10, 0.55);
+}
+
+.rjp-podio__rank {
+  display: inline-flex;
+  font-family: var(--rjp-rank-font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.rjp-podio__slot--gold .rjp-podio__rank {
+  color: var(--ro-medal-gold, #d4af37);
+  font-size: 0.9375rem;
 }
 
 .rjp-podio__name {
-  display: block;
+  display: -webkit-box;
   width: 100%;
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.9375rem;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
   color: #fff;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .rjp-podio__slot .rj-riviera-id {
@@ -553,52 +583,127 @@
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(0, 0, 0, 0.28);
   color: rgba(255, 255, 255, 0.82);
-  font-size: 0.5rem;
-  padding: 0.06rem 0.3rem;
+  font-size: 0.5625rem;
+  padding: 0.08rem 0.35rem;
 }
 
 .rjp-podio__pts {
-  font-size: 0.6875rem;
-  font-weight: 750;
+  margin-top: 0.1rem;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--brand-accent, var(--ro-accent));
+}
+
+/* Club ya está en el encabezado: solo puntos en el podio */
+.rjp-ranking .rjp-podio .rjp-pts-breakdown__club {
+  display: none;
 }
 
 .rjp-ranking .rjp-podio .rjp-pts-breakdown--stacked {
   align-items: flex-start;
-  gap: 0.05rem;
-  width: 100%;
+  gap: 0;
+  width: auto;
 }
 
 .rjp-ranking .rjp-podio .rjp-pts-breakdown__line--home {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-  text-align: left;
-}
-
-.rjp-ranking .rjp-podio .rjp-pts-breakdown__club {
-  font-size: 0.5625rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.68);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.15rem;
 }
 
 .rjp-ranking .rjp-podio .rjp-pts-breakdown__value {
-  font-size: 0.8125rem;
+  font-size: 1rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--brand-accent, var(--ro-accent));
 }
 
 .rjp-ranking .rjp-podio .rjp-pts-breakdown__unit {
-  margin-left: 0.12rem;
-  font-size: 0.5rem;
+  margin-left: 0.1rem;
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .rjp-podio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "silver gold bronze";
+    align-items: end;
+    gap: 0.75rem;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .rjp-podio__slot,
+  .rjp-podio__slot--gold,
+  .rjp-podio__slot--silver,
+  .rjp-podio__slot--bronze {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+    grid-template-rows: none;
+  }
+
+  .rjp-podio__media {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: clamp(10rem, 22vw, 14rem);
+    aspect-ratio: auto;
+  }
+
+  .rjp-podio__slot--gold .rjp-podio__media {
+    height: clamp(11.5rem, 25vw, 16rem);
+  }
+
+  .rjp-podio__slot--silver .rjp-podio__media,
+  .rjp-podio__slot--bronze .rjp-podio__media {
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+
+  .rjp-podio__shade {
+    display: block;
+    position: absolute;
+    inset: auto 0 0;
+    height: 42%;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(8, 8, 10, 0.88) 100%
+    );
+    pointer-events: none;
+  }
+
+  .rjp-podio__meta {
+    position: relative;
+    z-index: 1;
+    margin-top: -2.75rem;
+    padding: 0.75rem 0.8rem 0.85rem;
+    border-top: none;
+    background: transparent;
+  }
+
+  .rjp-podio__slot--silver .rjp-podio__meta,
+  .rjp-podio__slot--bronze .rjp-podio__meta {
+    border-top: none;
+  }
+
+  .rjp-podio__name {
+    font-size: 1.05rem;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  }
+
+  .rjp-podio__rank {
+    font-size: 0.9375rem;
+  }
+
+  .rjp-ranking .rjp-podio .rjp-pts-breakdown__value {
+    font-size: 1.125rem;
+  }
 }
 
 /* List head */
@@ -637,11 +742,9 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  border: 1px solid var(--border-default);
-  background: rgba(12, 12, 14, 0.78);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(12, 12, 14, 0.55);
   overflow: hidden;
   transition: opacity 0.15s ease;
 }
@@ -658,14 +761,12 @@
 .rjp-ranking-card {
   width: 100%;
   display: grid;
-  grid-template-columns: 2.35rem 2.75rem minmax(0, 1fr) auto;
-  grid-template-areas:
-    "rank avatar body pts"
-    "rank avatar body chev";
+  grid-template-columns: 2.35rem 2.75rem minmax(0, 1fr) auto 1.1rem;
+  grid-template-areas: "rank avatar body pts chev";
   align-items: center;
   column-gap: 0.65rem;
-  row-gap: 0.1rem;
-  min-height: 68px;
+  row-gap: 0;
+  min-height: 64px;
   padding: 0.7rem 0.75rem;
   border: none;
   border-radius: 0;
@@ -714,14 +815,15 @@
 }
 
 .rjp-ranking-card__name {
-  display: block;
+  display: -webkit-box;
   min-width: 0;
   font-size: 0.9375rem;
   font-weight: 650;
   color: var(--text-primary);
   line-height: 1.25;
-  overflow-wrap: break-word;
-  word-break: normal;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .rjp-ranking-card__id-mobile {
@@ -741,12 +843,24 @@
   grid-area: pts;
   justify-self: end;
   align-self: center;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
-  color: var(--brand-accent, var(--accent-gold));
+  color: var(--brand-accent, var(--ro-accent));
   text-align: right;
   line-height: 1.2;
+}
+
+/* Evita club apilado sobre puntos en la lista */
+.rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__club {
+  display: none;
+}
+
+.rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__line--home {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.15rem;
 }
 
 .rjp-ranking-card__chev {
@@ -1214,9 +1328,9 @@
   .rjp-public--ranking .rjp-public__inner,
   .rjp-public--rules .rjp-public__inner {
     max-width: 100%;
-    padding: 16px max(16px, env(safe-area-inset-left) + 1rem)
-      max(2rem, env(safe-area-inset-bottom) + 1rem)
-      max(16px, env(safe-area-inset-right) + 1rem);
+    padding: 16px max(16px, env(safe-area-inset-left, 0px))
+      max(2rem, env(safe-area-inset-bottom, 0px) + 1rem)
+      max(16px, env(safe-area-inset-right, 0px));
   }
 
   /* Banner inferior (MobileAppNavigation): no tapar la última fila. */
@@ -1225,17 +1339,15 @@
     padding-bottom: var(--mobile-app-navigation-offset);
   }
 
-  /* Ranking card: nombre protagonista; club + pts debajo (sin pelear por ancho). */
+  /* Fila compacta: pos | avatar | nombre+ID | pts | chev */
   .rjp-ranking-card {
-    grid-template-columns: 2.1rem 3rem minmax(0, 1fr) 1.15rem;
-    grid-template-areas:
-      "rank avatar body chev"
-      "rank avatar pts  pts";
-    column-gap: 0.75rem;
-    row-gap: 0.55rem;
-    align-items: start;
-    min-height: 0;
-    padding: 1rem 0.85rem;
+    grid-template-columns: 2.15rem 2.65rem minmax(0, 1fr) auto 1.1rem;
+    grid-template-areas: "rank avatar body pts chev";
+    column-gap: 0.55rem;
+    row-gap: 0;
+    align-items: center;
+    min-height: 60px;
+    padding: 0.7rem 0.65rem;
   }
 
   .rjp-ranking-list > li + li {
@@ -1247,28 +1359,23 @@
   }
 
   .rjp-ranking-card__rank {
-    padding-top: 0.45rem;
     font-size: 0.8125rem;
   }
 
-  .rjp-ranking-card__avatar {
-    padding-top: 0.15rem;
-  }
-
   .rjp-public--ranking .rjp-ranking-card .rj-avatar {
-    width: 48px;
-    height: 48px;
+    width: 40px;
+    height: 40px;
   }
 
   .rjp-ranking-card__name {
-    font-size: 1.125rem;
-    font-weight: 750;
-    letter-spacing: -0.015em;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     line-height: 1.2;
   }
 
   .rjp-ranking-card__id-mobile {
-    margin-top: 0.4rem;
+    margin-top: 0.2rem;
   }
 
   .rjp-ranking-card__id-mobile .rj-riviera-id {
@@ -1279,60 +1386,48 @@
   }
 
   .rjp-ranking-card__pts {
-    justify-self: stretch;
-    align-self: start;
-    width: 100%;
-    text-align: left;
-    padding-top: 0.05rem;
+    justify-self: end;
+    align-self: center;
+    text-align: right;
   }
 
   .rjp-ranking-card__chev {
-    align-self: start;
+    align-self: center;
     justify-self: end;
-    padding-top: 0.5rem;
   }
 
   .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown--stacked {
-    align-items: flex-start;
-    gap: 0.35rem;
-    width: 100%;
+    align-items: flex-end;
+    gap: 0;
   }
 
   .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__line--home {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
-    max-width: 100%;
-    font-size: inherit;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.15rem;
   }
 
   .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__club {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    line-height: 1.25;
-    color: var(--text-secondary);
-    overflow-wrap: break-word;
+    display: none;
   }
 
   .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__value {
-    font-size: 1.375rem;
+    font-size: 0.9375rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     line-height: 1;
-    color: var(--brand-accent, var(--accent-gold));
+    color: var(--brand-accent, var(--ro-accent));
   }
 
   .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__unit {
-    margin-left: 0.28rem;
-    font-size: 0.6875rem;
+    margin-left: 0.12rem;
+    font-size: 0.5625rem;
     font-weight: 750;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.9;
+    opacity: 0.85;
   }
-
 }
 
 @media (max-width: 380px) {
@@ -1353,64 +1448,36 @@
   }
 }
 
-/* —— Tablet —— */
-@media (min-width: 768px) {
-  .rjp-podio {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "silver gold bronze";
-    align-items: end;
-  }
-
-}
-
-/* —— Escritorio —— */
+/* —— Tablet / Escritorio —— */
 @media (min-width: 900px) {
   .rjp-public--ranking .rjp-public__inner {
     width: 100%;
     max-width: none;
-    padding: clamp(1.25rem, 3vw, 2rem) clamp(1.5rem, 2.5vw, 2.25rem) 3rem;
+    padding: clamp(1.25rem, 2.5vw, 2rem) clamp(1.25rem, 3vw, 2.5rem) 3rem;
   }
 
-  .rjp-ranking-hero {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "top count"
-      "title count"
-      "meta count";
-    column-gap: 1.5rem;
-    align-items: end;
+  .rjp-ranking-controls__row--primary {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0.75rem;
   }
 
-  .rjp-ranking-hero__top {
-    grid-area: top;
-    margin-bottom: 0.35rem;
-  }
-
-  .rjp-ranking-hero__title {
-    grid-area: title;
-  }
-
-  .rjp-ranking-hero__meta {
-    grid-area: meta;
-  }
-
-  .rjp-ranking-hero__count {
-    grid-area: count;
-    margin: 0;
-    font-size: 1rem;
-    text-align: right;
+  .rjp-ranking-controls__row--secondary {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem 1rem;
   }
 
   .rjp-ranking-genero-tabs.rj-genero-tabs,
-  .rjp-public--ranking .rjp-ranking-genero-tabs.rj-genero-tabs {
+  .rjp-public--ranking .rjp-ranking-genero-tabs.rj-genero-tabs,
+  .rjp-view-tabs {
     width: auto;
-    min-width: 16rem;
-    max-width: 20rem;
-    margin: 0 0 1.1rem;
+    min-width: 15rem;
+    flex: 0 1 18rem;
   }
 
   .rjp-ranking-cats {
+    flex: 1 1 auto;
     flex-wrap: wrap;
     overflow: visible;
     scroll-snap-type: none;
@@ -1430,12 +1497,13 @@
   }
 
   .rjp-ranking-toolbar {
-    max-width: 22rem;
+    flex: 0 1 18rem;
+    width: auto;
+    max-width: 20rem;
   }
 
-  .rjp-podio {
-    gap: 0.55rem;
-    margin-bottom: 1rem;
+  .rjp-ranking-hero__count {
+    font-size: 0.9375rem;
   }
 
   .rjp-podio__slot:hover {
@@ -1454,11 +1522,16 @@
     );
   }
 
+  .rjp-ranking-body {
+    padding: 0.85rem 0.85rem 1rem;
+  }
+
   .rjp-ranking-list-cols {
     display: grid;
-    grid-template-columns: 3rem minmax(0, 1.4fr) minmax(6rem, 0.7fr) minmax(5rem, 0.55fr) 5.5rem 1.25rem;
-    gap: 0.75rem;
-    padding: 0 0.85rem 0.4rem;
+    grid-template-columns: var(--rjp-rank-cols);
+    align-items: end;
+    column-gap: 0.75rem;
+    padding: 0 0.85rem 0.45rem;
     font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1471,7 +1544,7 @@
   }
 
   .rjp-ranking-card {
-    grid-template-columns: 3rem 2.5rem minmax(0, 1fr) minmax(6rem, 0.7fr) minmax(5rem, 0.55fr) 5.5rem 1.25rem;
+    grid-template-columns: var(--rjp-rank-cols);
     grid-template-areas: "rank avatar body id cat pts chev";
     min-height: 64px;
     padding: 0.65rem 0.85rem;
@@ -1500,10 +1573,22 @@
 
   .rjp-ranking-card__pts {
     grid-area: pts;
+    justify-self: end;
+    align-self: center;
+    text-align: right;
   }
 
   .rjp-ranking-card__chev {
     grid-area: chev;
+    align-self: center;
+  }
+
+  .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown--stacked {
+    align-items: flex-end;
+  }
+
+  .rjp-ranking .rjp-ranking-card .rjp-pts-breakdown__club {
+    display: none;
   }
 
   .rjp-ranking-modalidades__list {
@@ -1532,11 +1617,14 @@
   }
 }
 
-/* El nombre del club no puede heredar el acento #15191F de Riviera Open. */
-.rjp-public--ranking .rjp-pts-breakdown__club,
+/* Club oculto en ranking (ya está en el hero); color fallback si reaparece. */
+.rjp-public--ranking .rjp-pts-breakdown__club {
+  color: #f4f1eb;
+}
+
 .rjp-public--ranking .rjp-ranking-card .rjp-pts-breakdown__club,
 .rjp-public--ranking .rjp-podio .rjp-pts-breakdown__club {
-  color: #f4f1eb;
+  display: none;
 }
 
 .rjp-public--ranking .rjp-ranking-hero__meta {

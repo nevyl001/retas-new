@@ -163,9 +163,16 @@ function RankingHero({
         <PublicEventBrandIdentity className="rjp-ranking-hero__brand" />
         <StatusBadge variant="muted">Ranking interno</StatusBadge>
       </div>
-      <h1 className="rjp-ranking-hero__title">
-        {RIVIERA_GENERO_RANKING_TITLE[genero]}
-      </h1>
+      <div className="rjp-ranking-hero__heading">
+        <h1 className="rjp-ranking-hero__title">
+          {RIVIERA_GENERO_RANKING_TITLE[genero]}
+        </h1>
+        {view === "ranking" ? (
+          <p className="rjp-ranking-hero__count" aria-live="polite">
+            {loading ? "Cargando…" : `${playerCount} ${personaLabel}`}
+          </p>
+        ) : null}
+      </div>
       <p className="rjp-ranking-hero__meta">
         <span>{RIVIERA_GENERO_LABELS[genero]}</span>
         <span className="rjp-ranking-hero__dot" aria-hidden>
@@ -181,11 +188,6 @@ function RankingHero({
           </>
         ) : null}
       </p>
-      {view === "ranking" ? (
-        <p className="rjp-ranking-hero__count" aria-live="polite">
-          {loading ? "Cargando…" : `${playerCount} ${personaLabel}`}
-        </p>
-      ) : null}
     </header>
   );
 }
@@ -423,6 +425,17 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
     setSearchQuery("");
   }, [categoria, genero]);
 
+  useEffect(() => {
+    const active = document.querySelector<HTMLElement>(
+      ".rjp-ranking-cats .rjp-cat-chip--active"
+    );
+    active?.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }, [categoria]);
+
   return (
     <ClubExperienceScope
       organizadorId={scopeOrgId}
@@ -439,74 +452,133 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
               view={view}
             />
 
-            <JugadoresGeneroTabs
-              className="rjp-ranking-genero-tabs"
-              genero={genero}
-              onChange={(g) =>
-                orgId
-                  ? navigateAppTo(buildInternalClubRankingUrl(orgId, g))
-                  : undefined
-              }
-            />
+            <div className="rjp-ranking-controls">
+              <div className="rjp-ranking-controls__row rjp-ranking-controls__row--primary">
+                <JugadoresGeneroTabs
+                  className="rjp-ranking-genero-tabs"
+                  genero={genero}
+                  onChange={(g) =>
+                    orgId
+                      ? navigateAppTo(buildInternalClubRankingUrl(orgId, g))
+                      : undefined
+                  }
+                />
 
-            <div className="rjp-view-tabs" role="tablist" aria-label="Ranking o Participaciones">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "ranking"}
-                className={`rjp-view-tabs__btn${view === "ranking" ? " rjp-view-tabs__btn--active" : ""}`}
-                onClick={() => handleViewChange("ranking")}
-              >
-                Ranking
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "participaciones"}
-                className={`rjp-view-tabs__btn${view === "participaciones" ? " rjp-view-tabs__btn--active" : ""}`}
-                onClick={() => handleViewChange("participaciones")}
-              >
-                Participaciones
-              </button>
+                <div
+                  className="rjp-view-tabs"
+                  role="tablist"
+                  aria-label="Ranking o Participaciones"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === "ranking"}
+                    className={`rjp-view-tabs__btn${
+                      view === "ranking" ? " rjp-view-tabs__btn--active" : ""
+                    }`}
+                    onClick={() => handleViewChange("ranking")}
+                  >
+                    Ranking
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === "participaciones"}
+                    className={`rjp-view-tabs__btn${
+                      view === "participaciones"
+                        ? " rjp-view-tabs__btn--active"
+                        : ""
+                    }`}
+                    onClick={() => handleViewChange("participaciones")}
+                  >
+                    Participaciones
+                  </button>
+                </div>
+              </div>
+
+              <div className="rjp-ranking-controls__row rjp-ranking-controls__row--secondary">
+                <div
+                  className="rjp-ranking-cats"
+                  role="tablist"
+                  aria-label="Categorías"
+                >
+                  {JUGADOR_CATEGORIAS_ORDER.map((cat) => {
+                    const active = categoria === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-current={active ? "true" : undefined}
+                        className={`rjp-cat-chip${
+                          active ? " rjp-cat-chip--active" : ""
+                        }${cat === "open" ? " rjp-cat-chip--open" : ""}`}
+                        onClick={() => setCategoria(cat)}
+                      >
+                        {cat === "open" && (
+                          <TablerIcon
+                            name="trophy"
+                            size={14}
+                            className="rjp-cat-chip__icon"
+                          />
+                        )}
+                        <span className="rjp-cat-chip__short">
+                          {JUGADOR_CATEGORIA_SHORT_LABELS[cat]}
+                        </span>
+                        <span className="rjp-cat-chip__full">
+                          {JUGADOR_CATEGORIA_LABELS[cat]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {view === "ranking" ? (
+                  <div className="rjp-ranking-toolbar">
+                    <label className="rjp-ranking-search">
+                      <span className="sr-only">
+                        Buscar por nombre o Riviera ID
+                      </span>
+                      <TablerIcon
+                        name="search"
+                        size={18}
+                        className="rjp-ranking-search__icon"
+                        aria-hidden
+                      />
+                      <input
+                        type="search"
+                        className="rjp-ranking-search__input"
+                        placeholder="Buscar nombre o Riviera ID"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        autoComplete="off"
+                        enterKeyHint="search"
+                      />
+                      {searchQuery ? (
+                        <button
+                          type="button"
+                          className="rjp-ranking-search__clear"
+                          onClick={() => setSearchQuery("")}
+                          aria-label="Limpiar búsqueda"
+                        >
+                          <TablerIcon name="x" size={16} />
+                        </button>
+                      ) : null}
+                    </label>
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             <section
               className="rjp-ranking-main"
-              aria-label={view === "ranking" ? "Ranking por categoría" : "Participaciones mensuales"}
+              aria-label={
+                view === "ranking"
+                  ? "Ranking por categoría"
+                  : "Participaciones mensuales"
+              }
             >
-              <div className="rjp-ranking-cats" role="tablist" aria-label="Categorías">
-                {JUGADOR_CATEGORIAS_ORDER.map((cat) => {
-                  const active = categoria === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      aria-current={active ? "true" : undefined}
-                      className={`rjp-cat-chip${active ? " rjp-cat-chip--active" : ""}${
-                        cat === "open" ? " rjp-cat-chip--open" : ""
-                      }`}
-                      onClick={() => setCategoria(cat)}
-                    >
-                      {cat === "open" && (
-                        <TablerIcon
-                          name="trophy"
-                          size={14}
-                          className="rjp-cat-chip__icon"
-                        />
-                      )}
-                      <span className="rjp-cat-chip__short">
-                        {JUGADOR_CATEGORIA_SHORT_LABELS[cat]}
-                      </span>
-                      <span className="rjp-cat-chip__full">
-                        {JUGADOR_CATEGORIA_LABELS[cat]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
               {view === "participaciones" ? (
                 <JugadoresPublicParticipaciones
                   organizadorId={orgId}
@@ -515,39 +587,6 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
                 />
               ) : (
               <>
-              <div className="rjp-ranking-toolbar">
-                <label className="rjp-ranking-search">
-                  <span className="sr-only">
-                    Buscar por nombre o Riviera ID
-                  </span>
-                  <TablerIcon
-                    name="search"
-                    size={18}
-                    className="rjp-ranking-search__icon"
-                    aria-hidden
-                  />
-                  <input
-                    type="search"
-                    className="rjp-ranking-search__input"
-                    placeholder="Buscar nombre o Riviera ID"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    autoComplete="off"
-                    enterKeyHint="search"
-                  />
-                  {searchQuery ? (
-                    <button
-                      type="button"
-                      className="rjp-ranking-search__clear"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Limpiar búsqueda"
-                    >
-                      <TablerIcon name="x" size={16} />
-                    </button>
-                  ) : null}
-                </label>
-              </div>
-
               <div className="rjp-ranking-body">
                 {loading && jugadores.length === 0 ? (
                   <RankingSkeleton />
@@ -627,8 +666,13 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
                           className="rjp-ranking-list-cols"
                           aria-hidden
                         >
-                          <span>Pos.</span>
-                          <span>Jugador</span>
+                          <span className="rjp-ranking-list-cols__pos">
+                            Pos.
+                          </span>
+                          <span className="rjp-ranking-list-cols__avatar" />
+                          <span className="rjp-ranking-list-cols__player">
+                            Jugador
+                          </span>
                           <span className="rjp-ranking-list-cols__id">
                             Riviera ID
                           </span>
@@ -638,6 +682,7 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
                           <span className="rjp-ranking-list-cols__pts">
                             Puntos
                           </span>
+                          <span className="rjp-ranking-list-cols__chev" />
                         </div>
 
                         <ul

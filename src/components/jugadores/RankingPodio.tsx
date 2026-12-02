@@ -95,11 +95,12 @@ export const RankingPodio: React.FC<{
           >
             <span className="rjp-podio__media">
               <PodioPortrait fotoUrl={jugador.foto_url} nombre={jugador.nombre} />
+              <span className="rjp-podio__shade" aria-hidden />
+            </span>
+            <span className="rjp-podio__meta">
               <span className="rjp-podio__rank" aria-hidden>
                 {displayRank}º
               </span>
-            </span>
-            <span className="rjp-podio__meta">
               <span className="rjp-podio__name">{jugador.nombre}</span>
               <RivieraIdBadgeFromJugador jugador={jugador} embedded />
               <RankingPtsDisplay
