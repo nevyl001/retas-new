@@ -1,5 +1,6 @@
 import React from "react";
-import { JugadorAvatar } from "./JugadorAvatar";
+import { useRetryableImage } from "../../hooks/useRetryableImage";
+import { getJugadorInitials } from "./JugadorAvatar";
 import { RivieraIdBadgeFromJugador } from "./RivieraIdBadge";
 import { RankingPtsDisplay } from "./RankingPtsDisplay";
 import type { RivieraJugadorWithStats } from "../../lib/rivieraJugadores/types";
@@ -17,6 +18,9 @@ export type RankingPodioJugador = Pick<
       | "organizador_id"
       | "multiclubGranteePuntos"
       | "officialPuntosGlobal"
+      | "careerPuntosByClub"
+      | "careerPuntosTotal"
+      | "pointsBreakdown"
     >
   >;
 
@@ -26,12 +30,41 @@ const SLOTS: {
   medal: MedalKey;
   playerIdx: number;
   rankFallback: string;
-  avatarSize: "lg" | "md";
 }[] = [
-  { medal: "gold", playerIdx: 0, rankFallback: "1", avatarSize: "lg" },
-  { medal: "silver", playerIdx: 1, rankFallback: "2", avatarSize: "md" },
-  { medal: "bronze", playerIdx: 2, rankFallback: "3", avatarSize: "md" },
+  { medal: "gold", playerIdx: 0, rankFallback: "1" },
+  { medal: "silver", playerIdx: 1, rankFallback: "2" },
+  { medal: "bronze", playerIdx: 2, rankFallback: "3" },
 ];
+
+function PodioPortrait({
+  fotoUrl,
+  nombre,
+}: {
+  fotoUrl?: string | null;
+  nombre: string;
+}) {
+  const { src, onError } = useRetryableImage(fotoUrl);
+  const initials = getJugadorInitials(nombre);
+
+  if (src) {
+    return (
+      <img
+        className="rjp-podio__photo"
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={onError}
+      />
+    );
+  }
+
+  return (
+    <span className="rjp-podio__photo rjp-podio__photo--fallback" aria-hidden>
+      {initials}
+    </span>
+  );
+}
 
 export const RankingPodio: React.FC<{
   jugadores: RankingPodioJugador[];
@@ -45,7 +78,7 @@ export const RankingPodio: React.FC<{
 
   return (
     <div className="rjp-podio" aria-label="Top 3 del ranking">
-      {SLOTS.map(({ medal, playerIdx, rankFallback, avatarSize }) => {
+      {SLOTS.map(({ medal, playerIdx, rankFallback }) => {
         const jugador = jugadores[playerIdx];
         if (!jugador) return null;
         const displayRank = ranks?.[playerIdx] ?? rankFallback;
@@ -61,26 +94,24 @@ export const RankingPodio: React.FC<{
               if (jugador.slug) onSelect(jugador.slug);
             }}
           >
-            <span className="rjp-podio__rank" aria-hidden>
-              {displayRank}º
+            <span className="rjp-podio__media">
+              <PodioPortrait fotoUrl={jugador.foto_url} nombre={jugador.nombre} />
+              <span className="rjp-podio__shade" aria-hidden />
+              <span className="rjp-podio__rank" aria-hidden>
+                {displayRank}º
+              </span>
+              <span className="rjp-podio__meta">
+                <span className="rjp-podio__name">{jugador.nombre}</span>
+                <RivieraIdBadgeFromJugador jugador={jugador} embedded />
+                <RankingPtsDisplay
+                  jugador={jugador as RivieraJugadorWithStats}
+                  clubOrganizadorId={clubOrganizadorId}
+                  internalClub={internalClub}
+                  className="rjp-podio__pts"
+                  variant="stacked"
+                />
+              </span>
             </span>
-            <div className="rjp-podio__avatar-wrap">
-              <JugadorAvatar
-                fotoUrl={jugador.foto_url}
-                nombre={jugador.nombre}
-                size={avatarSize}
-                className="rjp-podio__avatar"
-              />
-            </div>
-            <span className="rjp-podio__name">{jugador.nombre}</span>
-            <RivieraIdBadgeFromJugador jugador={jugador} embedded />
-            <RankingPtsDisplay
-              jugador={jugador as RivieraJugadorWithStats}
-              clubOrganizadorId={clubOrganizadorId}
-              internalClub={internalClub}
-              className="rjp-podio__pts"
-              variant="stacked"
-            />
           </button>
         );
       })}
