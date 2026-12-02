@@ -1,0 +1,165 @@
+.rcam {
+  --rcam-font-display: var(
+    --font-display,
+    var(--ro-font-heading, "Stack Sans Headline", "Inter", system-ui, sans-serif)
+  );
+  --rcam-font-body: var(
+    --font-body,
+    var(--ro-font-body, "Inter", system-ui, sans-serif)
+  );
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  padding: 1.25rem 1rem 2.5rem;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(255, 255, 255, 0.06), transparent 55%),
+    #0a0a0b;
+  color: #f5f4f0;
+  font-family: var(--rcam-font-body);
+  box-sizing: border-box;
+}
+
+.rcam__shell {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.rcam__brand {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.5rem;
+}
+
+.rcam__logo-img {
+  display: block;
+  width: auto;
+  max-width: 11rem;
+  height: 2.75rem;
+  object-fit: contain;
+}
+
+.rcam__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem 1.1rem 1.35rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(17, 17, 19, 0.92);
+}
+
+.rcam__title {
+  margin: 0;
+  font-family: var(--rcam-font-display);
+  font-size: clamp(1.55rem, 6vw, 1.9rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.rcam__lead {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: rgba(245, 244, 240, 0.72);
+}
+
+.rcam__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.rcam__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgba(245, 244, 240, 0.82);
+}
+
+.rcam__input {
+  min-height: 48px;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.rcam__input:focus-visible {
+  outline: 2px solid var(--brand-accent, #fff);
+  outline-offset: 2px;
+}
+
+.rcam__input--code {
+  letter-spacing: 0.28em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rcam__error {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #ffb4b4;
+}
+
+.rcam__btn {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rcam__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rcam__btn:focus-visible {
+  outline: 2px solid var(--brand-accent, #fff);
+  outline-offset: 2px;
+}
+
+.rcam__btn--primary {
+  background: #fff;
+  color: #111;
+}
+
+.rcam__btn--ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(245, 244, 240, 0.9);
+}
+
+.rcam__actions {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.rcam__status {
+  margin: 2rem 0 0;
+  text-align: center;
+  color: rgba(245, 244, 240, 0.6);
+}
+
+@media (min-width: 768px) {
+  .rcam {
+    padding: 2.5rem 1.5rem 3rem;
+    align-items: center;
+  }
+
+  .rcam__card {
+    padding: 1.5rem 1.35rem 1.6rem;
+  }
+}

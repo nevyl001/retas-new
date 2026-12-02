@@ -156,6 +156,12 @@ const PublicAmericanoView = lazy(
 const PublicAmericanoResultsBoard = lazy(
   () => import("./components/PublicAmericanoResultsBoard")
 );
+const RivieraCamPage = lazy(() =>
+  import("./components/rivieracam/RivieraCamPage").then((module) => ({
+    default: module.RivieraCamPage,
+  }))
+);
+
 const RetaAbiertaPublicPage = lazy(
   () => import("./components/reta-abierta/RetaAbiertaPublicPage")
 );
@@ -894,6 +900,8 @@ function AppContent() {
     ? parseRetaAbiertaSlugFromPath(appPathname)
     : null;
 
+  const isRivieraCam = currentView === "rivieracam";
+
   const isPublicSpectatorView =
     currentView === "public" ||
     currentView === "public-americano" ||
@@ -902,7 +910,8 @@ function AppContent() {
     isLigaPublic ||
     isDuelo2v2Public ||
     isJugadoresPublic ||
-    isRetaAbiertaPublic;
+    isRetaAbiertaPublic ||
+    isRivieraCam;
 
   // Document branding: invitaciones → madre suave (sin wipe de caché premium).
   // Ranking del propio club → conservar PCS en <html> (scope también pinta).
@@ -963,6 +972,7 @@ function AppContent() {
     isAdminShell ? "App--admin ro-surface-dark" : "",
     isJugadoresPublic ? "App--jugadores-public" : "",
     currentView === "legal" ? "App--legal" : "",
+    isRivieraCam ? "App--rivieracam" : "",
     showMobileAppNav ? "has-mobile-app-navigation" : "",
   ]
     .filter(Boolean)
@@ -988,9 +998,18 @@ function AppContent() {
           !isDuelo2v2Public &&
           !isJugadoresPublic &&
           !isRetaAbiertaPublic &&
+          !isRivieraCam &&
           currentView !== "admin-login" &&
           currentView !== "admin-dashboard" &&
           currentView !== "admin-user" && <UserHeader />}
+
+        {currentView === "rivieracam" && (
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingFallback />}>
+              <RivieraCamPage />
+            </Suspense>
+          </ErrorBoundary>
+        )}
 
         {currentView === "torneo-express" && (
           <ErrorBoundary>
