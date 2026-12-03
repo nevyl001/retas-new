@@ -262,6 +262,10 @@ export function buildParticipacionFechaFields(eventoEn: string): {
   fecha: string;
   evento_en: string;
 } {
+  const civilDay = /^(\d{4}-\d{2}-\d{2})$/.exec(eventoEn.trim());
+  if (civilDay) {
+    return { fecha: civilDay[1], evento_en: civilDay[1] };
+  }
   const instant = parseInstant(eventoEn);
   const iso = instant ? instant.toISOString() : new Date().toISOString();
   return {

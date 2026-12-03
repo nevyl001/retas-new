@@ -88,6 +88,12 @@ describe("matchDate", () => {
     expect(fields.evento_en).toBe("2026-07-10T00:00:00.000Z");
   });
 
+  it("conserva el día civil de una jornada aunque se haya creado otro día", () => {
+    const fields = buildParticipacionFechaFields("2026-11-11");
+    expect(fields.fecha).toBe("2026-11-11");
+    expect(fields.evento_en).toBe("2026-11-11");
+  });
+
   it("resume auditoría legacy por fuente de resolución", () => {
     const summary = summarizeLegacyParticipacionFechaResolutions([
       {

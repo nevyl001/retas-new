@@ -256,11 +256,15 @@ export async function syncLigaJornada(
     }
 
     const eventoNombre = `Liga ${detalle.nombre} - Jornada ${jornada.numero}`;
-    const eventoEn = latestIsoTimestamp(
-      jornada.created_at,
-      jornada.fecha,
-      ...(jornada.partidos ?? []).map((partido) => partido.created_at)
-    );
+    const scheduledDay = jornada.fecha?.trim() ?? "";
+    // La fecha de la jornada es un día civil. No se mezcla con created_at:
+    // new Date("YYYY-MM-DD") es medianoche UTC y en México cae el día anterior.
+    const eventoEn = /^\d{4}-\d{2}-\d{2}$/.test(scheduledDay)
+      ? scheduledDay
+      : latestIsoTimestamp(
+          jornada.created_at,
+          ...(jornada.partidos ?? []).map((partido) => partido.created_at)
+        );
     const jornadaStats = computeJornadaPublicStats(jornada, {
       parejasFijas: isEquiposModalidad(detalle.modalidad),
     });
