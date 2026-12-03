@@ -24,7 +24,8 @@ export type AdminControlSection =
   | "resumen"
   | "cuentas"
   | "competencias"
-  | "actividad";
+  | "actividad"
+  | "rivieracam";
 
 const ADMIN_SECTION_STORAGE_KEY = "riviera_admin_active_section";
 
@@ -36,7 +37,8 @@ export function readStoredAdminSection(): AdminControlSection {
       raw === "resumen" ||
       raw === "cuentas" ||
       raw === "competencias" ||
-      raw === "actividad"
+      raw === "actividad" ||
+      raw === "rivieracam"
     ) {
       return raw;
     }

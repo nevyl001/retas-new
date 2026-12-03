@@ -51,6 +51,11 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: "activity",
     badgeKey: "actividad",
   },
+  {
+    id: "rivieracam",
+    label: "Riviera Cam",
+    icon: "video",
+  },
 ];
 
 export const AdminControlLayout: React.FC<AdminControlLayoutProps> = ({

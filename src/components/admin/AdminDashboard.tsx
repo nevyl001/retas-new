@@ -3,6 +3,7 @@ import { useAdmin } from "../../contexts/AdminContext";
 import { TablerIcon } from "../ui/TablerIcon";
 import { AdminControlLayout } from "./AdminControlLayout";
 import { UserManagement } from "./UserManagement";
+import { AdminRivieraCamPanel } from "./AdminRivieraCamPanel";
 import {
   fetchAdminControlCenterSnapshot,
   type AdminControlCenterSnapshot,
@@ -36,6 +37,10 @@ const SECTION_TITLES: Record<
   actividad: {
     title: "Actividad del Sistema",
     eyebrow: "Riviera Open · Bitácora Verificable",
+  },
+  rivieracam: {
+    title: "Riviera Cam · Cámaras de clubes",
+    eyebrow: "Riviera Open · Control Center",
   },
 };
 
@@ -1023,6 +1028,8 @@ export const AdminDashboard: React.FC = () => {
           </section>
         </div>
       ) : null}
+
+      {section === "rivieracam" ? <AdminRivieraCamPanel /> : null}
 
       {snapshot && section === "actividad" ? (
         <div className="admin-dash__section-stack">

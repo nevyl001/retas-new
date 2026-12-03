@@ -1,0 +1,228 @@
+.admin-rcam__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.admin-rcam__club-select {
+  display: grid;
+  gap: 0.35rem;
+  min-width: min(100%, 20rem);
+}
+
+.admin-rcam__club-select span,
+.admin-rcam__field span {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--acc-text-muted, rgba(255, 255, 255, 0.55));
+}
+
+.admin-rcam__club-select select,
+.admin-rcam__field input,
+.admin-rcam__field select {
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--acc-border-subtle, rgba(255, 255, 255, 0.12));
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  font: inherit;
+  padding: 0.4rem 0.7rem;
+}
+
+.admin-rcam__toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.admin-rcam__error {
+  margin: 0 0 0.75rem;
+  color: #ffb4b4;
+  font-size: 0.9rem;
+}
+
+.admin-rcam__notice {
+  margin: 0 0 0.75rem;
+  color: #b8f0c8;
+  font-size: 0.9rem;
+}
+
+.admin-rcam__muted {
+  color: var(--acc-text-muted, rgba(255, 255, 255, 0.55));
+  font-size: 0.9rem;
+}
+
+.admin-rcam__empty {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding: 1rem 0;
+}
+
+.admin-rcam__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--acc-border-subtle, rgba(255, 255, 255, 0.1));
+  border-radius: 12px;
+}
+
+.admin-rcam__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.admin-rcam__table th,
+.admin-rcam__table td {
+  padding: 0.7rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: top;
+}
+
+.admin-rcam__table th {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--acc-text-muted, rgba(255, 255, 255, 0.5));
+  font-weight: 700;
+}
+
+.admin-rcam__cam-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+}
+
+.admin-rcam__pill {
+  display: inline-flex;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.admin-rcam__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.admin-rcam__modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.admin-rcam__modal-card {
+  width: min(28rem, 100%);
+  max-height: min(90vh, 40rem);
+  overflow: auto;
+  padding: 1.1rem 1.15rem 1.2rem;
+  border-radius: 14px;
+  border: 1px solid var(--acc-border-subtle, rgba(255, 255, 255, 0.12));
+  background: #141416;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.admin-rcam__modal-card--wide {
+  width: min(40rem, 100%);
+}
+
+.admin-rcam__modal-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+}
+
+.admin-rcam__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  margin: 0 0 1rem;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.admin-rcam__steps .is-active {
+  color: #fff;
+  font-weight: 700;
+}
+
+.admin-rcam__form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.admin-rcam__field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.admin-rcam__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.admin-rcam__modal-actions,
+.admin-rcam__signal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: flex-end;
+}
+
+.admin-rcam__signal-actions {
+  justify-content: flex-start;
+}
+
+.admin-rcam__preview {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.admin-rcam__preview-meta {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+}
+
+.admin-rcam__preview-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-rcam__preview-empty {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+  padding: 1rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+  .admin-rcam__table th:nth-child(5),
+  .admin-rcam__table td:nth-child(5),
+  .admin-rcam__table th:nth-child(6),
+  .admin-rcam__table td:nth-child(6) {
+    display: none;
+  }
+}

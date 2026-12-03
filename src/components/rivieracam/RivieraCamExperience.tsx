@@ -136,6 +136,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [clubPickerOpen, setClubPickerOpen] = useState(false);
   const [view, setView] = useState<View>("courts");
   const [courtId, setCourtId] = useState<string | null>(null);
+  const [cameraAssignmentId, setCameraAssignmentId] = useState<string | null>(
+    null
+  );
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [playUrl, setPlayUrl] = useState<string | null>(null);
   const [heroReady, setHeroReady] = useState(false);
@@ -212,18 +215,19 @@ export const RivieraCamExperience: React.FC<Props> = ({
       return;
     }
     (async () => {
-      const segs = await loadCoverageForCourt(courtId);
+      const segs = await loadCoverageForCourt(courtId, cameraAssignmentId);
       if (!cancelled) setCoverage(segs);
     })();
     return () => {
       cancelled = true;
     };
-  }, [courtId, view, selectedDate]);
+  }, [courtId, cameraAssignmentId, view, selectedDate]);
 
   const selectClub = (next: RivieraCamClub) => {
     setClubId(next.id);
     setClubPickerOpen(false);
     setCourtId(null);
+    setCameraAssignmentId(null);
     setView("courts");
     setPlayUrl(null);
     setSelectedDate(shiftCivilDate(civilDateInTimeZone(next.timeZone), -1));
@@ -231,8 +235,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
   };
 
   const openCourt = (court: RivieraCamCourt) => {
+    const cams = court.cameras || [];
+    const primary =
+      cams.find((c) => c.isPrimary) || cams[0] || null;
     runViewTransition(() => {
       setCourtId(court.id);
+      setCameraAssignmentId(primary?.assignmentId || null);
       setPlayUrl(null);
       setView("find");
       setClubPickerOpen(false);
@@ -262,6 +270,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
   };
 
   const court = club?.courts.find((c) => c.id === courtId) || null;
+  const courtCameras = court?.cameras || [];
+  const selectedCamera =
+    courtCameras.find((c) => c.assignmentId === cameraAssignmentId) ||
+    courtCameras.find((c) => c.isPrimary) ||
+    courtCameras[0] ||
+    null;
   const status = statusAtMinute(coverage, selectedMin);
   const playableUrl =
     status.kind === "recorded"
@@ -530,6 +544,25 @@ export const RivieraCamExperience: React.FC<Props> = ({
               </div>
             </div>
 
+            {courtCameras.length > 1 ? (
+              <div className="rcam-dates" role="group" aria-label="Ángulo">
+                {courtCameras.map((cam) => (
+                  <button
+                    key={cam.assignmentId}
+                    type="button"
+                    className={
+                      cam.assignmentId === selectedCamera?.assignmentId
+                        ? "rcam-chip is-active"
+                        : "rcam-chip"
+                    }
+                    onClick={() => setCameraAssignmentId(cam.assignmentId)}
+                  >
+                    {cam.angleLabel || cam.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             <div className="rcam-dates" role="group" aria-label="Fecha">
               <button
                 type="button"
@@ -648,7 +681,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 </li>
                 <li>
                   <span className="rcam-legend__swatch rcam-legend__swatch--pending" />
-                  Horarios de grabación pendientes
+                  Grabaciones pendientes de configurar
                 </li>
               </ul>
 
@@ -694,7 +727,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
               ) : null}
               {!playableUrl && status.kind !== "gap" ? (
                 <p className="rcam-cta__msg" role="status">
-                  Horarios de grabación pendientes
+                  {selectedCamera?.offersLive && !selectedCamera?.offersDvr
+                    ? "Solo señal en vivo"
+                    : "Grabaciones pendientes de configurar"}
                 </p>
               ) : null}
             </div>
