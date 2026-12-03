@@ -104,6 +104,14 @@ export function buildPartidosDetalleForPair(
     const favor = isPair1 ? score1 : score2;
     const contra = isPair1 ? score2 : score1;
     const ronda = match.round ?? 1;
+    const ownPair = pairById.get(pairId);
+    const opponent = pairById.get(opponentId);
+    const rivalLegacyIds = [opponent?.player1_id, opponent?.player2_id].filter(
+      (id): id is string => Boolean(id)
+    );
+    const partnerLegacyIds = [ownPair?.player1_id, ownPair?.player2_id].filter(
+      (id): id is string => Boolean(id)
+    );
 
     entries.push({
       id: match.id,
@@ -114,6 +122,10 @@ export function buildPartidosDetalleForPair(
       games_contra: contra,
       resultado: resultadoFromScores(favor, contra),
       fecha: match.created_at,
+      rival_legacy_ids: rivalLegacyIds.length ? rivalLegacyIds : undefined,
+      partner_legacy_ids: partnerLegacyIds.length
+        ? partnerLegacyIds
+        : undefined,
     });
   }
 
@@ -159,8 +171,21 @@ export function buildPartidosDetalleByLegacyPlayerId(
       regularRoundsMax,
       allGames
     );
-    appendForPlayer(pair.player1_id, detalle);
-    appendForPlayer(pair.player2_id, detalle);
+    const personalize = (playerId: string | undefined) => {
+      if (!playerId) return;
+      const personalized = detalle.map((row) => {
+        const partners = (row.partner_legacy_ids ?? []).filter(
+          (id) => id !== playerId
+        );
+        return {
+          ...row,
+          partner_legacy_ids: partners.length ? partners : undefined,
+        };
+      });
+      appendForPlayer(playerId, personalized);
+    };
+    personalize(pair.player1_id);
+    personalize(pair.player2_id);
   }
 
   byPlayer.forEach((detalle, playerId) => {

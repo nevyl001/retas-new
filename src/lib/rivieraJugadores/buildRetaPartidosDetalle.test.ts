@@ -85,7 +85,7 @@ describe("buildRetaPartidosDetalle", () => {
     });
   });
 
-  it("asigna el mismo detalle a ambos jugadores de la pareja", () => {
+  it("asigna el mismo resultado a ambos jugadores con partner_legacy_ids personalizado", () => {
     const matches = [mkMatch("m1", 1, "pa", "pb", 6, 3)];
     const gamesByMatchId = new Map<string, Game[]>();
     const byPlayer = buildPartidosDetalleByLegacyPlayerId(
@@ -94,8 +94,18 @@ describe("buildRetaPartidosDetalle", () => {
       gamesByMatchId
     );
 
-    expect(byPlayer.get("u1")).toEqual(byPlayer.get("u2"));
     expect(byPlayer.get("u1")).toHaveLength(1);
+    expect(byPlayer.get("u2")).toHaveLength(1);
+    expect(byPlayer.get("u1")?.[0]).toMatchObject({
+      resultado: "win",
+      rival_legacy_ids: ["u3", "u4"],
+      partner_legacy_ids: ["u2"],
+    });
+    expect(byPlayer.get("u2")?.[0]).toMatchObject({
+      resultado: "win",
+      rival_legacy_ids: ["u3", "u4"],
+      partner_legacy_ids: ["u1"],
+    });
   });
 
   it("acumula los partidos de un jugador que jugó en varias parejas (alineación dinámica) en vez de sobrescribir", () => {

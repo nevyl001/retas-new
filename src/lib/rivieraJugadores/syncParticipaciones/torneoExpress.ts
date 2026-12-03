@@ -12,6 +12,7 @@ import { careerPairFromSide } from "../../torneoExpress/participantesSnapshot";
 import type { TorneoExpressBundle } from "../../torneoExpress/types";
 import type { TorneoExpressEliminatoriaPartido } from "../../torneoExpress/types";
 import { formatLugarOrdinal } from "../historialDisplay";
+import { buildTorneoExpressPartidosDetalleByLegacyPlayerId } from "../buildTorneoExpressPartidosDetalle";
 import {
   resolveJugadorForEventSync,
   runParallelPlayerParticipacionSync,
@@ -19,6 +20,10 @@ import {
   type PlayerParticipacionSyncResult,
 } from "../careerEventPipeline/careerEventPlayerSync";
 import type { CloseIdentityCache } from "../careerEventPipeline/closeIdentityCache";
+import {
+  enrichMetadataWithPartidosDetalle,
+  type PartidoDetalle,
+} from "../../shared/buildPartidosDetalle";
 import {
   type CareerEventSyncOutcome,
   type CareerEventSyncOptions,
@@ -290,7 +295,8 @@ async function flushTorneoExpressPlayerAgg(
   eventoEn?: string,
   identityCache?: CloseIdentityCache,
   categoria?: string | null,
-  torneoEventoId?: string | null
+  torneoEventoId?: string | null,
+  partidosDetalleByPlayer?: Map<string, PartidoDetalle[]>
 ): Promise<CareerEventSyncOutcome> {
   const excluded = toExcludedJugadorIdSet(excludeJugadorIds);
   const parallelOutcome = await runParallelPlayerParticipacionSync(
@@ -335,6 +341,44 @@ async function flushTorneoExpressPlayerAgg(
         if (posicion_final === 1) resultado = "victoria";
         else if (posicion_final === 2) resultado = "derrota";
 
+        const detalle =
+          (st.legacyPlayerId &&
+            partidosDetalleByPlayer?.get(st.legacyPlayerId)) ||
+          [];
+        const baseMetadata = {
+          subtipo: "express_cierre",
+          ...hostClubMetadata(organizadorId),
+          partidos_ganados: st.wins,
+          partidos_perdidos: st.losses,
+          partidos_empatados: st.draws,
+          puntos_juego_acumulados: st.puntosObtenidos,
+          posicion_final,
+          paso_fase_grupos,
+          paso_semifinal,
+          llego_final,
+          lugar:
+            posicion_final != null
+              ? formatLugarOrdinal(posicion_final)
+              : llego_final
+                ? "Final"
+                : paso_semifinal
+                  ? "Semifinal"
+                  : paso_fase_grupos
+                    ? "Eliminatoria"
+                    : "Participación",
+          modalidad: "torneo_express",
+          modalidad_label: "Torneo Express",
+          campeon_torneo: posicion_final === 1,
+          subcampeon_torneo: posicion_final === 2,
+          pareja_campeon_id: campeonParejaId,
+          pareja_subcampeon_id: subcampeonParejaId,
+          torneo_express_id: torneoId,
+          ...(categoria?.trim() ? { categoria: categoria.trim() } : {}),
+          ...(torneoEventoId?.trim()
+            ? { evento_id: torneoEventoId.trim() }
+            : {}),
+        };
+
         const persisted = await registrarPuntosRanking({
           jugadorId,
           tipoEvento: "torneo_express",
@@ -350,39 +394,7 @@ async function flushTorneoExpressPlayerAgg(
           },
           setsFavor: st.setsFavor,
           setsContra: st.setsContra,
-          metadata: {
-            subtipo: "express_cierre",
-            ...hostClubMetadata(organizadorId),
-            partidos_ganados: st.wins,
-            partidos_perdidos: st.losses,
-            partidos_empatados: st.draws,
-            puntos_juego_acumulados: st.puntosObtenidos,
-            posicion_final,
-            paso_fase_grupos,
-            paso_semifinal,
-            llego_final,
-            lugar:
-              posicion_final != null
-                ? formatLugarOrdinal(posicion_final)
-                : llego_final
-                  ? "Final"
-                  : paso_semifinal
-                    ? "Semifinal"
-                    : paso_fase_grupos
-                      ? "Eliminatoria"
-                      : "Participación",
-            modalidad: "torneo_express",
-            modalidad_label: "Torneo Express",
-            campeon_torneo: posicion_final === 1,
-            subcampeon_torneo: posicion_final === 2,
-            pareja_campeon_id: campeonParejaId,
-            pareja_subcampeon_id: subcampeonParejaId,
-            torneo_express_id: torneoId,
-            ...(categoria?.trim() ? { categoria: categoria.trim() } : {}),
-            ...(torneoEventoId?.trim()
-              ? { evento_id: torneoEventoId.trim() }
-              : {}),
-          },
+          metadata: enrichMetadataWithPartidosDetalle(baseMetadata, detalle),
           eventoEn,
         });
 
@@ -538,6 +550,9 @@ export async function syncTorneoExpressParticipaciones(
       ...bundle.eliminatoriaPartidos.map((partido) => partido.programado_en)
     );
 
+    const partidosDetalleByPlayer =
+      buildTorneoExpressPartidosDetalleByLegacyPlayerId(bundle, pairMap);
+
     const expressOutcome = await flushTorneoExpressPlayerAgg(
       agg,
       userId,
@@ -552,7 +567,8 @@ export async function syncTorneoExpressParticipaciones(
       eventoEn,
       options?.identityCache,
       bundle.torneo.categoria,
-      bundle.torneo.evento_id
+      bundle.torneo.evento_id,
+      partidosDetalleByPlayer
     );
     return {
       touchedJugadorIds: expressOutcome.touchedJugadorIds,

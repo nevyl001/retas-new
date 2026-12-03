@@ -38,6 +38,13 @@ export function buildAmericanoPartidosDetalleForPlayer(
       const favor = inA ? match.scoreA : match.scoreB;
       const contra = inA ? match.scoreB : match.scoreA;
       const rivalTeam = inA ? match.teamB : match.teamA;
+      const ownTeam = inA ? match.teamA : match.teamB;
+      const rivalLegacyIds = [rivalTeam[0].id, rivalTeam[1].id].filter(
+        (id): id is string => Boolean(id)
+      );
+      const partnerLegacyIds = [ownTeam[0].id, ownTeam[1].id].filter(
+        (id): id is string => Boolean(id) && id !== playerId
+      );
 
       entries.push({
         id: match.id,
@@ -48,6 +55,11 @@ export function buildAmericanoPartidosDetalleForPlayer(
         games_contra: contra,
         resultado: resultadoFromScores(favor, contra),
         fecha: fechaFallback,
+        // IDs del snapshot americano; sólo son útiles si coinciden con legacy_player_id.
+        rival_legacy_ids: rivalLegacyIds.length ? rivalLegacyIds : undefined,
+        partner_legacy_ids: partnerLegacyIds.length
+          ? partnerLegacyIds
+          : undefined,
       });
     }
   }
