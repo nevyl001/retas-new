@@ -101,6 +101,11 @@ export interface LigaInscripcion {
   /** Motivo del último ajuste manual (si existe). */
   puntos_ajuste_motivo?: string | null;
   puntos_ajuste_at?: string | null;
+  /**
+   * Delta administrativo permanente sobre partidos + herencia.
+   * El total oficial es partidos + heredados + delta (no un insc.puntos stale).
+   */
+  puntos_ajuste_delta?: number;
   /** Puntos de plaza transferidos por sustitución (no son partidos del titular actual). */
   puntos_heredados?: number;
   /** Jornada desde la que el titular actual ocupa la plaza. */

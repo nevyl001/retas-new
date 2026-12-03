@@ -1,3 +1,4 @@
+import { puntosOficialesConAjuste } from "./puntosConAjuste";
 import {
   computePuntosPorJugadorDesdePartidos,
   jornadaCompletaAportaPuntos,
@@ -43,6 +44,7 @@ type InscripcionAcumulado = Pick<
   | "ingreso_jornada_numero"
   | "puntos_ajuste_motivo"
   | "puntos_ajuste_at"
+  | "puntos_ajuste_delta"
   | "jugador"
 >;
 
@@ -61,9 +63,10 @@ export function maxJornadaCompletaQueAporta(
 /**
  * Clasificación individual acumulada hasta `hastaNumero`.
  *
- * Misma fuente que getRanking cuando el corte incluye todas las jornadas
- * completed vigentes: `liga_inscripciones.puntos` (partidos + herencia +
- * ajustes administrativos absolutos).
+ * Cuando el corte incluye todas las jornadas completed vigentes, el total
+ * oficial es partidos (marcadores vigentes) + herencia + `puntos_ajuste_delta`.
+ * No se confía en un `liga_inscripciones.puntos` desfasado tras editar un
+ * marcador: cada resultado válido aporta una sola vez al jugador correcto.
  *
  * Si la jornada de corte aún no está consolidada, suma en vivo los partidos
  * `completed` de esa jornada (por ronda) encima del total oficial previo, para
@@ -81,7 +84,7 @@ export function computeRankingIndividualAcumuladoHasta(input: {
 }): RankingIndividualAcumuladoRow[] {
   const hasta = Math.max(0, Math.floor(Number(input.hastaNumero) || 0));
   const maxCompleta = maxJornadaCompletaQueAporta(input.jornadas);
-  const usarTotalOficialInscripcion = hasta >= maxCompleta && maxCompleta > 0;
+  const usarTotalOficialVigente = hasta >= maxCompleta && maxCompleta > 0;
   const jornadasHasta = input.jornadas.filter((j) => j.numero <= hasta);
   const jornadaCorte = jornadasHasta.find((j) => j.numero === hasta) ?? null;
   const corteEnVivo =
@@ -142,26 +145,34 @@ export function computeRankingIndividualAcumuladoHasta(input: {
 
     const jugadorId = insc.jugador_id;
     vistos.add(jugadorId);
-    const puntosPartidos = totales.get(jugadorId) ?? 0;
-    const puntosHeredados = Math.max(0, Number(insc.puntos_heredados ?? 0));
-    const basePartidosHerencia = puntosPartidos + puntosHeredados;
-    const puntosOficialesInsc = Math.max(0, Number(insc.puntos ?? 0));
+    const puntosPartidosIncluyeLive = totales.get(jugadorId) ?? 0;
     const liveExtra = corteEnVivo
       ? Math.max(0, puntosJornadaCorte.get(jugadorId) ?? 0)
       : 0;
+    // Partidos de jornadas completed (sin el parcial live de la jornada abierta).
+    const puntosPartidos = Math.max(
+      0,
+      puntosPartidosIncluyeLive - liveExtra
+    );
+    const puntosHeredados = Math.max(0, Number(insc.puntos_heredados ?? 0));
+    const basePartidosHerencia = puntosPartidos + puntosHeredados;
+    const ajusteDelta = Math.trunc(Number(insc.puntos_ajuste_delta ?? 0));
     const motivoRaw =
       typeof insc.puntos_ajuste_motivo === "string"
         ? insc.puntos_ajuste_motivo.trim()
         : "";
     const motivo = motivoRaw || null;
 
-    // insc.puntos aún no incluye la jornada en curso; se suma el parcial live.
-    const puntos = usarTotalOficialInscripcion
-      ? puntosOficialesInsc + liveExtra
-      : basePartidosHerencia;
-    const puntosAjuste = usarTotalOficialInscripcion
-      ? puntos - basePartidosHerencia
-      : 0;
+    // Total oficial desde marcadores vigentes + herencia + delta (no insc.puntos stale).
+    // La jornada en curso (si aún no consolida) suma su parcial live encima.
+    const puntos = usarTotalOficialVigente
+      ? puntosOficialesConAjuste({
+          puntosPartidos,
+          puntosHeredados,
+          ajusteDelta,
+        }) + liveExtra
+      : basePartidosHerencia + liveExtra;
+    const puntosAjuste = usarTotalOficialVigente ? ajusteDelta : 0;
 
     rows.push({
       jugadorId,
@@ -171,7 +182,7 @@ export function computeRankingIndividualAcumuladoHasta(input: {
       puntosHeredados,
       puntosJornada: puntosJornadaCorte.get(jugadorId) ?? 0,
       puntosAjuste,
-      puntosAjusteMotivo: usarTotalOficialInscripcion ? motivo : null,
+      puntosAjusteMotivo: usarTotalOficialVigente ? motivo : null,
       jornadasJugadas: jornadasPorJugador.get(jugadorId)?.size ?? 0,
       ingresoJornadaNumero: ingreso,
     });

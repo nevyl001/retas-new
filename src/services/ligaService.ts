@@ -47,6 +47,7 @@ import { dedupeLigaJugadoresById } from "../lib/liga/dedupeJugadores";
 import { collectMissingJugadorIds } from "../lib/liga/historicalIdentity";
 import { computePuntosPorJugadorDesdePartidos } from "../lib/liga/puntosPorJugador";
 import { puntosOficialesConAjuste, deltaAjusteDesdeTotal } from "../lib/liga/puntosConAjuste";
+import { shouldRecalcularPuntosTrasMarcador } from "../lib/liga/recalcularTrasMarcador";
 import {
   computeParejasFijasMatchTotals,
   parseSetScoresJson,
@@ -502,6 +503,12 @@ export async function getLigaById(
       typeof motivoRaw === "string" && motivoRaw.trim()
         ? motivoRaw.trim()
         : null;
+    const ajusteDelta =
+      "puntos_ajuste_delta" in row
+        ? Math.trunc(
+            Number((row as { puntos_ajuste_delta?: number }).puntos_ajuste_delta ?? 0)
+          )
+        : 0;
     return {
       id: String(row.id),
       liga_id: String(row.liga_id),
@@ -512,6 +519,7 @@ export async function getLigaById(
         ingreso == null ? null : Number(ingreso),
       puntos_ajuste_motivo: motivo,
       puntos_ajuste_at: ajusteAt ?? null,
+      puntos_ajuste_delta: ajusteDelta,
       jugador: j,
     };
   });
@@ -1399,6 +1407,14 @@ export async function updateScore(
   const jornadaId = String(result.jornada_id);
   const ronda = Number(result.ronda);
 
+  const { data: jornadaRow, error: jRowErr } = await supabase
+    .from("liga_jornadas")
+    .select("liga_id, estado, puntos_aplicados")
+    .eq("id", jornadaId)
+    .maybeSingle();
+
+  if (jRowErr) throw new Error(jRowErr.message);
+
   const { data: rondaPartidos, error: rErr } = await supabase
     .from("liga_partidos")
     .select("id, estado")
@@ -1411,7 +1427,39 @@ export async function updateScore(
     (p) => p.estado === "completed"
   );
 
-  if (!rondaCompleta) return;
+  const jornadaYaConsolidada =
+    jornadaRow?.estado === "completed" ||
+    Boolean(
+      (jornadaRow as { puntos_aplicados?: boolean } | null)?.puntos_aplicados
+    );
+
+  const { data: allPartidos, error: aErr } = await supabase
+    .from("liga_partidos")
+    .select("estado")
+    .eq("jornada_id", jornadaId);
+
+  if (aErr) throw new Error(aErr.message);
+
+  const jornadaLista = allPartidos ?? [];
+  const jornadaCompleta =
+    jornadaLista.length > 0 &&
+    jornadaLista.every((p) => p.estado === "completed");
+
+  // Si la ronda aún no cierra: solo reconstruir ranking cuando la jornada
+  // ya había consolidado puntos (edición de marcador tras el cierre).
+  if (!rondaCompleta) {
+    if (
+      jornadaRow?.liga_id &&
+      shouldRecalcularPuntosTrasMarcador({
+        rondaCompleta: false,
+        jornadaCompleta,
+        jornadaYaConsolidada,
+      })
+    ) {
+      await recalcularPuntosLiga(String(jornadaRow.liga_id));
+    }
+    return;
+  }
 
   const { data: nextRonda } = await supabase
     .from("liga_partidos")
@@ -1429,31 +1477,22 @@ export async function updateScore(
       .eq("estado", "upcoming");
 
     if (actErr) throw new Error(actErr.message);
-    return;
+    // No retornar aquí: editar una ronda intermedia de una jornada ya
+    // cerrada debe recalcular el acumulado con el marcador vigente.
   }
 
-  const { data: jornadaRow, error: jRowErr } = await supabase
-    .from("liga_jornadas")
-    .select("liga_id")
-    .eq("id", jornadaId)
-    .maybeSingle();
-
-  if (jRowErr) throw new Error(jRowErr.message);
-
-  const { data: allPartidos, error: aErr } = await supabase
-    .from("liga_partidos")
-    .select("estado")
-    .eq("jornada_id", jornadaId);
-
-  if (aErr) throw new Error(aErr.message);
-
-  const jornadaLista = allPartidos ?? [];
-  const jornadaCompleta =
-    jornadaLista.length > 0 &&
-    jornadaLista.every((p) => p.estado === "completed");
+  if (
+    jornadaRow?.liga_id &&
+    shouldRecalcularPuntosTrasMarcador({
+      rondaCompleta: true,
+      jornadaCompleta,
+      jornadaYaConsolidada,
+    })
+  ) {
+    await recalcularPuntosLiga(String(jornadaRow.liga_id));
+  }
 
   if (jornadaCompleta && jornadaRow?.liga_id) {
-    await recalcularPuntosLiga(String(jornadaRow.liga_id));
     // Await (no void): si el sync falla, el organizador ve el error al
     // guardar el último partido y puede reintentar con finishJornada /
     // resyncLigaJornadaCareer. El fire-and-forget anterior dejaba la
@@ -2577,13 +2616,16 @@ export async function getRanking(ligaId: string): Promise<RankingItem[]> {
   const withSust = await supabase
     .from("liga_inscripciones")
     .select(
-      "jugador_id, puntos, puntos_heredados, ingreso_jornada_numero, puntos_ajuste_motivo, puntos_ajuste_at, jugador:liga_jugadores(nombre)"
+      "jugador_id, puntos, puntos_heredados, ingreso_jornada_numero, puntos_ajuste_motivo, puntos_ajuste_at, puntos_ajuste_delta, jugador:liga_jugadores(nombre)"
     )
     .eq("liga_id", ligaId)
     .order("puntos", { ascending: false });
 
   const { data, error } =
-    withSust.error && /column|puntos_heredados|ingreso_jornada/i.test(withSust.error.message)
+    withSust.error &&
+    /column|puntos_heredados|ingreso_jornada|puntos_ajuste_delta/i.test(
+      withSust.error.message
+    )
       ? await supabase
           .from("liga_inscripciones")
           .select(
@@ -2594,6 +2636,9 @@ export async function getRanking(ligaId: string): Promise<RankingItem[]> {
       : withSust;
 
   if (error) throw new Error(error.message);
+
+  // Total desde marcadores vigentes + herencia + delta (evita insc.puntos stale).
+  const puntosPartidos = await puntosPartidosCompletadosPorJugador(ligaId);
 
   // Solo campos públicos (sin motivo/actor/idempotency) vía RPC controlada
   const { data: sustRows } = await supabase.rpc(
@@ -2641,9 +2686,7 @@ export async function getRanking(ligaId: string): Promise<RankingItem[]> {
     });
   }
 
-  const sorted = (data ?? []).slice().sort((a, b) => b.puntos - a.puntos);
-
-  return sorted.map((row, idx) => {
+  const ranked = (data ?? []).map((row) => {
     const jug = row.jugador as { nombre?: string } | null;
     const jugadorId = String(row.jugador_id);
     const motivoRaw =
@@ -2660,18 +2703,31 @@ export async function getRanking(ligaId: string): Promise<RankingItem[]> {
         : null;
     const heredados =
       "puntos_heredados" in row
-        ? Number((row as { puntos_heredados?: number }).puntos_heredados ?? 0)
+        ? Math.max(
+            0,
+            Number((row as { puntos_heredados?: number }).puntos_heredados ?? 0)
+          )
+        : 0;
+    const delta =
+      "puntos_ajuste_delta" in row
+        ? Math.trunc(
+            Number((row as { puntos_ajuste_delta?: number }).puntos_ajuste_delta ?? 0)
+          )
         : 0;
     const ingreso =
       "ingreso_jornada_numero" in row
         ? ((row as { ingreso_jornada_numero?: number | null })
             .ingreso_jornada_numero ?? null)
         : null;
+    const puntos = puntosOficialesConAjuste({
+      puntosPartidos: puntosPartidos.get(jugadorId) ?? 0,
+      puntosHeredados: heredados,
+      ajusteDelta: delta,
+    });
     return {
-      posicion: idx + 1,
       jugador_id: jugadorId,
       nombre: jug?.nombre ?? "Jugador",
-      puntos: Number(row.puntos),
+      puntos,
       jornadas_jugadas: jornadasPorJugador.get(jugadorId) ?? 0,
       puntos_ajuste_motivo: motivo,
       puntos_ajuste_at: atRaw ?? null,
@@ -2680,6 +2736,17 @@ export async function getRanking(ligaId: string): Promise<RankingItem[]> {
       sustituye_a_nombre: sustituyeNombreByTo.get(jugadorId) ?? null,
     };
   });
+
+  ranked.sort(
+    (a, b) =>
+      b.puntos - a.puntos ||
+      a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" })
+  );
+
+  return ranked.map((row, idx) => ({
+    ...row,
+    posicion: idx + 1,
+  }));
 }
 
 export async function sustituirJugadorLigaIndividualRotativo(params: {
