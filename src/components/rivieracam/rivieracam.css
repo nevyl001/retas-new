@@ -972,6 +972,59 @@
   margin-top: 0.85rem;
 }
 
+.rcam-player__stage--live {
+  margin-top: 0.5rem;
+}
+
+.rcam-player__frame--video {
+  position: relative;
+}
+
+.rcam-live-badge {
+  position: absolute;
+  z-index: 2;
+  top: 0.65rem;
+  left: 0.65rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(180, 28, 28, 0.92);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rcam-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+  align-items: center;
+}
+
+.rcam-clip-panel {
+  width: 100%;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.rcam-clip-sliders {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.rcam-clip-sliders label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--rcam-muted);
+}
+
+.rcam-clip-sliders input[type="range"] {
+  width: 100%;
+}
+
 .rcam-player__frame {
   aspect-ratio: 16 / 9;
   display: grid;

@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  createPlayerClip,
+  fetchClipJob,
   loadCoverageDetail,
+  loadLiveSession,
   loadRivieraCamCatalog,
   requestPlaybackAt,
   resolvePlayableVideoUrl,
@@ -30,7 +33,12 @@ import {
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
 
-type View = "clubs" | "courts" | "find" | "player";
+type View = "clubs" | "courts" | "find" | "player" | "live";
+type LiveUi =
+  | { phase: "loading" }
+  | { phase: "live"; hlsUrl: string; latencyMs: number; maxClipSec: number }
+  | { phase: "blocked"; message: string; maxClipSec: number };
+type RecordMode = "idle" | "recording" | "preview" | "interval" | "creating";
 type CatalogUi =
   | { phase: "loading" }
   | { phase: "error"; message: string }
@@ -124,6 +132,21 @@ export const RivieraCamExperience: React.FC<Props> = ({
     useState<PlaybackPrepStatus>("pending");
   const [prepMessage, setPrepMessage] = useState<string | null>(null);
   const [playUrl, setPlayUrl] = useState<string | null>(null);
+  const [liveUi, setLiveUi] = useState<LiveUi>({ phase: "loading" });
+  const [liveReceiving, setLiveReceiving] = useState(false);
+  const [recordMode, setRecordMode] = useState<RecordMode>("idle");
+  const [markStartMediaSec, setMarkStartMediaSec] = useState<number | null>(
+    null
+  );
+  const [markWallStart, setMarkWallStart] = useState<number | null>(null);
+  const [recordElapsed, setRecordElapsed] = useState(0);
+  const [intervalStartSec, setIntervalStartSec] = useState(0);
+  const [intervalEndSec, setIntervalEndSec] = useState(30);
+  const [clipJobId, setClipJobId] = useState<string | null>(null);
+  const [clipDownloadUrl, setClipDownloadUrl] = useState<string | null>(null);
+  const [clipMsg, setClipMsg] = useState<string | null>(null);
+  const liveVideoRef = useRef<HTMLVideoElement>(null);
+  const mediaEpochUtcRef = useRef<number | null>(null);
 
   const clubs = useMemo(
     () => (catalogUi.phase === "ready" ? catalogUi.clubs : []),
@@ -207,9 +230,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!courtId || view === "clubs" || view === "courts") {
-      setCoverage([]);
-      setCoverageStatus("pending");
+    if (!courtId || view === "clubs" || view === "courts" || view === "live") {
+      if (view !== "live") {
+        setCoverage([]);
+        setCoverageStatus("pending");
+      }
       return;
     }
     (async () => {
@@ -227,6 +252,102 @@ export const RivieraCamExperience: React.FC<Props> = ({
       cancelled = true;
     };
   }, [courtId, cameraAssignmentId, view, selectedDate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (view !== "live" || !cameraAssignmentId) return;
+    setLiveUi({ phase: "loading" });
+    (async () => {
+      const live = await loadLiveSession(cameraAssignmentId);
+      if (cancelled) return;
+      if (live.status === "live") {
+        mediaEpochUtcRef.current = Date.now() - live.latencyMs;
+        setLiveUi({
+          phase: "live",
+          hlsUrl: live.hlsUrl,
+          latencyMs: live.latencyMs,
+          maxClipSec: live.maxClipSec,
+        });
+      } else {
+        setLiveUi({
+          phase: "blocked",
+          message: live.message,
+          maxClipSec: live.maxClipSec,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, cameraAssignmentId]);
+
+  useEffect(() => {
+    if (recordMode !== "recording" || markWallStart == null) return;
+    const id = window.setInterval(() => {
+      setRecordElapsed(Math.floor((Date.now() - markWallStart) / 1000));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [recordMode, markWallStart]);
+
+  useEffect(() => {
+    if (!cameraAssignmentId) return;
+    const key = `rcam-clip-job:${cameraAssignmentId}`;
+    try {
+      const saved = window.sessionStorage.getItem(key);
+      if (saved) {
+        setClipJobId(saved);
+        setRecordMode("creating");
+        setClipMsg("Reanudando preparación del clip…");
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [cameraAssignmentId]);
+
+  useEffect(() => {
+    if (!cameraAssignmentId) return;
+    const key = `rcam-clip-job:${cameraAssignmentId}`;
+    try {
+      if (clipJobId) window.sessionStorage.setItem(key, clipJobId);
+      else window.sessionStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }, [clipJobId, cameraAssignmentId]);
+
+  useEffect(() => {
+    if (!clipJobId || recordMode !== "creating") return;
+    let cancelled = false;
+    const poll = async () => {
+      const st = await fetchClipJob(clipJobId);
+      if (cancelled) return;
+      if (st.status === "ready" && st.downloadUrl) {
+        setClipDownloadUrl(st.downloadUrl);
+        setRecordMode("preview");
+        setClipMsg("Clip listo");
+        try {
+          if (cameraAssignmentId) {
+            window.sessionStorage.removeItem(`rcam-clip-job:${cameraAssignmentId}`);
+          }
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+      if (st.status === "failed" || st.status === "error") {
+        setClipMsg(st.message || "No se pudo preparar el clip");
+        setRecordMode("preview");
+        return;
+      }
+      window.setTimeout(() => {
+        void poll();
+      }, 3000);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+    };
+  }, [clipJobId, recordMode, cameraAssignmentId]);
 
   const enterClub = (next: RivieraCamClub) => {
     runViewTransition(() => {
@@ -261,11 +382,18 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const openCourt = (court: RivieraCamCourt) => {
     const cams = court.cameras || [];
     const primary = cams.find((c) => c.isPrimary) || cams[0] || null;
+    const goLive = Boolean(primary?.offersLive && primary.assignmentId);
     runViewTransition(() => {
       setCourtId(court.id);
       setCameraAssignmentId(primary?.assignmentId || null);
       setPlayUrl(null);
-      setView("find");
+      setLiveUi({ phase: "loading" });
+      setLiveReceiving(false);
+      setRecordMode("idle");
+      setClipJobId(null);
+      setClipDownloadUrl(null);
+      setClipMsg(null);
+      setView(goLive ? "live" : "find");
     });
   };
 
@@ -308,6 +436,94 @@ export const RivieraCamExperience: React.FC<Props> = ({
     const mins = labelToMinutes(value);
     if (mins == null) return;
     setSelectedMin(clampTimelineMin(mins));
+  };
+
+  const mediaNowSec = () => liveVideoRef.current?.currentTime ?? 0;
+
+  const mediaSecToUtcIso = (mediaSec: number, latencyMs: number) => {
+    const epoch = mediaEpochUtcRef.current ?? Date.now() - latencyMs;
+    return new Date(epoch + mediaSec * 1000).toISOString();
+  };
+
+  const startRecordingPlay = () => {
+    if (liveUi.phase !== "live") return;
+    const t = mediaNowSec();
+    setMarkStartMediaSec(t);
+    setMarkWallStart(Date.now());
+    setRecordElapsed(0);
+    setRecordMode("recording");
+    setClipDownloadUrl(null);
+    setClipMsg(null);
+  };
+
+  const stopRecordingPlay = () => {
+    if (liveUi.phase !== "live" || markStartMediaSec == null) return;
+    const end = mediaNowSec();
+    const maxSec = liveUi.maxClipSec;
+    const start = Math.max(0, Math.min(markStartMediaSec, end));
+    let endClamped = Math.max(start + 2, end);
+    if (endClamped - start > maxSec) endClamped = start + maxSec;
+    setIntervalStartSec(start);
+    setIntervalEndSec(endClamped);
+    setRecordMode("preview");
+  };
+
+  const openIntervalPicker = () => {
+    if (liveUi.phase !== "live") return;
+    const now = mediaNowSec();
+    const maxSec = liveUi.maxClipSec;
+    const start = Math.max(0, now - Math.min(35, maxSec));
+    setIntervalStartSec(start);
+    setIntervalEndSec(now);
+    setMarkStartMediaSec(start);
+    setRecordMode("interval");
+  };
+
+  const createClipFromMarks = async () => {
+    if (!cameraAssignmentId || liveUi.phase !== "live") return;
+    const start = intervalStartSec;
+    const end = intervalEndSec;
+    if (end <= start) {
+      setClipMsg("El fin debe ser después del inicio");
+      return;
+    }
+    if (end - start > liveUi.maxClipSec) {
+      setClipMsg(`Máximo ${liveUi.maxClipSec} s por clip`);
+      return;
+    }
+    setRecordMode("creating");
+    setClipMsg("Preparando video");
+    const res = await createPlayerClip({
+      assignmentId: cameraAssignmentId,
+      startAt: mediaSecToUtcIso(start, liveUi.latencyMs),
+      endAt: mediaSecToUtcIso(end, liveUi.latencyMs),
+      origin: "live_mark",
+    });
+    if (res.jobId) setClipJobId(res.jobId);
+    if (res.status === "ready" && res.downloadUrl) {
+      setClipDownloadUrl(res.downloadUrl);
+      setRecordMode("preview");
+      setClipMsg("Clip listo");
+      return;
+    }
+    if (res.status === "failed" || res.status === "error") {
+      setClipMsg(res.message || "No se pudo crear el clip");
+      setRecordMode("preview");
+    }
+  };
+
+  const backToLiveEdge = () => {
+    const v = liveVideoRef.current;
+    if (v && Number.isFinite(v.duration) && v.duration > 0) {
+      try {
+        v.currentTime = Math.max(0, v.duration - 0.3);
+      } catch {
+        /* ignore */
+      }
+    }
+    void v?.play();
+    setRecordMode("idle");
+    setClipMsg(null);
   };
 
   const openRecording = async () => {
@@ -884,6 +1100,196 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 </p>
               ) : null}
             </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {view === "live" && club && court ? (
+          <section className="rcam-player rcam-player--live" aria-label="Directo">
+            <button
+              type="button"
+              className="rcam-back"
+              onClick={goBackToCourts}
+            >
+              ← Volver a canchas
+            </button>
+            <p className="rcam-find__meta">
+              <span>{club.name}</span>
+              <span aria-hidden="true"> · </span>
+              <strong>{court.name}</strong>
+            </p>
+
+            {liveUi.phase === "loading" ? (
+              <p className="rcam-cta__msg" role="status">
+                Conectando directo…
+              </p>
+            ) : null}
+
+            {liveUi.phase === "blocked" ? (
+              <div className="rcam-player__pending" role="status">
+                <p className="rcam-player__pending-title">Directo no disponible</p>
+                <p className="rcam-player__pending-copy">{liveUi.message}</p>
+                <button
+                  type="button"
+                  className="rcam__btn rcam__btn--ghost"
+                  onClick={() => setView("find")}
+                >
+                  Ver grabaciones
+                </button>
+              </div>
+            ) : null}
+
+            {liveUi.phase === "live" ? (
+              <>
+                <div className="rcam-player__stage rcam-player__stage--live">
+                  <div className="rcam-player__frame rcam-player__frame--video">
+                    {liveReceiving ? (
+                      <span className="rcam-live-badge" aria-live="polite">
+                        En vivo
+                      </span>
+                    ) : null}
+                    <video
+                      ref={liveVideoRef}
+                      className="rcam-player__video"
+                      src={liveUi.hlsUrl}
+                      controls={false}
+                      playsInline
+                      autoPlay
+                      muted={false}
+                      preload="auto"
+                      onPlaying={() => setLiveReceiving(true)}
+                      onWaiting={() => setLiveReceiving(false)}
+                      onPause={() => setLiveReceiving(false)}
+                      onError={() =>
+                        setLiveUi({
+                          phase: "blocked",
+                          message:
+                            "No se pudo reproducir el HLS. Revisa Stream / Safari.",
+                          maxClipSec: liveUi.maxClipSec,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="rcam-live-actions">
+                  {recordMode === "idle" ? (
+                    <>
+                      <button
+                        type="button"
+                        className="rcam__btn rcam__btn--primary"
+                        onClick={startRecordingPlay}
+                        disabled={!liveReceiving}
+                      >
+                        Grabar jugada
+                      </button>
+                      <button
+                        type="button"
+                        className="rcam__btn rcam__btn--ghost"
+                        onClick={openIntervalPicker}
+                      >
+                        Elegir intervalo
+                      </button>
+                    </>
+                  ) : null}
+
+                  {recordMode === "recording" ? (
+                    <>
+                      <p className="rcam-cta__msg" role="status">
+                        Grabando {String(Math.floor(recordElapsed / 60)).padStart(2, "0")}
+                        :{String(recordElapsed % 60).padStart(2, "0")}
+                        {" · "}máx. {liveUi.maxClipSec}s
+                      </p>
+                      <button
+                        type="button"
+                        className="rcam__btn rcam__btn--primary"
+                        onClick={stopRecordingPlay}
+                      >
+                        Terminar
+                      </button>
+                    </>
+                  ) : null}
+
+                  {(recordMode === "preview" ||
+                    recordMode === "interval" ||
+                    recordMode === "creating") &&
+                  markStartMediaSec != null ? (
+                    <div className="rcam-clip-panel">
+                      <p className="rcam-status-line">
+                        Intervalo: {intervalStartSec.toFixed(1)}s →{" "}
+                        {intervalEndSec.toFixed(1)}s (
+                        {(intervalEndSec - intervalStartSec).toFixed(0)} s)
+                      </p>
+                      {recordMode === "interval" || recordMode === "preview" ? (
+                        <div className="rcam-clip-sliders">
+                          <label>
+                            Inicio
+                            <input
+                              type="range"
+                              min={0}
+                              max={Math.max(intervalEndSec - 2, 1)}
+                              step={0.1}
+                              value={intervalStartSec}
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                setIntervalStartSec(v);
+                                setMarkStartMediaSec(v);
+                              }}
+                            />
+                          </label>
+                          <label>
+                            Fin
+                            <input
+                              type="range"
+                              min={intervalStartSec + 2}
+                              max={intervalStartSec + liveUi.maxClipSec}
+                              step={0.1}
+                              value={intervalEndSec}
+                              onChange={(e) => {
+                                setIntervalEndSec(Number(e.target.value));
+                              }}
+                            />
+                          </label>
+                        </div>
+                      ) : null}
+                      {clipMsg ? (
+                        <p className="rcam-cta__msg" role="status">
+                          {clipMsg}
+                        </p>
+                      ) : null}
+                      <div className="rcam-live-actions">
+                        {recordMode !== "creating" ? (
+                          <button
+                            type="button"
+                            className="rcam__btn rcam__btn--primary"
+                            onClick={() => void createClipFromMarks()}
+                          >
+                            Crear clip
+                          </button>
+                        ) : (
+                          <p className="rcam-cta__msg">Preparando video…</p>
+                        )}
+                        {clipDownloadUrl ? (
+                          <a
+                            className="rcam__btn rcam__btn--primary"
+                            href={clipDownloadUrl}
+                            download="rivieracam-clip.mp4"
+                          >
+                            Descargar MP4
+                          </a>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="rcam__btn rcam__btn--ghost"
+                          onClick={backToLiveEdge}
+                        >
+                          Volver al vivo
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               </>
             ) : null}
           </section>

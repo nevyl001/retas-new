@@ -12,6 +12,7 @@ import {
   adminListCourtRows,
   adminReassignCamera,
   adminSetClubLogo,
+  adminSetLiveBinding,
   adminSetSignalState,
   adminUpdateCameraSource,
   adminUpsertCourt,
@@ -94,8 +95,10 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const [offersDvr, setOffersDvr] = useState(true);
   const [connectors, setConnectors] = useState<RivieraCamAdminConnector[]>([]);
   const [selectedConnectorId, setSelectedConnectorId] = useState("");
-  const [recorderAlias, setRecorderAlias] = useState("riviera-nev");
+  const [recorderAlias, setRecorderAlias] = useState("riviera-piloto-17");
   const [channelIndex, setChannelIndex] = useState(0);
+  const [liveInputId, setLiveInputId] = useState("");
+  const [livePlaybackId, setLivePlaybackId] = useState("");
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [bridgeChecks, setBridgeChecks] = useState<{
     lastSeen: boolean;
@@ -389,9 +392,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
         });
         setSourceRef(nextRef);
         nextOffersDvr = true;
-        nextOffersLive = false;
+        nextOffersLive = Boolean(liveInputId.trim()) || offersLive;
         setOffersDvr(true);
-        setOffersLive(false);
+        setOffersLive(nextOffersLive);
       }
       const res = await adminUpdateCameraSource({
         assignmentId: wizardAssignmentId,
@@ -405,6 +408,18 @@ export const AdminRivieraCamPanel: React.FC = () => {
       if (!res.ok) {
         setError(res.error || "No se pudo guardar la fuente");
         return;
+      }
+      if (sourceKind === "club_connector" && liveInputId.trim()) {
+        const liveBind = await adminSetLiveBinding({
+          assignmentId: wizardAssignmentId,
+          liveInputId: liveInputId.trim(),
+          livePlaybackId: livePlaybackId.trim() || undefined,
+          offersLive: true,
+        });
+        if (!liveBind.ok) {
+          setError(liveBind.error || "Fuente OK; falló vínculo Live Input");
+          return;
+        }
       }
       setConfirmVisual(false);
       setWizardStep("prueba");
@@ -1093,6 +1108,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
                       >
                         {Array.from(
                           new Set([
+                            "riviera-piloto-17",
                             "riviera-nev",
                             ...(connectors.find((c) => c.id === selectedConnectorId)
                               ?.meta?.aliases || []),
@@ -1103,6 +1119,24 @@ export const AdminRivieraCamPanel: React.FC = () => {
                           </option>
                         ))}
                       </select>
+                    </label>
+                    <label className="admin-rcam__field">
+                      <span>Cloudflare Live Input ID (uid)</span>
+                      <input
+                        value={liveInputId}
+                        onChange={(e) => setLiveInputId(e.target.value)}
+                        placeholder="uid del Live Input"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="admin-rcam__field">
+                      <span>Playback ID HLS (opcional)</span>
+                      <input
+                        value={livePlaybackId}
+                        onChange={(e) => setLivePlaybackId(e.target.value)}
+                        placeholder="si difiere del Live Input"
+                        autoComplete="off"
+                      />
                     </label>
                     <label className="admin-rcam__field">
                       <span>Canal (índice CLI)</span>

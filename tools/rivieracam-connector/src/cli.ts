@@ -3,6 +3,12 @@ import path from "path";
 import { loadConfig, saveConfig, type ConnectorConfig } from "./config";
 import { ensureDirs, tempDir } from "./paths";
 import { extractClip } from "./reolinkExtract";
+import {
+  getLiveState,
+  liveDoctor,
+  startLivePush,
+  stopLivePush,
+} from "./livePush";
 import { runDoctor, runLoop } from "./worker";
 
 function usage(): void {
@@ -10,12 +16,16 @@ function usage(): void {
 
 Instalar (raíz del repo):
   npm run connector:build
+  # ffmpeg requerido: brew install ffmpeg
 
 Uso:
   npm run connector:start
   npm run connector:doctor
   npm run connector:extract:pilot -- -c <alias> --channel <n> --from <ISO> --to <ISO> [--out path]
-  node tools/rivieracam-connector/bin/rivieracam-connector.js register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-nev]
+  node tools/rivieracam-connector/bin/rivieracam-connector.js register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-piloto-17]
+  node tools/rivieracam-connector/bin/rivieracam-connector.js live:start
+  node tools/rivieracam-connector/bin/rivieracam-connector.js live:stop
+  node tools/rivieracam-connector/bin/rivieracam-connector.js live:doctor
   node tools/rivieracam-connector/bin/rivieracam-connector.js stop
 
 Variables (nombres):
@@ -23,6 +33,7 @@ Variables (nombres):
   RIVIERACAM_CONNECTOR_TOKEN
   RIVIERACAM_RECORDER_ALIAS
   REOLINK_CLI_PATH / FFMPEG_PATH / FFPROBE_PATH
+  CF_STREAM_RTMPS_URL / CF_STREAM_KEY / CF_STREAM_LIVE_INPUT_ID
 `);
 }
 
@@ -52,6 +63,11 @@ async function cmdRegister(argv: string[]): Promise<number> {
     ffmpegPath: process.env.FFMPEG_PATH || "ffmpeg",
     ffprobePath: process.env.FFPROBE_PATH || "ffprobe",
     channelAllowlist: [0],
+    cfStreamRtmpsUrl: process.env.CF_STREAM_RTMPS_URL || "",
+    cfStreamKey: process.env.CF_STREAM_KEY || "",
+    cfStreamLiveInputId: process.env.CF_STREAM_LIVE_INPUT_ID || "",
+    liveChannel: 0,
+    liveStream: "sub",
   };
   saveConfig(cfg);
   console.log(JSON.stringify({ ok: true, config: "saved" }));
@@ -151,6 +167,46 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   if (cmd === "stop") return cmdStop();
   if (cmd === "extract:pilot") return cmdExtractPilot(argv);
+  if (cmd === "live:start") {
+    const cfg = loadConfig();
+    const res = await startLivePush(cfg, {
+      channel: cfg.liveChannel ?? 0,
+      stream: cfg.liveStream || "sub",
+    });
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) return 1;
+    // Keep process alive while pushing; also run job loop lightly.
+    process.on("SIGINT", () => {
+      void stopLivePush().then(() => process.exit(0));
+    });
+    await runLoop(cfg);
+    return 0;
+  }
+  if (cmd === "live:stop") {
+    const st = await stopLivePush();
+    console.log(JSON.stringify({ ok: true, state: st }));
+    return 0;
+  }
+  if (cmd === "live:doctor") {
+    let cfg: ConnectorConfig;
+    try {
+      cfg = loadConfig();
+    } catch (e) {
+      console.log(
+        JSON.stringify({
+          ok: false,
+          error: String(e),
+          hint: "register primero; CF_STREAM_* en env o config",
+        })
+      );
+      return 1;
+    }
+    const doc = await liveDoctor(cfg);
+    console.log(
+      JSON.stringify({ ok: doc.ok, checks: doc.checks, live: getLiveState() }, null, 2)
+    );
+    return doc.ok ? 0 : 1;
+  }
   usage();
   return 2;
 }

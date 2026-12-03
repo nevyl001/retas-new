@@ -45,6 +45,26 @@ async function handleHeartbeat(admin, connector, req, res) {
     json(res, 503, { ok: false, error: "service_unavailable" });
     return;
   }
+
+  // Propagate live presence to club cameras that share this connector's live input.
+  const liveState = String(meta.liveState || "");
+  const liveInputId = meta.liveInputId ? String(meta.liveInputId) : "";
+  if (liveInputId && (liveState === "live" || liveState === "offline")) {
+    const patch = {
+      live_status: liveState === "live" ? "live" : "offline",
+      live_last_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (typeof meta.latencyEstimateMs === "number") {
+      patch.live_latency_ms = Math.max(0, Math.min(60000, meta.latencyEstimateMs));
+    }
+    await admin
+      .from("rivieracam_cameras")
+      .update(patch)
+      .eq("club_id", connector.clubId)
+      .eq("live_input_id", liveInputId);
+  }
+
   json(res, 200, {
     ok: true,
     connectorId: connector.id,

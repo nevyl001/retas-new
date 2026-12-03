@@ -332,3 +332,156 @@ export async function fetchPlaybackUrl(
     return null;
   }
 }
+
+export type LiveSessionResult =
+  | {
+      status: "live";
+      hlsUrl: string;
+      latencyMs: number;
+      maxClipSec: number;
+      cameraName?: string;
+      courtName?: string;
+    }
+  | {
+      status: "offline" | "needs_media_service" | "error" | "live_not_offered";
+      message: string;
+      latencyMs: number;
+      maxClipSec: number;
+    };
+
+export async function loadLiveSession(
+  assignmentId: string
+): Promise<LiveSessionResult> {
+  try {
+    const res = await fetch(
+      `/api/rivieracam/live?assignmentId=${encodeURIComponent(assignmentId)}`,
+      { method: "GET", credentials: "include" }
+    );
+    const data = (await res.json()) as {
+      ok?: boolean;
+      status?: string;
+      hlsUrl?: string;
+      latencyMs?: number;
+      maxClipSec?: number;
+      message?: string;
+      cameraName?: string;
+      courtName?: string;
+      error?: string;
+    };
+    const latencyMs = data.latencyMs ?? 8000;
+    const maxClipSec = data.maxClipSec ?? 120;
+    if (data.ok && data.status === "live" && data.hlsUrl) {
+      return {
+        status: "live",
+        hlsUrl: data.hlsUrl,
+        latencyMs,
+        maxClipSec,
+        cameraName: data.cameraName,
+        courtName: data.courtName,
+      };
+    }
+    const st = String(data.status || data.error || "offline");
+    const blocked: "offline" | "needs_media_service" | "error" | "live_not_offered" =
+      st === "needs_media_service" ||
+      st === "error" ||
+      st === "live_not_offered"
+        ? st
+        : "offline";
+    return {
+      status: blocked,
+      message: data.message || "Directo no disponible",
+      latencyMs,
+      maxClipSec,
+    };
+  } catch {
+    return {
+      status: "error",
+      message: "No se pudo cargar el directo",
+      latencyMs: 8000,
+      maxClipSec: 120,
+    };
+  }
+}
+
+export type ClipJobStatusResult = {
+  status: "preparing" | "ready" | "failed" | "expired" | "error";
+  jobId?: string;
+  downloadUrl?: string;
+  durationMs?: number;
+  message?: string;
+  maxClipSec?: number;
+};
+
+export async function createPlayerClip(input: {
+  assignmentId: string;
+  startAt: string;
+  endAt: string;
+  origin?: string;
+}): Promise<ClipJobStatusResult> {
+  try {
+    const res = await fetch("/api/rivieracam/clips", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      status?: string;
+      jobId?: string;
+      message?: string;
+      maxClipSec?: number;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        status: "failed",
+        message: data.message || data.error || "No se pudo crear el clip",
+        maxClipSec: data.maxClipSec,
+      };
+    }
+    return {
+      status: data.status === "ready" ? "ready" : "preparing",
+      jobId: data.jobId,
+      maxClipSec: data.maxClipSec,
+    };
+  } catch {
+    return { status: "error", message: "No se pudo crear el clip" };
+  }
+}
+
+export async function fetchClipJob(
+  jobId: string
+): Promise<ClipJobStatusResult> {
+  try {
+    const res = await fetch(
+      `/api/rivieracam/clips?jobId=${encodeURIComponent(jobId)}`,
+      { method: "GET", credentials: "include" }
+    );
+    const data = (await res.json()) as {
+      ok?: boolean;
+      status?: string;
+      jobId?: string;
+      downloadUrl?: string;
+      durationMs?: number;
+      message?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return { status: "error", message: data.error || "Error de clip" };
+    }
+    const st = String(data.status || "preparing");
+    return {
+      status:
+        st === "ready" || st === "failed" || st === "expired"
+          ? st
+          : "preparing",
+      jobId: data.jobId || jobId,
+      downloadUrl: data.downloadUrl,
+      durationMs: data.durationMs,
+      message: data.message,
+    };
+  } catch {
+    return { status: "error", message: "No se pudo consultar el clip" };
+  }
+}

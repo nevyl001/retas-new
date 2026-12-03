@@ -12,6 +12,7 @@ import {
 import type { ConnectorConfig } from "./config";
 import { probeFile } from "./ffmpeg";
 import { ensureDirs, tempDir } from "./paths";
+import { getLiveState } from "./livePush";
 import { extractClip } from "./reolinkExtract";
 import { runCmd } from "./runCmd";
 
@@ -71,6 +72,7 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
+  const live = getLiveState();
   await heartbeat(cfg, {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
@@ -79,6 +81,12 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
       name: `Canal ${n}`,
     })),
     platform: process.platform,
+    liveState: live.running ? "live" : "offline",
+    streamProfile: live.profile,
+    latencyEstimateMs: live.latencyEstimateMs,
+    liveChannel: live.channel,
+    liveInputId: cfg.cfStreamLiveInputId || null,
+    liveError: live.error,
   });
 
   const jobs = await listJobs(cfg);

@@ -335,6 +335,23 @@ export async function adminSetSignalState(
   return { ok: row?.ok === true, error: row?.error };
 }
 
+export async function adminSetLiveBinding(input: {
+  assignmentId: string;
+  liveInputId: string;
+  livePlaybackId?: string;
+  offersLive?: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_set_live_binding", {
+    p_assignment_id: input.assignmentId,
+    p_live_input_id: input.liveInputId,
+    p_live_playback_id: input.livePlaybackId || null,
+    p_offers_live: input.offersLive !== false,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = data as { ok?: boolean; error?: string };
+  return { ok: row?.ok === true, error: row?.error };
+}
+
 export async function adminConfirmAndPublish(
   assignmentId: string,
   confirmVisual: boolean

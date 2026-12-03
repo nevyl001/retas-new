@@ -11,6 +11,14 @@ export type ConnectorConfig = {
   ffmpegPath: string;
   ffprobePath: string;
   channelAllowlist: number[];
+  /** Cloudflare Stream Live Input RTMPS base (sin key) o URL completa */
+  cfStreamRtmpsUrl?: string;
+  /** Stream key del Live Input */
+  cfStreamKey?: string;
+  /** Playback / live input uid para que la API arme la HLS */
+  cfStreamLiveInputId?: string;
+  liveChannel?: number;
+  liveStream?: "sub" | "main";
 };
 
 const DEFAULTS: Partial<ConnectorConfig> = {
@@ -48,6 +56,15 @@ export function loadConfig(): ConnectorConfig {
     channelAllowlist: Array.isArray(raw.channelAllowlist)
       ? raw.channelAllowlist.map((n) => Number(n))
       : [0],
+    cfStreamRtmpsUrl: String(
+      raw.cfStreamRtmpsUrl || process.env.CF_STREAM_RTMPS_URL || ""
+    ),
+    cfStreamKey: String(raw.cfStreamKey || process.env.CF_STREAM_KEY || ""),
+    cfStreamLiveInputId: String(
+      raw.cfStreamLiveInputId || process.env.CF_STREAM_LIVE_INPUT_ID || ""
+    ),
+    liveChannel: Number(raw.liveChannel ?? 0),
+    liveStream: raw.liveStream === "main" ? "main" : "sub",
   };
   if (!cfg.apiBase || !cfg.token || !cfg.clubId || !cfg.connectorId) {
     throw new Error("incomplete_config");
