@@ -982,6 +982,7 @@ function AppContent() {
     isPublicSpectatorView &&
     !isRetaAbiertaPublic &&
     !isJugadoresPublic &&
+    !isRivieraCam &&
     (!isLigaPublic || isLigaPublicFullscreenPath(appPathname));
 
   return (
