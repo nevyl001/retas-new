@@ -85,6 +85,14 @@ function partidosForJugador(
     const resultado = resultadoOficialLiga(m, in1, favor, contra);
     if (resultado == null) continue;
     const rival = in1 ? parejaLabel(par2) : parejaLabel(par1);
+    const ownPareja = in1 ? par1 : par2;
+    const oppPareja = in1 ? par2 : par1;
+    const rivalLegacyIds = [oppPareja.jugador1_id, oppPareja.jugador2_id].filter(
+      (id): id is string => Boolean(id)
+    );
+    const partnerLegacyIds = [ownPareja.jugador1_id, ownPareja.jugador2_id].filter(
+      (id): id is string => Boolean(id) && id !== jugadorId
+    );
 
     entries.push({
       id: m.id,
@@ -95,6 +103,8 @@ function partidosForJugador(
       games_contra: contra,
       resultado,
       fecha: m.created_at ?? "",
+      rival_legacy_ids: rivalLegacyIds.length ? rivalLegacyIds : undefined,
+      partner_legacy_ids: partnerLegacyIds.length ? partnerLegacyIds : undefined,
     });
   }
 

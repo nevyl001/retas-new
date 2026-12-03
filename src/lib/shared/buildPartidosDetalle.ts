@@ -11,6 +11,8 @@ export interface PartidoDetalle {
   games_contra: number;
   resultado: PartidoDetalleResultado;
   fecha: string;
+  rival_legacy_ids?: string[];
+  partner_legacy_ids?: string[];
 }
 
 export function resultadoFromScores(
@@ -46,6 +48,14 @@ export function parsePartidosDetalle(raw: unknown): PartidoDetalle[] {
     ) {
       continue;
     }
+    const rivalLegacy =
+      Array.isArray(row.rival_legacy_ids)
+        ? row.rival_legacy_ids.filter((id): id is string => typeof id === "string")
+        : undefined;
+    const partnerLegacy =
+      Array.isArray(row.partner_legacy_ids)
+        ? row.partner_legacy_ids.filter((id): id is string => typeof id === "string")
+        : undefined;
     out.push({
       id: typeof row.id === "string" ? row.id : undefined,
       ronda,
@@ -55,6 +65,8 @@ export function parsePartidosDetalle(raw: unknown): PartidoDetalle[] {
       games_contra: gamesContra,
       resultado,
       fecha: typeof row.fecha === "string" ? row.fecha : "",
+      rival_legacy_ids: rivalLegacy?.length ? rivalLegacy : undefined,
+      partner_legacy_ids: partnerLegacy?.length ? partnerLegacy : undefined,
     });
   }
   return out;
