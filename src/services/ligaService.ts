@@ -1384,6 +1384,9 @@ interface UpdateLigaPartidoScoreRpcResult {
   partido_id?: string;
   jornada_id?: string;
   ronda?: number;
+  liga_id?: string;
+  /** true cuando el RPC 0159 ya reconstruyó insc.puntos en la misma TX. */
+  puntos_rebuilt?: boolean;
   score_pareja1?: number | null;
   score_pareja2?: number | null;
 }
@@ -1439,6 +1442,7 @@ export async function updateScore(
 
   const jornadaId = String(result.jornada_id);
   const ronda = Number(result.ronda);
+  const puntosRebuiltEnServidor = Boolean(result.puntos_rebuilt);
 
   const { data: jornadaRow, error: jRowErr } = await supabase
     .from("liga_jornadas")
@@ -1447,6 +1451,10 @@ export async function updateScore(
     .maybeSingle();
 
   if (jRowErr) throw new Error(jRowErr.message);
+
+  const ligaId =
+    (result.liga_id ? String(result.liga_id) : null) ??
+    (jornadaRow?.liga_id ? String(jornadaRow.liga_id) : null);
 
   const { data: rondaPartidos, error: rErr } = await supabase
     .from("liga_partidos")
@@ -1478,18 +1486,27 @@ export async function updateScore(
     jornadaLista.length > 0 &&
     jornadaLista.every((p) => p.estado === "completed");
 
-  // Si la ronda aún no cierra: solo reconstruir ranking cuando la jornada
-  // ya había consolidado puntos (edición de marcador tras el cierre).
+  // Fallback cliente solo si el RPC aún no reconstruyó (servidor pre-0159).
+  // Con 0159 el acumulado ya quedó en la misma TX del marcador.
+  const needsClientRecalc =
+    !puntosRebuiltEnServidor &&
+    Boolean(ligaId) &&
+    shouldRecalcularPuntosTrasMarcador({
+      rondaCompleta,
+      jornadaCompleta,
+      jornadaYaConsolidada,
+    });
+
   if (!rondaCompleta) {
-    if (
-      jornadaRow?.liga_id &&
-      shouldRecalcularPuntosTrasMarcador({
-        rondaCompleta: false,
-        jornadaCompleta,
-        jornadaYaConsolidada,
-      })
-    ) {
-      await recalcularPuntosLiga(String(jornadaRow.liga_id));
+    if (needsClientRecalc && ligaId) {
+      try {
+        await recalcularPuntosLiga(ligaId);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `Marcador guardado, pero el acumulado no se actualizó (${msg}). Reintenta guardar el mismo marcador o recarga la jornada.`
+        );
+      }
     }
     return;
   }
@@ -1518,6 +1535,7 @@ export async function updateScore(
     jornadaYaConsolidada,
   });
 
+  // El RPC 0159 ya activa upcoming→in_progress; esto cubre servidores viejos.
   if (cascade.activarRondaSiguiente) {
     const { error: actErr } = await supabase
       .from("liga_partidos")
@@ -1527,21 +1545,15 @@ export async function updateScore(
       .eq("estado", "upcoming");
 
     if (actErr) throw new Error(actErr.message);
-    // No retornar aquí: editar una ronda intermedia de una jornada ya
-    // cerrada debe recalcular el acumulado con el marcador vigente.
   }
 
   if (
-    jornadaRow?.liga_id &&
-    (cascade.recalcularAcumulado ||
-      shouldRecalcularPuntosTrasMarcador({
-        rondaCompleta: true,
-        jornadaCompleta,
-        jornadaYaConsolidada,
-      }))
+    ligaId &&
+    (needsClientRecalc ||
+      (!puntosRebuiltEnServidor && cascade.recalcularAcumulado))
   ) {
     try {
-      await recalcularPuntosLiga(String(jornadaRow.liga_id));
+      await recalcularPuntosLiga(ligaId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(
@@ -1550,7 +1562,7 @@ export async function updateScore(
     }
   }
 
-  if (jornadaCompleta && jornadaRow?.liga_id) {
+  if (jornadaCompleta && ligaId) {
     // Await (no void): si el sync falla, el organizador ve el error al
     // guardar el último partido y puede reintentar con finishJornada /
     // resyncLigaJornadaCareer. El fire-and-forget anterior dejaba la
