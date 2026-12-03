@@ -332,10 +332,23 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+.admin-rcam__preview-live {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-rcam__preview-live .rcam-player__frame {
+  border-radius: 10px;
+  border: none;
+}
+
 .admin-rcam__preview-empty {
   aspect-ratio: 16 / 9;
   display: grid;
   place-items: center;
+  justify-items: center;
   border-radius: 10px;
   border: 1px dashed rgba(255, 255, 255, 0.2);
   color: rgba(255, 255, 255, 0.55);

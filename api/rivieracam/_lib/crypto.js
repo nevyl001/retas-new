@@ -74,6 +74,36 @@ function hashRateBucket(kind, value) {
   return hmacHex(pepper, kind, value);
 }
 
+/** Grant corto para que el admin reproduzca HLS (playlist+segs) sin cookie de jugador. */
+function mintAdminLiveGrant(assignmentId, ttlMs = 15 * 60 * 1000) {
+  const pepper = requirePepper("RIVIERACAM_SESSION_PEPPER");
+  const exp = Math.floor((Date.now() + ttlMs) / 1000);
+  const sig = hmacHex(pepper, "admin_live", String(assignmentId), String(exp));
+  return `${exp}.${sig}`;
+}
+
+function verifyAdminLiveGrant(assignmentId, grant) {
+  const raw = String(grant || "").trim();
+  const parts = raw.split(".");
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  const sig = parts[1];
+  if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false;
+  if (!/^[a-f0-9]{32,}$/i.test(sig)) return false;
+  try {
+    const pepper = requirePepper("RIVIERACAM_SESSION_PEPPER");
+    const expected = hmacHex(
+      pepper,
+      "admin_live",
+      String(assignmentId),
+      String(exp)
+    );
+    return timingSafeEqualHex(sig, expected);
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   requirePepper,
   hmacHex,
@@ -84,4 +114,6 @@ module.exports = {
   hashCodeForChallenge,
   hashSessionToken,
   hashRateBucket,
+  mintAdminLiveGrant,
+  verifyAdminLiveGrant,
 };

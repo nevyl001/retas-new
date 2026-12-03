@@ -4,6 +4,12 @@
  * GET /api/rivieracam/live?assignmentId=&file=index.m3u8|segXXX.ts
  *   → proxy autenticado al origen HLS de ESA cámara (no global).
  *
+ * Auth:
+ * - Jugador: cookie rivieracam_session (solo cámaras publicadas).
+ * - Master admin: Bearer JWT de Supabase (puede probar antes de publicar).
+ *   Para playlist/segmentos Safari-friendly se emite un grant corto firmado
+ *   (?grant=) — el secreto del túnel nunca sale al cliente.
+ *
  * IMPORTANTE: no usar RIVIERACAM_LIVE_HLS_URL global — afecta a todas las
  * cámaras. El origen va en rivieracam_cameras.live_playback_id (https base
  * del túnel) solo para la cámara piloto.
@@ -12,6 +18,10 @@ const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
 const { safeLogError } = require("./_lib/safeLog");
+const {
+  mintAdminLiveGrant,
+  verifyAdminLiveGrant,
+} = require("./_lib/crypto");
 
 const DEFAULT_LATENCY_MS = 6000;
 const CLIP_MAX_SEC_DEFAULT = Number(
@@ -49,7 +59,53 @@ async function loadAssignment(admin, assignmentId) {
   return asg;
 }
 
-function rewritePlaylist(text, assignmentId) {
+function readBearer(req) {
+  const h = String(req.headers.authorization || "");
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : "";
+}
+
+/** Master admin vía JWT de la app (admin_users). */
+async function loadMasterAdmin(admin, req) {
+  const token = readBearer(req);
+  if (!token) return null;
+  try {
+    const { data, error } = await admin.auth.getUser(token);
+    if (error || !data?.user?.id) return null;
+    const { data: row } = await admin
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+    if (!row?.user_id) return null;
+    return { userId: data.user.id };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Acceso al directo:
+ * - player: sesión Riviera Cam
+ * - admin: Bearer master admin
+ * - admin_grant: grant firmado en query (playlist/segs tras mint)
+ */
+async function resolveLiveAccess(admin, req, assignmentId) {
+  const session = await loadValidSession(admin, req);
+  if (session) return { kind: "player", session };
+
+  const grant = req.query?.grant != null ? String(req.query.grant) : "";
+  if (grant && verifyAdminLiveGrant(assignmentId, grant)) {
+    return { kind: "admin_grant", grant };
+  }
+
+  const master = await loadMasterAdmin(admin, req);
+  if (master) return { kind: "admin", ...master };
+
+  return null;
+}
+
+function rewritePlaylist(text, assignmentId, grant) {
   return text
     .split("\n")
     .map((line) => {
@@ -57,14 +113,18 @@ function rewritePlaylist(text, assignmentId) {
       if (!t || t.startsWith("#")) return line;
       if (/^https?:\/\//i.test(t)) return line;
       const file = t.replace(/^\.\//, "");
-      return `/api/rivieracam/live?assignmentId=${encodeURIComponent(
+      let url = `/api/rivieracam/live?assignmentId=${encodeURIComponent(
         assignmentId
       )}&file=${encodeURIComponent(file)}`;
+      if (grant) {
+        url += `&grant=${encodeURIComponent(grant)}`;
+      }
+      return url;
     })
     .join("\n");
 }
 
-async function proxyHlsFile(originBase, file, assignmentId, res) {
+async function proxyHlsFile(originBase, file, assignmentId, res, grant) {
   const safe = String(file || "index.m3u8").replace(/^\/+/, "");
   if (safe.includes("..") || safe.includes("://")) {
     json(res, 400, { ok: false, error: "bad_file" });
@@ -91,7 +151,7 @@ async function proxyHlsFile(originBase, file, assignmentId, res) {
       json(res, 502, { ok: false, error: "upstream_not_hls" });
       return;
     }
-    body = Buffer.from(rewritePlaylist(text, assignmentId), "utf8");
+    body = Buffer.from(rewritePlaylist(text, assignmentId, grant), "utf8");
     ct = "application/vnd.apple.mpegurl";
   } else if (safe.endsWith(".ts") || safe.endsWith(".m4s")) {
     if (body.length < 188 || body[0] !== 0x47) {
@@ -109,6 +169,14 @@ async function proxyHlsFile(originBase, file, assignmentId, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Access-Control-Allow-Credentials", "true");
   res.end(body);
+}
+
+function buildHlsProxyUrl(assignmentId, grant) {
+  let url = `/api/rivieracam/live?assignmentId=${encodeURIComponent(
+    assignmentId
+  )}&file=index.m3u8`;
+  if (grant) url += `&grant=${encodeURIComponent(grant)}`;
+  return url;
 }
 
 module.exports = async function handler(req, res) {
@@ -139,8 +207,8 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const session = await loadValidSession(admin, req);
-    if (!session) {
+    const access = await resolveLiveAccess(admin, req, assignmentId);
+    if (!access) {
       json(res, 401, { ok: false, error: "unauthenticated" });
       return;
     }
@@ -150,7 +218,10 @@ module.exports = async function handler(req, res) {
       json(res, 404, { ok: false, error: "not_found" });
       return;
     }
-    if (!asg.published) {
+
+    const isAdmin = access.kind === "admin" || access.kind === "admin_grant";
+    // Jugador: solo publicadas. Admin: puede probar antes de publicar.
+    if (!isAdmin && !asg.published) {
       json(res, 404, { ok: false, error: "not_published" });
       return;
     }
@@ -173,6 +244,23 @@ module.exports = async function handler(req, res) {
     const origin = cameraHlsOrigin(cam);
     const cfUrl = cloudflareHlsUrl(cam.live_playback_id || cam.live_input_id);
 
+    let grant =
+      access.kind === "admin_grant"
+        ? access.grant
+        : access.kind === "admin"
+          ? null
+          : null;
+    // Mint grant for admin JSON responses so native HLS can fetch segments.
+    if (access.kind === "admin" && origin) {
+      try {
+        grant = mintAdminLiveGrant(assignmentId);
+      } catch (err) {
+        safeLogError("live_grant", err);
+        json(res, 503, { ok: false, error: "service_unavailable" });
+        return;
+      }
+    }
+
     // Proxy de segmentos/playlist: solo si hay origen https por cámara.
     if (file != null) {
       if (!origin) {
@@ -187,7 +275,13 @@ module.exports = async function handler(req, res) {
         json(res, 503, { ok: false, error: "live_offline" });
         return;
       }
-      await proxyHlsFile(origin, file || "index.m3u8", assignmentId, res);
+      await proxyHlsFile(
+        origin,
+        file || "index.m3u8",
+        assignmentId,
+        res,
+        grant || undefined
+      );
       return;
     }
 
@@ -235,7 +329,10 @@ module.exports = async function handler(req, res) {
           json(res, 200, {
             ok: true,
             status: "offline",
-            message: "Reconectando…",
+            message:
+              probe.status === 404
+                ? "El puente aún no genera video HLS"
+                : "Reconectando…",
             latencyMs,
             maxClipSec,
             cameraName: cam.name,
@@ -257,11 +354,9 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // HLS vía mismo origen de la app (cookie de sesión protege playlist y segmentos).
+    // HLS vía mismo origen de la app (cookie/grant protege playlist y segmentos).
     const hlsUrl = origin
-      ? `/api/rivieracam/live?assignmentId=${encodeURIComponent(
-          assignmentId
-        )}&file=index.m3u8`
+      ? buildHlsProxyUrl(assignmentId, grant || undefined)
       : cfUrl;
 
     // Ventana de recorte reciente reportada por el puente (archivo HLS local).
@@ -299,6 +394,7 @@ module.exports = async function handler(req, res) {
       liveLastAt: cam.live_last_at,
       mediaMode: origin ? "local_tunnel_proxy" : "cloudflare_stream",
       clipWindow,
+      previewRole: isAdmin ? "admin" : "player",
     });
   } catch (err) {
     safeLogError("live", err);

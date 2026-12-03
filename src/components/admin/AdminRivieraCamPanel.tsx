@@ -10,6 +10,7 @@ import {
   adminListCamClubs,
   adminListConnectors,
   adminListCourtRows,
+  adminLoadLivePreview,
   adminReassignCamera,
   adminSetClubLogo,
   adminSetLiveBinding,
@@ -30,6 +31,8 @@ import {
   validateRivieraCamLogoFile,
 } from "../../lib/rivieracam/uploadClubLogo";
 import { RivieraCamClubLogoFrame } from "../rivieracam/RivieraCamClubLogoFrame";
+import { RivieraCamLivePlayer } from "../rivieracam/RivieraCamLivePlayer";
+import "../rivieracam/rivieracam.css";
 import "./AdminRivieraCamPanel.css";
 
 type WizardStep = "ubicacion" | "fuente" | "prueba";
@@ -108,6 +111,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
   }>({ lastSeen: false, recorder: false, recordings: false, clip: false });
   const [confirmVisual, setConfirmVisual] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [livePreviewUrl, setLivePreviewUrl] = useState<string | null>(null);
+  const [livePreviewError, setLivePreviewError] = useState("");
+  const [liveReceiving, setLiveReceiving] = useState(false);
   const [previewMeta, setPreviewMeta] = useState<{
     clubName: string;
     courtName: string;
@@ -299,6 +305,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
     setOffersDvr(true);
     setConfirmVisual(false);
     setPreviewUrl(null);
+    setLivePreviewUrl(null);
+    setLivePreviewError("");
+    setLiveReceiving(false);
     setPreviewMeta(null);
     setWizardOpen(true);
     setNotice("");
@@ -308,9 +317,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const openEdit = (courtId: string, cam: RivieraCamAdminCameraRow) => {
     setEditCourtId(courtId || "");
     setEditCam(cam);
-    setSourceKind(
-      cam.sourceKind === "https_playback" ? "https_playback" : "pending_connector"
-    );
+    setSourceKind(resolveSourceKind(cam.sourceKind));
     setSourceRef(cam.sourceRef || "");
     setPlaybackUrl("");
     setOffersLive(cam.offersLive);
@@ -443,6 +450,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
           setBridgeChecks((b) => ({ ...b, clip: true, recordings: true }));
         }
       }
+      await refreshLivePreview(wizardAssignmentId, nextOffersLive);
       await loadCourts(clubId);
     } finally {
       setBusy(false);
@@ -611,23 +619,82 @@ export const AdminRivieraCamPanel: React.FC = () => {
     }
   };
 
-  const openTestExisting = async (cam: RivieraCamAdminCameraRow) => {
+  const resolveSourceKind = (
+    kind: string
+  ): "https_playback" | "pending_connector" | "club_connector" => {
+    if (kind === "https_playback") return "https_playback";
+    if (kind === "club_connector") return "club_connector";
+    return "pending_connector";
+  };
+
+  const refreshLivePreview = async (
+    assignmentId: string,
+    wantsLive: boolean
+  ) => {
+    setLivePreviewUrl(null);
+    setLivePreviewError("");
+    setLiveReceiving(false);
+    if (!wantsLive) return;
+    const live = await adminLoadLivePreview(assignmentId);
+    if (live.ok && live.hlsUrl) {
+      setLivePreviewUrl(live.hlsUrl);
+      return;
+    }
+    setLivePreviewError(live.message || live.error || "Directo no disponible");
+  };
+
+  const openTestExisting = async (
+    courtId: string,
+    cam: RivieraCamAdminCameraRow
+  ) => {
+    setWizardCourtId(courtId);
     setWizardAssignmentId(cam.assignmentId);
+    setCamName(cam.name);
+    setAngleLabel(cam.angleLabel || "");
+    setIsPrimary(cam.isPrimary);
+    setSourceKind(resolveSourceKind(cam.sourceKind));
+    setSourceRef(cam.sourceRef || "");
+    setOffersLive(cam.offersLive);
+    setOffersDvr(cam.offersDvr);
     setWizardStep("prueba");
     setWizardOpen(true);
     setConfirmVisual(false);
-    const preview = await adminGetPreview(cam.assignmentId);
-    if (preview.ok) {
-      setPreviewUrl(preview.playbackUrl || null);
-      setPreviewMeta({
-        clubName: preview.clubName || "",
-        courtName: preview.courtName || "",
-        cameraName: preview.cameraName || "",
-        angleLabel: preview.angleLabel || null,
-      });
-    } else {
-      setPreviewUrl(null);
-      setError(preview.error || "Sin vista previa");
+    setPreviewUrl(null);
+    setBridgeChecks({
+      lastSeen: false,
+      recorder: false,
+      recordings: false,
+      clip: false,
+    });
+    setBusy(true);
+    setError("");
+    try {
+      const preview = await adminGetPreview(cam.assignmentId);
+      if (preview.ok) {
+        // playbackUrl = clip/MP4 o URL HTTPS estática — NO el directo HLS.
+        setPreviewUrl(preview.playbackUrl || null);
+        setPreviewMeta({
+          clubName: preview.clubName || "",
+          courtName: preview.courtName || "",
+          cameraName: preview.cameraName || "",
+          angleLabel: preview.angleLabel || null,
+        });
+        if (preview.sourceKind) {
+          setSourceKind(resolveSourceKind(preview.sourceKind));
+        }
+        if (typeof preview.offersLive === "boolean") {
+          setOffersLive(preview.offersLive);
+        }
+        if (preview.playbackUrl) {
+          setBridgeChecks((b) => ({ ...b, clip: true, recordings: true }));
+        }
+      } else {
+        setPreviewUrl(null);
+        setError(preview.error || "Sin vista previa");
+      }
+      await refreshLivePreview(cam.assignmentId, cam.offersLive);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -895,7 +962,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
                             <button
                               type="button"
                               className="admin-cc__btn admin-cc__btn--sm"
-                              onClick={() => void openTestExisting(cam)}
+                              onClick={() => void openTestExisting(court.id, cam)}
                               disabled={busy}
                             >
                               Probar señal
@@ -1226,26 +1293,40 @@ export const AdminRivieraCamPanel: React.FC = () => {
 
             {wizardStep === "prueba" ? (
               <div className="admin-rcam__form">
-                {sourceKind === "club_connector" ? (
-                  <ul className="admin-rcam__muted" style={{ margin: 0, paddingLeft: "1.1rem" }}>
-                    <li>
-                      Última comunicación con el puente:{" "}
-                      {bridgeChecks.lastSeen ? "OK" : "pendiente"}
-                    </li>
-                    <li>
-                      Grabador accesible:{" "}
-                      {bridgeChecks.recorder ? "OK" : "pendiente"}
-                    </li>
-                    <li>
-                      Grabaciones encontradas:{" "}
-                      {bridgeChecks.recordings ? "OK" : "pendiente"}
-                    </li>
-                    <li>
-                      Clip de prueba reproducible:{" "}
-                      {bridgeChecks.clip ? "OK" : "pendiente"}
-                    </li>
-                  </ul>
-                ) : null}
+                <ul className="admin-rcam__muted" style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                  <li>
+                    Directo disponible:{" "}
+                    {liveReceiving
+                      ? "OK (reproduciendo)"
+                      : livePreviewUrl
+                        ? "lista — toca reproducir"
+                        : livePreviewError
+                          ? `pendiente — ${livePreviewError}`
+                          : offersLive
+                            ? "pendiente"
+                            : "no ofrecido"}
+                  </li>
+                  <li>
+                    Grabación reproducible:{" "}
+                    {bridgeChecks.clip || previewUrl ? "OK" : "pendiente"}
+                  </li>
+                  <li>
+                    Cancha confirmada por una persona:{" "}
+                    {confirmVisual ? "OK" : "pendiente"}
+                  </li>
+                  {sourceKind === "club_connector" ? (
+                    <>
+                      <li>
+                        Última comunicación con el puente:{" "}
+                        {bridgeChecks.lastSeen ? "OK" : "pendiente"}
+                      </li>
+                      <li>
+                        Grabador accesible:{" "}
+                        {bridgeChecks.recorder ? "OK" : "pendiente"}
+                      </li>
+                    </>
+                  ) : null}
+                </ul>
                 <div className="admin-rcam__preview">
                   <div className="admin-rcam__preview-meta">
                     <strong>{previewMeta?.clubName}</strong>
@@ -1259,6 +1340,19 @@ export const AdminRivieraCamPanel: React.FC = () => {
                         : ""}
                     </span>
                   </div>
+                  {livePreviewUrl ? (
+                    <div className="admin-rcam__preview-live">
+                      <RivieraCamLivePlayer
+                        hlsUrl={livePreviewUrl}
+                        onReceivingChange={setLiveReceiving}
+                        onFatal={() =>
+                          setLivePreviewError(
+                            "Fallo al reproducir el directo. Reintenta."
+                          )
+                        }
+                      />
+                    </div>
+                  ) : null}
                   {previewUrl ? (
                     <video
                       className="admin-rcam__preview-video"
@@ -1270,13 +1364,32 @@ export const AdminRivieraCamPanel: React.FC = () => {
                         setBridgeChecks((b) => ({ ...b, clip: true }))
                       }
                     />
-                  ) : (
+                  ) : null}
+                  {!livePreviewUrl && !previewUrl ? (
                     <div className="admin-rcam__preview-empty">
-                      {sourceKind === "club_connector"
-                        ? "Encola un clip de prueba; el puente lo preparará"
-                        : "Falta configurar — sin URL HTTPS reproducible"}
+                      {offersLive && livePreviewError
+                        ? livePreviewError
+                        : sourceKind === "club_connector"
+                          ? "Encola un clip de prueba o espera el directo del puente"
+                          : sourceKind === "https_playback"
+                            ? "Falta configurar — sin URL HTTPS reproducible"
+                            : "Falta configurar la fuente de esta cámara"}
+                      {offersLive ? (
+                        <button
+                          type="button"
+                          className="admin-cc__btn admin-cc__btn--sm"
+                          style={{ marginTop: "0.75rem" }}
+                          onClick={() =>
+                            wizardAssignmentId &&
+                            void refreshLivePreview(wizardAssignmentId, true)
+                          }
+                          disabled={busy || !wizardAssignmentId}
+                        >
+                          Reintentar directo
+                        </button>
+                      ) : null}
                     </div>
-                  )}
+                  ) : null}
                 </div>
                 <div className="admin-rcam__signal-actions">
                   {sourceKind === "club_connector" ? (
@@ -1293,7 +1406,10 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     type="button"
                     className="admin-cc__btn admin-cc__btn--sm"
                     onClick={() => void onMarkSignal("ok")}
-                    disabled={busy || (sourceKind !== "club_connector" && !previewUrl)}
+                    disabled={
+                      busy ||
+                      (!previewUrl && !livePreviewUrl && !bridgeChecks.clip)
+                    }
                   >
                     Se recibió video
                   </button>
@@ -1320,8 +1436,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     checked={confirmVisual}
                     onChange={(e) => setConfirmVisual(e.target.checked)}
                     disabled={
-                      (sourceKind === "https_playback" && !previewUrl) ||
-                      (sourceKind === "club_connector" && !bridgeChecks.clip)
+                      !previewUrl && !liveReceiving && !bridgeChecks.clip
                     }
                   />
                   Confirmo que el video corresponde a esta cancha (revisión física)
@@ -1341,7 +1456,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     disabled={
                       busy ||
                       !confirmVisual ||
-                      (sourceKind === "club_connector" && !bridgeChecks.clip)
+                      (offersDvr &&
+                        sourceKind === "club_connector" &&
+                        !bridgeChecks.clip)
                     }
                   >
                     Publicar grabaciones en Riviera Cam

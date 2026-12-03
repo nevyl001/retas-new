@@ -408,6 +408,8 @@ export async function adminGetPreview(assignmentId: string): Promise<{
   angleLabel?: string | null;
   signalState?: string;
   sourceKind?: string;
+  offersLive?: boolean;
+  offersDvr?: boolean;
   error?: string;
 }> {
   const { data, error } = await supabase.rpc("rivieracam_admin_get_preview", {
@@ -427,5 +429,59 @@ export async function adminGetPreview(assignmentId: string): Promise<{
     angleLabel: (row.angleLabel as string) || null,
     signalState: String(row.signalState || ""),
     sourceKind: String(row.sourceKind || ""),
+    offersLive: Boolean(row.offersLive),
+    offersDvr: Boolean(row.offersDvr),
   };
+}
+
+/** Directo autenticado para master admin (Bearer). No expone el túnel. */
+export async function adminLoadLivePreview(assignmentId: string): Promise<{
+  ok: boolean;
+  status?: string;
+  hlsUrl?: string;
+  message?: string;
+  error?: string;
+}> {
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) {
+    return { ok: false, error: "Sin sesión de administrador" };
+  }
+  try {
+    const res = await fetch(
+      `/api/rivieracam/live?assignmentId=${encodeURIComponent(assignmentId)}`,
+      {
+        method: "GET",
+        credentials: "include",
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    const data = (await res.json()) as {
+      ok?: boolean;
+      status?: string;
+      hlsUrl?: string;
+      message?: string;
+      error?: string;
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          data.error === "unauthenticated"
+            ? "No autorizado para probar el directo"
+            : data.error || `HTTP ${res.status}`,
+      };
+    }
+    if (data.ok && data.status === "live" && data.hlsUrl) {
+      return { ok: true, status: "live", hlsUrl: data.hlsUrl };
+    }
+    return {
+      ok: false,
+      status: data.status || "offline",
+      message: data.message || "Directo no disponible",
+      error: data.message || data.error || "offline",
+    };
+  } catch {
+    return { ok: false, error: "No se pudo consultar el directo" };
+  }
 }
