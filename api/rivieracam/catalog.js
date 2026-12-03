@@ -72,21 +72,10 @@ async function detectAssociationGap(admin) {
       }${sample}, pero falta crear canchas y asociar cada cámara a una cancha.`;
     }
 
-    if (nCourts > 0 && nCams === 0) {
-      const sample = courts[0]?.name ? ` («${courts[0].name}»)` : "";
-      return `Hay ${nCourts} cancha${nCourts === 1 ? "" : "s"}${sample}, pero falta registrar cámaras físicas y asociarlas.`;
-    }
-
-    if (nCams > 0 && nCourts > 0 && nAsg === 0) {
-      return `Hay ${nCams} cámara${nCams === 1 ? "" : "s"} y ${nCourts} cancha${
-        nCourts === 1 ? "" : "s"
-      }, pero falta la asociación cámara ↔ cancha (asignación publicada).`;
-    }
-
-    if (nAsg > 0 && nPub === 0) {
-      return `Hay ${nAsg} asociación${
-        nAsg === 1 ? "" : "es"
-      } cámara ↔ cancha, pero ninguna está publicada para jugadores.`;
+    // Diagnósticos de hardware/asociación: solo para vacío real (sin canchas).
+    // Clubes con canchas activas ya aparecen en el catálogo aunque no tengan cámaras.
+    if (nCourts === 0 && nCams > 0) {
+      return null;
     }
 
     return null;

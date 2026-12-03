@@ -37,13 +37,71 @@
 }
 
 .rcam--app {
+  position: relative;
   display: block;
   padding: 0 0 2.75rem;
   max-width: none;
+  overflow-x: clip;
   background:
     radial-gradient(90% 70% at -5% 20%, rgba(255, 255, 255, 0.055), transparent 55%),
     radial-gradient(70% 50% at 105% 80%, rgba(255, 255, 255, 0.03), transparent 50%),
     var(--rcam-bg);
+}
+
+.rcam-padel-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.rcam-padel-bg__svg {
+  position: absolute;
+  top: 4%;
+  right: -8%;
+  width: min(78vw, 920px);
+  height: auto;
+  opacity: 0.95;
+}
+
+.rcam-padel-bg__court {
+  transform-origin: 60% 45%;
+}
+
+.rcam-padel-bg__shine {
+  animation: rcam-glass-shine 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@keyframes rcam-glass-shine {
+  0% {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(310px);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .rcam-padel-bg__svg {
+    top: 18%;
+    right: -28%;
+    width: 118vw;
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rcam-padel-bg__shine {
+    animation: none;
+    opacity: 0.35;
+    transform: translateX(180px);
+  }
 }
 
 .rcam__shell {
@@ -266,18 +324,25 @@
 }
 
 /* —— Directorio de clubes —— */
+.rcam-main {
+  position: relative;
+  z-index: 1;
+}
+
 .rcam-dir {
-  padding-top: 0.35rem;
+  padding-top: 0.55rem;
+  max-width: min(44rem, 100%);
 }
 
 .rcam-dir__title {
   margin: 0;
   font-family: var(--rcam-font-display);
-  font-size: clamp(1.55rem, 5.5vw, 2.15rem);
+  font-size: clamp(1.7rem, 5.8vw, 2.35rem);
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.1;
+  line-height: 1.08;
   color: #fff;
+  text-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   animation: rcam-title-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -293,144 +358,82 @@
 .rcam-club-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.85rem;
-  margin-top: 1.15rem;
+  gap: 0.75rem;
+  margin-top: 1.05rem;
 }
 
 .rcam-club-card {
   display: block;
   width: 100%;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(220, 226, 234, 0.14);
   border-radius: 16px;
-  background: var(--rcam-graphite);
+  background: linear-gradient(
+    115deg,
+    rgba(28, 28, 32, 0.92),
+    rgba(16, 16, 18, 0.88)
+  );
   color: inherit;
   font: inherit;
   text-align: left;
   overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(8px);
   transition: border-color 0.15s ease, transform 0.15s ease;
   animation: rcam-title-rise 560ms 50ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .rcam-club-card:hover {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(232, 236, 242, 0.32);
 }
 
 .rcam-club-card:active {
   transform: scale(0.99);
 }
 
-.rcam-club-card__media {
-  position: relative;
-  min-height: 11.5rem;
-  aspect-ratio: 16 / 9;
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.05), transparent 42%),
-    #141416;
-  overflow: hidden;
-}
-
-.rcam-club-card__media--photo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 45%;
-  filter: contrast(1.05) brightness(0.92);
-}
-
-.rcam-club-card__shade {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(
-      0deg,
-      rgba(0, 0, 0, 0.88) 0%,
-      rgba(0, 0, 0, 0.42) 42%,
-      rgba(0, 0, 0, 0.18) 100%
-    ),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 55%);
-  pointer-events: none;
-}
-
-.rcam-club-card__overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.28rem;
-  padding: 1rem 1rem 1.05rem;
-  pointer-events: none;
-}
-
-.rcam-club-card__overlay--logo {
-  position: relative;
-  padding: 0 1rem 1.05rem;
-}
-
-.rcam-club-card__media--logo {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: 10.5rem;
-  aspect-ratio: auto;
-  padding-top: 1.15rem;
-}
-
-.rcam-club-card__glow {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(80% 70% at 12% 30%, rgba(255, 255, 255, 0.08), transparent 55%),
-    radial-gradient(60% 50% at 88% 80%, rgba(255, 255, 255, 0.04), transparent 50%);
-  pointer-events: none;
+.rcam-club-card__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 5.1rem;
+  padding: 0.95rem 1rem;
 }
 
 .rcam-club-card__logo {
-  position: relative;
-  z-index: 1;
   display: block;
   width: auto;
-  max-width: 9.5rem;
-  height: 2.6rem;
-  margin: 0 1rem 0.85rem;
+  max-width: 6.5rem;
+  height: 2.35rem;
   object-fit: contain;
   object-position: left center;
 }
 
-.rcam-club-card__logo--on-photo {
-  height: 1.85rem;
-  max-width: 7.5rem;
-  margin: 0 0 0.45rem;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
-}
-
 .rcam-club-card__mark {
-  position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
-  width: 3rem;
-  height: 3rem;
-  margin: 0 1rem 0.85rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
   font-family: var(--rcam-font-display);
-  font-size: 1.35rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: #fff;
 }
 
+.rcam-club-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
 .rcam-club-card__name {
   font-family: var(--rcam-font-display);
-  font-size: clamp(1.2rem, 4.4vw, 1.55rem);
+  font-size: clamp(1.15rem, 4vw, 1.45rem);
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.12;
@@ -440,7 +443,35 @@
 .rcam-club-card__meta {
   font-size: 0.78rem;
   font-weight: 600;
-  color: rgba(245, 244, 240, 0.72);
+  color: rgba(220, 226, 234, 0.72);
+}
+
+.rcam-club-card__arrow {
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: rgba(232, 236, 242, 0.55);
+}
+
+.rcam-pending-court {
+  margin-top: 1.15rem;
+  padding: 1.15rem 1rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(17, 17, 19, 0.88);
+}
+
+.rcam-pending-court__title {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.4;
+  color: var(--rcam-text);
+}
+
+.rcam-pending-court__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.95rem;
 }
 
 .rcam-club-head {
@@ -459,6 +490,10 @@
   background: #121214;
   display: grid;
   place-items: center;
+}
+
+.rcam-club-head__media--brand {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.06), #121214);
 }
 
 .rcam-club-head__media img {
@@ -978,8 +1013,9 @@
     grid-template-columns: minmax(0, 28rem);
   }
 
-  .rcam-club-card__media {
-    min-height: 13rem;
+  .rcam-club-grid[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 44rem;
   }
 
   .rcam-club-head {

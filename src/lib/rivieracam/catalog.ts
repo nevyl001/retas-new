@@ -4,11 +4,11 @@
  * Desarrollo: demo solo si el API no entrega clubes.
  */
 import { enrichRivieraCamClubs } from "./clubVisuals";
+import { normalizePlayerCatalogClubs } from "./playerCatalogNormalize";
 import type {
   CoverageSegment,
   RivieraCamCatalogResult,
   RivieraCamClub,
-  RivieraCamCourt,
 } from "./types";
 import {
   RIVIERACAM_TIMELINE_END_MIN,
@@ -24,48 +24,7 @@ const PENDING_DAY: CoverageSegment[] = [
 ];
 
 function mapApiClubs(raw: unknown): RivieraCamClub[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((club) => {
-    const c = club as Record<string, unknown>;
-    const courtsRaw = Array.isArray(c.courts) ? c.courts : [];
-    const courts: RivieraCamCourt[] = courtsRaw.map((court) => {
-      const ct = court as Record<string, unknown>;
-      const cams = Array.isArray(ct.cameras) ? ct.cameras : [];
-      return {
-        id: String(ct.id),
-        name: String(ct.name || "Cancha"),
-        photoUrl: (ct.photoUrl as string) || null,
-        cameras: cams.map((cam) => {
-          const cm = cam as Record<string, unknown>;
-          return {
-            id: String(cm.id),
-            assignmentId: String(cm.assignmentId),
-            name: String(cm.name || "Cámara"),
-            angleLabel: (cm.angleLabel as string) || null,
-            isPrimary: Boolean(cm.isPrimary),
-            offersLive: Boolean(cm.offersLive),
-            offersDvr: Boolean(cm.offersDvr),
-          };
-        }),
-      };
-    });
-    const cameraCount = courts.reduce(
-      (sum, court) => sum + (court.cameras?.length || 0),
-      0
-    );
-    return {
-      id: String(c.id),
-      name: String(c.name || "Club"),
-      timeZone: String(c.timeZone || "America/Mexico_City"),
-      logoUrl: (c.logoUrl as string) || null,
-      photoUrl: (c.photoUrl as string) || null,
-      courtCount:
-        typeof c.courtCount === "number" ? c.courtCount : courts.length,
-      cameraCount:
-        typeof c.cameraCount === "number" ? c.cameraCount : cameraCount,
-      courts,
-    };
-  });
+  return normalizePlayerCatalogClubs(raw);
 }
 
 type CatalogApiPayload = {

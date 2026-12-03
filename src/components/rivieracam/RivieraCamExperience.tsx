@@ -4,6 +4,7 @@ import {
   loadRivieraCamCatalog,
   resolvePlayableVideoUrl,
 } from "../../lib/rivieracam/catalog";
+import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
 import type {
   CoverageSegment,
   RivieraCamClub,
@@ -57,131 +58,158 @@ function runViewTransition(update: () => void): void {
   update();
 }
 
-function formatClubCounts(club: RivieraCamClub): string {
-  const courts = club.courtCount ?? club.courts.length;
-  const cams =
-    club.cameraCount ??
-    club.courts.reduce((sum, c) => sum + (c.cameras?.length || 0), 0);
-  const courtLabel = courts === 1 ? "1 cancha" : `${courts} canchas`;
-  const camLabel = cams === 1 ? "1 cámara" : `${cams} cámaras`;
-  return `${courtLabel} · ${camLabel}`;
-}
-
-/** Pieza gráfica grafito — líneas de pista a gran escala. */
-function CourtGraphic() {
+/** Cancha reglamentaria en perspectiva — fondo ligero SVG/CSS. */
+function AnimatedPadelCourtBg() {
   return (
-    <div className="rcam-court-ph" aria-hidden="true">
-      <svg className="rcam-court-ph__svg" viewBox="70 28 260 150" fill="none">
+    <div className="rcam-padel-bg" aria-hidden="true">
+      <svg
+        className="rcam-padel-bg__svg"
+        viewBox="0 0 900 640"
+        preserveAspectRatio="xMaxYMid slice"
+      >
         <defs>
-          <pattern
-            id="rcamGrain"
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-          >
-            <circle cx="1" cy="1" r="0.55" fill="rgba(255,255,255,0.045)" />
-          </pattern>
+          <linearGradient id="rcamFloor" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#1c1c1f" />
+            <stop offset="55%" stopColor="#121214" />
+            <stop offset="100%" stopColor="#0a0a0b" />
+          </linearGradient>
+          <linearGradient id="rcamGlass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="rgba(210,216,224,0.16)" />
+            <stop offset="45%" stopColor="rgba(255,255,255,0.04)" />
+            <stop offset="100%" stopColor="rgba(160,168,180,0.08)" />
+          </linearGradient>
+          <linearGradient id="rcamShine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="rgba(255,255,255,0)" />
+            <stop offset="45%" stopColor="rgba(232,236,242,0.55)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+          </linearGradient>
+          <filter id="rcamSoft" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.2" />
+          </filter>
         </defs>
-        <rect x="70" y="28" width="260" height="150" fill="#161618" />
-        <rect x="70" y="28" width="260" height="150" fill="url(#rcamGrain)" />
-        <rect
-          x="18"
-          y="14"
-          width="364"
-          height="197"
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth="2.5"
+        <ellipse
+          className="rcam-padel-bg__glow"
+          cx="620"
+          cy="300"
+          rx="340"
+          ry="250"
+          fill="rgba(255,255,255,0.035)"
         />
-        <line
-          x1="18"
-          y1="112.5"
-          x2="382"
-          y2="112.5"
-          stroke="rgba(255,255,255,0.42)"
-          strokeWidth="3"
-        />
-        <line
-          x1="200"
-          y1="14"
-          x2="200"
-          y2="52"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
-        />
-        <line
-          x1="200"
-          y1="173"
-          x2="200"
-          y2="211"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
-        />
-        <rect
-          x="110"
-          y="40"
-          width="180"
-          height="48"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
-        />
-        <rect
-          x="110"
-          y="137"
-          width="180"
-          height="48"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
-        />
+        <g className="rcam-padel-bg__court" transform="translate(210 70)">
+          <path
+            d="M80 40 L560 70 L540 470 L40 410 Z"
+            fill="url(#rcamFloor)"
+            stroke="rgba(220,226,234,0.28)"
+            strokeWidth="3"
+          />
+          <path
+            d="M80 40 L560 70 L560 95 L80 65 Z"
+            fill="url(#rcamGlass)"
+            opacity="0.9"
+          />
+          <path
+            d="M560 70 L540 470 L560 470 L580 70 Z"
+            fill="url(#rcamGlass)"
+            opacity="0.55"
+          />
+          <path
+            d="M80 40 L40 410 L55 412 L95 42 Z"
+            fill="url(#rcamGlass)"
+            opacity="0.35"
+          />
+          <line
+            x1="300"
+            y1="55"
+            x2="280"
+            y2="440"
+            stroke="rgba(232,236,242,0.55)"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="145"
+            y1="150"
+            x2="470"
+            y2="175"
+            stroke="rgba(220,226,234,0.32)"
+            strokeWidth="2"
+          />
+          <line
+            x1="125"
+            y1="300"
+            x2="455"
+            y2="325"
+            stroke="rgba(220,226,234,0.32)"
+            strokeWidth="2"
+          />
+          <path
+            d="M210 150 L215 300 L390 318 L385 168 Z"
+            fill="none"
+            stroke="rgba(220,226,234,0.22)"
+            strokeWidth="1.8"
+          />
+          <ellipse
+            cx="290"
+            cy="430"
+            rx="170"
+            ry="18"
+            fill="rgba(255,255,255,0.035)"
+            filter="url(#rcamSoft)"
+          />
+          <rect
+            className="rcam-padel-bg__shine"
+            x="90"
+            y="42"
+            width="120"
+            height="8"
+            rx="4"
+            fill="url(#rcamShine)"
+          />
+        </g>
       </svg>
     </div>
   );
 }
 
-function ClubCardMedia({
-  club,
-  nameStyle,
-}: {
-  club: RivieraCamClub;
-  nameStyle?: React.CSSProperties;
-}) {
-  if (club.photoUrl) {
-    return (
-      <div className="rcam-club-card__media rcam-club-card__media--photo">
-        <img src={club.photoUrl} alt="" loading="eager" />
-        <div className="rcam-club-card__shade" aria-hidden="true" />
-        <div className="rcam-club-card__overlay">
-          {club.logoUrl ? (
-            <img
-              className="rcam-club-card__logo rcam-club-card__logo--on-photo"
-              src={club.logoUrl}
-              alt=""
-            />
-          ) : null}
-          <span className="rcam-club-card__name" style={nameStyle}>
-            {club.name}
-          </span>
-          <span className="rcam-club-card__meta">{formatClubCounts(club)}</span>
-        </div>
-      </div>
-    );
-  }
-
+/** Miniatura grafito para tarjetas de cancha. */
+function CourtGraphic() {
   return (
-    <div className="rcam-club-card__media rcam-club-card__media--logo">
-      <div className="rcam-club-card__glow" aria-hidden="true" />
-      {club.logoUrl ? (
-        <img className="rcam-club-card__logo" src={club.logoUrl} alt="" />
-      ) : (
-        <span className="rcam-club-card__mark" aria-hidden="true">
-          {club.name.slice(0, 1).toUpperCase()}
-        </span>
-      )}
-      <div className="rcam-club-card__overlay rcam-club-card__overlay--logo">
-        <span className="rcam-club-card__name" style={nameStyle}>
-          {club.name}
-        </span>
-        <span className="rcam-club-card__meta">{formatClubCounts(club)}</span>
-      </div>
+    <div className="rcam-court-ph" aria-hidden="true">
+      <svg className="rcam-court-ph__svg" viewBox="0 0 320 180" fill="none">
+        <rect width="320" height="180" fill="#161618" />
+        <rect
+          x="36"
+          y="22"
+          width="248"
+          height="136"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="2.5"
+        />
+        <line
+          x1="160"
+          y1="22"
+          x2="160"
+          y2="158"
+          stroke="rgba(255,255,255,0.42)"
+          strokeWidth="3"
+        />
+        <rect
+          x="70"
+          y="40"
+          width="180"
+          height="42"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="2"
+        />
+        <rect
+          x="70"
+          y="98"
+          width="180"
+          height="42"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="2"
+        />
+      </svg>
     </div>
   );
 }
@@ -220,6 +248,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const clubCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const loadCatalog = async () => {
     setCatalogUi({ phase: "loading" });
@@ -298,11 +327,21 @@ export const RivieraCamExperience: React.FC<Props> = ({
   };
 
   const changeClub = () => {
+    const restoreClubId = clubId;
     runViewTransition(() => {
       setView("clubs");
+      setCourtId(null);
+      setCameraAssignmentId(null);
       setPlayUrl(null);
-      // Conserva clubId/courtId/cámara para restaurar al reentrar.
+      // Conserva clubId para restaurar foco en la tarjeta del directorio.
     });
+    window.setTimeout(() => {
+      if (!restoreClubId) return;
+      const el = clubCardRefs.current[restoreClubId];
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, prefersReducedMotion() ? 0 : 320);
   };
 
   const openCourt = (court: RivieraCamCourt) => {
@@ -394,8 +433,13 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const vtClubMedia = clubId ? `rcam-club-media-${clubId}` : undefined;
   const vtClubName = clubId ? `rcam-club-name-${clubId}` : undefined;
 
+  const courtHasCameras = (court?.cameras?.length || 0) > 0;
+
   return (
     <div className="rcam rcam--app">
+      {view === "clubs" || catalogUi.phase !== "ready" ? (
+        <AnimatedPadelCourtBg />
+      ) : null}
       <header className="rcam-top rcam-top--sticky">
         <div className="rcam-top__brand">
           <img
@@ -460,25 +504,17 @@ export const RivieraCamExperience: React.FC<Props> = ({
         ) : null}
 
         {catalogUi.phase === "empty" ? (
-          <section className="rcam-empty" aria-live="polite">
+          <section className="rcam-empty rcam-empty--on-court" aria-live="polite">
             <h1 className="rcam-dir__title">Elige tu club</h1>
             <p className="rcam-empty__msg">
-              Aún no hay clubes con cámaras disponibles
+              Aún no hay clubes disponibles en Riviera Cam
             </p>
-            {catalogUi.associationGap ? (
-              <p className="rcam-empty__gap" role="status">
-                {catalogUi.associationGap}
-              </p>
-            ) : null}
           </section>
         ) : null}
 
         {catalogUi.phase === "ready" && view === "clubs" ? (
           <section className="rcam-dir" aria-label="Directorio de clubes">
             <h1 className="rcam-dir__title">Elige tu club</h1>
-            <p className="rcam-dir__lead">
-              Clubes con cámaras configuradas para consultar grabaciones.
-            </p>
             <div
               className="rcam-club-grid"
               data-count={String(Math.min(clubs.length, 3))}
@@ -488,24 +524,49 @@ export const RivieraCamExperience: React.FC<Props> = ({
                   key={c.id}
                   type="button"
                   className="rcam-club-card"
-                  aria-label={`${c.name}. ${formatClubCounts(c)}`}
+                  ref={(el) => {
+                    clubCardRefs.current[c.id] = el;
+                  }}
+                  aria-label={`${c.name}. ${formatClubCourtCount(c)}`}
                   onClick={() => enterClub(c)}
                 >
                   <div
+                    className="rcam-club-card__row"
                     style={
                       {
                         viewTransitionName: `rcam-club-media-${c.id}`,
                       } as React.CSSProperties
                     }
                   >
-                    <ClubCardMedia
-                      club={c}
-                      nameStyle={
-                        {
-                          viewTransitionName: `rcam-club-name-${c.id}`,
-                        } as React.CSSProperties
-                      }
-                    />
+                    {c.logoUrl ? (
+                      <img
+                        className="rcam-club-card__logo"
+                        src={c.logoUrl}
+                        alt=""
+                      />
+                    ) : (
+                      <span className="rcam-club-card__mark" aria-hidden="true">
+                        {c.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="rcam-club-card__copy">
+                      <span
+                        className="rcam-club-card__name"
+                        style={
+                          {
+                            viewTransitionName: `rcam-club-name-${c.id}`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        {c.name}
+                      </span>
+                      <span className="rcam-club-card__meta">
+                        {formatClubCourtCount(c)}
+                      </span>
+                    </div>
+                    <span className="rcam-club-card__arrow" aria-hidden="true">
+                      →
+                    </span>
                   </div>
                 </button>
               ))}
@@ -517,23 +578,23 @@ export const RivieraCamExperience: React.FC<Props> = ({
           <section className="rcam-courts" aria-label="Canchas del club">
             <div className="rcam-club-head">
               <div
-                className="rcam-club-head__media"
+                className="rcam-club-head__media rcam-club-head__media--brand"
                 style={
                   {
                     viewTransitionName: vtClubMedia,
                   } as React.CSSProperties
                 }
               >
-                {club.photoUrl ? (
-                  <img src={club.photoUrl} alt="" />
-                ) : club.logoUrl ? (
+                {club.logoUrl ? (
                   <img
                     className="rcam-club-head__logo"
                     src={club.logoUrl}
                     alt=""
                   />
                 ) : (
-                  <CourtGraphic />
+                  <span className="rcam-club-card__mark" aria-hidden="true">
+                    {club.name.slice(0, 1).toUpperCase()}
+                  </span>
                 )}
               </div>
               <div className="rcam-club-head__copy">
@@ -554,7 +615,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 >
                   Cambiar club
                 </button>
-                <p className="rcam-club-head__meta">{formatClubCounts(club)}</p>
+                <p className="rcam-club-head__meta">
+                  {formatClubCourtCount(club)}
+                </p>
               </div>
             </div>
 
@@ -597,10 +660,10 @@ export const RivieraCamExperience: React.FC<Props> = ({
                         <span className="rcam-court-card__name">{c.name}</span>
                         <span className="rcam-court-card__cams">
                           {camCount === 0
-                            ? "Sin cámaras"
+                            ? "Próximamente"
                             : camCount === 1
-                              ? "1 cámara"
-                              : `${camCount} cámaras`}
+                              ? "1 ángulo"
+                              : `${camCount} ángulos`}
                         </span>
                       </div>
                     </button>
@@ -638,6 +701,32 @@ export const RivieraCamExperience: React.FC<Props> = ({
               </div>
             </div>
 
+            {!courtHasCameras ? (
+              <div className="rcam-pending-court" role="status">
+                <p className="rcam-pending-court__title">
+                  Las grabaciones de esta cancha estarán disponibles próximamente
+                </p>
+                <div className="rcam-pending-court__actions">
+                  <button
+                    type="button"
+                    className="rcam__btn rcam__btn--primary"
+                    onClick={goBackToCourts}
+                  >
+                    Volver a canchas
+                  </button>
+                  <button
+                    type="button"
+                    className="rcam__btn"
+                    onClick={changeClub}
+                  >
+                    Cambiar club
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {courtHasCameras ? (
+              <>
             {courtCameras.length > 1 ? (
               <div className="rcam-dates" role="group" aria-label="Ángulo">
                 {courtCameras.map((cam) => (
@@ -827,6 +916,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 </p>
               ) : null}
             </div>
+              </>
+            ) : null}
           </section>
         ) : null}
 
