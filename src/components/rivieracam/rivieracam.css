@@ -1038,6 +1038,7 @@
 }
 
 .rcam-player__frame--video {
+  position: relative;
   padding: 0;
   overflow: hidden;
   place-content: unset;
@@ -1049,6 +1050,25 @@
   height: 100%;
   object-fit: contain;
   background: #000;
+}
+
+.rcam-live-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: rgba(8, 8, 10, 0.72);
+  text-align: center;
+}
+
+.rcam-live-overlay__msg {
+  margin: 0;
+  color: #f4f4f5;
+  font-size: 0.95rem;
+  line-height: 1.4;
 }
 
 .rcam-player__pending-title {

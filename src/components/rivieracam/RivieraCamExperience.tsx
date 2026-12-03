@@ -32,6 +32,7 @@ import {
   statusAtMinute,
 } from "../../lib/rivieracam/coverageUtils";
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
+import { RivieraCamLivePlayer } from "./RivieraCamLivePlayer";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
 
 type View = "clubs" | "courts" | "find" | "player" | "live";
@@ -1282,50 +1283,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
             {liveUi.phase === "live" ? (
               <>
                 <div className="rcam-player__stage rcam-player__stage--live">
-                  <div className="rcam-player__frame rcam-player__frame--video">
-                    {liveReceiving ? (
-                      <span className="rcam-live-badge" aria-live="polite">
-                        En vivo
-                      </span>
-                    ) : null}
-                    <video
-                      ref={liveVideoRef}
-                      className="rcam-player__video"
-                      src={liveUi.hlsUrl}
-                      controls={false}
-                      playsInline
-                      autoPlay
-                      muted={false}
-                      preload="auto"
-                      onPlaying={() => setLiveReceiving(true)}
-                      onWaiting={() => {
-                        setLiveReceiving(false);
-                        if (
-                          recordMode === "recording" ||
-                          recordMode === "interval" ||
-                          recordMode === "preview"
-                        ) {
-                          setSignalCutDuringMark(true);
-                        }
-                      }}
-                      onPause={() => setLiveReceiving(false)}
-                      onError={() => {
-                        setLiveReceiving(false);
-                        if (
-                          recordMode === "recording" ||
-                          recordMode === "interval" ||
-                          recordMode === "preview"
-                        ) {
-                          setSignalCutDuringMark(true);
-                        }
-                        setLiveUi({
-                          phase: "blocked",
-                          message: "Reconectando…",
-                          maxClipSec: liveUi.maxClipSec,
-                        });
-                      }}
-                    />
-                  </div>
+                  <RivieraCamLivePlayer
+                    ref={liveVideoRef}
+                    hlsUrl={liveUi.hlsUrl}
+                    onReceivingChange={setLiveReceiving}
+                    onSignalCut={() => {
+                      if (
+                        recordMode === "recording" ||
+                        recordMode === "interval" ||
+                        recordMode === "preview"
+                      ) {
+                        setSignalCutDuringMark(true);
+                      }
+                    }}
+                  />
                 </div>
 
                 <p className="rcam-status-line" role="status">

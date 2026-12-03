@@ -82,21 +82,32 @@ async function proxyHlsFile(originBase, file, assignmentId, res) {
     });
     return;
   }
-  const ct =
-    upstreamRes.headers.get("content-type") ||
-    (safe.endsWith(".m3u8")
-      ? "application/vnd.apple.mpegurl"
-      : "video/mp2t");
   let body = Buffer.from(await upstreamRes.arrayBuffer());
+  // Forzar tipos reales de HLS (el túnel a veces manda text/html/octet-stream).
+  let ct = "application/octet-stream";
   if (safe.endsWith(".m3u8")) {
-    body = Buffer.from(
-      rewritePlaylist(body.toString("utf8"), assignmentId),
-      "utf8"
-    );
+    const text = body.toString("utf8");
+    if (!/^\s*#EXTM3U/m.test(text)) {
+      json(res, 502, { ok: false, error: "upstream_not_hls" });
+      return;
+    }
+    body = Buffer.from(rewritePlaylist(text, assignmentId), "utf8");
+    ct = "application/vnd.apple.mpegurl";
+  } else if (safe.endsWith(".ts") || safe.endsWith(".m4s")) {
+    if (body.length < 188 || body[0] !== 0x47) {
+      // No exigir sync byte estricto en todos los paquetes; sí rechazar HTML.
+      const head = body.slice(0, 64).toString("utf8").toLowerCase();
+      if (head.includes("<!doctype") || head.includes("<html")) {
+        json(res, 502, { ok: false, error: "upstream_not_segment" });
+        return;
+      }
+    }
+    ct = safe.endsWith(".m4s") ? "video/iso.segment" : "video/mp2t";
   }
   res.statusCode = 200;
   res.setHeader("Content-Type", ct);
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
   res.end(body);
 }
 
