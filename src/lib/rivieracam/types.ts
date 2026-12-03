@@ -52,7 +52,17 @@ export type CoverageSegment = {
   /** URL reproducible si el DVR (o un demo autorizado) la entrega. */
   videoUrl?: string | null;
   assignmentId?: string | null;
+  jobId?: string | null;
 };
+
+/** Estado de preparación del clip (conector). */
+export type PlaybackPrepStatus =
+  | "ready"
+  | "searching"
+  | "preparing"
+  | "gap"
+  | "connector_offline"
+  | "pending";
 
 export const RIVIERACAM_TIMELINE_START_MIN = 7 * 60;
 export const RIVIERACAM_TIMELINE_END_MIN = 23 * 60;

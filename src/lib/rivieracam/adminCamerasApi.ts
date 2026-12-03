@@ -15,7 +15,7 @@ export type RivieraCamAdminCameraRow = {
   cameraId: string;
   name: string;
   angleLabel: string | null;
-  sourceKind: "https_playback" | "pending_connector" | string;
+  sourceKind: "https_playback" | "pending_connector" | "club_connector" | string;
   sourceRef: string | null;
   hasPlaybackUrl: boolean;
   offersLive: boolean;
@@ -144,13 +144,128 @@ export async function adminUpsertCourt(input: {
   };
 }
 
+export type RivieraCamAdminConnector = {
+  id: string;
+  clubId: string;
+  name: string;
+  tokenPrefix: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+  online: boolean;
+  meta: {
+    aliases?: string[];
+    recorderAlias?: string;
+    channels?: Array<{ index: number; name: string }>;
+  };
+};
+
+export function buildClubConnectorSourceRef(input: {
+  connectorId: string;
+  alias: string;
+  channel: number;
+}): string {
+  return `connector:${input.connectorId}|alias:${input.alias}|ch:${input.channel}`;
+}
+
+export function parseClubConnectorSourceRef(sourceRef: string | null | undefined): {
+  connectorId: string | null;
+  alias: string | null;
+  channel: number;
+} {
+  const out = { connectorId: null as string | null, alias: null as string | null, channel: 0 };
+  for (const part of String(sourceRef || "").split("|")) {
+    const [k, ...rest] = part.split(":");
+    const v = rest.join(":");
+    if (k === "connector") out.connectorId = v;
+    if (k === "alias") out.alias = v;
+    if (k === "ch") out.channel = Number(v) || 0;
+  }
+  return out;
+}
+
+export async function adminListConnectors(
+  clubId: string
+): Promise<RivieraCamAdminConnector[]> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_list_connectors", {
+    p_club_id: clubId,
+  });
+  if (error) throw new Error(error.message || "No se pudieron cargar conectores");
+  return asArray<Record<string, unknown>>(data).map((c) => ({
+    id: String(c.id),
+    clubId: String(c.clubId),
+    name: String(c.name || "Puente"),
+    tokenPrefix: String(c.tokenPrefix || ""),
+    lastSeenAt: (c.lastSeenAt as string) || null,
+    revokedAt: (c.revokedAt as string) || null,
+    online: Boolean(c.online),
+    meta: (c.meta as RivieraCamAdminConnector["meta"]) || {},
+  }));
+}
+
+export async function adminIssueConnector(input: {
+  clubId: string;
+  name?: string;
+}): Promise<{
+  ok: boolean;
+  connectorId?: string;
+  token?: string;
+  tokenPrefix?: string;
+  error?: string;
+}> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_issue_connector", {
+    p_club_id: input.clubId,
+    p_name: input.name || "Puente del club",
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = data as {
+    ok?: boolean;
+    connectorId?: string;
+    token?: string;
+    tokenPrefix?: string;
+    error?: string;
+  };
+  return {
+    ok: row?.ok === true,
+    connectorId: row?.connectorId,
+    token: row?.token,
+    tokenPrefix: row?.tokenPrefix,
+    error: row?.error,
+  };
+}
+
+export async function adminRevokeConnector(
+  connectorId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_revoke_connector", {
+    p_connector_id: connectorId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = data as { ok?: boolean; error?: string };
+  return { ok: row?.ok === true, error: row?.error };
+}
+
+export async function adminEnqueueTestClip(input: {
+  assignmentId: string;
+  startAt: string;
+  endAt: string;
+}): Promise<{ ok: boolean; jobId?: string; error?: string }> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_enqueue_test_clip", {
+    p_assignment_id: input.assignmentId,
+    p_start_at: input.startAt,
+    p_end_at: input.endAt,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = data as { ok?: boolean; jobId?: string; error?: string };
+  return { ok: row?.ok === true, jobId: row?.jobId, error: row?.error };
+}
+
 export async function adminLinkCamera(input: {
   clubId: string;
   courtId: string;
   name: string;
   angleLabel?: string;
   isPrimary?: boolean;
-  sourceKind: "https_playback" | "pending_connector";
+  sourceKind: "https_playback" | "pending_connector" | "club_connector";
   sourceRef?: string;
   playbackUrl?: string;
   offersLive?: boolean;
@@ -185,7 +300,7 @@ export async function adminLinkCamera(input: {
 
 export async function adminUpdateCameraSource(input: {
   assignmentId: string;
-  sourceKind: "https_playback" | "pending_connector";
+  sourceKind: "https_playback" | "pending_connector" | "club_connector";
   sourceRef?: string;
   playbackUrl?: string;
   offersLive?: boolean;

@@ -3,17 +3,22 @@ import { TablerIcon } from "../ui/TablerIcon";
 import {
   adminConfirmAndPublish,
   adminDeactivateAssignment,
+  adminEnqueueTestClip,
   adminGetPreview,
+  adminIssueConnector,
   adminLinkCamera,
   adminListCamClubs,
+  adminListConnectors,
   adminListCourtRows,
   adminReassignCamera,
   adminSetClubLogo,
   adminSetSignalState,
   adminUpdateCameraSource,
   adminUpsertCourt,
+  buildClubConnectorSourceRef,
   type RivieraCamAdminCameraRow,
   type RivieraCamAdminClub,
+  type RivieraCamAdminConnector,
   type RivieraCamAdminCourtRow,
 } from "../../lib/rivieracam/adminCamerasApi";
 import { resolveOfficialClubLogoUrl } from "../../lib/rivieracam/clubVisuals";
@@ -81,12 +86,23 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const [angleLabel, setAngleLabel] = useState("");
   const [isPrimary, setIsPrimary] = useState(true);
   const [sourceKind, setSourceKind] = useState<
-    "https_playback" | "pending_connector"
-  >("https_playback");
+    "https_playback" | "pending_connector" | "club_connector"
+  >("club_connector");
   const [sourceRef, setSourceRef] = useState("");
   const [playbackUrl, setPlaybackUrl] = useState("");
   const [offersLive, setOffersLive] = useState(false);
   const [offersDvr, setOffersDvr] = useState(true);
+  const [connectors, setConnectors] = useState<RivieraCamAdminConnector[]>([]);
+  const [selectedConnectorId, setSelectedConnectorId] = useState("");
+  const [recorderAlias, setRecorderAlias] = useState("riviera-nev");
+  const [channelIndex, setChannelIndex] = useState(0);
+  const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [bridgeChecks, setBridgeChecks] = useState<{
+    lastSeen: boolean;
+    recorder: boolean;
+    recordings: boolean;
+    clip: boolean;
+  }>({ lastSeen: false, recorder: false, recordings: false, clip: false });
   const [confirmVisual, setConfirmVisual] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewMeta, setPreviewMeta] = useState<{
@@ -163,6 +179,16 @@ export const AdminRivieraCamPanel: React.FC = () => {
         setError(e instanceof Error ? e.message : "Error al cargar canchas")
       )
       .finally(() => setBusy(false));
+    void adminListConnectors(clubId)
+      .then((rows) => {
+        setConnectors(rows.filter((c) => !c.revokedAt));
+        setSelectedConnectorId((prev) =>
+          prev && rows.some((r) => r.id === prev && !r.revokedAt)
+            ? prev
+            : rows.find((r) => !r.revokedAt)?.id || ""
+        );
+      })
+      .catch(() => setConnectors([]));
   }, [clubId, loadCourts]);
 
   useEffect(() => {
@@ -348,14 +374,33 @@ export const AdminRivieraCamPanel: React.FC = () => {
     setBusy(true);
     setError("");
     try {
+      let nextRef = sourceRef || undefined;
+      let nextOffersDvr = offersDvr;
+      let nextOffersLive = offersLive;
+      if (sourceKind === "club_connector") {
+        if (!selectedConnectorId || !recorderAlias.trim()) {
+          setError("Selecciona conector y grabador");
+          return;
+        }
+        nextRef = buildClubConnectorSourceRef({
+          connectorId: selectedConnectorId,
+          alias: recorderAlias.trim(),
+          channel: channelIndex,
+        });
+        setSourceRef(nextRef);
+        nextOffersDvr = true;
+        nextOffersLive = false;
+        setOffersDvr(true);
+        setOffersLive(false);
+      }
       const res = await adminUpdateCameraSource({
         assignmentId: wizardAssignmentId,
         sourceKind,
-        sourceRef: sourceRef || undefined,
+        sourceRef: nextRef,
         playbackUrl:
           sourceKind === "https_playback" ? playbackUrl : undefined,
-        offersLive,
-        offersDvr,
+        offersLive: nextOffersLive,
+        offersDvr: nextOffersDvr,
       });
       if (!res.ok) {
         setError(res.error || "No se pudo guardar la fuente");
@@ -363,6 +408,13 @@ export const AdminRivieraCamPanel: React.FC = () => {
       }
       setConfirmVisual(false);
       setWizardStep("prueba");
+      const conn = connectors.find((c) => c.id === selectedConnectorId);
+      setBridgeChecks({
+        lastSeen: Boolean(conn?.online),
+        recorder: Boolean(conn?.meta?.aliases?.includes(recorderAlias) || conn?.online),
+        recordings: false,
+        clip: false,
+      });
       const preview = await adminGetPreview(wizardAssignmentId);
       if (preview.ok) {
         setPreviewUrl(preview.playbackUrl || null);
@@ -372,8 +424,61 @@ export const AdminRivieraCamPanel: React.FC = () => {
           cameraName: preview.cameraName || "",
           angleLabel: preview.angleLabel || null,
         });
+        if (preview.playbackUrl) {
+          setBridgeChecks((b) => ({ ...b, clip: true, recordings: true }));
+        }
       }
       await loadCourts(clubId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onIssueConnector = async () => {
+    if (!clubId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await adminIssueConnector({
+        clubId,
+        name: `Puente ${selectedClub?.name || "club"}`,
+      });
+      if (!res.ok || !res.token) {
+        setError(res.error || "No se pudo emitir el token del puente");
+        return;
+      }
+      setIssuedToken(res.token);
+      setNotice(
+        "Token emitido una sola vez. Guárdalo en el Mac del club (config del conector)."
+      );
+      const rows = await adminListConnectors(clubId);
+      setConnectors(rows.filter((c) => !c.revokedAt));
+      if (res.connectorId) setSelectedConnectorId(res.connectorId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onEnqueueTestClip = async () => {
+    if (!wizardAssignmentId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const end = new Date();
+      const start = new Date(end.getTime() - 60 * 1000);
+      const res = await adminEnqueueTestClip({
+        assignmentId: wizardAssignmentId,
+        startAt: start.toISOString(),
+        endAt: end.toISOString(),
+      });
+      if (!res.ok) {
+        setError(res.error || "No se pudo encolar el clip de prueba");
+        return;
+      }
+      setBridgeChecks((b) => ({ ...b, recordings: true }));
+      setNotice(
+        `Clip de prueba encolado (${res.jobId}). El puente debe estar en start para preparar el video.`
+      );
     } finally {
       setBusy(false);
     }
@@ -921,31 +1026,107 @@ export const AdminRivieraCamPanel: React.FC = () => {
 
             {wizardStep === "fuente" ? (
               <div className="admin-rcam__form">
-                <p className="admin-rcam__muted">
-                  No hay NVR/proveedor cloud conectado en la plataforma. Usa una
-                  URL HTTPS de reproducción de prueba, o guarda como pendiente
-                  para el técnico. Una IP privada o RTSP sola no habilita la web.
-                </p>
                 <label className="admin-rcam__field">
                   <span>Tipo de fuente</span>
                   <select
                     value={sourceKind}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const v = e.target.value;
                       setSourceKind(
-                        e.target.value === "https_playback"
+                        v === "https_playback"
                           ? "https_playback"
-                          : "pending_connector"
-                      )
-                    }
+                          : v === "club_connector"
+                            ? "club_connector"
+                            : "pending_connector"
+                      );
+                    }}
                   >
+                    <option value="club_connector">
+                      Conector del club (Reolink / NVR local)
+                    </option>
                     <option value="https_playback">
                       URL HTTPS de reproducción
                     </option>
                     <option value="pending_connector">
-                      Guardar como pendiente (falta conector)
+                      Guardar como pendiente
                     </option>
                   </select>
                 </label>
+
+                {sourceKind === "club_connector" ? (
+                  <>
+                    <div className="admin-rcam__logo-actions">
+                      <button
+                        type="button"
+                        className="admin-cc__btn admin-cc__btn--sm"
+                        onClick={() => void onIssueConnector()}
+                        disabled={busy || !clubId}
+                      >
+                        Emitir credencial del puente
+                      </button>
+                    </div>
+                    {issuedToken ? (
+                      <p className="admin-rcam__notice" role="status">
+                        Token (una vez): <code>{issuedToken}</code>
+                      </p>
+                    ) : null}
+                    <label className="admin-rcam__field">
+                      <span>Conector autorizado</span>
+                      <select
+                        value={selectedConnectorId}
+                        onChange={(e) => setSelectedConnectorId(e.target.value)}
+                      >
+                        <option value="">— Selecciona —</option>
+                        {connectors.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} · {c.online ? "en línea" : "sin señal"} ·{" "}
+                            {c.tokenPrefix}…
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="admin-rcam__field">
+                      <span>Grabador (alias local reolink-cli)</span>
+                      <select
+                        value={recorderAlias}
+                        onChange={(e) => setRecorderAlias(e.target.value)}
+                      >
+                        {Array.from(
+                          new Set([
+                            "riviera-nev",
+                            ...(connectors.find((c) => c.id === selectedConnectorId)
+                              ?.meta?.aliases || []),
+                          ])
+                        ).map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="admin-rcam__field">
+                      <span>Canal (índice CLI)</span>
+                      <select
+                        value={String(channelIndex)}
+                        onChange={(e) => setChannelIndex(Number(e.target.value))}
+                      >
+                        {(
+                          connectors.find((c) => c.id === selectedConnectorId)?.meta
+                            ?.channels || [{ index: 0, name: "Canal 0" }]
+                        ).map((ch) => (
+                          <option key={ch.index} value={String(ch.index)}>
+                            {ch.name} (CLI {ch.index})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="admin-rcam__muted">
+                      source_ref se guarda como connector:…|alias:…|ch:… scoped al
+                      club. Dos clubes pueden tener «Cancha 1» y canal 0.
+                    </p>
+                  </>
+                ) : null}
+
                 {sourceKind === "https_playback" ? (
                   <label className="admin-rcam__field">
                     <span>URL HTTPS</span>
@@ -955,37 +1136,35 @@ export const AdminRivieraCamPanel: React.FC = () => {
                       placeholder="https://…"
                     />
                   </label>
-                ) : (
+                ) : null}
+
+                {sourceKind === "pending_connector" ? (
                   <p className="admin-rcam__muted">
-                    El técnico debe entregar un stream HTTPS o instalar el
-                    conector del grabador. Hasta entonces la cámara no se
-                    publica al jugador.
+                    Queda pendiente hasta configurar el puente o una URL HTTPS.
                   </p>
-                )}
-                <label className="admin-rcam__field">
-                  <span>Identificador de canal (opcional)</span>
-                  <input
-                    value={sourceRef}
-                    onChange={(e) => setSourceRef(e.target.value)}
-                    placeholder="canal-1"
-                  />
-                </label>
-                <label className="admin-rcam__check">
-                  <input
-                    type="checkbox"
-                    checked={offersLive}
-                    onChange={(e) => setOffersLive(e.target.checked)}
-                  />
-                  Ofrece señal en vivo
-                </label>
-                <label className="admin-rcam__check">
-                  <input
-                    type="checkbox"
-                    checked={offersDvr}
-                    onChange={(e) => setOffersDvr(e.target.checked)}
-                  />
-                  Ofrece historial / DVR
-                </label>
+                ) : null}
+
+                {sourceKind !== "club_connector" ? (
+                  <>
+                    <label className="admin-rcam__check">
+                      <input
+                        type="checkbox"
+                        checked={offersLive}
+                        onChange={(e) => setOffersLive(e.target.checked)}
+                      />
+                      Ofrece señal en vivo
+                    </label>
+                    <label className="admin-rcam__check">
+                      <input
+                        type="checkbox"
+                        checked={offersDvr}
+                        onChange={(e) => setOffersDvr(e.target.checked)}
+                      />
+                      Ofrece historial / DVR
+                    </label>
+                  </>
+                ) : null}
+
                 <div className="admin-rcam__modal-actions">
                   <button
                     type="button"
@@ -1000,7 +1179,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     onClick={() => void onWizardSaveSource()}
                     disabled={
                       busy ||
-                      (sourceKind === "https_playback" && !playbackUrl.trim())
+                      (sourceKind === "https_playback" && !playbackUrl.trim()) ||
+                      (sourceKind === "club_connector" &&
+                        (!selectedConnectorId || !recorderAlias.trim()))
                     }
                   >
                     Continuar a prueba
@@ -1011,6 +1192,26 @@ export const AdminRivieraCamPanel: React.FC = () => {
 
             {wizardStep === "prueba" ? (
               <div className="admin-rcam__form">
+                {sourceKind === "club_connector" ? (
+                  <ul className="admin-rcam__muted" style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                    <li>
+                      Última comunicación con el puente:{" "}
+                      {bridgeChecks.lastSeen ? "OK" : "pendiente"}
+                    </li>
+                    <li>
+                      Grabador accesible:{" "}
+                      {bridgeChecks.recorder ? "OK" : "pendiente"}
+                    </li>
+                    <li>
+                      Grabaciones encontradas:{" "}
+                      {bridgeChecks.recordings ? "OK" : "pendiente"}
+                    </li>
+                    <li>
+                      Clip de prueba reproducible:{" "}
+                      {bridgeChecks.clip ? "OK" : "pendiente"}
+                    </li>
+                  </ul>
+                ) : null}
                 <div className="admin-rcam__preview">
                   <div className="admin-rcam__preview-meta">
                     <strong>{previewMeta?.clubName}</strong>
@@ -1031,19 +1232,34 @@ export const AdminRivieraCamPanel: React.FC = () => {
                       controls
                       playsInline
                       preload="metadata"
+                      onLoadedData={() =>
+                        setBridgeChecks((b) => ({ ...b, clip: true }))
+                      }
                     />
                   ) : (
                     <div className="admin-rcam__preview-empty">
-                      Falta configurar — sin URL HTTPS reproducible
+                      {sourceKind === "club_connector"
+                        ? "Encola un clip de prueba; el puente lo preparará"
+                        : "Falta configurar — sin URL HTTPS reproducible"}
                     </div>
                   )}
                 </div>
                 <div className="admin-rcam__signal-actions">
+                  {sourceKind === "club_connector" ? (
+                    <button
+                      type="button"
+                      className="admin-cc__btn admin-cc__btn--sm"
+                      onClick={() => void onEnqueueTestClip()}
+                      disabled={busy}
+                    >
+                      Encolar clip de prueba (60 s)
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="admin-cc__btn admin-cc__btn--sm"
                     onClick={() => void onMarkSignal("ok")}
-                    disabled={busy || !previewUrl}
+                    disabled={busy || (sourceKind !== "club_connector" && !previewUrl)}
                   >
                     Se recibió video
                   </button>
@@ -1061,7 +1277,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     onClick={() => void onMarkSignal("needs_config")}
                     disabled={busy}
                   >
-                    Falta configurar
+                    Guardar sin completar
                   </button>
                 </div>
                 <label className="admin-rcam__check">
@@ -1069,9 +1285,12 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     type="checkbox"
                     checked={confirmVisual}
                     onChange={(e) => setConfirmVisual(e.target.checked)}
-                    disabled={!previewUrl}
+                    disabled={
+                      (sourceKind === "https_playback" && !previewUrl) ||
+                      (sourceKind === "club_connector" && !bridgeChecks.clip)
+                    }
                   />
-                  Confirmo que la imagen corresponde a esta cancha
+                  Confirmo que el video corresponde a esta cancha (revisión física)
                 </label>
                 <div className="admin-rcam__modal-actions">
                   <button
@@ -1085,9 +1304,13 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     type="button"
                     className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
                     onClick={() => void onPublish()}
-                    disabled={busy || !confirmVisual}
+                    disabled={
+                      busy ||
+                      !confirmVisual ||
+                      (sourceKind === "club_connector" && !bridgeChecks.clip)
+                    }
                   >
-                    Publicar en Riviera Cam
+                    Publicar grabaciones en Riviera Cam
                   </button>
                 </div>
               </div>

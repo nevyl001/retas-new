@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  loadCoverageForCourt,
+  loadCoverageDetail,
   loadRivieraCamCatalog,
+  requestPlaybackAt,
   resolvePlayableVideoUrl,
 } from "../../lib/rivieracam/catalog";
+import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
 import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
 import type {
   CoverageSegment,
+  PlaybackPrepStatus,
   RivieraCamClub,
   RivieraCamCourt,
 } from "../../lib/rivieracam/types";
@@ -117,6 +120,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
     null
   );
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
+  const [coverageStatus, setCoverageStatus] =
+    useState<PlaybackPrepStatus>("pending");
+  const [prepMessage, setPrepMessage] = useState<string | null>(null);
   const [playUrl, setPlayUrl] = useState<string | null>(null);
 
   const clubs = useMemo(
@@ -138,6 +144,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const clubCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const prepPollRef = useRef<number | null>(null);
+  const prepAttemptsRef = useRef(0);
 
   const loadCatalog = async () => {
     setCatalogUi({ phase: "loading" });
@@ -178,6 +186,15 @@ export const RivieraCamExperience: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (prepPollRef.current != null) {
+        window.clearTimeout(prepPollRef.current);
+        prepPollRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
       if (menuRef.current && !menuRef.current.contains(t)) {
@@ -192,11 +209,19 @@ export const RivieraCamExperience: React.FC<Props> = ({
     let cancelled = false;
     if (!courtId || view === "clubs" || view === "courts") {
       setCoverage([]);
+      setCoverageStatus("pending");
       return;
     }
     (async () => {
-      const segs = await loadCoverageForCourt(courtId, cameraAssignmentId);
-      if (!cancelled) setCoverage(segs);
+      const detail = await loadCoverageDetail(
+        courtId,
+        cameraAssignmentId,
+        selectedDate
+      );
+      if (!cancelled) {
+        setCoverage(detail.segments);
+        setCoverageStatus(detail.status);
+      }
     })();
     return () => {
       cancelled = true;
@@ -285,12 +310,45 @@ export const RivieraCamExperience: React.FC<Props> = ({
     setSelectedMin(clampTimelineMin(mins));
   };
 
-  const openRecording = () => {
-    if (!playableUrl) return;
-    runViewTransition(() => {
-      setPlayUrl(playableUrl);
-      setView("player");
-    });
+  const openRecording = async () => {
+    if (!cameraAssignmentId) return;
+    setPrepMessage("Buscando grabación");
+    const atIso = civilDateAndMinutesToUtcIso(
+      selectedDate,
+      clampTimelineMin(selectedMin),
+      timeZone
+    );
+    const result = await requestPlaybackAt(cameraAssignmentId, atIso);
+    if (result.status === "ready") {
+      prepAttemptsRef.current = 0;
+      setPrepMessage(null);
+      runViewTransition(() => {
+        setPlayUrl(result.playbackUrl);
+        setView("player");
+      });
+      return;
+    }
+    setPrepMessage(result.message);
+    setCoverageStatus(
+      result.status === "error" ? "gap" : (result.status as PlaybackPrepStatus)
+    );
+    if (
+      (result.status === "searching" || result.status === "preparing") &&
+      prepAttemptsRef.current < 30
+    ) {
+      prepAttemptsRef.current += 1;
+      if (prepPollRef.current != null) {
+        window.clearTimeout(prepPollRef.current);
+      }
+      prepPollRef.current = window.setTimeout(() => {
+        void openRecording();
+      }, 4000);
+    } else if (
+      result.status === "searching" ||
+      result.status === "preparing"
+    ) {
+      setPrepMessage("Preparación en curso — vuelve a intentar en un momento");
+    }
   };
 
   const timelineSpan =
@@ -760,21 +818,49 @@ export const RivieraCamExperience: React.FC<Props> = ({
             </div>
 
             <div className="rcam-cta">
-              {playableUrl ? (
+              {prepMessage ? (
+                <p className="rcam-cta__msg" role="status">
+                  {prepMessage}
+                </p>
+              ) : null}
+              {coverageStatus === "connector_offline" ? (
+                <p className="rcam-cta__msg" role="status">
+                  Equipo del club desconectado
+                </p>
+              ) : null}
+              {coverageStatus === "searching" ||
+              coverageStatus === "preparing" ? (
+                <p className="rcam-cta__msg" role="status">
+                  {coverageStatus === "searching"
+                    ? "Buscando grabación"
+                    : "Preparando video"}
+                </p>
+              ) : null}
+              {(playableUrl ||
+                (cameraAssignmentId &&
+                  selectedCamera?.offersDvr &&
+                  coverageStatus !== "gap" &&
+                  coverageStatus !== "connector_offline")) &&
+              status.kind !== "gap" ? (
                 <button
                   type="button"
                   className="rcam__btn rcam__btn--primary"
-                  onClick={openRecording}
+                  onClick={() => void openRecording()}
+                  disabled={
+                    coverageStatus === "searching" ||
+                    coverageStatus === "preparing"
+                  }
                 >
                   Ver grabación
                 </button>
               ) : null}
-              {status.kind === "gap" ? (
+              {status.kind === "gap" || coverageStatus === "gap" ? (
                 <>
                   <p className="rcam-cta__msg" role="status">
-                    Sin grabación a esta hora
+                    Sin grabación en este horario
                   </p>
-                  {status.nextRecordedStartMin != null ? (
+                  {status.kind === "gap" &&
+                  status.nextRecordedStartMin != null ? (
                     <button
                       type="button"
                       className="rcam__btn rcam__btn--primary"
@@ -787,7 +873,10 @@ export const RivieraCamExperience: React.FC<Props> = ({
                   ) : null}
                 </>
               ) : null}
-              {!playableUrl && status.kind !== "gap" ? (
+              {!playableUrl &&
+              !cameraAssignmentId &&
+              status.kind !== "gap" &&
+              coverageStatus !== "gap" ? (
                 <p className="rcam-cta__msg" role="status">
                   {selectedCamera?.offersLive && !selectedCamera?.offersDvr
                     ? "Solo señal en vivo"

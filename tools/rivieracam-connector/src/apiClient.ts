@@ -1,0 +1,118 @@
+import type { ConnectorConfig } from "./config";
+
+async function req(
+  cfg: ConnectorConfig,
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const res = await fetch(`${cfg.apiBase}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+  let json: Record<string, unknown> = {};
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    json = {};
+  }
+  return { status: res.status, json };
+}
+
+export async function heartbeat(
+  cfg: ConnectorConfig,
+  meta: Record<string, unknown>
+): Promise<boolean> {
+  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/heartbeat", {
+    connectorId: cfg.connectorId,
+    clubId: cfg.clubId,
+    meta,
+  });
+  return status === 200 && json.ok === true;
+}
+
+export type RemoteJob = {
+  id: string;
+  assignmentId: string;
+  startAt: string;
+  endAt: string;
+  sourceRef: string | null;
+  localFrom: string;
+  localTo: string;
+  channel: number;
+  recorderAlias: string;
+};
+
+export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
+  const { status, json } = await req(
+    cfg,
+    "GET",
+    `/api/rivieracam/connector/jobs?clubId=${encodeURIComponent(cfg.clubId)}`
+  );
+  if (status !== 200 || json.ok !== true) return [];
+  return Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
+}
+
+export async function claimJob(
+  cfg: ConnectorConfig,
+  jobId: string
+): Promise<boolean> {
+  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/jobs-claim", {
+    jobId,
+    connectorId: cfg.connectorId,
+  });
+  return status === 200 && json.ok === true;
+}
+
+export async function getUploadUrl(
+  cfg: ConnectorConfig,
+  jobId: string
+): Promise<{ uploadUrl: string; storagePath: string } | null> {
+  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/upload-url", {
+    jobId,
+    connectorId: cfg.connectorId,
+  });
+  if (status !== 200 || json.ok !== true) return null;
+  const uploadUrl = String(json.uploadUrl || "");
+  const storagePath = String(json.storagePath || "");
+  if (!uploadUrl || !storagePath) return null;
+  return { uploadUrl, storagePath };
+}
+
+export async function completeJob(
+  cfg: ConnectorConfig,
+  input: {
+    jobId: string;
+    storagePath: string;
+    durationMs?: number;
+    byteSize?: number;
+    sha256?: string;
+  }
+): Promise<boolean> {
+  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/jobs-complete", {
+    ...input,
+    connectorId: cfg.connectorId,
+    ok: true,
+  });
+  return status === 200 && json.ok === true;
+}
+
+export async function failJob(
+  cfg: ConnectorConfig,
+  jobId: string,
+  errorCode: string,
+  errorMessage?: string
+): Promise<void> {
+  await req(cfg, "POST", "/api/rivieracam/connector/jobs-complete", {
+    jobId,
+    connectorId: cfg.connectorId,
+    ok: false,
+    errorCode,
+    errorMessage,
+  });
+}

@@ -1,0 +1,157 @@
+import fs from "fs";
+import path from "path";
+import { loadConfig, saveConfig, type ConnectorConfig } from "./config";
+import { ensureDirs, tempDir } from "./paths";
+import { extractClip } from "./reolinkExtract";
+import { runDoctor, runLoop } from "./worker";
+
+function usage(): void {
+  console.log(`rivieracam-connector — puente local Riviera Cam (macOS)
+
+Uso:
+  rivieracam-connector register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-nev]
+  rivieracam-connector start
+  rivieracam-connector doctor
+  rivieracam-connector stop
+  rivieracam-connector extract:pilot -c <alias> --channel <n> --from <ISO> --to <ISO> [--out path]
+
+Variables (nombres):
+  RIVIERACAM_CONNECTOR_API_BASE
+  RIVIERACAM_CONNECTOR_TOKEN
+  RIVIERACAM_RECORDER_ALIAS
+  REOLINK_CLI_PATH / FFMPEG_PATH / FFPROBE_PATH
+`);
+}
+
+function argValue(argv: string[], name: string): string | null {
+  const i = argv.indexOf(name);
+  if (i < 0 || i + 1 >= argv.length) return null;
+  return argv[i + 1];
+}
+
+async function cmdRegister(argv: string[]): Promise<number> {
+  const api = argValue(argv, "--api") || process.env.RIVIERACAM_CONNECTOR_API_BASE || "";
+  const token = argValue(argv, "--token") || process.env.RIVIERACAM_CONNECTOR_TOKEN || "";
+  const clubId = argValue(argv, "--club") || "";
+  const connectorId = argValue(argv, "--connector") || "";
+  const alias = argValue(argv, "--alias") || process.env.RIVIERACAM_RECORDER_ALIAS || "riviera-nev";
+  if (!api || !token || !clubId || !connectorId) {
+    console.error("register requiere --api --token --club --connector");
+    return 2;
+  }
+  const cfg: ConnectorConfig = {
+    apiBase: api.replace(/\/$/, ""),
+    clubId,
+    connectorId,
+    token,
+    recorderAlias: alias,
+    reolinkCliPath: process.env.REOLINK_CLI_PATH || "reolink-cli",
+    ffmpegPath: process.env.FFMPEG_PATH || "ffmpeg",
+    ffprobePath: process.env.FFPROBE_PATH || "ffprobe",
+    channelAllowlist: [0],
+  };
+  saveConfig(cfg);
+  console.log(JSON.stringify({ ok: true, config: "saved" }));
+  return 0;
+}
+
+async function cmdExtractPilot(argv: string[]): Promise<number> {
+  ensureDirs();
+  const alias =
+    argValue(argv, "-c") ||
+    argValue(argv, "--alias") ||
+    process.env.RIVIERACAM_RECORDER_ALIAS ||
+    "riviera-nev";
+  const channel = Number(argValue(argv, "--channel") || "0");
+  const from = argValue(argv, "--from");
+  const to = argValue(argv, "--to");
+  const out =
+    argValue(argv, "--out") || path.join(tempDir(), `pilot-${Date.now()}.mp4`);
+  if (!from || !to) {
+    console.error("extract:pilot requiere --from y --to (hora local del NVR, sin offset)");
+    return 2;
+  }
+  let cfg: Partial<ConnectorConfig> = {};
+  try {
+    cfg = loadConfig();
+  } catch {
+    cfg = {};
+  }
+  const result = await extractClip({
+    reolinkCli: String(cfg.reolinkCliPath || process.env.REOLINK_CLI_PATH || "reolink-cli"),
+    ffmpegPath: String(cfg.ffmpegPath || process.env.FFMPEG_PATH || "ffmpeg"),
+    ffprobePath: String(cfg.ffprobePath || process.env.FFPROBE_PATH || "ffprobe"),
+    alias,
+    channel,
+    fromLocal: from,
+    toLocal: to,
+    outPath: out,
+  });
+  console.log(JSON.stringify(result, null, 2));
+  return result.ok ? 0 : 1;
+}
+
+async function cmdStop(): Promise<number> {
+  const pidFile = path.join(
+    process.env.HOME || ".",
+    ".rivieracam-connector",
+    "connector.pid"
+  );
+  if (!fs.existsSync(pidFile)) {
+    console.log(JSON.stringify({ ok: true, stopped: false, reason: "no_pid" }));
+    return 0;
+  }
+  const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    /* already dead */
+  }
+  try {
+    fs.rmSync(pidFile, { force: true });
+  } catch {
+    /* ignore */
+  }
+  console.log(JSON.stringify({ ok: true, stopped: true, pid }));
+  return 0;
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<number> {
+  const cmd = argv[0];
+  if (!cmd || cmd === "-h" || cmd === "--help") {
+    usage();
+    return 0;
+  }
+  if (cmd === "register") return cmdRegister(argv);
+  if (cmd === "doctor") {
+    const cfg = loadConfig();
+    return runDoctor(cfg);
+  }
+  if (cmd === "start") {
+    const cfg = loadConfig();
+    ensureDirs();
+    const pidFile = path.join(
+      process.env.HOME || ".",
+      ".rivieracam-connector",
+      "connector.pid"
+    );
+    fs.writeFileSync(pidFile, String(process.pid));
+    process.on("exit", () => {
+      try {
+        fs.rmSync(pidFile, { force: true });
+      } catch {
+        /* ignore */
+      }
+    });
+    await runLoop(cfg);
+    return 0;
+  }
+  if (cmd === "stop") return cmdStop();
+  if (cmd === "extract:pilot") return cmdExtractPilot(argv);
+  usage();
+  return 2;
+}
+
+if (require.main === module) {
+  main().then((code) => process.exit(code));
+}

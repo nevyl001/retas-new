@@ -5,15 +5,17 @@ import { RivieraCamExperience } from "./RivieraCamExperience";
 import { AdminRivieraCamPanel } from "../admin/AdminRivieraCamPanel";
 
 const mockLoadCatalog = jest.fn();
-const mockLoadCoverageForCourt = jest.fn();
+const mockLoadCoverageDetail = jest.fn();
 const mockAdminListCamClubs = jest.fn();
 const mockAdminListCourtRows = jest.fn();
 const mockAdminSetClubLogo = jest.fn();
+const mockAdminListConnectors = jest.fn();
 const mockUploadLogo = jest.fn();
 
 jest.mock("../../lib/rivieracam/catalog", () => ({
   loadRivieraCamCatalog: (...args: unknown[]) => mockLoadCatalog(...args),
-  loadCoverageForCourt: (...args: unknown[]) => mockLoadCoverageForCourt(...args),
+  loadCoverageDetail: (...args: unknown[]) => mockLoadCoverageDetail(...args),
+  requestPlaybackAt: jest.fn(),
   resolvePlayableVideoUrl: jest.fn(),
 }));
 
@@ -21,6 +23,19 @@ jest.mock("../../lib/rivieracam/adminCamerasApi", () => ({
   adminListCamClubs: (...args: unknown[]) => mockAdminListCamClubs(...args),
   adminListCourtRows: (...args: unknown[]) => mockAdminListCourtRows(...args),
   adminSetClubLogo: (...args: unknown[]) => mockAdminSetClubLogo(...args),
+  adminListConnectors: (...args: unknown[]) => mockAdminListConnectors(...args),
+  adminIssueConnector: jest.fn(),
+  adminRevokeConnector: jest.fn(),
+  adminEnqueueTestClip: jest.fn(),
+  buildClubConnectorSourceRef: jest.fn(
+    (input: { connectorId: string; alias: string; channel: number }) =>
+      `connector:${input.connectorId}|alias:${input.alias}|ch:${input.channel}`
+  ),
+  parseClubConnectorSourceRef: jest.fn(() => ({
+    connectorId: null,
+    alias: null,
+    channel: 0,
+  })),
   adminUpsertCourt: jest.fn(),
   adminLinkCamera: jest.fn(),
   adminUpdateCameraSource: jest.fn(),
@@ -68,7 +83,11 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
       writable: true,
       value: revokeObjectURL,
     });
-    mockLoadCoverageForCourt.mockResolvedValue([]);
+    mockLoadCoverageDetail.mockResolvedValue({
+      segments: [],
+      status: "pending",
+    });
+    mockAdminListConnectors.mockResolvedValue([]);
   });
 
   it("muestra escena decorativa aria-hidden, ambos clubes con logos completos y abre la «Cancha 1» correcta al cambiar de club", async () => {
@@ -133,7 +152,11 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     });
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
-      expect(mockLoadCoverageForCourt).toHaveBeenCalledWith("court-hack-1", null);
+      expect(mockLoadCoverageDetail).toHaveBeenCalledWith(
+        "court-hack-1",
+        null,
+        expect.any(String)
+      );
     });
 
     // Volver a canchas → Cambiar club → entrar a Padelito Warehouse → abrir su Cancha 1
@@ -151,9 +174,10 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     });
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
-      expect(mockLoadCoverageForCourt).toHaveBeenCalledWith(
+      expect(mockLoadCoverageDetail).toHaveBeenCalledWith(
         "court-padelito-1",
-        null
+        null,
+        expect.any(String)
       );
     });
   });

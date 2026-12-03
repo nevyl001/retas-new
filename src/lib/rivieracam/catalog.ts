@@ -125,17 +125,68 @@ export async function loadRivieraCamCatalog(): Promise<RivieraCamCatalogResult> 
   };
 }
 
+export type CoverageLoadResult = {
+  segments: CoverageSegment[];
+  status:
+    | "ready"
+    | "searching"
+    | "preparing"
+    | "connector_offline"
+    | "pending"
+    | "gap";
+  connectorOnline?: boolean;
+};
+
 /**
- * Cobertura horaria.
- * Sin DVR real: si la cámara publicada ofrece DVR + playback HTTPS → tramo grabado
- * con video; si solo vivo → pending de grabaciones; si nada → pending.
- * Nunca inventa horarios solo porque exista una cámara.
+ * Cobertura horaria del día civil.
+ * Prefiere /api/rivieracam/coverage; cae a playback HTTPS legacy o pending.
  */
 export async function loadCoverageForCourt(
   courtId: string,
-  cameraAssignmentId?: string | null
+  cameraAssignmentId?: string | null,
+  civilDate?: string | null
 ): Promise<CoverageSegment[]> {
-  if (!courtId) return PENDING_DAY;
+  const full = await loadCoverageDetail(courtId, cameraAssignmentId, civilDate);
+  return full.segments;
+}
+
+export async function loadCoverageDetail(
+  courtId: string,
+  cameraAssignmentId?: string | null,
+  civilDate?: string | null
+): Promise<CoverageLoadResult> {
+  if (!courtId) {
+    return { segments: PENDING_DAY, status: "pending" };
+  }
+
+  if (cameraAssignmentId && civilDate) {
+    try {
+      const res = await fetch(
+        `/api/rivieracam/coverage?assignmentId=${encodeURIComponent(
+          cameraAssignmentId
+        )}&date=${encodeURIComponent(civilDate)}`,
+        { method: "GET", credentials: "include" }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        status?: CoverageLoadResult["status"];
+        connectorOnline?: boolean;
+        segments?: CoverageSegment[];
+      };
+      if (res.ok && data.ok && Array.isArray(data.segments)) {
+        return {
+          segments: data.segments.map((s) => ({
+            ...s,
+            assignmentId: cameraAssignmentId,
+          })),
+          status: data.status || "pending",
+          connectorOnline: data.connectorOnline,
+        };
+      }
+    } catch {
+      /* fall through */
+    }
+  }
 
   if (cameraAssignmentId) {
     try {
@@ -153,31 +204,31 @@ export async function loadCoverageForCourt(
         error?: string;
       };
       if (res.ok && data.ok && data.playbackUrl && data.offersDvr) {
-        return [
-          {
-            startMin: RIVIERACAM_TIMELINE_START_MIN,
-            endMin: RIVIERACAM_TIMELINE_END_MIN,
-            kind: "recorded",
-            videoUrl: data.playbackUrl,
-            assignmentId: cameraAssignmentId,
-          },
-        ];
+        return {
+          status: "ready",
+          segments: [
+            {
+              startMin: RIVIERACAM_TIMELINE_START_MIN,
+              endMin: RIVIERACAM_TIMELINE_END_MIN,
+              kind: "recorded",
+              videoUrl: data.playbackUrl,
+              assignmentId: cameraAssignmentId,
+            },
+          ],
+        };
       }
       if (res.ok && data.ok && data.offersLive && !data.offersDvr) {
-        return [
-          {
-            startMin: RIVIERACAM_TIMELINE_START_MIN,
-            endMin: RIVIERACAM_TIMELINE_END_MIN,
-            kind: "pending",
-            assignmentId: cameraAssignmentId,
-          },
-        ];
-      }
-      if (
-        data.error === "pending_connector" ||
-        data.error === "no_playable_video"
-      ) {
-        return PENDING_DAY;
+        return {
+          status: "pending",
+          segments: [
+            {
+              startMin: RIVIERACAM_TIMELINE_START_MIN,
+              endMin: RIVIERACAM_TIMELINE_END_MIN,
+              kind: "pending",
+              assignmentId: cameraAssignmentId,
+            },
+          ],
+        };
       }
     } catch {
       /* fall through */
@@ -187,10 +238,70 @@ export async function loadCoverageForCourt(
   if (process.env.NODE_ENV === "development") {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const demo = require("./demoCatalog") as typeof import("./demoCatalog");
-    return demo.getDemoCoverageForCourt(courtId);
+    return {
+      status: "ready",
+      segments: demo.getDemoCoverageForCourt(courtId),
+    };
   }
 
-  return PENDING_DAY;
+  return { segments: PENDING_DAY, status: "pending" };
+}
+
+export type PlaybackRequestResult =
+  | { status: "ready"; playbackUrl: string }
+  | {
+      status: "searching" | "preparing" | "connector_offline" | "gap" | "error";
+      message: string;
+    };
+
+/** Solicita (o reutiliza) un clip para el instante UTC indicado. */
+export async function requestPlaybackAt(
+  assignmentId: string,
+  atIso: string
+): Promise<PlaybackRequestResult> {
+  try {
+    const res = await fetch(
+      `/api/rivieracam/playback?assignmentId=${encodeURIComponent(
+        assignmentId
+      )}&at=${encodeURIComponent(atIso)}`,
+      { method: "GET", credentials: "include" }
+    );
+    const data = (await res.json()) as {
+      ok?: boolean;
+      playbackUrl?: string;
+      status?: string;
+      message?: string;
+      error?: string;
+    };
+    if ((res.ok || res.status === 200) && data.ok && data.playbackUrl) {
+      return { status: "ready", playbackUrl: data.playbackUrl };
+    }
+    const st = String(data.status || data.error || "");
+    if (st === "searching" || (res.status === 202 && data.error === "searching")) {
+      return {
+        status: "searching",
+        message: data.message || "Buscando grabación",
+      };
+    }
+    if (st === "preparing" || data.error === "preparing") {
+      return {
+        status: "preparing",
+        message: data.message || "Preparando video",
+      };
+    }
+    if (st === "connector_offline" || data.error === "connector_offline") {
+      return {
+        status: "connector_offline",
+        message: data.message || "Equipo del club desconectado",
+      };
+    }
+    return {
+      status: "gap",
+      message: data.message || "Sin grabación en este horario",
+    };
+  } catch {
+    return { status: "error", message: "No se pudo solicitar la grabación" };
+  }
 }
 
 /** URL reproducible para el instante elegido; null si no hay video. */
