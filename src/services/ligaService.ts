@@ -45,8 +45,12 @@ import {
 } from "./ligaCareerInscripcionSync";
 import { dedupeLigaJugadoresById } from "../lib/liga/dedupeJugadores";
 import { collectMissingJugadorIds } from "../lib/liga/historicalIdentity";
-import { computePuntosPorJugadorDesdePartidos } from "../lib/liga/puntosPorJugador";
+import {
+  computePuntosPorJugadorDesdePartidos,
+  jornadaCompletaAportaPuntos,
+} from "../lib/liga/puntosPorJugador";
 import { puntosOficialesConAjuste, deltaAjusteDesdeTotal } from "../lib/liga/puntosConAjuste";
+import { planPostScoreCascade } from "../lib/liga/postScoreCascade";
 import { shouldRecalcularPuntosTrasMarcador } from "../lib/liga/recalcularTrasMarcador";
 import {
   computeParejasFijasMatchTotals,
@@ -560,9 +564,38 @@ export async function getLigaById(
     partidos: partidosByJornada.get(String(j.id)) ?? [],
   }));
 
+  const ligaMapped = mapLiga(liga as Record<string, unknown>);
+  // Individual rotativo: nunca publicar insc.puntos stale si el recálculo falló
+  // tras editar un marcador — el detalle usa marcadores vigentes + delta.
+  let inscripcionesPublicadas = insc;
+  if (
+    !isEquiposModalidad(ligaMapped.modalidad) &&
+    !isFlexLeague(ligaMapped.modalidad)
+  ) {
+    const totales = new Map<string, number>();
+    for (const jDet of jornadasDetalle) {
+      if (!jornadaCompletaAportaPuntos(jDet)) continue;
+      const pts = computePuntosPorJugadorDesdePartidos(
+        jDet.partidos ?? [],
+        jDet.parejas ?? []
+      );
+      for (const [jugadorId, value] of Array.from(pts.entries())) {
+        totales.set(jugadorId, (totales.get(jugadorId) ?? 0) + value);
+      }
+    }
+    inscripcionesPublicadas = insc.map((row) => ({
+      ...row,
+      puntos: puntosOficialesConAjuste({
+        puntosPartidos: totales.get(row.jugador_id) ?? 0,
+        puntosHeredados: row.puntos_heredados ?? 0,
+        ajusteDelta: row.puntos_ajuste_delta ?? 0,
+      }),
+    }));
+  }
+
   return {
-    ...mapLiga(liga as Record<string, unknown>),
-    inscripciones: insc,
+    ...ligaMapped,
+    inscripciones: inscripcionesPublicadas,
     equipos,
     jugadores: Array.from(jugadorMap.values()),
     jornadas: jornadasDetalle,
@@ -1461,14 +1494,31 @@ export async function updateScore(
     return;
   }
 
-  const { data: nextRonda } = await supabase
-    .from("liga_partidos")
-    .select("id")
-    .eq("jornada_id", jornadaId)
-    .eq("ronda", ronda + 1)
-    .limit(1);
+  const [{ data: nextRonda }, { data: nextUpcoming }] = await Promise.all([
+    supabase
+      .from("liga_partidos")
+      .select("id")
+      .eq("jornada_id", jornadaId)
+      .eq("ronda", ronda + 1)
+      .limit(1),
+    supabase
+      .from("liga_partidos")
+      .select("id")
+      .eq("jornada_id", jornadaId)
+      .eq("ronda", ronda + 1)
+      .eq("estado", "upcoming")
+      .limit(1),
+  ]);
 
-  if (nextRonda?.length) {
+  const cascade = planPostScoreCascade({
+    rondaCompleta: true,
+    hayRondaSiguiente: Boolean(nextRonda?.length),
+    rondaSiguienteTieneUpcoming: Boolean(nextUpcoming?.length),
+    jornadaCompleta,
+    jornadaYaConsolidada,
+  });
+
+  if (cascade.activarRondaSiguiente) {
     const { error: actErr } = await supabase
       .from("liga_partidos")
       .update({ estado: "in_progress" })
@@ -1483,13 +1533,21 @@ export async function updateScore(
 
   if (
     jornadaRow?.liga_id &&
-    shouldRecalcularPuntosTrasMarcador({
-      rondaCompleta: true,
-      jornadaCompleta,
-      jornadaYaConsolidada,
-    })
+    (cascade.recalcularAcumulado ||
+      shouldRecalcularPuntosTrasMarcador({
+        rondaCompleta: true,
+        jornadaCompleta,
+        jornadaYaConsolidada,
+      }))
   ) {
-    await recalcularPuntosLiga(String(jornadaRow.liga_id));
+    try {
+      await recalcularPuntosLiga(String(jornadaRow.liga_id));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `Marcador guardado, pero el acumulado no se actualizó (${msg}). Reintenta guardar el mismo marcador o recarga la jornada.`
+      );
+    }
   }
 
   if (jornadaCompleta && jornadaRow?.liga_id) {
