@@ -12,6 +12,10 @@ import {
   type AdminDirectoryClassification,
   type AdminStudentDirectoryRow,
 } from "./adminAccountClassification";
+import {
+  parseOrganizadorAccountType,
+  type OrganizadorAccountType,
+} from "./organizadorAccountType";
 
 const DRAFT_DESCRIPTION = "Parejas en armado para torneo";
 
@@ -141,6 +145,11 @@ export interface AdminAccountRow {
   logo_url: string | null;
   created_at: string;
   updated_at: string;
+  /**
+   * Clasificación administrativa de cuentas organizadoras.
+   * null = sin clasificar. Independiente de account_kind (club/coach/student).
+   */
+  organizador_tipo?: OrganizadorAccountType | null;
   account_kind: "club" | "coach" | "student";
   roles?: AdminAccountRoles;
   status_key: AdminAccountStatusKey;
@@ -859,6 +868,12 @@ export async function fetchAdminControlCenterSnapshot(
     const coachEmail = coachInfoRaw?.email || email;
     const coachPhoto = coachInfoRaw?.fotoUrl || avatarUrl;
 
+    const organizadorTipo = roles.club
+      ? parseOrganizadorAccountType(
+          (u as { organizador_tipo?: unknown }).organizador_tipo
+        )
+      : null;
+
     accounts.push({
       id: uid,
       email: accountKind === "coach" ? coachEmail : email,
@@ -867,6 +882,7 @@ export async function fetchAdminControlCenterSnapshot(
       logo_url: accountKind === "coach" ? coachPhoto : avatarUrl || upgrade.logoUrl,
       created_at: createdAt,
       updated_at: updatedAt,
+      organizador_tipo: organizadorTipo,
       account_kind: accountKind,
       roles,
       status_key: statusKey,

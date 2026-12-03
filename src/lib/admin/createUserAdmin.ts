@@ -1,4 +1,5 @@
 import { supabase } from "../supabaseClient";
+import type { OrganizadorAccountType } from "./organizadorAccountType";
 
 export type AdminCreateUserRole = "organizador" | "admin_maestro";
 
@@ -7,12 +8,15 @@ export interface AdminCreateUserInput {
   name: string;
   password: string;
   role: AdminCreateUserRole;
+  /** Obligatorio al crear organizador; se ignora para admin_maestro. */
+  organizadorTipo?: OrganizadorAccountType | null;
 }
 
 export interface AdminCreateUserResult {
   user_id: string;
   email: string;
   role: AdminCreateUserRole;
+  organizador_tipo?: OrganizadorAccountType | null;
 }
 
 interface EdgeResponse {
@@ -21,6 +25,7 @@ interface EdgeResponse {
   user_id?: string;
   email?: string;
   role?: AdminCreateUserRole;
+  organizador_tipo?: string | null;
 }
 
 function readEdgeErrorBody(data: unknown): string | null {
@@ -60,12 +65,19 @@ export async function createUserAdmin(
     );
   }
 
+  if (input.role === "organizador" && !input.organizadorTipo) {
+    throw new Error("Elige el tipo de cuenta organizadora.");
+  }
+
   const { data, error } = await supabase.functions.invoke("admin-crear-usuario", {
     body: {
       email: input.email.trim(),
       name: input.name.trim(),
       password: input.password,
       role: input.role,
+      ...(input.role === "organizador" && input.organizadorTipo
+        ? { organizador_tipo: input.organizadorTipo }
+        : {}),
     },
     headers: {
       Authorization: `Bearer ${session.access_token}`,
@@ -99,9 +111,19 @@ export async function createUserAdmin(
     );
   }
 
+  const tipoRaw =
+    typeof body.organizador_tipo === "string" ? body.organizador_tipo : null;
+
   return {
     user_id: body.user_id,
     email: body.email,
     role: body.role === "admin_maestro" ? "admin_maestro" : "organizador",
+    organizador_tipo:
+      tipoRaw === "club" ||
+      tipoRaw === "circuito" ||
+      tipoRaw === "comunidad" ||
+      tipoRaw === "usuario_individual"
+        ? tipoRaw
+        : null,
   };
 }

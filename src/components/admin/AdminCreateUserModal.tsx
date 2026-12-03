@@ -3,6 +3,11 @@ import {
   createUserAdmin,
   type AdminCreateUserRole,
 } from "../../lib/admin/createUserAdmin";
+import {
+  ORGANIZADOR_ACCOUNT_TYPES,
+  organizadorTipoLabel,
+  type OrganizadorAccountType,
+} from "../../lib/admin/organizadorAccountType";
 import { Button, Input } from "../ui";
 import "./AdminCreateUserModal.css";
 
@@ -35,6 +40,8 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AdminCreateUserRole>("organizador");
+  const [organizadorTipo, setOrganizadorTipo] =
+    useState<OrganizadorAccountType | "">("");
   const [adminMaestroConfirmed, setAdminMaestroConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +55,7 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
     setEmail("");
     setPassword("");
     setRole("organizador");
+    setOrganizadorTipo("");
     setAdminMaestroConfirmed(false);
     setSaving(false);
     setError(null);
@@ -87,6 +95,12 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
       setError("La contraseña debe tener al menos 8 caracteres.");
       return;
     }
+    if (role === "organizador" && !organizadorTipo) {
+      setError(
+        "Elige el tipo de cuenta (Club, Circuito de torneos, Comunidad o Usuario individual)."
+      );
+      return;
+    }
     if (role === "admin_maestro" && !adminMaestroConfirmed) {
       setError(
         "Confirma que entiendes que este usuario tendrá acceso al panel de administración."
@@ -103,6 +117,8 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
         name: name.trim(),
         password: passwordForDisplay,
         role,
+        organizadorTipo:
+          role === "organizador" && organizadorTipo ? organizadorTipo : null,
       });
 
       setCreatedEmail(result.email);
@@ -209,7 +225,7 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
               </div>
 
               <fieldset className="admin-create-user-modal__role-fieldset">
-                <legend>Tipo de cuenta</legend>
+                <legend>Permisos de acceso</legend>
                 <label className="admin-create-user-modal__radio">
                   <input
                     type="radio"
@@ -233,7 +249,10 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
                     name="account-role"
                     value="admin_maestro"
                     checked={role === "admin_maestro"}
-                    onChange={() => setRole("admin_maestro")}
+                    onChange={() => {
+                      setRole("admin_maestro");
+                      setOrganizadorTipo("");
+                    }}
                     disabled={saving}
                   />
                   <span>
@@ -242,6 +261,35 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
                   </span>
                 </label>
               </fieldset>
+
+              {role === "organizador" ? (
+                <label className="admin-create-user-modal__tipo-field">
+                  <span className="admin-create-user-modal__tipo-label">
+                    Tipo de cuenta
+                  </span>
+                  <select
+                    className="admin-create-user-modal__tipo-select"
+                    value={organizadorTipo}
+                    onChange={(e) =>
+                      setOrganizadorTipo(
+                        e.target.value as OrganizadorAccountType | ""
+                      )
+                    }
+                    disabled={saving}
+                    required
+                    aria-label="Tipo de cuenta organizadora"
+                  >
+                    <option value="" disabled>
+                      Selecciona un tipo…
+                    </option>
+                    {ORGANIZADOR_ACCOUNT_TYPES.map((tipo) => (
+                      <option key={tipo} value={tipo}>
+                        {organizadorTipoLabel(tipo)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
 
               {role === "admin_maestro" && (
                 <div className="admin-create-user-modal__warn">

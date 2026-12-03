@@ -11,12 +11,35 @@ import { safeClientMessage, internalErrorDetail } from "../_shared/errors.ts";
 import { checkRateLimit, rateLimitedResponse } from "../_shared/rateLimit.ts";
 
 type AccountRole = "organizador" | "admin_maestro";
+type OrganizadorTipo =
+  | "club"
+  | "circuito"
+  | "comunidad"
+  | "usuario_individual";
 
 interface RequestBody {
   email?: string;
   name?: string;
   password?: string;
   role?: AccountRole;
+  /** Clasificación administrativa; obligatoria para organizador. */
+  organizador_tipo?: string | null;
+  /** Alias legado por si un cliente envía camelCase. */
+  organizadorTipo?: string | null;
+}
+
+function parseOrganizadorTipo(raw: unknown): OrganizadorTipo | null {
+  if (raw == null) return null;
+  const value = String(raw).trim().toLowerCase();
+  if (
+    value === "club" ||
+    value === "circuito" ||
+    value === "comunidad" ||
+    value === "usuario_individual"
+  ) {
+    return value;
+  }
+  return null;
 }
 
 const MAX_BODY_BYTES = 10_000;
@@ -97,6 +120,9 @@ Deno.serve(async (req: Request) => {
   const password = body.password ?? "";
   const role: AccountRole =
     body.role === "admin_maestro" ? "admin_maestro" : "organizador";
+  const organizadorTipo = parseOrganizadorTipo(
+    body.organizador_tipo ?? body.organizadorTipo
+  );
 
   if (!email || !isValidEmail(email)) {
     return jsonResponse(400, {
@@ -116,6 +142,14 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(400, {
       ok: false,
       error: "La contraseña debe tener al menos 8 caracteres",
+    });
+  }
+
+  if (role === "organizador" && !organizadorTipo) {
+    return jsonResponse(400, {
+      ok: false,
+      error:
+        "Elige el tipo de cuenta (Club, Circuito de torneos, Comunidad o Usuario individual).",
     });
   }
 
@@ -198,6 +232,9 @@ Deno.serve(async (req: Request) => {
     id: newUserId,
     email,
     name,
+    ...(role === "organizador" && organizadorTipo
+      ? { organizador_tipo: organizadorTipo }
+      : {}),
   });
 
   if (profileError) {
@@ -271,5 +308,6 @@ Deno.serve(async (req: Request) => {
     user_id: newUserId,
     email,
     role,
+    organizador_tipo: role === "organizador" ? organizadorTipo : null,
   });
 });

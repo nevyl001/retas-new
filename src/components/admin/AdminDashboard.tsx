@@ -27,7 +27,7 @@ const SECTION_TITLES: Record<
     eyebrow: "Riviera Open · Control Center",
   },
   cuentas: {
-    title: "Gestión de Cuentas y Clubes",
+    title: "Gestión de cuentas de Riviera Open",
     eyebrow: "Riviera Open · Directorio Oficial",
   },
   competencias: {
@@ -298,7 +298,7 @@ export const AdminDashboard: React.FC = () => {
               <article className="admin-dash__kpi-card">
                 <div className="admin-dash__kpi-top">
                   <span className="admin-dash__kpi-label">
-                    Clubes registrados
+                    Cuentas organizadoras
                   </span>
                   <TablerIcon
                     name="trophy"
@@ -329,7 +329,7 @@ export const AdminDashboard: React.FC = () => {
                   {snapshot.totalAccountsCount}
                 </div>
                 <div className="admin-dash__kpi-sub">
-                  {snapshot.clubesCount} clubes · {snapshot.coachesCount}{" "}
+                  {snapshot.clubesCount} organizadoras · {snapshot.coachesCount}{" "}
                   coaches · {snapshot.studentsCount} alumnos
                 </div>
               </article>

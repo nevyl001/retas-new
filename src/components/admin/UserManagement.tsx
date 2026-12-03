@@ -12,6 +12,18 @@ import {
   type AdminControlCenterSnapshot,
 } from "../../lib/admin/adminControlCenterData";
 import { accountHasRole } from "../../lib/admin/adminAccountClassification";
+import {
+  ORGANIZADOR_ACCOUNT_TYPES,
+  countByOrganizadorTipo,
+  matchesOrganizadorTipoFilter,
+  organizadorTipoLabel,
+  type OrganizadorAccountType,
+  type OrganizadorTipoFilter,
+} from "../../lib/admin/organizadorAccountType";
+import {
+  OrganizadorTipoConflictError,
+  setOrganizadorAccountType,
+} from "../../lib/admin/setOrganizadorAccountType";
 import "./UserManagement.css";
 
 type AccountTab = "clubs" | "coaches" | "students";
@@ -69,7 +81,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [activityFilter, setActivityFilter] =
     useState<ClubActivityFilter>("all");
+  const [tipoFilter, setTipoFilter] = useState<OrganizadorTipoFilter>("all");
   const [page, setPage] = useState(1);
+  const [tipoSavingId, setTipoSavingId] = useState<string | null>(null);
+  const [tipoFlash, setTipoFlash] = useState<{
+    id: string;
+    kind: "ok" | "error";
+    message: string;
+  } | null>(null);
+  const [localTipoOverrides, setLocalTipoOverrides] = useState<
+    Record<
+      string,
+      { tipo: OrganizadorAccountType | null; updatedAt: string }
+    >
+  >({});
 
   const activeSnapshot = externalSnapshot ?? localSnapshot;
 
@@ -120,13 +145,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   useEffect(() => {
     setPage(1);
     setOpenMenuId(null);
-  }, [activeTab, searchQuery, activityFilter, clubSortBy, sortOrder]);
+  }, [activeTab, searchQuery, activityFilter, tipoFilter, clubSortBy, sortOrder]);
 
-  const users: AdminAccountRow[] = useMemo(
-    () =>
-      activeSnapshot?.accounts.filter((a) => accountHasRole(a, "club")) ?? [],
-    [activeSnapshot]
-  );
+  useEffect(() => {
+    setLocalTipoOverrides({});
+  }, [activeSnapshot]);
+
+  const users: AdminAccountRow[] = useMemo(() => {
+    const base =
+      activeSnapshot?.accounts.filter((a) => accountHasRole(a, "club")) ?? [];
+    return base.map((row) => {
+      const override = localTipoOverrides[row.id];
+      if (!override) return row;
+      return {
+        ...row,
+        organizador_tipo: override.tipo,
+        updated_at: override.updatedAt,
+      };
+    });
+  }, [activeSnapshot, localTipoOverrides]);
   const coaches: AdminAccountRow[] = useMemo(
     () =>
       activeSnapshot?.accounts.filter((a) => accountHasRole(a, "coach")) ?? [],
@@ -160,9 +197,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     }
   };
 
+  const tipoCounts = useMemo(() => countByOrganizadorTipo(users), [users]);
+
   const filteredClubs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = users.filter((u) => {
+      if (!matchesOrganizadorTipoFilter(u.organizador_tipo, tipoFilter)) {
+        return false;
+      }
       if (activityFilter === "active" && u.competencias_activas === 0) {
         return false;
       }
@@ -179,7 +221,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       return (
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        (u.upgrade_label ?? "").toLowerCase().includes(q)
+        (u.upgrade_label ?? "").toLowerCase().includes(q) ||
+        organizadorTipoLabel(u.organizador_tipo ?? null)
+          .toLowerCase()
+          .includes(q)
       );
     });
 
@@ -196,7 +241,85 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       return sortOrder === "asc" ? cmp : -cmp;
     });
     return list;
-  }, [users, searchQuery, activityFilter, clubSortBy, sortOrder]);
+  }, [users, searchQuery, activityFilter, tipoFilter, clubSortBy, sortOrder]);
+
+  const handleOrganizadorTipoChange = async (
+    account: AdminAccountRow,
+    nextRaw: string
+  ) => {
+    const nextTipo =
+      nextRaw === "" || nextRaw === "sin_clasificar"
+        ? null
+        : (nextRaw as OrganizadorAccountType);
+    const prevTipo = account.organizador_tipo ?? null;
+    if (prevTipo === nextTipo) return;
+
+    setTipoSavingId(account.id);
+    setTipoFlash(null);
+    setLocalTipoOverrides((prev) => ({
+      ...prev,
+      [account.id]: {
+        tipo: nextTipo,
+        updatedAt: account.updated_at,
+      },
+    }));
+
+    try {
+      const result = await setOrganizadorAccountType({
+        userId: account.id,
+        tipo: nextTipo,
+        expectedUpdatedAt: account.updated_at,
+      });
+      setLocalTipoOverrides((prev) => ({
+        ...prev,
+        [account.id]: {
+          tipo: result.organizadorTipo,
+          updatedAt: result.updatedAt,
+        },
+      }));
+      setTipoFlash({
+        id: account.id,
+        kind: "ok",
+        message:
+          result.status === "unchanged" ? "Sin cambios" : "Tipo guardado",
+      });
+      window.setTimeout(() => {
+        setTipoFlash((cur) => (cur?.id === account.id ? null : cur));
+      }, 2200);
+    } catch (err: unknown) {
+      if (err instanceof OrganizadorTipoConflictError) {
+        const conflict = err;
+        setLocalTipoOverrides((prev) => ({
+          ...prev,
+          [account.id]: {
+            tipo: conflict.currentTipo,
+            updatedAt: conflict.currentUpdatedAt ?? account.updated_at,
+          },
+        }));
+        setTipoFlash({
+          id: account.id,
+          kind: "error",
+          message: conflict.message,
+        });
+      } else {
+        setLocalTipoOverrides((prev) => {
+          const copy = { ...prev };
+          delete copy[account.id];
+          return copy;
+        });
+        setTipoFlash({
+          id: account.id,
+          kind: "error",
+          message:
+            err instanceof Error
+              ? err.message
+              : "No se pudo guardar el tipo de cuenta.",
+        });
+      }
+    } finally {
+      setTipoSavingId(null);
+    }
+  };
 
   const filteredCoaches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -278,7 +401,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             onClick={() => setActiveTab("clubs")}
           >
             <TablerIcon name="trophy" size={16} />
-            <span>Clubes</span>
+            <span>Cuentas organizadoras</span>
             <span className="user-mgmt__tab-count">
               {activeSnapshot && !error ? users.length : "—"}
             </span>
@@ -327,7 +450,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             onClick={() => setShowCreateModal(true)}
           >
             <TablerIcon name="plus" size={16} />
-            <span>Crear club</span>
+            <span>Crear cuenta</span>
           </button>
           <button
             type="button"
@@ -343,8 +466,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
       {activeSnapshot && (activeSnapshot.unclassifiedCount ?? 0) > 0 ? (
         <p className="user-mgmt__counter">
-          {activeSnapshot.unclassifiedCount} cuentas sin entidad de club no se
-          listan como clubes.
+          {activeSnapshot.unclassifiedCount} cuentas sin entidad organizadora no
+          aparecen en este directorio.
         </p>
       ) : null}
 
@@ -361,14 +484,16 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             className="user-mgmt__search-input"
             placeholder={
               activeTab === "clubs"
-                ? "Buscar club por nombre, correo o upgrade…"
+                ? "Buscar cuenta por nombre, correo, tipo o upgrade…"
                 : activeTab === "coaches"
                 ? "Buscar coach por nombre, correo o código…"
                 : "Buscar alumno por nombre, correo o Riviera ID…"
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Buscar cuentas"
+            aria-label={
+              activeTab === "clubs" ? "Buscar cuenta" : "Buscar cuentas"
+            }
           />
           {searchQuery ? (
             <button
@@ -387,13 +512,36 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             <>
               <select
                 className="user-mgmt__select"
+                value={tipoFilter}
+                onChange={(e) =>
+                  setTipoFilter(e.target.value as OrganizadorTipoFilter)
+                }
+                aria-label="Tipo de cuenta"
+              >
+                <option value="all">
+                  Todos los tipos ({tipoCounts.all})
+                </option>
+                {ORGANIZADOR_ACCOUNT_TYPES.map((tipo) => (
+                  <option key={tipo} value={tipo}>
+                    {organizadorTipoLabel(tipo)} ({tipoCounts[tipo]})
+                  </option>
+                ))}
+                <option value="sin_clasificar">
+                  Sin clasificar ({tipoCounts.sin_clasificar})
+                </option>
+              </select>
+
+              <select
+                className="user-mgmt__select"
                 value={activityFilter}
                 onChange={(e) =>
                   setActivityFilter(e.target.value as ClubActivityFilter)
                 }
-                aria-label="Filtrar clubes"
+                aria-label="Filtrar por actividad"
               >
-                <option value="all">Todos los clubes ({users.length})</option>
+                <option value="all">
+                  Toda la actividad ({users.length})
+                </option>
                 <option value="active">Con actividad en curso</option>
                 <option value="inactive">Sin actividad en curso</option>
                 <option value="upgrade">Con upgrade activo</option>
@@ -406,10 +554,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 onChange={(e) =>
                   setClubSortBy(e.target.value as ClubSortField)
                 }
-                aria-label="Ordenar clubes por"
+                aria-label="Ordenar cuentas por"
               >
                 <option value="created_at">Orden: Fecha de registro</option>
-                <option value="name">Orden: Nombre del club</option>
+                <option value="name">Orden: Nombre de la cuenta</option>
                 <option value="activity">Orden: Actividad registrada</option>
               </select>
             </>
@@ -441,7 +589,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               ? "—"
               : `${activeListLength} ${
                   activeTab === "clubs"
-                    ? "clubes"
+                    ? "cuentas"
                     : activeTab === "coaches"
                     ? "coaches"
                     : "alumnos"
@@ -475,8 +623,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           <div className="user-mgmt__empty">
             <p>
               {users.length === 0
-                ? "No hay clubes registrados en la plataforma."
-                : "Ningún club coincide con la búsqueda o los filtros aplicados."}
+                ? "No hay cuentas organizadoras registradas."
+                : "Ninguna cuenta coincide con la búsqueda o los filtros aplicados."}
             </p>
             {users.length > 0 ? (
               <button
@@ -485,6 +633,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 onClick={() => {
                   setSearchQuery("");
                   setActivityFilter("all");
+                  setTipoFilter("all");
                 }}
               >
                 Restablecer filtros
@@ -494,10 +643,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         ) : (
           <div className="user-mgmt__table-surface">
             <div className="user-mgmt__table-scroll">
-              <table className="user-mgmt__table" aria-label="Tabla de clubes">
+              <table
+                className="user-mgmt__table"
+                aria-label="Tabla de cuentas organizadoras"
+              >
                 <thead>
                   <tr>
-                    <th>Club / Correo</th>
+                    <th>Cuenta / Correo</th>
+                    <th>Tipo de cuenta</th>
                     <th>Registro</th>
                     <th>Actividad registrada</th>
                     <th>Estado</th>
@@ -521,7 +674,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
                     return (
                       <tr key={club.id} className="user-mgmt__row">
-                        <td data-label="Club">
+                        <td data-label="Cuenta">
                           <div className="user-mgmt__club-cell">
                             <div className="user-mgmt__avatar">
                               {club.logo_url ? (
@@ -542,12 +695,51 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                                 className="user-mgmt__club-name-btn"
                                 onClick={() => navigateAdminUser(club.id)}
                               >
-                                {club.name || "Club sin nombre"}
+                                {club.name || "Cuenta sin nombre"}
                               </button>
                               <span className="user-mgmt__club-email">
                                 {club.email}
                               </span>
                             </div>
+                          </div>
+                        </td>
+
+                        <td data-label="Tipo de cuenta">
+                          <div className="user-mgmt__tipo-cell">
+                            <select
+                              className="user-mgmt__tipo-select"
+                              value={club.organizador_tipo ?? ""}
+                              disabled={tipoSavingId === club.id}
+                              aria-label={`Tipo de cuenta de ${
+                                club.name || club.email
+                              }`}
+                              onChange={(e) => {
+                                void handleOrganizadorTipoChange(
+                                  club,
+                                  e.target.value
+                                );
+                              }}
+                            >
+                              <option value="">Sin clasificar</option>
+                              {ORGANIZADOR_ACCOUNT_TYPES.map((tipo) => (
+                                <option key={tipo} value={tipo}>
+                                  {organizadorTipoLabel(tipo)}
+                                </option>
+                              ))}
+                            </select>
+                            {tipoSavingId === club.id ? (
+                              <span className="user-mgmt__tipo-status">
+                                Guardando…
+                              </span>
+                            ) : null}
+                            {tipoFlash?.id === club.id ? (
+                              <span
+                                className={`user-mgmt__tipo-status user-mgmt__tipo-status--${tipoFlash.kind}`}
+                                role="status"
+                              >
+                                {tipoFlash.message}
+                              </span>
+                            ) : null}
                           </div>
                         </td>
 
