@@ -6,6 +6,8 @@ export type RivieraCamAdminClub = {
   email: string | null;
   courtCount: number;
   publishedCameraCount: number;
+  /** Logo configurado en Riviera Cam (prioridad sobre el oficial). */
+  logoUrl: string | null;
 };
 
 export type RivieraCamAdminCameraRow = {
@@ -50,7 +52,38 @@ export async function adminListCamClubs(): Promise<RivieraCamAdminClub[]> {
     email: c.email ?? null,
     courtCount: Number(c.courtCount || 0),
     publishedCameraCount: Number(c.publishedCameraCount || 0),
+    logoUrl:
+      typeof c.logoUrl === "string" && c.logoUrl.trim() ? c.logoUrl.trim() : null,
   }));
+}
+
+export async function adminSetClubLogo(input: {
+  clubId: string;
+  logoUrl: string | null;
+}): Promise<{ ok: boolean; logoUrl?: string | null; error?: string }> {
+  const { data, error } = await supabase.rpc("rivieracam_admin_set_club_logo", {
+    p_club_id: input.clubId,
+    p_logo_url: input.logoUrl,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = data as { ok?: boolean; logoUrl?: string | null; error?: string };
+  if (row?.ok !== true) {
+    const code = row?.error || "save_failed";
+    const message =
+      code === "invalid_logo_url"
+        ? "La URL del logo no es válida para este club."
+        : code === "club_not_found"
+          ? "No se encontró el club."
+          : "No se pudo guardar el logo.";
+    return { ok: false, error: message };
+  }
+  return {
+    ok: true,
+    logoUrl:
+      typeof row.logoUrl === "string" && row.logoUrl.trim()
+        ? row.logoUrl.trim()
+        : null,
+  };
 }
 
 export async function adminListCourtRows(

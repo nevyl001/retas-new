@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TablerIcon } from "../ui/TablerIcon";
 import {
   adminConfirmAndPublish,
@@ -8,6 +8,7 @@ import {
   adminListCamClubs,
   adminListCourtRows,
   adminReassignCamera,
+  adminSetClubLogo,
   adminSetSignalState,
   adminUpdateCameraSource,
   adminUpsertCourt,
@@ -15,6 +16,12 @@ import {
   type RivieraCamAdminClub,
   type RivieraCamAdminCourtRow,
 } from "../../lib/rivieracam/adminCamerasApi";
+import { resolveOfficialClubLogoUrl } from "../../lib/rivieracam/clubVisuals";
+import {
+  removeRivieraCamClubLogoFiles,
+  uploadRivieraCamClubLogo,
+  validateRivieraCamLogoFile,
+} from "../../lib/rivieracam/uploadClubLogo";
 import "./AdminRivieraCamPanel.css";
 
 type WizardStep = "ubicacion" | "fuente" | "prueba";
@@ -91,10 +98,25 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const [editCam, setEditCam] = useState<RivieraCamAdminCameraRow | null>(null);
   const [editCourtId, setEditCourtId] = useState("");
 
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [logoDraftFile, setLogoDraftFile] = useState<File | null>(null);
+  const [logoSaving, setLogoSaving] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const logoFileRef = useRef<HTMLInputElement>(null);
+
   const selectedClub = useMemo(
     () => clubs.find((c) => c.id === clubId) || null,
     [clubs, clubId]
   );
+
+  const savedLogoUrl = selectedClub?.logoUrl || null;
+  const officialLogoUrl = useMemo(
+    () => (clubId ? resolveOfficialClubLogoUrl(clubId) : null),
+    [clubId]
+  );
+  const displayLogoUrl = logoPreviewUrl || savedLogoUrl || officialLogoUrl;
+  const hasConfiguredLogo = Boolean(savedLogoUrl);
+  const logoDirty = Boolean(logoDraftFile && logoPreviewUrl);
 
   const loadClubs = useCallback(async () => {
     const rows = await adminListCamClubs();
@@ -139,6 +161,93 @@ export const AdminRivieraCamPanel: React.FC = () => {
       )
       .finally(() => setBusy(false));
   }, [clubId, loadCourts]);
+
+  useEffect(() => {
+    // Al cambiar de club se descarta la vista previa local.
+    setLogoDraftFile(null);
+    setLogoError("");
+    setLogoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (logoFileRef.current) logoFileRef.current.value = "";
+  }, [clubId]);
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    };
+  }, [logoPreviewUrl]);
+
+  const onPickLogo = (file: File | null) => {
+    if (!file) return;
+    setLogoError("");
+    try {
+      validateRivieraCamLogoFile(file);
+    } catch (e) {
+      setLogoError(e instanceof Error ? e.message : "Archivo no válido");
+      if (logoFileRef.current) logoFileRef.current.value = "";
+      return;
+    }
+    setLogoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+    setLogoDraftFile(file);
+  };
+
+  const cancelLogoDraft = () => {
+    setLogoDraftFile(null);
+    setLogoError("");
+    setLogoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (logoFileRef.current) logoFileRef.current.value = "";
+  };
+
+  const saveLogo = async () => {
+    if (!clubId || !logoDraftFile) return;
+    setLogoSaving(true);
+    setLogoError("");
+    try {
+      const uploadedUrl = await uploadRivieraCamClubLogo(clubId, logoDraftFile);
+      const res = await adminSetClubLogo({ clubId, logoUrl: uploadedUrl });
+      if (!res.ok) {
+        setLogoError(res.error || "No se pudo guardar el logo");
+        return;
+      }
+      // Conserva el logo anterior hasta confirmar asociación; luego refresca.
+      cancelLogoDraft();
+      await loadClubs();
+      setNotice("Logo de Riviera Cam guardado");
+    } catch (e) {
+      setLogoError(e instanceof Error ? e.message : "No se pudo subir el logo");
+    } finally {
+      setLogoSaving(false);
+    }
+  };
+
+  const clearConfiguredLogo = async () => {
+    if (!clubId || !hasConfiguredLogo) return;
+    setLogoSaving(true);
+    setLogoError("");
+    try {
+      const res = await adminSetClubLogo({ clubId, logoUrl: null });
+      if (!res.ok) {
+        setLogoError(res.error || "No se pudo quitar el logo");
+        return;
+      }
+      await removeRivieraCamClubLogoFiles(clubId);
+      cancelLogoDraft();
+      await loadClubs();
+      setNotice("Se restauró el logo oficial del club");
+    } catch (e) {
+      setLogoError(e instanceof Error ? e.message : "No se pudo quitar el logo");
+    } finally {
+      setLogoSaving(false);
+    }
+  };
 
   const openLinkWizard = (courtId: string) => {
     setWizardCourtId(courtId);
@@ -404,7 +513,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
             <select
               value={clubId}
               onChange={(e) => setClubId(e.target.value)}
-              disabled={loading || clubs.length === 0}
+              disabled={loading || clubs.length === 0 || logoSaving}
             >
               {clubs.length === 0 ? (
                 <option value="">Sin clubes</option>
@@ -417,12 +526,104 @@ export const AdminRivieraCamPanel: React.FC = () => {
               )}
             </select>
           </label>
+
+          {clubId ? (
+            <div className="admin-rcam__logo-block">
+              <span className="admin-rcam__logo-label">Logo en Riviera Cam</span>
+              <div className="admin-rcam__logo-row">
+                <div
+                  className="admin-rcam__logo-preview"
+                  aria-label="Vista previa del logo"
+                >
+                  {displayLogoUrl ? (
+                    <img src={displayLogoUrl} alt="" />
+                  ) : (
+                    <span className="admin-rcam__logo-mark" aria-hidden="true">
+                      {(selectedClub?.name || "?").slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <div className="admin-rcam__logo-actions">
+                  <input
+                    ref={logoFileRef}
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg"
+                    className="admin-rcam__logo-file"
+                    onChange={(e) =>
+                      onPickLogo(e.target.files?.[0] || null)
+                    }
+                    disabled={logoSaving || !clubId}
+                  />
+                  {!logoDirty ? (
+                    <button
+                      type="button"
+                      className="admin-cc__btn admin-cc__btn--sm"
+                      onClick={() => logoFileRef.current?.click()}
+                      disabled={logoSaving || !clubId}
+                    >
+                      {hasConfiguredLogo || officialLogoUrl
+                        ? "Cambiar logo"
+                        : "Subir logo"}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
+                        onClick={() => void saveLogo()}
+                        disabled={logoSaving}
+                      >
+                        {logoSaving ? "Guardando…" : "Guardar"}
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                        onClick={cancelLogoDraft}
+                        disabled={logoSaving}
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  )}
+                  {hasConfiguredLogo && !logoDirty ? (
+                    <button
+                      type="button"
+                      className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                      onClick={() => void clearConfiguredLogo()}
+                      disabled={logoSaving}
+                    >
+                      Usar logo oficial
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <p className="admin-rcam__logo-hint">
+                PNG transparente, WebP o JPG · máx. 5 MB
+              </p>
+              {logoError ? (
+                <p className="admin-rcam__error" role="alert">
+                  {logoError}{" "}
+                  {logoDraftFile ? (
+                    <button
+                      type="button"
+                      className="admin-rcam__inline-retry"
+                      onClick={() => void saveLogo()}
+                      disabled={logoSaving}
+                    >
+                      Reintentar
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="admin-rcam__toolbar-actions">
             <button
               type="button"
               className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
               onClick={() => void refresh()}
-              disabled={loading || busy}
+              disabled={loading || busy || logoSaving}
             >
               <TablerIcon name="refresh" size={15} />
               Actualizar
@@ -431,7 +632,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
               type="button"
               className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
               onClick={() => setAddCourtOpen(true)}
-              disabled={!clubId || busy}
+              disabled={!clubId || busy || logoSaving}
             >
               <TablerIcon name="plus" size={15} />
               Agregar cancha

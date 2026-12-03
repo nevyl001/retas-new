@@ -538,17 +538,19 @@ export const RivieraCamExperience: React.FC<Props> = ({
                       } as React.CSSProperties
                     }
                   >
-                    {c.logoUrl ? (
-                      <img
-                        className="rcam-club-card__logo"
-                        src={c.logoUrl}
-                        alt=""
-                      />
-                    ) : (
-                      <span className="rcam-club-card__mark" aria-hidden="true">
-                        {c.name.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
+                    <span className="rcam-club-card__logo-slot">
+                      {c.logoUrl ? (
+                        <img
+                          className="rcam-club-card__logo"
+                          src={c.logoUrl}
+                          alt=""
+                        />
+                      ) : (
+                        <span className="rcam-club-card__mark" aria-hidden="true">
+                          {c.name.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                    </span>
                     <div className="rcam-club-card__copy">
                       <span
                         className="rcam-club-card__name"
