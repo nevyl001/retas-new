@@ -1,0 +1,221 @@
+import React from "react";
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { RivieraCamExperience } from "./RivieraCamExperience";
+import { AdminRivieraCamPanel } from "../admin/AdminRivieraCamPanel";
+
+const mockLoadCatalog = jest.fn();
+const mockLoadCoverageForCourt = jest.fn();
+const mockAdminListCamClubs = jest.fn();
+const mockAdminListCourtRows = jest.fn();
+const mockAdminSetClubLogo = jest.fn();
+const mockUploadLogo = jest.fn();
+
+jest.mock("../../lib/rivieracam/catalog", () => ({
+  loadRivieraCamCatalog: (...args: unknown[]) => mockLoadCatalog(...args),
+  loadCoverageForCourt: (...args: unknown[]) => mockLoadCoverageForCourt(...args),
+  resolvePlayableVideoUrl: jest.fn(),
+}));
+
+jest.mock("../../lib/rivieracam/adminCamerasApi", () => ({
+  adminListCamClubs: (...args: unknown[]) => mockAdminListCamClubs(...args),
+  adminListCourtRows: (...args: unknown[]) => mockAdminListCourtRows(...args),
+  adminSetClubLogo: (...args: unknown[]) => mockAdminSetClubLogo(...args),
+  adminUpsertCourt: jest.fn(),
+  adminLinkCamera: jest.fn(),
+  adminUpdateCameraSource: jest.fn(),
+  adminGetPreview: jest.fn(),
+  adminSetSignalState: jest.fn(),
+  adminConfirmAndPublish: jest.fn(),
+  adminDeactivateAssignment: jest.fn(),
+  adminReassignCamera: jest.fn(),
+}));
+
+jest.mock("../../lib/rivieracam/uploadClubLogo", () => ({
+  validateRivieraCamLogoFile: jest.fn(),
+  uploadRivieraCamClubLogo: (...args: unknown[]) => mockUploadLogo(...args),
+  removeRivieraCamClubLogoFiles: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock("../../lib/rivieracam/clubVisuals", () => ({
+  resolveOfficialClubLogoUrl: (clubId: string) =>
+    clubId === "club-hack"
+      ? "/official-hackpadel.png"
+      : "/official-padelito.png",
+}));
+
+describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional parity", () => {
+  const createObjectURL = jest.fn(() => "blob:preview-new-logo");
+  const revokeObjectURL = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    createObjectURL.mockReturnValue("blob:preview-new-logo");
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: jest.fn().mockImplementation((query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      })),
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      writable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      writable: true,
+      value: revokeObjectURL,
+    });
+    mockLoadCoverageForCourt.mockResolvedValue([]);
+  });
+
+  it("muestra escena decorativa aria-hidden, ambos clubes con logos completos y abre la «Cancha 1» correcta al cambiar de club", async () => {
+    mockLoadCatalog.mockResolvedValue({
+      status: "ok",
+      clubs: [
+        {
+          id: "club-hack",
+          name: "Hackpadel",
+          timeZone: "America/Mexico_City",
+          logoUrl: "/hackpadel-horizontal.png",
+          photoUrl: null,
+          courtCount: 1,
+          cameraCount: 0,
+          courts: [
+            { id: "court-hack-1", name: "Cancha 1", photoUrl: null, cameras: [] },
+          ],
+        },
+        {
+          id: "club-padelito",
+          name: "Padelito Warehouse",
+          timeZone: "America/Mexico_City",
+          logoUrl: "/padelito-square.png",
+          photoUrl: null,
+          courtCount: 1,
+          cameraCount: 0,
+          courts: [
+            {
+              id: "court-padelito-1",
+              name: "Cancha 1",
+              photoUrl: null,
+              cameras: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const { container } = render(
+      <RivieraCamExperience playerName="Nevyl" onLogout={jest.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Hackpadel")).toBeInTheDocument();
+      expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
+    });
+
+    // Escena arquitectónica decorativa
+    const scene = container.querySelector(".rcam-scene");
+    expect(scene).toHaveAttribute("aria-hidden", "true");
+
+    // Ambos logos dentro del marco compartido .rcam-logo-frame
+    const logoImgs = container.querySelectorAll(".rcam-logo-frame__img");
+    expect(logoImgs).toHaveLength(2);
+    expect(logoImgs[0]).toHaveAttribute("src", "/hackpadel-horizontal.png");
+    expect(logoImgs[1]).toHaveAttribute("src", "/padelito-square.png");
+
+    // Entrar a Hackpadel y seleccionar su Cancha 1 (sin cámara, sigue seleccionable)
+    fireEvent.click(screen.getByRole("button", { name: /Hackpadel/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Cancha 1/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
+    await waitFor(() => {
+      expect(mockLoadCoverageForCourt).toHaveBeenCalledWith("court-hack-1", null);
+    });
+
+    // Volver a canchas → Cambiar club → entrar a Padelito Warehouse → abrir su Cancha 1
+    fireEvent.click(screen.getByRole("button", { name: "← Volver a canchas" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cambiar club" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar club" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Padelito Warehouse/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Padelito Warehouse/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Cancha 1/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
+    await waitFor(() => {
+      expect(mockLoadCoverageForCourt).toHaveBeenCalledWith(
+        "court-padelito-1",
+        null
+      );
+    });
+  });
+
+  it("AdminRivieraCamPanel muestra plural correcto (1 cancha / 2 canchas), vista previa en vivo y conserva logo anterior al cancelar", async () => {
+    mockAdminListCamClubs.mockResolvedValue([
+      {
+        id: "club-padelito",
+        name: "Padelito Warehouse",
+        courtCount: 1,
+        logoUrl: "/saved-padelito.png",
+      },
+      {
+        id: "club-hack",
+        name: "Hackpadel",
+        courtCount: 2,
+        logoUrl: null,
+      },
+    ]);
+    mockAdminListCourtRows.mockResolvedValue([
+      { id: "c1", name: "Cancha 1", cameras: [] },
+    ]);
+
+    const { container } = render(<AdminRivieraCamPanel />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("option", { name: "Padelito Warehouse · 1 cancha" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("option", { name: "Hackpadel · 2 canchas" })
+      ).toBeInTheDocument();
+    });
+
+    // Vista previa de tarjeta pública usa .rcam-logo-frame con el logo guardado
+    const previewImg = container.querySelector(
+      ".admin-rcam__club-preview .rcam-logo-frame__img"
+    );
+    expect(previewImg).toHaveAttribute("src", "/saved-padelito.png");
+    expect(screen.getByRole("button", { name: "Cambiar logo" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Usar logo oficial" })
+    ).toBeInTheDocument();
+
+    // Elegir archivo actualiza vista previa y muestra Guardar / Cancelar
+    const fileInput = container.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    const fakeFile = new File(["png"], "nuevo.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [fakeFile] } });
+
+    expect(
+      container.querySelector(".admin-rcam__club-preview .rcam-logo-frame__img")
+    ).toHaveAttribute("src", "blob:preview-new-logo");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
+
+    // Cancelar conserva el logo anterior sin guardar
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(
+      container.querySelector(".admin-rcam__club-preview .rcam-logo-frame__img")
+    ).toHaveAttribute("src", "/saved-padelito.png");
+    expect(mockAdminSetClubLogo).not.toHaveBeenCalled();
+  });
+});

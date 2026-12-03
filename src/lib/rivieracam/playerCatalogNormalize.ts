@@ -62,7 +62,11 @@ export function findCourtInClub(
   return club.courts.find((c) => c.id === courtId) || null;
 }
 
+export function formatCourtCount(count: number): string {
+  return count === 1 ? "1 cancha" : `${count} canchas`;
+}
+
 export function formatClubCourtCount(club: RivieraCamClub): string {
   const courts = club.courtCount ?? club.courts.length;
-  return courts === 1 ? "1 cancha" : `${courts} canchas`;
+  return formatCourtCount(courts);
 }

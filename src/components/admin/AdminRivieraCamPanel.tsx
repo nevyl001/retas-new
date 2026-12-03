@@ -17,11 +17,13 @@ import {
   type RivieraCamAdminCourtRow,
 } from "../../lib/rivieracam/adminCamerasApi";
 import { resolveOfficialClubLogoUrl } from "../../lib/rivieracam/clubVisuals";
+import { formatCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
 import {
   removeRivieraCamClubLogoFiles,
   uploadRivieraCamClubLogo,
   validateRivieraCamLogoFile,
 } from "../../lib/rivieracam/uploadClubLogo";
+import { RivieraCamClubLogoFrame } from "../rivieracam/RivieraCamClubLogoFrame";
 import "./AdminRivieraCamPanel.css";
 
 type WizardStep = "ubicacion" | "fuente" | "prueba";
@@ -102,6 +104,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const [logoDraftFile, setLogoDraftFile] = useState<File | null>(null);
   const [logoSaving, setLogoSaving] = useState(false);
   const [logoError, setLogoError] = useState("");
+  const [logoNotice, setLogoNotice] = useState("");
   const logoFileRef = useRef<HTMLInputElement>(null);
 
   const selectedClub = useMemo(
@@ -163,9 +166,10 @@ export const AdminRivieraCamPanel: React.FC = () => {
   }, [clubId, loadCourts]);
 
   useEffect(() => {
-    // Al cambiar de club se descarta la vista previa local.
+    // Al cambiar de club se descarta la vista previa local y el estado de guardado del logo.
     setLogoDraftFile(null);
     setLogoError("");
+    setLogoNotice("");
     setLogoPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -182,6 +186,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
   const onPickLogo = (file: File | null) => {
     if (!file) return;
     setLogoError("");
+    setLogoNotice("");
     try {
       validateRivieraCamLogoFile(file);
     } catch (e) {
@@ -210,6 +215,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
     if (!clubId || !logoDraftFile) return;
     setLogoSaving(true);
     setLogoError("");
+    setLogoNotice("");
     try {
       const uploadedUrl = await uploadRivieraCamClubLogo(clubId, logoDraftFile);
       const res = await adminSetClubLogo({ clubId, logoUrl: uploadedUrl });
@@ -220,7 +226,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
       // Conserva el logo anterior hasta confirmar asociación; luego refresca.
       cancelLogoDraft();
       await loadClubs();
-      setNotice("Logo de Riviera Cam guardado");
+      setLogoNotice("Logo de Riviera Cam guardado");
     } catch (e) {
       setLogoError(e instanceof Error ? e.message : "No se pudo subir el logo");
     } finally {
@@ -232,6 +238,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
     if (!clubId || !hasConfiguredLogo) return;
     setLogoSaving(true);
     setLogoError("");
+    setLogoNotice("");
     try {
       const res = await adminSetClubLogo({ clubId, logoUrl: null });
       if (!res.ok) {
@@ -241,7 +248,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
       await removeRivieraCamClubLogoFiles(clubId);
       cancelLogoDraft();
       await loadClubs();
-      setNotice("Se restauró el logo oficial del club");
+      setLogoNotice("Se restauró el logo oficial del club");
     } catch (e) {
       setLogoError(e instanceof Error ? e.message : "No se pudo quitar el logo");
     } finally {
@@ -520,101 +527,124 @@ export const AdminRivieraCamPanel: React.FC = () => {
               ) : (
                 clubs.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} · {c.courtCount} canchas
+                    {c.name} · {formatCourtCount(c.courtCount)}
                   </option>
                 ))
               )}
             </select>
           </label>
 
-          {clubId ? (
+          {clubId && selectedClub ? (
             <div className="admin-rcam__logo-block">
-              <span className="admin-rcam__logo-label">Logo en Riviera Cam</span>
+              <span className="admin-rcam__logo-label">
+                Vista previa en Riviera Cam
+              </span>
               <div className="admin-rcam__logo-row">
                 <div
-                  className="admin-rcam__logo-preview"
-                  aria-label="Vista previa del logo"
+                  className="admin-rcam__club-preview"
+                  aria-label={`Vista previa de tarjeta pública de ${selectedClub.name}`}
                 >
-                  {displayLogoUrl ? (
-                    <img src={displayLogoUrl} alt="" />
-                  ) : (
-                    <span className="admin-rcam__logo-mark" aria-hidden="true">
-                      {(selectedClub?.name || "?").slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                </div>
-                <div className="admin-rcam__logo-actions">
-                  <input
-                    ref={logoFileRef}
-                    type="file"
-                    accept="image/png,image/webp,image/jpeg"
-                    className="admin-rcam__logo-file"
-                    onChange={(e) =>
-                      onPickLogo(e.target.files?.[0] || null)
-                    }
-                    disabled={logoSaving || !clubId}
+                  <RivieraCamClubLogoFrame
+                    logoUrl={displayLogoUrl}
+                    clubName={selectedClub.name}
+                    size="card"
                   />
-                  {!logoDirty ? (
-                    <button
-                      type="button"
-                      className="admin-cc__btn admin-cc__btn--sm"
-                      onClick={() => logoFileRef.current?.click()}
+                  <div className="admin-rcam__club-preview-copy">
+                    <span className="admin-rcam__club-preview-name">
+                      {selectedClub.name}
+                    </span>
+                    <span className="admin-rcam__club-preview-meta">
+                      {formatCourtCount(selectedClub.courtCount)}
+                    </span>
+                  </div>
+                  <span
+                    className="admin-rcam__club-preview-arrow"
+                    aria-hidden="true"
+                  >
+                    →
+                  </span>
+                </div>
+
+                <div className="admin-rcam__logo-controls">
+                  <div className="admin-rcam__logo-actions">
+                    <input
+                      ref={logoFileRef}
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg"
+                      className="admin-rcam__logo-file"
+                      onChange={(e) =>
+                        onPickLogo(e.target.files?.[0] || null)
+                      }
                       disabled={logoSaving || !clubId}
-                    >
-                      {hasConfiguredLogo || officialLogoUrl
-                        ? "Cambiar logo"
-                        : "Subir logo"}
-                    </button>
-                  ) : (
-                    <>
+                    />
+                    {!logoDirty ? (
                       <button
                         type="button"
                         className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-                        onClick={() => void saveLogo()}
-                        disabled={logoSaving}
+                        onClick={() => logoFileRef.current?.click()}
+                        disabled={logoSaving || !clubId}
                       >
-                        {logoSaving ? "Guardando…" : "Guardar"}
+                        {hasConfiguredLogo || officialLogoUrl
+                          ? "Cambiar logo"
+                          : "Subir logo"}
                       </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
+                          onClick={() => void saveLogo()}
+                          disabled={logoSaving}
+                        >
+                          {logoSaving ? "Guardando…" : "Guardar"}
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                          onClick={cancelLogoDraft}
+                          disabled={logoSaving}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    )}
+                    {hasConfiguredLogo && !logoDirty ? (
                       <button
                         type="button"
                         className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-                        onClick={cancelLogoDraft}
+                        onClick={() => void clearConfiguredLogo()}
                         disabled={logoSaving}
                       >
-                        Cancelar
+                        Usar logo oficial
                       </button>
-                    </>
-                  )}
-                  {hasConfiguredLogo && !logoDirty ? (
-                    <button
-                      type="button"
-                      className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-                      onClick={() => void clearConfiguredLogo()}
-                      disabled={logoSaving}
-                    >
-                      Usar logo oficial
-                    </button>
-                  ) : null}
+                    ) : null}
+                  </div>
+                  <p className="admin-rcam__logo-hint">
+                    PNG transparente, WebP o JPG · máx. 5 MB
+                  </p>
+                  <div className="admin-rcam__logo-status" aria-live="polite">
+                    {logoError ? (
+                      <p className="admin-rcam__logo-error" role="alert">
+                        {logoError}{" "}
+                        {logoDraftFile ? (
+                          <button
+                            type="button"
+                            className="admin-rcam__inline-retry"
+                            onClick={() => void saveLogo()}
+                            disabled={logoSaving}
+                          >
+                            Reintentar
+                          </button>
+                        ) : null}
+                      </p>
+                    ) : logoNotice ? (
+                      <p className="admin-rcam__logo-notice" role="status">
+                        {logoNotice}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
               </div>
-              <p className="admin-rcam__logo-hint">
-                PNG transparente, WebP o JPG · máx. 5 MB
-              </p>
-              {logoError ? (
-                <p className="admin-rcam__error" role="alert">
-                  {logoError}{" "}
-                  {logoDraftFile ? (
-                    <button
-                      type="button"
-                      className="admin-rcam__inline-retry"
-                      onClick={() => void saveLogo()}
-                      disabled={logoSaving}
-                    >
-                      Reintentar
-                    </button>
-                  ) : null}
-                </p>
-              ) : null}
             </div>
           ) : null}
 
