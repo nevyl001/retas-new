@@ -8,7 +8,13 @@ import http from "http";
 import path from "path";
 import type { ConnectorConfig } from "./config";
 import { ensureDirs, connectorHome } from "./paths";
-import { ensureHlsDir, hlsDir, startHlsServer } from "./hlsServer";
+import {
+  buildHlsPublicOrigin,
+  ensureHlsDir,
+  getOrCreateHlsOriginKey,
+  hlsDir,
+  startHlsServer,
+} from "./hlsServer";
 
 export type LivePushState = {
   running: boolean;
@@ -48,7 +54,12 @@ export function getLiveState(): LivePushState {
 }
 
 export function setHlsPublicBase(url: string | null): void {
-  state.hlsPublicBase = url ? url.replace(/\/$/, "") : null;
+  if (!url) {
+    state.hlsPublicBase = null;
+    return;
+  }
+  // Túnel + path-secret (el origen nunca es el host desnudo).
+  state.hlsPublicBase = buildHlsPublicOrigin(url, getOrCreateHlsOriginKey());
 }
 
 function livePidPath(): string {
@@ -113,8 +124,15 @@ export async function startLivePush(
   clearHlsDir();
   if (mode === "local_hls") {
     if (!hlsServer) {
-      hlsServer = startHlsServer(HLS_PORT);
+      const originKey = getOrCreateHlsOriginKey();
+      hlsServer = startHlsServer(HLS_PORT, originKey);
       state.hlsLocalPort = HLS_PORT;
+      if (state.hlsPublicBase) {
+        state.hlsPublicBase = buildHlsPublicOrigin(
+          state.hlsPublicBase,
+          originKey
+        );
+      }
     }
   }
 

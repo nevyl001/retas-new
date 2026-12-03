@@ -204,14 +204,46 @@ module.exports = async function handler(req, res) {
       json(res, 200, {
         ok: true,
         status: "offline",
-        message:
-          "Equipo del club desconectado o directo no iniciado (live:start + túnel)",
+        message: "Cámara temporalmente fuera de línea",
         latencyMs,
         maxClipSec,
         cameraName: cam.name,
         courtName: court.name,
       });
       return;
+    }
+
+    // Si el túnel/origen no responde, no fingir directo sano.
+    if (origin && connectorLive) {
+      try {
+        const probe = await fetch(`${origin}/index.m3u8`, {
+          headers: { Accept: "*/*" },
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!probe.ok) {
+          json(res, 200, {
+            ok: true,
+            status: "offline",
+            message: "Reconectando…",
+            latencyMs,
+            maxClipSec,
+            cameraName: cam.name,
+            courtName: court.name,
+          });
+          return;
+        }
+      } catch {
+        json(res, 200, {
+          ok: true,
+          status: "offline",
+          message: "Reconectando…",
+          latencyMs,
+          maxClipSec,
+          cameraName: cam.name,
+          courtName: court.name,
+        });
+        return;
+      }
     }
 
     // HLS vía mismo origen de la app (cookie de sesión protege playlist y segmentos).

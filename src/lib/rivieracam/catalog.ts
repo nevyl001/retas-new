@@ -387,16 +387,22 @@ export async function loadLiveSession(
       st === "live_not_offered"
         ? st
         : "offline";
+    const fallbackMsg =
+      blocked === "offline"
+        ? "Cámara temporalmente fuera de línea"
+        : blocked === "needs_media_service"
+          ? "Directo en preparación"
+          : "Directo no disponible";
     return {
       status: blocked,
-      message: data.message || "Directo no disponible",
+      message: data.message || fallbackMsg,
       latencyMs,
       maxClipSec,
     };
   } catch {
     return {
       status: "error",
-      message: "No se pudo cargar el directo",
+      message: "Reconectando…",
       latencyMs: 8000,
       maxClipSec: 120,
     };

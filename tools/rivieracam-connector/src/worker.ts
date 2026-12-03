@@ -12,6 +12,7 @@ import {
 import type { ConnectorConfig } from "./config";
 import { probeFile } from "./ffmpeg";
 import { ensureDirs, tempDir } from "./paths";
+import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
 import { getLiveState } from "./livePush";
 import { extractClip } from "./reolinkExtract";
 import { runCmd } from "./runCmd";
@@ -73,10 +74,13 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
   const live = getLiveState();
-  const hlsPublic =
+  const rawPublic =
     live.hlsPublicBase ||
     String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim() ||
     null;
+  const hlsPublic = rawPublic
+    ? buildHlsPublicOrigin(rawPublic, getOrCreateHlsOriginKey())
+    : null;
   await heartbeat(cfg, {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
