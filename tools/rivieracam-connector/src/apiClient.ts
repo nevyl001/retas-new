@@ -28,11 +28,16 @@ export async function heartbeat(
   cfg: ConnectorConfig,
   meta: Record<string, unknown>
 ): Promise<boolean> {
-  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/heartbeat", {
-    connectorId: cfg.connectorId,
-    clubId: cfg.clubId,
-    meta,
-  });
+  const { status, json } = await req(
+    cfg,
+    "POST",
+    "/api/rivieracam/connector?op=heartbeat",
+    {
+      connectorId: cfg.connectorId,
+      clubId: cfg.clubId,
+      meta,
+    }
+  );
   return status === 200 && json.ok === true;
 }
 
@@ -52,7 +57,7 @@ export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
   const { status, json } = await req(
     cfg,
     "GET",
-    `/api/rivieracam/connector/jobs?clubId=${encodeURIComponent(cfg.clubId)}`
+    `/api/rivieracam/connector?op=jobs&clubId=${encodeURIComponent(cfg.clubId)}`
   );
   if (status !== 200 || json.ok !== true) return [];
   return Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
@@ -62,10 +67,15 @@ export async function claimJob(
   cfg: ConnectorConfig,
   jobId: string
 ): Promise<boolean> {
-  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/jobs-claim", {
-    jobId,
-    connectorId: cfg.connectorId,
-  });
+  const { status, json } = await req(
+    cfg,
+    "POST",
+    "/api/rivieracam/connector?op=claim",
+    {
+      jobId,
+      connectorId: cfg.connectorId,
+    }
+  );
   return status === 200 && json.ok === true;
 }
 
@@ -73,10 +83,15 @@ export async function getUploadUrl(
   cfg: ConnectorConfig,
   jobId: string
 ): Promise<{ uploadUrl: string; storagePath: string } | null> {
-  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/upload-url", {
-    jobId,
-    connectorId: cfg.connectorId,
-  });
+  const { status, json } = await req(
+    cfg,
+    "POST",
+    "/api/rivieracam/connector?op=upload",
+    {
+      jobId,
+      connectorId: cfg.connectorId,
+    }
+  );
   if (status !== 200 || json.ok !== true) return null;
   const uploadUrl = String(json.uploadUrl || "");
   const storagePath = String(json.storagePath || "");
@@ -94,11 +109,16 @@ export async function completeJob(
     sha256?: string;
   }
 ): Promise<boolean> {
-  const { status, json } = await req(cfg, "POST", "/api/rivieracam/connector/jobs-complete", {
-    ...input,
-    connectorId: cfg.connectorId,
-    ok: true,
-  });
+  const { status, json } = await req(
+    cfg,
+    "POST",
+    "/api/rivieracam/connector?op=complete",
+    {
+      ...input,
+      connectorId: cfg.connectorId,
+      ok: true,
+    }
+  );
   return status === 200 && json.ok === true;
 }
 
@@ -108,7 +128,7 @@ export async function failJob(
   errorCode: string,
   errorMessage?: string
 ): Promise<void> {
-  await req(cfg, "POST", "/api/rivieracam/connector/jobs-complete", {
+  await req(cfg, "POST", "/api/rivieracam/connector?op=complete", {
     jobId,
     connectorId: cfg.connectorId,
     ok: false,

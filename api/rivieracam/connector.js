@@ -1,0 +1,340 @@
+/**
+ * POST/GET /api/rivieracam/connector?op=heartbeat|jobs|claim|upload|complete
+ * Un solo serverless (límite Hobby) para el puente local del club.
+ */
+const { createAdminClient } = require("./_lib/supabaseAdmin");
+const { json, readJsonBody } = require("./_lib/http");
+const {
+  loadConnectorFromRequest,
+  parseSourceRef,
+  utcToDeviceLocal,
+} = require("./_lib/connectorAuth");
+const { safeLogError } = require("./_lib/safeLog");
+
+const CLIP_TTL_DAYS = 7;
+
+function opOf(req) {
+  const q = String(req.query?.op || "").trim().toLowerCase();
+  if (q) return q;
+  const url = String(req.url || "");
+  if (url.includes("heartbeat")) return "heartbeat";
+  if (url.includes("jobs-claim") || url.includes("claim")) return "claim";
+  if (url.includes("upload")) return "upload";
+  if (url.includes("jobs-complete") || url.includes("complete")) return "complete";
+  if (url.includes("jobs")) return "jobs";
+  return "";
+}
+
+async function handleHeartbeat(admin, connector, req, res) {
+  const body = (await readJsonBody(req)) || {};
+  if (body.clubId && String(body.clubId) !== String(connector.clubId)) {
+    json(res, 403, { ok: false, error: "club_mismatch" });
+    return;
+  }
+  const meta = body.meta && typeof body.meta === "object" ? body.meta : {};
+  const { error } = await admin
+    .from("rivieracam_connectors")
+    .update({
+      last_seen_at: new Date().toISOString(),
+      meta,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", connector.id);
+  if (error) {
+    safeLogError("connector/heartbeat", error);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+  json(res, 200, {
+    ok: true,
+    connectorId: connector.id,
+    clubId: connector.clubId,
+  });
+}
+
+async function handleJobs(admin, connector, res) {
+  const { data: jobs, error } = await admin
+    .from("rivieracam_clip_jobs")
+    .select(
+      "id, assignment_id, club_id, court_id, camera_id, start_at, end_at, status"
+    )
+    .eq("club_id", connector.clubId)
+    .in("status", ["queued", "uploading"])
+    .order("created_at", { ascending: true })
+    .limit(10);
+
+  if (error) {
+    safeLogError("connector/jobs", error);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+
+  const rows = Array.isArray(jobs) ? jobs : [];
+  const out = [];
+  for (const j of rows) {
+    const { data: cam } = await admin
+      .from("rivieracam_cameras")
+      .select("source_ref, source_kind")
+      .eq("id", j.camera_id)
+      .maybeSingle();
+    const { data: court } = await admin
+      .from("rivieracam_courts")
+      .select("time_zone")
+      .eq("id", j.court_id)
+      .maybeSingle();
+    const parsed = parseSourceRef(cam?.source_ref);
+    const tz = court?.time_zone || "America/Mexico_City";
+    out.push({
+      id: j.id,
+      assignmentId: j.assignment_id,
+      startAt: j.start_at,
+      endAt: j.end_at,
+      sourceRef: cam?.source_ref || null,
+      localFrom: utcToDeviceLocal(j.start_at, tz),
+      localTo: utcToDeviceLocal(j.end_at, tz),
+      channel: parsed.channel,
+      recorderAlias: parsed.alias,
+    });
+  }
+  json(res, 200, { ok: true, jobs: out });
+}
+
+async function handleClaim(admin, connector, req, res) {
+  const body = (await readJsonBody(req)) || {};
+  const jobId = String(body.jobId || "").trim();
+  if (!jobId) {
+    json(res, 400, { ok: false, error: "job_required" });
+    return;
+  }
+  const { data: job } = await admin
+    .from("rivieracam_clip_jobs")
+    .select("id, club_id, status")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (!job || String(job.club_id) !== String(connector.clubId)) {
+    json(res, 404, { ok: false, error: "not_found" });
+    return;
+  }
+  if (!["queued", "uploading"].includes(job.status)) {
+    json(res, 409, { ok: false, error: "not_claimable" });
+    return;
+  }
+  const { error } = await admin
+    .from("rivieracam_clip_jobs")
+    .update({
+      status: "claimed",
+      connector_id: connector.id,
+      claimed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      error_code: null,
+      error_message: null,
+    })
+    .eq("id", jobId)
+    .eq("club_id", connector.clubId);
+  if (error) {
+    safeLogError("connector/claim", error);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+  json(res, 200, { ok: true, jobId });
+}
+
+async function handleUpload(admin, connector, req, res) {
+  const body = (await readJsonBody(req)) || {};
+  const jobId = String(body.jobId || "").trim();
+  if (!jobId) {
+    json(res, 400, { ok: false, error: "job_required" });
+    return;
+  }
+  const { data: job } = await admin
+    .from("rivieracam_clip_jobs")
+    .select("id, club_id, status, connector_id")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (!job || String(job.club_id) !== String(connector.clubId)) {
+    json(res, 404, { ok: false, error: "not_found" });
+    return;
+  }
+  if (!["claimed", "uploading"].includes(job.status)) {
+    json(res, 409, { ok: false, error: "not_uploadable" });
+    return;
+  }
+  if (job.connector_id && String(job.connector_id) !== String(connector.id)) {
+    json(res, 403, { ok: false, error: "connector_mismatch" });
+    return;
+  }
+  const storagePath = `${connector.clubId}/${jobId}.mp4`;
+  const { data: signed, error } = await admin.storage
+    .from("rivieracam-clips")
+    .createSignedUploadUrl(storagePath);
+  if (error || !signed?.signedUrl) {
+    safeLogError("connector/upload", error || new Error("no_signed"));
+    json(res, 503, { ok: false, error: "sign_failed" });
+    return;
+  }
+  await admin
+    .from("rivieracam_clip_jobs")
+    .update({
+      status: "uploading",
+      connector_id: connector.id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", jobId);
+  json(res, 200, {
+    ok: true,
+    uploadUrl: signed.signedUrl,
+    storagePath,
+    token: signed.token || null,
+  });
+}
+
+async function handleComplete(admin, connector, req, res) {
+  const body = (await readJsonBody(req)) || {};
+  const jobId = String(body.jobId || "").trim();
+  if (!jobId) {
+    json(res, 400, { ok: false, error: "job_required" });
+    return;
+  }
+  const { data: job } = await admin
+    .from("rivieracam_clip_jobs")
+    .select("id, club_id, status")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (!job || String(job.club_id) !== String(connector.clubId)) {
+    json(res, 404, { ok: false, error: "not_found" });
+    return;
+  }
+  if (body.ok === false) {
+    await admin
+      .from("rivieracam_clip_jobs")
+      .update({
+        status: "failed",
+        error_code: String(body.errorCode || "failed").slice(0, 80),
+        error_message: body.errorMessage
+          ? String(body.errorMessage).slice(0, 500)
+          : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", jobId);
+    json(res, 200, { ok: true, status: "failed" });
+    return;
+  }
+  const storagePath = String(body.storagePath || "").trim();
+  if (!storagePath.startsWith(`${connector.clubId}/`)) {
+    json(res, 400, { ok: false, error: "invalid_storage_path" });
+    return;
+  }
+  const expiresAt = new Date(
+    Date.now() + CLIP_TTL_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+  const readyAt = new Date().toISOString();
+  const { error: clipErr } = await admin.from("rivieracam_clips").upsert(
+    {
+      job_id: jobId,
+      storage_path: storagePath,
+      duration_ms:
+        typeof body.durationMs === "number" ? body.durationMs : null,
+      byte_size: typeof body.byteSize === "number" ? body.byteSize : null,
+      sha256: body.sha256 ? String(body.sha256) : null,
+      content_type: "video/mp4",
+      ready_at: readyAt,
+      expires_at: expiresAt,
+    },
+    { onConflict: "job_id" }
+  );
+  if (clipErr) {
+    safeLogError("connector/complete", clipErr);
+    json(res, 503, { ok: false, error: "clip_persist_failed" });
+    return;
+  }
+  await admin
+    .from("rivieracam_clip_jobs")
+    .update({
+      status: "ready",
+      ready_at: readyAt,
+      expires_at: expiresAt,
+      connector_id: connector.id,
+      error_code: null,
+      error_message: null,
+      updated_at: readyAt,
+    })
+    .eq("id", jobId);
+  json(res, 200, { ok: true, status: "ready" });
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  const op = opOf(req);
+  if (!op) {
+    json(res, 400, { ok: false, error: "op_required" });
+    return;
+  }
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (err) {
+    safeLogError("connector", err);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+
+  try {
+    const connector = await loadConnectorFromRequest(admin, req);
+    if (!connector) {
+      json(res, 401, { ok: false, error: "unauthorized" });
+      return;
+    }
+
+    if (op === "heartbeat") {
+      if (req.method !== "POST") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleHeartbeat(admin, connector, req, res);
+      return;
+    }
+    if (op === "jobs") {
+      if (req.method !== "GET") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleJobs(admin, connector, res);
+      return;
+    }
+    if (op === "claim") {
+      if (req.method !== "POST") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleClaim(admin, connector, req, res);
+      return;
+    }
+    if (op === "upload") {
+      if (req.method !== "POST") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleUpload(admin, connector, req, res);
+      return;
+    }
+    if (op === "complete") {
+      if (req.method !== "POST") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleComplete(admin, connector, req, res);
+      return;
+    }
+
+    json(res, 400, { ok: false, error: "unknown_op" });
+  } catch (err) {
+    safeLogError("connector", err);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+  }
+};

@@ -9,14 +9,14 @@ function usage(): void {
   console.log(`rivieracam-connector — puente local Riviera Cam (macOS)
 
 Instalar (raíz del repo):
-  npm run connector:build && npm run connector:link
+  npm run connector:build
 
 Uso:
-  rivieracam-connector register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-nev]
-  rivieracam-connector start
-  rivieracam-connector doctor
-  rivieracam-connector stop
-  rivieracam-connector extract:pilot -c <alias> --channel <n> --from <ISO> --to <ISO> [--out path]
+  npm run connector:start
+  npm run connector:doctor
+  npm run connector:extract:pilot -- -c <alias> --channel <n> --from <ISO> --to <ISO> [--out path]
+  node tools/rivieracam-connector/bin/rivieracam-connector.js register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-nev]
+  node tools/rivieracam-connector/bin/rivieracam-connector.js stop
 
 Variables (nombres):
   RIVIERACAM_CONNECTOR_API_BASE
