@@ -3,7 +3,13 @@
  * Producción: asignaciones publicadas vía API (sesión requerida).
  * Desarrollo: demo solo si el API no entrega clubes.
  */
-import type { CoverageSegment, RivieraCamClub, RivieraCamCourt } from "./types";
+import { enrichRivieraCamClubs } from "./clubVisuals";
+import type {
+  CoverageSegment,
+  RivieraCamCatalogResult,
+  RivieraCamClub,
+  RivieraCamCourt,
+} from "./types";
 import {
   RIVIERACAM_TIMELINE_END_MIN,
   RIVIERACAM_TIMELINE_START_MIN,
@@ -43,40 +49,121 @@ function mapApiClubs(raw: unknown): RivieraCamClub[] {
         }),
       };
     });
+    const cameraCount = courts.reduce(
+      (sum, court) => sum + (court.cameras?.length || 0),
+      0
+    );
     return {
       id: String(c.id),
       name: String(c.name || "Club"),
       timeZone: String(c.timeZone || "America/Mexico_City"),
+      logoUrl: (c.logoUrl as string) || null,
+      photoUrl: (c.photoUrl as string) || null,
+      courtCount:
+        typeof c.courtCount === "number" ? c.courtCount : courts.length,
+      cameraCount:
+        typeof c.cameraCount === "number" ? c.cameraCount : cameraCount,
       courts,
     };
   });
 }
 
-async function fetchPublishedCatalog(): Promise<RivieraCamClub[]> {
+type CatalogApiPayload = {
+  ok?: boolean;
+  clubs?: unknown;
+  associationGap?: string | null;
+  error?: string;
+};
+
+async function fetchPublishedCatalog(): Promise<{
+  ok: boolean;
+  clubs: RivieraCamClub[];
+  associationGap: string | null;
+  errorMessage: string | null;
+  httpStatus: number;
+}> {
   try {
     const res = await fetch("/api/rivieracam/catalog", {
       method: "GET",
       credentials: "include",
     });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { clubs?: unknown };
-    return mapApiClubs(data.clubs);
+    let data: CatalogApiPayload = {};
+    try {
+      data = (await res.json()) as CatalogApiPayload;
+    } catch {
+      data = {};
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        clubs: [],
+        associationGap: null,
+        errorMessage:
+          data.error === "unauthenticated"
+            ? "Tu sesión expiró. Vuelve a entrar."
+            : "No se pudo cargar el catálogo de clubes.",
+        httpStatus: res.status,
+      };
+    }
+    return {
+      ok: true,
+      clubs: enrichRivieraCamClubs(mapApiClubs(data.clubs)),
+      associationGap:
+        typeof data.associationGap === "string" && data.associationGap.trim()
+          ? data.associationGap.trim()
+          : null,
+      errorMessage: null,
+      httpStatus: res.status,
+    };
   } catch {
-    return [];
+    return {
+      ok: false,
+      clubs: [],
+      associationGap: null,
+      errorMessage: "No se pudo cargar el catálogo de clubes.",
+      httpStatus: 0,
+    };
   }
 }
 
 /** Clubes/canchas visibles para el jugador autenticado. */
-export async function loadRivieraCamCatalog(): Promise<RivieraCamClub[]> {
+export async function loadRivieraCamCatalog(): Promise<RivieraCamCatalogResult> {
   const published = await fetchPublishedCatalog();
-  if (published.length > 0) return published;
+
+  if (!published.ok) {
+    if (process.env.NODE_ENV === "development") {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const demo = require("./demoCatalog") as typeof import("./demoCatalog");
+      return {
+        status: "ok",
+        clubs: enrichRivieraCamClubs(demo.RIVIERACAM_DEMO_CLUBS),
+      };
+    }
+    return {
+      status: "error",
+      clubs: [],
+      message: published.errorMessage || "No se pudo cargar el catálogo.",
+    };
+  }
+
+  if (published.clubs.length > 0) {
+    return { status: "ok", clubs: published.clubs };
+  }
 
   if (process.env.NODE_ENV === "development") {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const demo = require("./demoCatalog") as typeof import("./demoCatalog");
-    return demo.RIVIERACAM_DEMO_CLUBS;
+    return {
+      status: "ok",
+      clubs: enrichRivieraCamClubs(demo.RIVIERACAM_DEMO_CLUBS),
+    };
   }
-  return [];
+
+  return {
+    status: "empty",
+    clubs: [],
+    associationGap: published.associationGap,
+  };
 }
 
 /**
@@ -91,7 +178,6 @@ export async function loadCoverageForCourt(
 ): Promise<CoverageSegment[]> {
   if (!courtId) return PENDING_DAY;
 
-  // Intentar playback autorizado para el assignment principal / elegido.
   if (cameraAssignmentId) {
     try {
       const res = await fetch(
@@ -128,7 +214,10 @@ export async function loadCoverageForCourt(
           },
         ];
       }
-      if (data.error === "pending_connector" || data.error === "no_playable_video") {
+      if (
+        data.error === "pending_connector" ||
+        data.error === "no_playable_video"
+      ) {
         return PENDING_DAY;
       }
     } catch {

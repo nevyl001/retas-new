@@ -1,9 +1,6 @@
 /**
  * Catálogo de demostración — solo desarrollo local (npm start).
  * No debe importarse de forma estática desde el grafo de producción.
- *
- * La foto panorámica autorizada se usa como portada editorial de Riviera Cam,
- * no como foto de sede. Las canchas demo sin foto propia usan pieza gráfica.
  */
 import type { CoverageSegment, RivieraCamClub } from "./types";
 import {
@@ -17,26 +14,83 @@ export const RIVIERACAM_DEMO_CLUBS: RivieraCamClub[] = [
     id: "demo-club-acapulco",
     name: "Riviera Open Acapulco",
     timeZone: "America/Mexico_City",
+    logoUrl: "/logo-riviera.png",
+    photoUrl: "/images/cancha-riviera.jpg",
+    courtCount: 4,
+    cameraCount: 5,
     courts: [
       {
         id: "aca-c1",
         name: "Cancha Central",
-        photoUrl: null,
+        photoUrl: "/images/cancha-riviera.jpg",
+        cameras: [
+          {
+            id: "cam-aca-c1-a",
+            assignmentId: "asg-aca-c1-a",
+            name: "Ángulo principal",
+            angleLabel: "Principal",
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+          {
+            id: "cam-aca-c1-b",
+            assignmentId: "asg-aca-c1-b",
+            name: "Ángulo lateral",
+            angleLabel: "Lateral",
+            isPrimary: false,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
       {
         id: "aca-c2",
         name: "Cancha 2",
         photoUrl: null,
+        cameras: [
+          {
+            id: "cam-aca-c2",
+            assignmentId: "asg-aca-c2",
+            name: "Fondo",
+            angleLabel: "Fondo",
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
       {
         id: "aca-c3",
         name: "Cancha Terraza Norte",
         photoUrl: null,
+        cameras: [
+          {
+            id: "cam-aca-c3",
+            assignmentId: "asg-aca-c3",
+            name: "Terraza",
+            angleLabel: null,
+            isPrimary: true,
+            offersLive: true,
+            offersDvr: false,
+          },
+        ],
       },
       {
         id: "aca-c4",
         name: "Cancha VIP Cristal",
         photoUrl: null,
+        cameras: [
+          {
+            id: "cam-aca-c4",
+            assignmentId: "asg-aca-c4",
+            name: "VIP",
+            angleLabel: null,
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
     ],
   },
@@ -44,21 +98,58 @@ export const RIVIERACAM_DEMO_CLUBS: RivieraCamClub[] = [
     id: "demo-club-hack",
     name: "Hack Pádel Warehouse",
     timeZone: "America/Mexico_City",
+    logoUrl: "/brands/hack-padel/logo-transparent.png",
+    photoUrl: "/brands/hack-padel/hero.jpg",
+    courtCount: 3,
+    cameraCount: 3,
     courts: [
       {
         id: "hack-a",
         name: "Cancha A — Panorámica",
-        photoUrl: null,
+        photoUrl: "/brands/hack-padel/hero.jpg",
+        cameras: [
+          {
+            id: "cam-hack-a",
+            assignmentId: "asg-hack-a",
+            name: "Panorámica",
+            angleLabel: "Panorámica",
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
       {
         id: "hack-b",
         name: "Cancha B",
         photoUrl: null,
+        cameras: [
+          {
+            id: "cam-hack-b",
+            assignmentId: "asg-hack-b",
+            name: "Centro",
+            angleLabel: null,
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
       {
         id: "hack-c",
         name: "Cancha C — Indoor",
         photoUrl: null,
+        cameras: [
+          {
+            id: "cam-hack-c",
+            assignmentId: "asg-hack-c",
+            name: "Indoor",
+            angleLabel: null,
+            isPrimary: true,
+            offersLive: false,
+            offersDvr: true,
+          },
+        ],
       },
     ],
   },

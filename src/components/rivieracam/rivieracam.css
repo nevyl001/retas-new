@@ -40,11 +40,10 @@
   display: block;
   padding: 0 0 2.75rem;
   max-width: none;
-  background: var(--rcam-bg);
-}
-
-.rcam--cover {
-  padding-bottom: 2rem;
+  background:
+    radial-gradient(90% 70% at -5% 20%, rgba(255, 255, 255, 0.055), transparent 55%),
+    radial-gradient(70% 50% at 105% 80%, rgba(255, 255, 255, 0.03), transparent 50%),
+    var(--rcam-bg);
 }
 
 .rcam__shell {
@@ -123,12 +122,11 @@
 .rcam__input:focus-visible,
 .rcam__btn:focus-visible,
 .rcam-court-card:focus-visible,
+.rcam-club-card:focus-visible,
 .rcam-chip:focus-visible,
 .rcam-back:focus-visible,
 .rcam-top__player-btn:focus-visible,
 .rcam-ctrl:focus-visible,
-.rcam-club-switch__btn:focus-visible,
-.rcam-club-sheet__item:focus-visible,
 .rcam-goto input:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
@@ -174,8 +172,9 @@
 }
 
 /* —— Cabecera —— */
-.rcam-top {
-  position: absolute;
+.rcam-top,
+.rcam-top--sticky {
+  position: sticky;
   top: 0;
   left: 0;
   right: 0;
@@ -184,19 +183,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  min-height: 3.35rem;
-  padding: 0.65rem var(--rcam-gutter);
-  background: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.72) 0%,
-    rgba(0, 0, 0, 0.28) 70%,
-    transparent 100%
-  );
-  border-bottom: 0;
-}
-
-.rcam--app:not(.rcam--cover) .rcam-top {
-  position: sticky;
+  min-height: 3.1rem;
+  padding: 0.55rem var(--rcam-gutter);
   background: rgba(10, 10, 11, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--rcam-border);
@@ -211,19 +199,20 @@
 
 .rcam-top__logo {
   display: block;
-  height: 1.85rem;
+  height: 1.45rem;
   width: auto;
-  max-width: 7.5rem;
+  max-width: 6.25rem;
   object-fit: contain;
   object-position: left center;
 }
 
 .rcam-top__product {
   font-family: var(--rcam-font-display);
-  font-size: 0.95rem;
+  font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  color: rgba(245, 244, 240, 0.88);
 }
 
 .rcam-top__player {
@@ -276,189 +265,239 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* —— Portada editorial —— */
-.rcam-hero {
-  position: relative;
-  z-index: 8;
+/* —— Directorio de clubes —— */
+.rcam-dir {
+  padding-top: 0.35rem;
+}
+
+.rcam-dir__title {
+  margin: 0;
+  font-family: var(--rcam-font-display);
+  font-size: clamp(1.55rem, 5.5vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: #fff;
+  animation: rcam-title-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rcam-dir__lead {
+  margin: 0.45rem 0 0;
+  max-width: 32rem;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--rcam-muted);
+  animation: rcam-title-rise 520ms 30ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rcam-club-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
+  margin-top: 1.15rem;
+}
+
+.rcam-club-card {
+  display: block;
   width: 100%;
-  height: clamp(260px, 34svh, 300px);
-  overflow: visible;
-  background: #0a0a0b;
-}
-
-.rcam-hero__media {
-  position: absolute;
-  inset: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: var(--rcam-graphite);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   overflow: hidden;
-  z-index: 0;
+  cursor: pointer;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+  animation: rcam-title-rise 560ms 50ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.rcam-hero__img {
+.rcam-club-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.rcam-club-card:active {
+  transform: scale(0.99);
+}
+
+.rcam-club-card__media {
+  position: relative;
+  min-height: 11.5rem;
+  aspect-ratio: 16 / 9;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.05), transparent 42%),
+    #141416;
+  overflow: hidden;
+}
+
+.rcam-club-card__media--photo img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 42%;
-  filter: grayscale(1) contrast(1.08) brightness(0.88);
-  transform: scale(1.025);
-  transform-origin: 48% 40%;
+  object-position: center 45%;
+  filter: contrast(1.05) brightness(0.92);
 }
 
-.rcam-hero.is-ready .rcam-hero__img {
-  animation: rcam-hero-settle 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.rcam-hero__shade {
+.rcam-club-card__shade {
   position: absolute;
   inset: 0;
-  z-index: 1;
   background:
     linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.82) 0%,
-      rgba(0, 0, 0, 0.55) 34%,
-      rgba(0, 0, 0, 0.18) 62%,
-      rgba(0, 0, 0, 0.35) 100%
+      0deg,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.42) 42%,
+      rgba(0, 0, 0, 0.18) 100%
     ),
-    linear-gradient(0deg, rgba(0, 0, 0, 0.55) 0%, transparent 42%);
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 55%);
   pointer-events: none;
 }
 
-.rcam-hero__copy {
+.rcam-club-card__overlay {
   position: absolute;
-  left: var(--rcam-gutter);
-  right: var(--rcam-gutter);
-  bottom: clamp(1rem, 3vw, 1.75rem);
-  max-width: 36rem;
-  z-index: 2;
-}
-
-.rcam-hero__club-row {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 0.5rem 0.7rem;
-}
-
-.rcam-hero__club {
-  margin: 0;
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--rcam-font-display);
-  font-size: clamp(1.45rem, 6.2vw, 2.65rem);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  color: #fff;
-  animation: rcam-title-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.rcam-hero__cue {
-  margin: 0.55rem 0 0;
-  font-size: 0.95rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: rgba(245, 244, 240, 0.86);
-  animation: rcam-title-rise 560ms 40ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.rcam-club-switch {
-  position: relative;
-  z-index: 20;
-  flex: 0 0 auto;
-  margin-top: 0.35rem;
-}
-
-.rcam-club-switch__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  min-height: 36px;
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.rcam-club-sheet__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  border: 0;
-  background: rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-}
-
-.rcam-club-sheet {
-  position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 50;
-  max-height: min(70vh, 28rem);
-  padding: 0.85rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
-  border-radius: 18px 18px 0 0;
-  border: 1px solid var(--rcam-border);
-  border-bottom: 0;
-  background: #121214;
-  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.45);
-  overflow: auto;
-}
-
-.rcam-club-sheet__label {
-  margin: 0 0 0.55rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(245, 244, 240, 0.5);
-}
-
-.rcam-club-sheet__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.rcam-club-sheet__item {
-  width: 100%;
+  z-index: 1;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 52px;
-  padding: 0.65rem 0.35rem;
-  border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  padding: 1rem 1rem 1.05rem;
+  pointer-events: none;
 }
 
-.rcam-club-sheet__item.is-active .rcam-club-sheet__name,
-.rcam-club-sheet__item:hover .rcam-club-sheet__name {
+.rcam-club-card__overlay--logo {
+  position: relative;
+  padding: 0 1rem 1.05rem;
+}
+
+.rcam-club-card__media--logo {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 10.5rem;
+  aspect-ratio: auto;
+  padding-top: 1.15rem;
+}
+
+.rcam-club-card__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(80% 70% at 12% 30%, rgba(255, 255, 255, 0.08), transparent 55%),
+    radial-gradient(60% 50% at 88% 80%, rgba(255, 255, 255, 0.04), transparent 50%);
+  pointer-events: none;
+}
+
+.rcam-club-card__logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: auto;
+  max-width: 9.5rem;
+  height: 2.6rem;
+  margin: 0 1rem 0.85rem;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.rcam-club-card__logo--on-photo {
+  height: 1.85rem;
+  max-width: 7.5rem;
+  margin: 0 0 0.45rem;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
+}
+
+.rcam-club-card__mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 1rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--rcam-font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
   color: #fff;
 }
 
-.rcam-club-sheet__name {
-  font-size: 0.98rem;
-  font-weight: 650;
-  color: rgba(245, 244, 240, 0.88);
+.rcam-club-card__name {
+  font-family: var(--rcam-font-display);
+  font-size: clamp(1.2rem, 4.4vw, 1.55rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: #fff;
 }
 
-.rcam-club-sheet__meta {
-  font-size: 0.75rem;
-  font-weight: 500;
+.rcam-club-card__meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(245, 244, 240, 0.72);
+}
+
+.rcam-club-head {
+  display: grid;
+  grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+  margin: 0.15rem 0 1.1rem;
+}
+
+.rcam-club-head__media {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--rcam-border);
+  background: #121214;
+  display: grid;
+  place-items: center;
+}
+
+.rcam-club-head__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rcam-club-head__logo {
+  width: 72% !important;
+  height: auto !important;
+  object-fit: contain !important;
+}
+
+.rcam-club-head__copy {
+  min-width: 0;
+}
+
+.rcam-club-head__name {
+  margin: 0;
+  font-family: var(--rcam-font-display);
+  font-size: clamp(1.35rem, 4.8vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: #fff;
+}
+
+.rcam-club-head__meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--rcam-muted);
-  white-space: nowrap;
+}
+
+.rcam-back--inline {
+  margin-top: 0.2rem;
+  padding-left: 0;
 }
 
 /* —— Contenido —— */
@@ -468,16 +507,7 @@
   width: var(--rcam-content);
   max-width: 1600px;
   margin: 0 auto;
-  padding: 0.95rem clamp(1rem, 3.2vw, 2.5rem) 0;
-}
-
-.rcam-courts__title {
-  margin: 0;
-  font-family: var(--rcam-font-display);
-  font-size: clamp(1.35rem, 5.2vw, 1.85rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  padding: 1.1rem clamp(1rem, 3.2vw, 2.5rem) 0;
 }
 
 .rcam-back {
@@ -564,10 +594,10 @@
 
 .rcam-court-card__foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.7rem 0.75rem 0.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.7rem 0.75rem 0.8rem;
 }
 
 .rcam-court-card__name {
@@ -576,10 +606,10 @@
   line-height: 1.25;
 }
 
-.rcam-court-card__arrow {
-  color: rgba(245, 244, 240, 0.4);
-  font-size: 1rem;
-  flex: 0 0 auto;
+.rcam-court-card__cams {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--rcam-muted);
 }
 
 .rcam-empty {
@@ -593,6 +623,19 @@
   line-height: 1.45;
   color: var(--rcam-muted);
   font-weight: 600;
+}
+
+.rcam-empty__gap {
+  margin: 0.65rem 0 0;
+  max-width: 32rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: rgba(245, 244, 240, 0.62);
+}
+
+.rcam-empty__retry {
+  margin-top: 1rem;
+  max-width: 12rem;
 }
 
 /* —— Encontrar la jugada —— */
@@ -909,15 +952,6 @@
 }
 
 /* —— Motion —— */
-@keyframes rcam-hero-settle {
-  from {
-    transform: scale(1.025);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
 @keyframes rcam-title-rise {
   from {
     opacity: 0;
@@ -931,12 +965,26 @@
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 280ms;
+  animation-duration: 260ms;
 }
 
 @media (min-width: 720px) {
-  .rcam-hero {
-    height: clamp(320px, 46svh, 540px);
+  .rcam-club-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .rcam-club-grid[data-count="1"] {
+    grid-template-columns: minmax(0, 28rem);
+  }
+
+  .rcam-club-card__media {
+    min-height: 13rem;
+  }
+
+  .rcam-club-head {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+    gap: 1rem;
   }
 
   .rcam-grid {
@@ -957,29 +1005,21 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .rcam-club-sheet__backdrop {
-    display: none;
-  }
-
-  .rcam-club-sheet {
-    position: absolute;
-    left: 0;
-    right: auto;
-    bottom: auto;
-    top: calc(100% + 0.4rem);
-    width: min(22rem, 78vw);
-    max-height: 18rem;
-    border-radius: 14px;
-    border: 1px solid var(--rcam-border);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-  }
-
   .rcam-find__hero {
     grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
   }
 }
 
 @media (min-width: 1024px) {
+  .rcam-club-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rcam-club-grid[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 54rem;
+  }
+
   .rcam-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1000,17 +1040,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rcam-hero.is-ready .rcam-hero__img,
-  .rcam-hero__club,
-  .rcam-hero__cue {
+  .rcam-dir__title,
+  .rcam-dir__lead,
+  .rcam-club-card {
     animation: none !important;
   }
 
-  .rcam-hero__img {
-    transform: none;
-  }
-
-  .rcam-court-card {
+  .rcam-court-card,
+  .rcam-club-card {
     transition: none;
   }
 

@@ -4,7 +4,6 @@ import {
   loadRivieraCamCatalog,
   resolvePlayableVideoUrl,
 } from "../../lib/rivieracam/catalog";
-import { RIVIERACAM_COVER_PHOTO } from "../../lib/rivieracam/coverAssets";
 import type {
   CoverageSegment,
   RivieraCamClub,
@@ -25,7 +24,12 @@ import {
   statusAtMinute,
 } from "../../lib/rivieracam/coverageUtils";
 
-type View = "courts" | "find" | "player";
+type View = "clubs" | "courts" | "find" | "player";
+type CatalogUi =
+  | { phase: "loading" }
+  | { phase: "error"; message: string }
+  | { phase: "empty"; associationGap: string | null }
+  | { phase: "ready"; clubs: RivieraCamClub[] };
 
 type Props = {
   playerName: string;
@@ -53,11 +57,20 @@ function runViewTransition(update: () => void): void {
   update();
 }
 
-/** Pieza gráfica grafito — líneas de pista a gran escala, sin rótulo superpuesto. */
+function formatClubCounts(club: RivieraCamClub): string {
+  const courts = club.courtCount ?? club.courts.length;
+  const cams =
+    club.cameraCount ??
+    club.courts.reduce((sum, c) => sum + (c.cameras?.length || 0), 0);
+  const courtLabel = courts === 1 ? "1 cancha" : `${courts} canchas`;
+  const camLabel = cams === 1 ? "1 cámara" : `${cams} cámaras`;
+  return `${courtLabel} · ${camLabel}`;
+}
+
+/** Pieza gráfica grafito — líneas de pista a gran escala. */
 function CourtGraphic() {
   return (
     <div className="rcam-court-ph" aria-hidden="true">
-      {/* Recorte grande: viewBox centrado en la red y las cajas de saque */}
       <svg className="rcam-court-ph__svg" viewBox="70 28 260 150" fill="none">
         <defs>
           <pattern
@@ -124,27 +137,77 @@ function CourtGraphic() {
   );
 }
 
+function ClubCardMedia({
+  club,
+  nameStyle,
+}: {
+  club: RivieraCamClub;
+  nameStyle?: React.CSSProperties;
+}) {
+  if (club.photoUrl) {
+    return (
+      <div className="rcam-club-card__media rcam-club-card__media--photo">
+        <img src={club.photoUrl} alt="" loading="eager" />
+        <div className="rcam-club-card__shade" aria-hidden="true" />
+        <div className="rcam-club-card__overlay">
+          {club.logoUrl ? (
+            <img
+              className="rcam-club-card__logo rcam-club-card__logo--on-photo"
+              src={club.logoUrl}
+              alt=""
+            />
+          ) : null}
+          <span className="rcam-club-card__name" style={nameStyle}>
+            {club.name}
+          </span>
+          <span className="rcam-club-card__meta">{formatClubCounts(club)}</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rcam-club-card__media rcam-club-card__media--logo">
+      <div className="rcam-club-card__glow" aria-hidden="true" />
+      {club.logoUrl ? (
+        <img className="rcam-club-card__logo" src={club.logoUrl} alt="" />
+      ) : (
+        <span className="rcam-club-card__mark" aria-hidden="true">
+          {club.name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <div className="rcam-club-card__overlay rcam-club-card__overlay--logo">
+        <span className="rcam-club-card__name" style={nameStyle}>
+          {club.name}
+        </span>
+        <span className="rcam-club-card__meta">{formatClubCounts(club)}</span>
+      </div>
+    </div>
+  );
+}
+
 export const RivieraCamExperience: React.FC<Props> = ({
   playerName,
   onLogout,
   loggingOut = false,
 }) => {
-  const [clubs, setClubs] = useState<RivieraCamClub[]>([]);
-  const [catalogReady, setCatalogReady] = useState(false);
+  const [catalogUi, setCatalogUi] = useState<CatalogUi>({ phase: "loading" });
   const [clubId, setClubId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [clubPickerOpen, setClubPickerOpen] = useState(false);
-  const [view, setView] = useState<View>("courts");
+  const [view, setView] = useState<View>("clubs");
   const [courtId, setCourtId] = useState<string | null>(null);
   const [cameraAssignmentId, setCameraAssignmentId] = useState<string | null>(
     null
   );
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [playUrl, setPlayUrl] = useState<string | null>(null);
-  const [heroReady, setHeroReady] = useState(false);
 
+  const clubs = useMemo(
+    () => (catalogUi.phase === "ready" ? catalogUi.clubs : []),
+    [catalogUi]
+  );
   const club = useMemo(
-    () => clubs.find((c) => c.id === clubId) || clubs[0] || null,
+    () => clubs.find((c) => c.id === clubId) || null,
     [clubs, clubId]
   );
 
@@ -155,34 +218,45 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [selectedMin, setSelectedMin] = useState(20 * 60 + 40);
   const dateInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const clubPickerRef = useRef<HTMLDivElement>(null);
-  const clubTriggerRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const next = await loadRivieraCamCatalog();
-        if (cancelled) return;
-        setClubs(next);
-        if (next.length === 1) {
-          setClubId(next[0].id);
-        } else if (next.length > 0) {
-          setClubId((prev) =>
-            next.some((c) => c.id === prev) ? prev : next[0].id
-          );
-        } else {
-          setClubId("");
+  const loadCatalog = async () => {
+    setCatalogUi({ phase: "loading" });
+    try {
+      const result = await loadRivieraCamCatalog();
+      if (result.status === "ok") {
+        setCatalogUi({ phase: "ready", clubs: result.clubs });
+        setClubId((prev) =>
+          result.clubs.some((c) => c.id === prev) ? prev : ""
+        );
+        if (result.clubs.length === 0) {
+          setView("clubs");
         }
-      } finally {
-        if (!cancelled) setCatalogReady(true);
+        return;
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      if (result.status === "empty") {
+        setCatalogUi({
+          phase: "empty",
+          associationGap: result.associationGap,
+        });
+        setClubId("");
+        setView("clubs");
+        return;
+      }
+      setCatalogUi({ phase: "error", message: result.message });
+      setView("clubs");
+    } catch {
+      setCatalogUi({
+        phase: "error",
+        message: "No se pudo cargar el catálogo de clubes.",
+      });
+      setView("clubs");
+    }
+  };
+
+  useEffect(() => {
+    void loadCatalog();
   }, []);
 
   useEffect(() => {
@@ -191,26 +265,14 @@ export const RivieraCamExperience: React.FC<Props> = ({
       if (menuRef.current && !menuRef.current.contains(t)) {
         setMenuOpen(false);
       }
-      if (
-        clubPickerOpen &&
-        clubPickerRef.current &&
-        !clubPickerRef.current.contains(t) &&
-        clubTriggerRef.current &&
-        !clubTriggerRef.current.contains(t)
-      ) {
-        // En móvil el sheet se cierra con backdrop / botón; en desktop anclado.
-        if (window.matchMedia("(min-width: 768px)").matches) {
-          setClubPickerOpen(false);
-        }
-      }
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
-  }, [clubPickerOpen]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    if (!courtId || view === "courts") {
+    if (!courtId || view === "clubs" || view === "courts") {
       setCoverage([]);
       return;
     }
@@ -223,27 +285,34 @@ export const RivieraCamExperience: React.FC<Props> = ({
     };
   }, [courtId, cameraAssignmentId, view, selectedDate]);
 
-  const selectClub = (next: RivieraCamClub) => {
-    setClubId(next.id);
-    setClubPickerOpen(false);
-    setCourtId(null);
-    setCameraAssignmentId(null);
-    setView("courts");
-    setPlayUrl(null);
-    setSelectedDate(shiftCivilDate(civilDateInTimeZone(next.timeZone), -1));
-    setSelectedMin(20 * 60 + 40);
+  const enterClub = (next: RivieraCamClub) => {
+    runViewTransition(() => {
+      setClubId(next.id);
+      setCourtId(null);
+      setCameraAssignmentId(null);
+      setPlayUrl(null);
+      setView("courts");
+      setSelectedDate(shiftCivilDate(civilDateInTimeZone(next.timeZone), -1));
+      setSelectedMin(20 * 60 + 40);
+    });
+  };
+
+  const changeClub = () => {
+    runViewTransition(() => {
+      setView("clubs");
+      setPlayUrl(null);
+      // Conserva clubId/courtId/cámara para restaurar al reentrar.
+    });
   };
 
   const openCourt = (court: RivieraCamCourt) => {
     const cams = court.cameras || [];
-    const primary =
-      cams.find((c) => c.isPrimary) || cams[0] || null;
+    const primary = cams.find((c) => c.isPrimary) || cams[0] || null;
     runViewTransition(() => {
       setCourtId(court.id);
       setCameraAssignmentId(primary?.assignmentId || null);
       setPlayUrl(null);
       setView("find");
-      setClubPickerOpen(false);
     });
   };
 
@@ -253,7 +322,6 @@ export const RivieraCamExperience: React.FC<Props> = ({
       setView("courts");
       setPlayUrl(null);
     });
-    // Restaurar foco/scroll a la cancha tras la transición.
     window.setTimeout(() => {
       if (!restoreId) return;
       const el = courtCardRefs.current[restoreId];
@@ -322,11 +390,13 @@ export const RivieraCamExperience: React.FC<Props> = ({
   };
 
   const courtCount = club?.courts.length ?? 0;
-  const vtName = courtId ? `rcam-court-${courtId}` : undefined;
+  const vtCourt = courtId ? `rcam-court-${courtId}` : undefined;
+  const vtClubMedia = clubId ? `rcam-club-media-${clubId}` : undefined;
+  const vtClubName = clubId ? `rcam-club-name-${clubId}` : undefined;
 
   return (
-    <div className={`rcam rcam--app${view === "courts" ? " rcam--cover" : ""}`}>
-      <header className="rcam-top">
+    <div className="rcam rcam--app">
+      <header className="rcam-top rcam-top--sticky">
         <div className="rcam-top__brand">
           <img
             className="rcam-top__logo"
@@ -366,111 +436,128 @@ export const RivieraCamExperience: React.FC<Props> = ({
         </div>
       </header>
 
-      {view === "courts" ? (
-        <section
-          className={`rcam-hero${heroReady ? " is-ready" : ""}`}
-          aria-label="Portada Riviera Cam"
-        >
-          <div className="rcam-hero__media">
-            <img
-              className="rcam-hero__img"
-              src={RIVIERACAM_COVER_PHOTO}
-              alt=""
-              width={1600}
-              height={900}
-              fetchPriority="high"
-              ref={(el) => {
-                if (el && el.complete) setHeroReady(true);
-              }}
-              onLoad={() => setHeroReady(true)}
-            />
-          </div>
-          <div className="rcam-hero__shade" aria-hidden="true" />
-          <div className="rcam-hero__copy">
-            {catalogReady && club ? (
-              <>
-                <div className="rcam-hero__club-row">
-                  <h1 className="rcam-hero__club">{club.name}</h1>
-                  {clubs.length > 1 ? (
-                    <div className="rcam-club-switch" ref={clubPickerRef}>
-                      <button
-                        ref={clubTriggerRef}
-                        type="button"
-                        className="rcam-club-switch__btn"
-                        aria-expanded={clubPickerOpen}
-                        aria-haspopup="listbox"
-                        onClick={() => setClubPickerOpen((v) => !v)}
-                      >
-                        Cambiar club
-                        <span aria-hidden="true"> ▾</span>
-                      </button>
-                      {clubPickerOpen ? (
-                        <>
-                          <button
-                            type="button"
-                            className="rcam-club-sheet__backdrop"
-                            aria-label="Cerrar selector de club"
-                            onClick={() => setClubPickerOpen(false)}
-                          />
-                          <div
-                            className="rcam-club-sheet"
-                            role="listbox"
-                            aria-label="Clubes"
-                          >
-                            <p className="rcam-club-sheet__label">Clubes</p>
-                            <ul className="rcam-club-sheet__list">
-                              {clubs.map((c) => (
-                                <li key={c.id}>
-                                  <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={c.id === club.id}
-                                    className={
-                                      c.id === club.id
-                                        ? "rcam-club-sheet__item is-active"
-                                        : "rcam-club-sheet__item"
-                                    }
-                                    onClick={() => selectClub(c)}
-                                  >
-                                    <span className="rcam-club-sheet__name">
-                                      {c.name}
-                                    </span>
-                                    <span className="rcam-club-sheet__meta">
-                                      {c.courts.length} canchas
-                                    </span>
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        </>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <p className="rcam-hero__cue">Elige la cancha donde jugaste.</p>
-              </>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       <main className="rcam-main">
-        {!catalogReady ? (
-          <p className="rcam__status">Cargando canchas…</p>
+        {catalogUi.phase === "loading" ? (
+          <p className="rcam__status" role="status">
+            Cargando clubes…
+          </p>
         ) : null}
 
-        {catalogReady && clubs.length === 0 ? (
+        {catalogUi.phase === "error" ? (
           <section className="rcam-empty" aria-live="polite">
-            <h1 className="rcam-courts__title">Riviera Cam</h1>
-            <p className="rcam-empty__msg">
-              Este club aún no tiene canchas disponibles en Riviera Cam
+            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <p className="rcam-empty__msg" role="alert">
+              {catalogUi.message}
             </p>
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--primary rcam-empty__retry"
+              onClick={() => void loadCatalog()}
+            >
+              Reintentar
+            </button>
           </section>
         ) : null}
 
-        {catalogReady && view === "courts" && club ? (
+        {catalogUi.phase === "empty" ? (
+          <section className="rcam-empty" aria-live="polite">
+            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <p className="rcam-empty__msg">
+              Aún no hay clubes con cámaras disponibles
+            </p>
+            {catalogUi.associationGap ? (
+              <p className="rcam-empty__gap" role="status">
+                {catalogUi.associationGap}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {catalogUi.phase === "ready" && view === "clubs" ? (
+          <section className="rcam-dir" aria-label="Directorio de clubes">
+            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <p className="rcam-dir__lead">
+              Clubes con cámaras configuradas para consultar grabaciones.
+            </p>
+            <div
+              className="rcam-club-grid"
+              data-count={String(Math.min(clubs.length, 3))}
+            >
+              {clubs.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="rcam-club-card"
+                  aria-label={`${c.name}. ${formatClubCounts(c)}`}
+                  onClick={() => enterClub(c)}
+                >
+                  <div
+                    style={
+                      {
+                        viewTransitionName: `rcam-club-media-${c.id}`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <ClubCardMedia
+                      club={c}
+                      nameStyle={
+                        {
+                          viewTransitionName: `rcam-club-name-${c.id}`,
+                        } as React.CSSProperties
+                      }
+                    />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {catalogUi.phase === "ready" && view === "courts" && club ? (
           <section className="rcam-courts" aria-label="Canchas del club">
+            <div className="rcam-club-head">
+              <div
+                className="rcam-club-head__media"
+                style={
+                  {
+                    viewTransitionName: vtClubMedia,
+                  } as React.CSSProperties
+                }
+              >
+                {club.photoUrl ? (
+                  <img src={club.photoUrl} alt="" />
+                ) : club.logoUrl ? (
+                  <img
+                    className="rcam-club-head__logo"
+                    src={club.logoUrl}
+                    alt=""
+                  />
+                ) : (
+                  <CourtGraphic />
+                )}
+              </div>
+              <div className="rcam-club-head__copy">
+                <h1
+                  className="rcam-club-head__name"
+                  style={
+                    {
+                      viewTransitionName: vtClubName,
+                    } as React.CSSProperties
+                  }
+                >
+                  {club.name}
+                </h1>
+                <button
+                  type="button"
+                  className="rcam-back rcam-back--inline"
+                  onClick={changeClub}
+                >
+                  Cambiar club
+                </button>
+                <p className="rcam-club-head__meta">{formatClubCounts(club)}</p>
+              </div>
+            </div>
+
             {club.courts.length === 0 ? (
               <p className="rcam-empty__msg" role="status">
                 Este club aún no tiene canchas disponibles en Riviera Cam
@@ -480,38 +567,45 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 className="rcam-grid"
                 data-count={String(Math.min(courtCount, 4))}
               >
-                {club.courts.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="rcam-court-card"
-                    ref={(el) => {
-                      courtCardRefs.current[c.id] = el;
-                    }}
-                    onClick={() => openCourt(c)}
-                  >
-                    <div
-                      className="rcam-court-card__media"
-                      style={
-                        {
-                          viewTransitionName: `rcam-court-${c.id}`,
-                        } as React.CSSProperties
-                      }
+                {club.courts.map((c) => {
+                  const camCount = c.cameras?.length || 0;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="rcam-court-card"
+                      ref={(el) => {
+                        courtCardRefs.current[c.id] = el;
+                      }}
+                      onClick={() => openCourt(c)}
                     >
-                      {c.photoUrl ? (
-                        <img src={c.photoUrl} alt="" loading="lazy" />
-                      ) : (
-                        <CourtGraphic />
-                      )}
-                    </div>
-                    <div className="rcam-court-card__foot">
-                      <span className="rcam-court-card__name">{c.name}</span>
-                      <span className="rcam-court-card__arrow" aria-hidden="true">
-                        →
-                      </span>
-                    </div>
-                  </button>
-                ))}
+                      <div
+                        className="rcam-court-card__media"
+                        style={
+                          {
+                            viewTransitionName: `rcam-court-${c.id}`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        {c.photoUrl ? (
+                          <img src={c.photoUrl} alt="" loading="lazy" />
+                        ) : (
+                          <CourtGraphic />
+                        )}
+                      </div>
+                      <div className="rcam-court-card__foot">
+                        <span className="rcam-court-card__name">{c.name}</span>
+                        <span className="rcam-court-card__cams">
+                          {camCount === 0
+                            ? "Sin cámaras"
+                            : camCount === 1
+                              ? "1 cámara"
+                              : `${camCount} cámaras`}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -528,7 +622,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 className="rcam-find__hero-media"
                 style={
                   {
-                    viewTransitionName: vtName,
+                    viewTransitionName: vtCourt,
                   } as React.CSSProperties
                 }
               >

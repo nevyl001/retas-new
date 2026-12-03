@@ -23,8 +23,26 @@ export type RivieraCamClub = {
   name: string;
   /** IANA TZ — hora local del club */
   timeZone: string;
+  /** Logo oficial del club si existe */
+  logoUrl?: string | null;
+  /** Fotografía oficial de sede / cancha representativa */
+  photoUrl?: string | null;
+  /** Conteos reales (canchas con cámaras publicadas) */
+  courtCount?: number;
+  cameraCount?: number;
   courts: RivieraCamCourt[];
 };
+
+/** Resultado de carga del catálogo jugador — distingue vacío real de error. */
+export type RivieraCamCatalogResult =
+  | { status: "ok"; clubs: RivieraCamClub[] }
+  | {
+      status: "empty";
+      clubs: [];
+      /** Qué asociación falta cuando el inventario existe pero no está publicado. */
+      associationGap: string | null;
+    }
+  | { status: "error"; clubs: []; message: string };
 
 /** Segmento de cobertura en minutos desde 00:00 (hora local del club). */
 export type CoverageSegment = {
