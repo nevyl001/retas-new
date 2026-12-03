@@ -1,0 +1,5 @@
+tools/
+tmp/
+.tmp-shots/
+*.md
+!README.md

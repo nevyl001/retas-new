@@ -1,4 +1,7 @@
 {
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
   "rewrites": [
     { "source": "/s/:slug", "destination": "/api/share-og?slug=:slug" },
     { "source": "/((?!static/).*)", "destination": "/index.html" }
