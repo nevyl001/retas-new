@@ -59,6 +59,17 @@ export function buildDuelo2vs2PartidosDetalle(params: {
     duelo.created_at ??
     "";
 
+  const rivalLegacyIds = (
+    esParejaA
+      ? [duelo.pareja_b_j1_id, duelo.pareja_b_j2_id]
+      : [duelo.pareja_a_j1_id, duelo.pareja_a_j2_id]
+  ).filter((id): id is string => Boolean(id));
+  const partnerLegacyIds = (
+    esParejaA
+      ? [duelo.pareja_a_j1_id, duelo.pareja_a_j2_id]
+      : [duelo.pareja_b_j1_id, duelo.pareja_b_j2_id]
+  ).filter((id): id is string => Boolean(id));
+
   return [
     {
       id: duelo.id,
@@ -69,6 +80,10 @@ export function buildDuelo2vs2PartidosDetalle(params: {
       games_contra: contra,
       resultado: resultadoOficialDuelo(duelo.ganador, esParejaA, favor, contra),
       fecha,
+      rival_legacy_ids: rivalLegacyIds.length ? rivalLegacyIds : undefined,
+      partner_legacy_ids: partnerLegacyIds.length
+        ? partnerLegacyIds
+        : undefined,
     },
   ];
 }
