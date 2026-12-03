@@ -8,6 +8,9 @@ import { runDoctor, runLoop } from "./worker";
 function usage(): void {
   console.log(`rivieracam-connector — puente local Riviera Cam (macOS)
 
+Instalar (raíz del repo):
+  npm run connector:build && npm run connector:link
+
 Uso:
   rivieracam-connector register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-nev]
   rivieracam-connector start

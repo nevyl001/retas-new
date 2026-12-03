@@ -2,6 +2,9 @@
   "name": "riviera-app",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "rivieracam-connector": "tools/rivieracam-connector/bin/rivieracam-connector.js"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.114.0",
     "@tabler/icons-webfont": "^3.34.0",
@@ -42,6 +45,9 @@
     "test:career-integrity-strict": "react-scripts test --watchAll=false --testPathPattern=careerIntegrity.strict.test.ts",
     "test:participaciones-mensual-sql": "RUN_SQL_INTEGRATION=1 NODE_OPTIONS=--experimental-vm-modules react-scripts test --watchAll=false --testPathPattern=participacionesMensualRpc.integration.test.ts",
     "test:rivieracam-local": "node scripts/rivieracam-stage1.suite.mjs",
+    "connector:build": "tsc -p tools/rivieracam-connector/tsconfig.json",
+    "connector:test": "npm run connector:build && node --test tools/rivieracam-connector/dist/**/*.test.js",
+    "connector:link": "npm run connector:build && npm link",
     "e2e:public-player-profile": "node scripts/validate-career-totals-ui.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
