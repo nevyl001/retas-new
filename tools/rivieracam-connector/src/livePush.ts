@@ -1,12 +1,14 @@
 /**
- * Live push: Reolink preview (sub) → ffmpeg H.264/AAC → Cloudflare Stream RTMPS.
- * Perfil piloto: 640×360 @ ≤15 fps (sub nativo); re-encode H.264 yuv420p GOP 2s.
+ * Live local HLS (piloto): Reolink preview sub → ffmpeg → ~/.rivieracam-connector/hls/
+ * Opcional: RTMPS a Cloudflare Stream si CF_STREAM_* está configurado.
  */
 import { spawn, type ChildProcess } from "child_process";
 import fs from "fs";
+import http from "http";
 import path from "path";
 import type { ConnectorConfig } from "./config";
-import { ensureDirs } from "./paths";
+import { ensureDirs, connectorHome } from "./paths";
+import { ensureHlsDir, hlsDir, startHlsServer } from "./hlsServer";
 
 export type LivePushState = {
   running: boolean;
@@ -14,108 +16,110 @@ export type LivePushState = {
   profile: string;
   channel: number;
   stream: "sub" | "main";
+  mode: "local_hls" | "cf_stream";
   error: string | null;
   latencyEstimateMs: number;
+  hlsLocalPort: number;
+  hlsPublicBase: string | null;
 };
+
+const HLS_PORT = Number(process.env.RIVIERACAM_HLS_PORT || 8787);
 
 const state: LivePushState = {
   running: false,
   startedAt: null,
-  profile: "sub_h264_640x360",
+  profile: "sub_h264_640x360_hls",
   channel: 0,
   stream: "sub",
+  mode: "local_hls",
   error: null,
-  latencyEstimateMs: 8000,
+  latencyEstimateMs: 6000,
+  hlsLocalPort: HLS_PORT,
+  hlsPublicBase: null,
 };
 
 let previewProc: ChildProcess | null = null;
 let ffmpegProc: ChildProcess | null = null;
+let hlsServer: http.Server | null = null;
 let stopRequested = false;
 
 export function getLiveState(): LivePushState {
   return { ...state };
 }
 
+export function setHlsPublicBase(url: string | null): void {
+  state.hlsPublicBase = url ? url.replace(/\/$/, "") : null;
+}
+
 function livePidPath(): string {
-  return path.join(
-    process.env.HOME || ".",
-    ".rivieracam-connector",
-    "live.pid"
-  );
+  return path.join(connectorHome(), "live.pid");
 }
 
 function rtmpsTarget(cfg: ConnectorConfig): string | null {
   const url = (cfg.cfStreamRtmpsUrl || process.env.CF_STREAM_RTMPS_URL || "").trim();
   const key = (cfg.cfStreamKey || process.env.CF_STREAM_KEY || "").trim();
   if (!url || !key) return null;
-  // Cloudflare: rtmps://live.cloudflare.com:443/live/ + stream key
   if (url.includes(key)) return url;
-  const base = url.replace(/\/$/, "");
-  return `${base}/${key}`;
+  return `${url.replace(/\/$/, "")}/${key}`;
+}
+
+function clearHlsDir(): void {
+  const dir = ensureHlsDir();
+  for (const f of fs.readdirSync(dir)) {
+    try {
+      fs.rmSync(path.join(dir, f), { force: true });
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 /**
- * Starts continuous preview→ffmpeg→RTMPS. Returns immediately after spawn.
+ * Starts continuous preview→ffmpeg→local HLS (default) or RTMPS.
  */
 export async function startLivePush(
   cfg: ConnectorConfig,
-  opts?: { channel?: number; stream?: "sub" | "main" }
+  opts?: { channel?: number; stream?: "sub" | "main"; mode?: "local_hls" | "cf_stream" }
 ): Promise<{ ok: boolean; error?: string; state: LivePushState }> {
   ensureDirs();
   if (state.running) {
     return { ok: true, state: getLiveState() };
   }
+
+  const preferCf = opts?.mode === "cf_stream";
   const target = rtmpsTarget(cfg);
-  if (!target) {
+  const mode: "local_hls" | "cf_stream" =
+    preferCf && target ? "cf_stream" : "local_hls";
+
+  if (mode === "cf_stream" && !target) {
     state.error = "missing_cf_stream_rtmps";
     return {
       ok: false,
-      error:
-        "Falta Cloudflare Stream: CF_STREAM_RTMPS_URL + CF_STREAM_KEY (Live Input)",
+      error: "Falta CF_STREAM_RTMPS_URL + CF_STREAM_KEY",
       state: getLiveState(),
     };
   }
 
-  const channel = opts?.channel ?? cfg.channelAllowlist[0] ?? 0;
-  const stream = opts?.stream || "sub";
+  const channel = opts?.channel ?? cfg.liveChannel ?? cfg.channelAllowlist[0] ?? 0;
+  const stream = opts?.stream || cfg.liveStream || "sub";
   stopRequested = false;
   state.channel = channel;
   state.stream = stream;
+  state.mode = mode;
   state.error = null;
   state.profile =
-    stream === "sub" ? "sub_h264_640x360" : "main_reencode_720p_h264";
+    mode === "local_hls" ? "sub_h264_640x360_hls" : "sub_h264_rtmps";
 
-  // Raw elementary stream from Reolink preview → pipe to ffmpeg.
-  // preview capture with large packet count in a loop via continuous play is flaky;
-  // use `preview play` if available, else loop capture to fifo.
-  const fifo = path.join(
-    process.env.HOME || ".",
-    ".rivieracam-connector",
-    "live-raw.h264"
-  );
-  try {
-    fs.rmSync(fifo, { force: true });
-  } catch {
-    /* ignore */
+  clearHlsDir();
+  if (mode === "local_hls") {
+    if (!hlsServer) {
+      hlsServer = startHlsServer(HLS_PORT);
+      state.hlsLocalPort = HLS_PORT;
+    }
   }
 
-  const scaleArgs =
-    stream === "sub"
-      ? ["-vf", "scale=640:360,fps=10,format=yuv420p"]
-      : ["-vf", "scale=1280:720,fps=25,format=yuv420p"];
-
-  const ffArgs = [
-    "-hide_banner",
-    "-loglevel",
-    "warning",
-    "-fflags",
-    "+genpts",
-    "-f",
-    "h264",
-    "-r",
-    stream === "sub" ? "10" : "25",
-    "-i",
-    "pipe:0",
+  const scaleArgs = ["-vf", "scale=640:360,fps=10,format=yuv420p"];
+  const commonVideo = [
     ...scaleArgs,
     "-c:v",
     "libx264",
@@ -128,22 +132,64 @@ export async function startLivePush(
     "-pix_fmt",
     "yuv420p",
     "-g",
-    stream === "sub" ? "20" : "50",
+    "20",
     "-keyint_min",
-    stream === "sub" ? "20" : "50",
+    "20",
     "-b:v",
-    stream === "sub" ? "600k" : "2500k",
+    "600k",
     "-maxrate",
-    stream === "sub" ? "800k" : "3000k",
+    "800k",
     "-bufsize",
-    stream === "sub" ? "1200k" : "5000k",
-    "-an", // preview elementary usually video-only; keep pipeline simple
-    "-f",
-    "flv",
-    target,
+    "1200k",
+    "-an",
   ];
 
-  ffmpegProc = spawn(cfg.ffmpegPath, ffArgs, {
+  const ffArgs =
+    mode === "local_hls"
+      ? [
+          "-hide_banner",
+          "-loglevel",
+          "warning",
+          "-fflags",
+          "+genpts",
+          "-f",
+          "h264",
+          "-r",
+          "10",
+          "-i",
+          "pipe:0",
+          ...commonVideo,
+          "-f",
+          "hls",
+          "-hls_time",
+          "2",
+          "-hls_list_size",
+          "8",
+          "-hls_flags",
+          "delete_segments+append_list+independent_segments",
+          "-hls_segment_filename",
+          path.join(hlsDir(), "seg%03d.ts"),
+          path.join(hlsDir(), "index.m3u8"),
+        ]
+      : [
+          "-hide_banner",
+          "-loglevel",
+          "warning",
+          "-fflags",
+          "+genpts",
+          "-f",
+          "h264",
+          "-r",
+          "10",
+          "-i",
+          "pipe:0",
+          ...commonVideo,
+          "-f",
+          "flv",
+          String(target),
+        ];
+
+  ffmpegProc = spawn(cfg.ffmpegPath || "/opt/homebrew/bin/ffmpeg", ffArgs, {
     stdio: ["pipe", "ignore", "pipe"],
   });
   ffmpegProc.stderr?.on("data", (buf: Buffer) => {
@@ -156,11 +202,10 @@ export async function startLivePush(
     if (!stopRequested) {
       state.error = state.error || `ffmpeg_exit_${code}`;
       state.running = false;
-      void restartLoop(cfg, channel, stream);
+      void restartLoop(cfg, channel, stream, mode);
     }
   });
 
-  // Pump preview packets into ffmpeg stdin in a loop.
   void pumpPreviewLoop(cfg, channel, stream, ffmpegProc);
 
   state.running = true;
@@ -207,20 +252,21 @@ async function pumpPreviewLoop(
       child.on("exit", () => resolve());
     });
     if (stopRequested) break;
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 30));
   }
 }
 
 async function restartLoop(
   cfg: ConnectorConfig,
   channel: number,
-  stream: "sub" | "main"
+  stream: "sub" | "main",
+  mode: "local_hls" | "cf_stream"
 ): Promise<void> {
   if (stopRequested) return;
-  await new Promise((r) => setTimeout(r, 2000));
+  await new Promise((r) => setTimeout(r, 1500));
   if (stopRequested) return;
   state.running = false;
-  await startLivePush(cfg, { channel, stream });
+  await startLivePush(cfg, { channel, stream, mode });
 }
 
 export async function stopLivePush(): Promise<LivePushState> {
@@ -240,6 +286,12 @@ export async function stopLivePush(): Promise<LivePushState> {
   previewProc = null;
   ffmpegProc = null;
   try {
+    hlsServer?.close();
+  } catch {
+    /* ignore */
+  }
+  hlsServer = null;
+  try {
     fs.rmSync(livePidPath(), { force: true });
   } catch {
     /* ignore */
@@ -253,10 +305,16 @@ export async function liveDoctor(
 ): Promise<{ ok: boolean; checks: Record<string, string> }> {
   const checks: Record<string, string> = {};
   const target = rtmpsTarget(cfg);
-  checks.cf_stream = target ? "configured" : "missing_CF_STREAM_RTMPS_URL_or_KEY";
+  checks.mode_default = "local_hls";
+  checks.cf_stream = target ? "optional_configured" : "not_used_for_pilot";
   checks.live_running = state.running ? "yes" : "no";
+  checks.hls_dir = hlsDir();
+  checks.hls_port = String(HLS_PORT);
+  checks.hls_public = state.hlsPublicBase || "none";
   checks.profile = state.profile;
   checks.alias = cfg.recorderAlias;
   checks.ffmpeg = cfg.ffmpegPath;
-  return { ok: Boolean(target), checks };
+  const ff = fs.existsSync(cfg.ffmpegPath) || cfg.ffmpegPath === "ffmpeg";
+  checks.ffmpeg_ok = ff ? "path_set" : "check_PATH";
+  return { ok: true, checks };
 }

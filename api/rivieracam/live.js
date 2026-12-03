@@ -1,31 +1,103 @@
 /**
  * GET /api/rivieracam/live?assignmentId=
- * HLS de directo para sesión Riviera Cam (Cloudflare Stream).
+ *   → JSON con hlsUrl (proxy con sesión) o estado offline / needs_media
+ * GET /api/rivieracam/live?assignmentId=&file=index.m3u8|segXXX.ts
+ *   → proxy autenticado al origen HLS de ESA cámara (no global).
+ *
+ * IMPORTANTE: no usar RIVIERACAM_LIVE_HLS_URL global — afecta a todas las
+ * cámaras. El origen va en rivieracam_cameras.live_playback_id (https base
+ * del túnel) solo para la cámara piloto.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
 const { safeLogError } = require("./_lib/safeLog");
 
-const DEFAULT_LATENCY_MS = 8000;
+const DEFAULT_LATENCY_MS = 6000;
 const CLIP_MAX_SEC_DEFAULT = Number(
   process.env.RIVIERACAM_CLIP_MAX_SEC || 120
 );
 
-function cloudflareHlsUrl(playbackId) {
-  if (!playbackId) return null;
-  // Manifest público de Stream; el acceso a la cancha se valida en esta API.
-  return `https://customer-${process.env.CF_STREAM_CUSTOMER_CODE || "stream"}.cloudflarestream.com/${playbackId}/manifest/video.m3u8`;
+function isHttpsUrl(s) {
+  return /^https:\/\//i.test(String(s || "").trim());
 }
 
-function signedOrPublicHls(playbackId) {
-  const override = String(process.env.RIVIERACAM_LIVE_HLS_URL || "").trim();
-  if (override) return override;
-  const token = String(process.env.CF_STREAM_PLAYBACK_TOKEN || "").trim();
-  if (token && playbackId) {
-    return `https://customer-${process.env.CF_STREAM_CUSTOMER_CODE || "stream"}.cloudflarestream.com/${playbackId}/manifest/video.m3u8?token=${encodeURIComponent(token)}`;
+function cameraHlsOrigin(cam) {
+  // Preferir URL https por cámara (túnel piloto).
+  const playback = String(cam.live_playback_id || "").trim();
+  if (isHttpsUrl(playback)) return playback.replace(/\/$/, "");
+  const input = String(cam.live_input_id || "").trim();
+  if (isHttpsUrl(input)) return input.replace(/\/$/, "");
+  return null;
+}
+
+function cloudflareHlsUrl(playbackId) {
+  if (!playbackId || isHttpsUrl(playbackId)) return null;
+  const code = process.env.CF_STREAM_CUSTOMER_CODE;
+  if (!code) return null;
+  return `https://customer-${code}.cloudflarestream.com/${playbackId}/manifest/video.m3u8`;
+}
+
+async function loadAssignment(admin, assignmentId) {
+  const { data: asg } = await admin
+    .from("rivieracam_camera_assignments")
+    .select(
+      "id, club_id, court_id, camera_id, published, valid_to, rivieracam_cameras(id, name, offers_live, offers_dvr, live_input_id, live_playback_id, live_status, live_latency_ms, live_last_at, source_kind, club_id), rivieracam_courts(name, time_zone)"
+    )
+    .eq("id", assignmentId)
+    .maybeSingle();
+  return asg;
+}
+
+function rewritePlaylist(text, assignmentId) {
+  return text
+    .split("\n")
+    .map((line) => {
+      const t = line.trim();
+      if (!t || t.startsWith("#")) return line;
+      if (/^https?:\/\//i.test(t)) return line;
+      const file = t.replace(/^\.\//, "");
+      return `/api/rivieracam/live?assignmentId=${encodeURIComponent(
+        assignmentId
+      )}&file=${encodeURIComponent(file)}`;
+    })
+    .join("\n");
+}
+
+async function proxyHlsFile(originBase, file, assignmentId, res) {
+  const safe = String(file || "index.m3u8").replace(/^\/+/, "");
+  if (safe.includes("..") || safe.includes("://")) {
+    json(res, 400, { ok: false, error: "bad_file" });
+    return;
   }
-  return cloudflareHlsUrl(playbackId);
+  const upstream = `${originBase}/${safe}`;
+  const upstreamRes = await fetch(upstream, {
+    headers: { Accept: "*/*" },
+  });
+  if (!upstreamRes.ok) {
+    json(res, upstreamRes.status === 404 ? 404 : 502, {
+      ok: false,
+      error: "upstream_failed",
+      status: upstreamRes.status,
+    });
+    return;
+  }
+  const ct =
+    upstreamRes.headers.get("content-type") ||
+    (safe.endsWith(".m3u8")
+      ? "application/vnd.apple.mpegurl"
+      : "video/mp2t");
+  let body = Buffer.from(await upstreamRes.arrayBuffer());
+  if (safe.endsWith(".m3u8")) {
+    body = Buffer.from(
+      rewritePlaylist(body.toString("utf8"), assignmentId),
+      "utf8"
+    );
+  }
+  res.statusCode = 200;
+  res.setHeader("Content-Type", ct);
+  res.setHeader("Cache-Control", "no-store");
+  res.end(body);
 }
 
 module.exports = async function handler(req, res) {
@@ -40,6 +112,7 @@ module.exports = async function handler(req, res) {
   }
 
   const assignmentId = String(req.query?.assignmentId || "").trim();
+  const file = req.query?.file != null ? String(req.query.file) : null;
   if (!assignmentId) {
     json(res, 400, { ok: false, error: "assignment_required" });
     return;
@@ -61,14 +134,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const { data: asg } = await admin
-      .from("rivieracam_camera_assignments")
-      .select(
-        "id, club_id, court_id, camera_id, published, valid_to, rivieracam_cameras(id, name, offers_live, offers_dvr, live_input_id, live_playback_id, live_status, live_latency_ms, live_last_at, source_kind), rivieracam_courts(name, time_zone)"
-      )
-      .eq("id", assignmentId)
-      .maybeSingle();
-
+    const asg = await loadAssignment(admin, assignmentId);
     if (!asg || asg.valid_to) {
       json(res, 404, { ok: false, error: "not_found" });
       return;
@@ -91,15 +157,37 @@ module.exports = async function handler(req, res) {
       .eq("club_id", asg.club_id)
       .maybeSingle();
     const maxClipSec = lim?.max_clip_sec || CLIP_MAX_SEC_DEFAULT;
+    const latencyMs = cam.live_latency_ms || DEFAULT_LATENCY_MS;
 
-    if (!cam.live_input_id && !process.env.RIVIERACAM_LIVE_HLS_URL) {
+    const origin = cameraHlsOrigin(cam);
+    const cfUrl = cloudflareHlsUrl(cam.live_playback_id || cam.live_input_id);
+
+    // Proxy de segmentos/playlist: solo si hay origen https por cámara.
+    if (file != null) {
+      if (!origin) {
+        json(res, 404, { ok: false, error: "no_hls_origin" });
+        return;
+      }
+      const connectorLive =
+        cam.live_status === "live" &&
+        cam.live_last_at &&
+        Date.parse(cam.live_last_at) > Date.now() - 3 * 60 * 1000;
+      if (!connectorLive) {
+        json(res, 503, { ok: false, error: "live_offline" });
+        return;
+      }
+      await proxyHlsFile(origin, file || "index.m3u8", assignmentId, res);
+      return;
+    }
+
+    if (!origin && !cfUrl) {
       json(res, 200, {
         ok: true,
         status: "needs_media_service",
         message:
-          "Falta Cloudflare Stream Live Input. Configura CF_STREAM_* en el puente y vincula live_input_id.",
-        piece: "Cloudflare Stream Live Input",
-        latencyMs: cam.live_latency_ms || DEFAULT_LATENCY_MS,
+          "Falta origen HLS en esta cámara (túnel del puente o Live Input). No uses RIVIERACAM_LIVE_HLS_URL global.",
+        piece: "Túnel HTTPS del Mac (cloudflared) o Cloudflare Stream",
+        latencyMs,
         maxClipSec,
         cameraName: cam.name,
         courtName: court.name,
@@ -107,22 +195,18 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const playbackId = cam.live_playback_id || cam.live_input_id;
-    const hlsUrl = signedOrPublicHls(playbackId);
     const connectorLive =
       cam.live_status === "live" &&
       cam.live_last_at &&
       Date.parse(cam.live_last_at) > Date.now() - 3 * 60 * 1000;
 
-    if (!connectorLive && !process.env.RIVIERACAM_LIVE_HLS_URL) {
+    if (!connectorLive && !cfUrl) {
       json(res, 200, {
         ok: true,
-        status: cam.live_status === "error" ? "error" : "offline",
+        status: "offline",
         message:
-          cam.live_status === "offline" || !cam.live_status
-            ? "Equipo del club desconectado o directo no iniciado (live:start)"
-            : `Estado live: ${cam.live_status}`,
-        latencyMs: cam.live_latency_ms || DEFAULT_LATENCY_MS,
+          "Equipo del club desconectado o directo no iniciado (live:start + túnel)",
+        latencyMs,
         maxClipSec,
         cameraName: cam.name,
         courtName: court.name,
@@ -130,16 +214,24 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    // HLS vía mismo origen de la app (cookie de sesión protege playlist y segmentos).
+    const hlsUrl = origin
+      ? `/api/rivieracam/live?assignmentId=${encodeURIComponent(
+          assignmentId
+        )}&file=index.m3u8`
+      : cfUrl;
+
     json(res, 200, {
       ok: true,
       status: "live",
       hlsUrl,
-      latencyMs: cam.live_latency_ms || DEFAULT_LATENCY_MS,
+      latencyMs,
       maxClipSec,
       cameraName: cam.name,
       courtName: court.name,
       timeZone: court.time_zone || "America/Mexico_City",
       liveLastAt: cam.live_last_at,
+      mediaMode: origin ? "local_tunnel_proxy" : "cloudflare_stream",
     });
   } catch (err) {
     safeLogError("live", err);

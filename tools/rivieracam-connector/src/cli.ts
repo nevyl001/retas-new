@@ -6,6 +6,7 @@ import { extractClip } from "./reolinkExtract";
 import {
   getLiveState,
   liveDoctor,
+  setHlsPublicBase,
   startLivePush,
   stopLivePush,
 } from "./livePush";
@@ -169,16 +170,30 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (cmd === "extract:pilot") return cmdExtractPilot(argv);
   if (cmd === "live:start") {
     const cfg = loadConfig();
+    // Default piloto: HLS local (sin suscripción). CF Stream solo con --cf.
+    const mode = argv.includes("--cf") ? "cf_stream" : "local_hls";
+    const pub = String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim();
+    if (pub) setHlsPublicBase(pub);
     const res = await startLivePush(cfg, {
       channel: cfg.liveChannel ?? 0,
       stream: cfg.liveStream || "sub",
+      mode,
     });
     console.log(JSON.stringify(res, null, 2));
     if (!res.ok) return 1;
-    // Keep process alive while pushing; also run job loop lightly.
     process.on("SIGINT", () => {
       void stopLivePush().then(() => process.exit(0));
     });
+    process.on("SIGTERM", () => {
+      void stopLivePush().then(() => process.exit(0));
+    });
+    process.on("uncaughtException", (err) => {
+      console.error("uncaughtException", err);
+    });
+    process.on("unhandledRejection", (err) => {
+      console.error("unhandledRejection", err);
+    });
+    // Job loop + heartbeats (incluye hlsPublicBase del túnel).
     await runLoop(cfg);
     return 0;
   }

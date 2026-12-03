@@ -73,6 +73,10 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
   const live = getLiveState();
+  const hlsPublic =
+    live.hlsPublicBase ||
+    String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim() ||
+    null;
   await heartbeat(cfg, {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
@@ -85,7 +89,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     streamProfile: live.profile,
     latencyEstimateMs: live.latencyEstimateMs,
     liveChannel: live.channel,
-    liveInputId: cfg.cfStreamLiveInputId || null,
+    liveInputId: cfg.cfStreamLiveInputId || "pilot_local_hls",
+    liveMode: live.mode,
+    hlsPublicBase: hlsPublic,
     liveError: live.error,
   });
 

@@ -46,17 +46,28 @@ async function handleHeartbeat(admin, connector, req, res) {
     return;
   }
 
-  // Propagate live presence to club cameras that share this connector's live input.
+  // Propagate live presence ONLY to cameras tagged with this live_input_id
+  // (piloto: live_input_id = 'pilot_local_hls'). Nunca uses un URL global.
   const liveState = String(meta.liveState || "");
-  const liveInputId = meta.liveInputId ? String(meta.liveInputId) : "";
-  if (liveInputId && (liveState === "live" || liveState === "offline")) {
+  const liveInputId = meta.liveInputId
+    ? String(meta.liveInputId)
+    : "pilot_local_hls";
+  if (liveState === "live" || liveState === "offline") {
     const patch = {
       live_status: liveState === "live" ? "live" : "offline",
       live_last_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
     if (typeof meta.latencyEstimateMs === "number") {
-      patch.live_latency_ms = Math.max(0, Math.min(60000, meta.latencyEstimateMs));
+      patch.live_latency_ms = Math.max(
+        0,
+        Math.min(60000, meta.latencyEstimateMs)
+      );
+    }
+    // Origen HLS por cámara (túnel). Solo esta etiqueta.
+    if (meta.hlsPublicBase && String(meta.hlsPublicBase).startsWith("https://")) {
+      patch.live_playback_id = String(meta.hlsPublicBase).replace(/\/$/, "");
+      patch.live_input_id = liveInputId;
     }
     await admin
       .from("rivieracam_cameras")
