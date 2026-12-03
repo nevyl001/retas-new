@@ -12,6 +12,13 @@ import {
 import type { ConnectorConfig } from "./config";
 import { probeFile } from "./ffmpeg";
 import { ensureDirs, tempDir } from "./paths";
+import {
+  archiveCoversRange,
+  extractClipFromArchive,
+  getArchiveWindow,
+  pinArchiveRange,
+  unpinArchive,
+} from "./hlsArchive";
 import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
 import { getLiveState } from "./livePush";
 import { extractClip } from "./reolinkExtract";
@@ -97,6 +104,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     liveMode: live.mode,
     hlsPublicBase: hlsPublic,
     liveError: live.error,
+    hlsWindow: getArchiveWindow(),
   });
 
   const jobs = await listJobs(cfg);
@@ -113,50 +121,95 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
 
     const outPath = path.join(tempDir(), `${job.id}.mp4`);
     try {
-      const extracted = await extractClip({
-        reolinkCli: cfg.reolinkCliPath,
-        ffmpegPath: cfg.ffmpegPath,
-        ffprobePath: cfg.ffprobePath,
-        alias: cfg.recorderAlias,
-        channel: job.channel,
-        fromLocal: job.localFrom,
-        toLocal: job.localTo,
-        outPath,
-      });
-      if (!extracted.ok || !extracted.clipPath) {
-        await failJob(
-          cfg,
-          job.id,
-          extracted.manualReferenceRequired
-            ? "manual_reference_required"
-            : extracted.error || "extract_failed",
-          extracted.detail
-        );
-        continue;
+      const startMs = Date.parse(job.startAt);
+      const endMs = Date.parse(job.endAt);
+      let clipPath: string | undefined;
+      let probe: { durationSec?: number } | null | undefined;
+      let extractDetail: string | undefined;
+
+      // Recientes: MP4 desde segmentos HLS ya recibidos. VOD solo fuera de ventana.
+      if (
+        Number.isFinite(startMs) &&
+        Number.isFinite(endMs) &&
+        archiveCoversRange(startMs, endMs)
+      ) {
+        pinArchiveRange(job.id, startMs, endMs);
+        const hls = await extractClipFromArchive({
+          ffmpegPath: cfg.ffmpegPath,
+          ffprobePath: cfg.ffprobePath,
+          startMs,
+          endMs,
+          outPath,
+          jobId: job.id,
+        });
+        if (hls.ok && hls.clipPath) {
+          clipPath = hls.clipPath;
+          probe = hls.probe;
+          extractDetail =
+            hls.coverage === "partial" ? "hls_partial_gaps" : "hls_archive";
+        } else if (hls.error && hls.error !== "outside_hls_window") {
+          unpinArchive(job.id);
+          await failJob(cfg, job.id, hls.error, hls.detail);
+          continue;
+        }
+      }
+
+      if (!clipPath) {
+        const extracted = await extractClip({
+          reolinkCli: cfg.reolinkCliPath,
+          ffmpegPath: cfg.ffmpegPath,
+          ffprobePath: cfg.ffprobePath,
+          alias: cfg.recorderAlias,
+          channel: job.channel,
+          fromLocal: job.localFrom,
+          toLocal: job.localTo,
+          outPath,
+        });
+        if (!extracted.ok || !extracted.clipPath) {
+          unpinArchive(job.id);
+          await failJob(
+            cfg,
+            job.id,
+            extracted.manualReferenceRequired
+              ? "manual_reference_required"
+              : extracted.error || "extract_failed",
+            extracted.detail
+          );
+          continue;
+        }
+        clipPath = extracted.clipPath;
+        probe = extracted.probe;
+        extractDetail = extracted.mode;
       }
 
       const up = await getUploadUrl(cfg, job.id);
       if (!up) {
+        unpinArchive(job.id);
         await failJob(cfg, job.id, "upload_url_failed");
         continue;
       }
-      const putOk = await uploadPut(up.uploadUrl, extracted.clipPath);
+      const putOk = await uploadPut(up.uploadUrl, clipPath);
       if (!putOk) {
+        unpinArchive(job.id);
         await failJob(cfg, job.id, "upload_put_failed");
         continue;
       }
-      const probe = extracted.probe || (await probeFile(cfg.ffprobePath, extracted.clipPath));
+      const finalProbe =
+        probe || (await probeFile(cfg.ffprobePath, clipPath));
+      void extractDetail;
       const ok = await completeJob(cfg, {
         jobId: job.id,
         storagePath: up.storagePath,
-        durationMs: probe?.durationSec
-          ? Math.round(probe.durationSec * 1000)
+        durationMs: finalProbe?.durationSec
+          ? Math.round(finalProbe.durationSec * 1000)
           : undefined,
-        byteSize: fs.statSync(extracted.clipPath).size,
-        sha256: sha256File(extracted.clipPath),
+        byteSize: fs.statSync(clipPath).size,
+        sha256: sha256File(clipPath),
       });
+      unpinArchive(job.id);
       if (!ok) await failJob(cfg, job.id, "complete_failed");
     } catch (e) {
+      unpinArchive(job.id);
       await failJob(
         cfg,
         job.id,

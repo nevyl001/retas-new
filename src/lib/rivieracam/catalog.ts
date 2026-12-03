@@ -333,6 +333,13 @@ export async function fetchPlaybackUrl(
   }
 }
 
+export type LiveClipWindow = {
+  earliestUtc: string | null;
+  latestUtc: string | null;
+  windowSec: number | null;
+  gapCount: number;
+};
+
 export type LiveSessionResult =
   | {
       status: "live";
@@ -341,6 +348,7 @@ export type LiveSessionResult =
       maxClipSec: number;
       cameraName?: string;
       courtName?: string;
+      clipWindow?: LiveClipWindow | null;
     }
   | {
       status: "offline" | "needs_media_service" | "error" | "live_not_offered";
@@ -367,6 +375,7 @@ export async function loadLiveSession(
       cameraName?: string;
       courtName?: string;
       error?: string;
+      clipWindow?: LiveClipWindow | null;
     };
     const latencyMs = data.latencyMs ?? 8000;
     const maxClipSec = data.maxClipSec ?? 120;
@@ -378,6 +387,7 @@ export async function loadLiveSession(
         maxClipSec,
         cameraName: data.cameraName,
         courtName: data.courtName,
+        clipWindow: data.clipWindow || null,
       };
     }
     const st = String(data.status || data.error || "offline");

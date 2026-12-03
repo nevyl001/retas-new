@@ -9,6 +9,11 @@ import path from "path";
 import type { ConnectorConfig } from "./config";
 import { ensureDirs, connectorHome } from "./paths";
 import {
+  getArchiveWindow,
+  startHlsArchiveWatcher,
+  stopHlsArchiveWatcher,
+} from "./hlsArchive";
+import {
   buildHlsPublicOrigin,
   ensureHlsDir,
   getOrCreateHlsOriginKey,
@@ -134,6 +139,8 @@ export async function startLivePush(
         );
       }
     }
+    // Playlist en vivo corto (~16s); archivo aparte conserva la ventana configurable.
+    startHlsArchiveWatcher();
   }
 
   const scaleArgs = ["-vf", "scale=640:360,fps=10,format=yuv420p"];
@@ -309,6 +316,7 @@ export async function stopLivePush(): Promise<LivePushState> {
     /* ignore */
   }
   hlsServer = null;
+  stopHlsArchiveWatcher();
   try {
     fs.rmSync(livePidPath(), { force: true });
   } catch {
@@ -316,6 +324,10 @@ export async function stopLivePush(): Promise<LivePushState> {
   }
   state.startedAt = null;
   return getLiveState();
+}
+
+export function getLiveArchiveWindow() {
+  return getArchiveWindow();
 }
 
 export async function liveDoctor(

@@ -7,6 +7,7 @@ import {
   loadRivieraCamCatalog,
   requestPlaybackAt,
   resolvePlayableVideoUrl,
+  type LiveClipWindow,
 } from "../../lib/rivieracam/catalog";
 import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
 import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
@@ -36,7 +37,13 @@ import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
 type View = "clubs" | "courts" | "find" | "player" | "live";
 type LiveUi =
   | { phase: "loading" }
-  | { phase: "live"; hlsUrl: string; latencyMs: number; maxClipSec: number }
+  | {
+      phase: "live";
+      hlsUrl: string;
+      latencyMs: number;
+      maxClipSec: number;
+      clipWindow: LiveClipWindow | null;
+    }
   | { phase: "blocked"; message: string; maxClipSec: number };
 type RecordMode = "idle" | "recording" | "preview" | "interval" | "creating";
 type CatalogUi =
@@ -134,10 +141,17 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [playUrl, setPlayUrl] = useState<string | null>(null);
   const [liveUi, setLiveUi] = useState<LiveUi>({ phase: "loading" });
   const [liveReceiving, setLiveReceiving] = useState(false);
+  const [signalCutDuringMark, setSignalCutDuringMark] = useState(false);
   const [recordMode, setRecordMode] = useState<RecordMode>("idle");
   const [markStartMediaSec, setMarkStartMediaSec] = useState<number | null>(
     null
   );
+  /** currentTime del borde vivo (seekable.end) al anclar la marca */
+  const [markEdgeMediaSec, setMarkEdgeMediaSec] = useState<number | null>(null);
+  /** UTC del borde vivo del archivo HLS al anclar */
+  const [markEdgeUtcMs, setMarkEdgeUtcMs] = useState<number | null>(null);
+  const [markStartUtcMs, setMarkStartUtcMs] = useState<number | null>(null);
+  const [markEndUtcMs, setMarkEndUtcMs] = useState<number | null>(null);
   const [markWallStart, setMarkWallStart] = useState<number | null>(null);
   const [recordElapsed, setRecordElapsed] = useState(0);
   const [intervalStartSec, setIntervalStartSec] = useState(0);
@@ -264,20 +278,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
         if (!opts?.soft || mediaEpochUtcRef.current == null) {
           mediaEpochUtcRef.current = Date.now() - live.latencyMs;
         }
-        setLiveUi((prev) => {
-          if (
-            prev.phase === "live" &&
-            prev.hlsUrl === live.hlsUrl &&
-            prev.latencyMs === live.latencyMs
-          ) {
-            return prev;
-          }
-          return {
-            phase: "live",
-            hlsUrl: live.hlsUrl,
-            latencyMs: live.latencyMs,
-            maxClipSec: live.maxClipSec,
-          };
+        setLiveUi({
+          phase: "live",
+          hlsUrl: live.hlsUrl,
+          latencyMs: live.latencyMs,
+          maxClipSec: live.maxClipSec,
+          clipWindow: live.clipWindow || null,
         });
         return;
       }
@@ -461,32 +467,81 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
   const mediaNowSec = () => liveVideoRef.current?.currentTime ?? 0;
 
-  /**
-   * Marcas en el reloj del medio que ve el jugador (= pared − latencia del directo).
-   * Si hubo rewind/ajuste de slider, ancla en markWallStart + delta de mediaTime.
-   */
-  const marksToUtcRange = (
-    startMediaSec: number,
-    endMediaSec: number,
-    latencyMs: number
-  ) => {
-    const wallAnchor = markWallStart ?? Date.now();
-    const mediaAnchor = markStartMediaSec ?? startMediaSec;
-    const startUtcMs =
-      wallAnchor - latencyMs + (startMediaSec - mediaAnchor) * 1000;
-    const endUtcMs =
-      wallAnchor - latencyMs + (endMediaSec - mediaAnchor) * 1000;
+  const liveEdgeMediaSec = () => {
+    const v = liveVideoRef.current;
+    if (!v || !v.seekable || v.seekable.length === 0) {
+      return mediaNowSec();
+    }
+    try {
+      return v.seekable.end(v.seekable.length - 1);
+    } catch {
+      return mediaNowSec();
+    }
+  };
+
+  const segmentUtcAtMedia = (
+    mediaSec: number,
+    edgeMedia: number,
+    edgeUtc: number
+  ) => edgeUtc - (edgeMedia - mediaSec) * 1000;
+
+  const formatClipClock = (iso: string | null | undefined) => {
+    if (!iso) return "—";
+    try {
+      return new Date(iso).toLocaleTimeString("es-MX", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    } catch {
+      return "—";
+    }
+  };
+
+  const resolveMarkUtcRange = (startMedia: number, endMedia: number) => {
+    // Prefer UTC capturados al marcar; si el usuario movió sliders, desplaza proporcional.
+    if (
+      markStartUtcMs != null &&
+      markEndUtcMs != null &&
+      markStartMediaSec != null
+    ) {
+      const baseStart = markStartMediaSec;
+      const baseEnd =
+        markStartMediaSec + (markEndUtcMs - markStartUtcMs) / 1000;
+      const startUtc =
+        markStartUtcMs + (startMedia - baseStart) * 1000;
+      const endUtc = markEndUtcMs + (endMedia - baseEnd) * 1000;
+      return {
+        startUtcMs: startUtc,
+        endUtcMs: Math.max(startUtc + 2000, endUtc),
+      };
+    }
+    const edgeMedia = markEdgeMediaSec ?? liveEdgeMediaSec();
+    const edgeUtc =
+      markEdgeUtcMs ??
+      (liveUi.phase === "live" && liveUi.clipWindow?.latestUtc
+        ? Date.parse(liveUi.clipWindow.latestUtc)
+        : Date.now() - 7000);
     return {
-      startAt: new Date(startUtcMs).toISOString(),
-      endAt: new Date(Math.max(startUtcMs + 2000, endUtcMs)).toISOString(),
+      startUtcMs: segmentUtcAtMedia(startMedia, edgeMedia, edgeUtc),
+      endUtcMs: segmentUtcAtMedia(endMedia, edgeMedia, edgeUtc),
     };
   };
 
   const startRecordingPlay = () => {
     if (liveUi.phase !== "live") return;
     const t = mediaNowSec();
+    const edgeMedia = liveEdgeMediaSec();
+    const edgeUtc = liveUi.clipWindow?.latestUtc
+      ? Date.parse(liveUi.clipWindow.latestUtc)
+      : Date.now() - liveUi.latencyMs;
+    setMarkEdgeMediaSec(edgeMedia);
+    setMarkEdgeUtcMs(edgeUtc);
     setMarkStartMediaSec(t);
+    setMarkStartUtcMs(segmentUtcAtMedia(t, edgeMedia, edgeUtc));
+    setMarkEndUtcMs(null);
     setMarkWallStart(Date.now());
+    setSignalCutDuringMark(false);
     setRecordElapsed(0);
     setRecordMode("recording");
     setClipDownloadUrl(null);
@@ -500,10 +555,19 @@ export const RivieraCamExperience: React.FC<Props> = ({
     const start = Math.max(0, Math.min(markStartMediaSec, end));
     let endClamped = Math.max(start + 2, end);
     if (endClamped - start > maxSec) endClamped = start + maxSec;
-    // Ancla de pared al instante de «Terminar» (lo que el jugador vio, con latencia).
-    const wallEnd = Date.now();
-    const wallStartApprox = wallEnd - (endClamped - start) * 1000;
-    setMarkWallStart(wallStartApprox);
+    const edgeMedia = liveEdgeMediaSec();
+    const edgeUtc = liveUi.clipWindow?.latestUtc
+      ? Date.parse(liveUi.clipWindow.latestUtc)
+      : Date.now() - liveUi.latencyMs;
+    setMarkEdgeMediaSec(edgeMedia);
+    setMarkEdgeUtcMs(edgeUtc);
+    const endUtc = segmentUtcAtMedia(endClamped, edgeMedia, edgeUtc);
+    const startUtc =
+      markStartUtcMs != null
+        ? markStartUtcMs
+        : endUtc - (endClamped - start) * 1000;
+    setMarkStartUtcMs(startUtc);
+    setMarkEndUtcMs(endUtc);
     setMarkStartMediaSec(start);
     setIntervalStartSec(start);
     setIntervalEndSec(endClamped);
@@ -512,12 +576,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
   const openIntervalPicker = () => {
     if (liveUi.phase !== "live") return;
-    // Tras retroceder, currentTime es el instante visible en pantalla.
     const now = mediaNowSec();
     const maxSec = liveUi.maxClipSec;
     const start = Math.max(0, now - Math.min(35, maxSec));
+    const edgeMedia = liveEdgeMediaSec();
+    const edgeUtc = liveUi.clipWindow?.latestUtc
+      ? Date.parse(liveUi.clipWindow.latestUtc)
+      : Date.now() - liveUi.latencyMs;
+    setMarkEdgeMediaSec(edgeMedia);
+    setMarkEdgeUtcMs(edgeUtc);
+    setMarkStartMediaSec(start);
+    setMarkStartUtcMs(segmentUtcAtMedia(start, edgeMedia, edgeUtc));
+    setMarkEndUtcMs(segmentUtcAtMedia(now, edgeMedia, edgeUtc));
     setMarkWallStart(Date.now());
-    setMarkStartMediaSec(now);
+    setSignalCutDuringMark(false);
     setIntervalStartSec(start);
     setIntervalEndSec(now);
     setRecordMode("interval");
@@ -535,13 +607,35 @@ export const RivieraCamExperience: React.FC<Props> = ({
       setClipMsg(`Máximo ${liveUi.maxClipSec} s por clip`);
       return;
     }
+    const { startUtcMs, endUtcMs } = resolveMarkUtcRange(start, end);
+    const earliest = liveUi.clipWindow?.earliestUtc
+      ? Date.parse(liveUi.clipWindow.earliestUtc)
+      : null;
+    if (earliest != null && startUtcMs < earliest - 1000) {
+      setClipMsg(
+        `Solo puedes recortar desde ${formatClipClock(
+          liveUi.clipWindow?.earliestUtc
+        )} (ventana del directo)`
+      );
+      return;
+    }
+    if (signalCutDuringMark) {
+      const ok = window.confirm(
+        "Hubo un corte de señal en el intervalo. El clip puede verse incompleto. ¿Continuar?"
+      );
+      if (!ok) return;
+    } else if ((liveUi.clipWindow?.gapCount || 0) > 0) {
+      const ok = window.confirm(
+        "El directo reporta cortes recientes en la señal. ¿Continuar con la descarga?"
+      );
+      if (!ok) return;
+    }
     setRecordMode("creating");
     setClipMsg("Preparando video");
-    const range = marksToUtcRange(start, end, liveUi.latencyMs);
     const res = await createPlayerClip({
       assignmentId: cameraAssignmentId,
-      startAt: range.startAt,
-      endAt: range.endAt,
+      startAt: new Date(startUtcMs).toISOString(),
+      endAt: new Date(Math.max(startUtcMs + 2000, endUtcMs)).toISOString(),
       origin: "live_mark",
     });
     if (res.jobId) setClipJobId(res.jobId);
@@ -1204,10 +1298,26 @@ export const RivieraCamExperience: React.FC<Props> = ({
                       muted={false}
                       preload="auto"
                       onPlaying={() => setLiveReceiving(true)}
-                      onWaiting={() => setLiveReceiving(false)}
+                      onWaiting={() => {
+                        setLiveReceiving(false);
+                        if (
+                          recordMode === "recording" ||
+                          recordMode === "interval" ||
+                          recordMode === "preview"
+                        ) {
+                          setSignalCutDuringMark(true);
+                        }
+                      }}
                       onPause={() => setLiveReceiving(false)}
                       onError={() => {
                         setLiveReceiving(false);
+                        if (
+                          recordMode === "recording" ||
+                          recordMode === "interval" ||
+                          recordMode === "preview"
+                        ) {
+                          setSignalCutDuringMark(true);
+                        }
                         setLiveUi({
                           phase: "blocked",
                           message: "Reconectando…",
@@ -1217,6 +1327,15 @@ export const RivieraCamExperience: React.FC<Props> = ({
                     />
                   </div>
                 </div>
+
+                <p className="rcam-status-line" role="status">
+                  Puedes recortar desde{" "}
+                  {formatClipClock(liveUi.clipWindow?.earliestUtc)} · ventana ~
+                  {liveUi.clipWindow?.windowSec ?? "—"}s
+                  {signalCutDuringMark
+                    ? " · Corte de señal en este intervalo"
+                    : ""}
+                </p>
 
                 <div className="rcam-live-actions">
                   {recordMode === "idle" ? (

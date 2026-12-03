@@ -253,6 +253,29 @@ module.exports = async function handler(req, res) {
         )}&file=index.m3u8`
       : cfUrl;
 
+    // Ventana de recorte reciente reportada por el puente (archivo HLS local).
+    let clipWindow = null;
+    try {
+      const { data: conn } = await admin
+        .from("rivieracam_connectors")
+        .select("meta, last_seen_at")
+        .eq("club_id", asg.club_id)
+        .order("last_seen_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const win = conn?.meta && conn.meta.hlsWindow;
+      if (win && typeof win === "object") {
+        clipWindow = {
+          earliestUtc: win.earliestUtc || null,
+          latestUtc: win.latestUtc || null,
+          windowSec: win.windowSec || null,
+          gapCount: win.gapCount || 0,
+        };
+      }
+    } catch {
+      /* ignore */
+    }
+
     json(res, 200, {
       ok: true,
       status: "live",
@@ -264,6 +287,7 @@ module.exports = async function handler(req, res) {
       timeZone: court.time_zone || "America/Mexico_City",
       liveLastAt: cam.live_last_at,
       mediaMode: origin ? "local_tunnel_proxy" : "cloudflare_stream",
+      clipWindow,
     });
   } catch (err) {
     safeLogError("live", err);
