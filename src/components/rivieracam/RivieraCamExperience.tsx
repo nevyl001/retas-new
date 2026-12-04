@@ -14,7 +14,6 @@ import type { RivieraCamClub, RivieraCamCourt } from "../../lib/rivieracam/types
 import {
   civilDateInTimeZone,
   clampTimelineMin,
-  shiftCivilDate,
 } from "../../lib/rivieracam/coverageUtils";
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
 import { RivieraCamCourtPlayer } from "./RivieraCamCourtPlayer";
@@ -144,8 +143,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
   const timeZone = club?.timeZone || "America/Mexico_City";
   const today = civilDateInTimeZone(timeZone);
-  const yesterday = shiftCivilDate(today, -1);
-  const [selectedDate, setSelectedDate] = useState(yesterday);
+  // Default "Hoy" para no forzar histórico al abrir el directo; Ayer es un clic.
+  const [selectedDate, setSelectedDate] = useState(today);
   const [selectedMin, setSelectedMin] = useState(20 * 60 + 40);
   const menuRef = useRef<HTMLDivElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -160,7 +159,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
       const targetClub =
         authorizedClubs.find((c) => c.id === resolved.clubId) || null;
       const tz = targetClub?.timeZone || "America/Mexico_City";
-      const defaultDate = shiftCivilDate(civilDateInTimeZone(tz), -1);
+      const defaultDate = civilDateInTimeZone(tz);
       const effectiveView: View =
         resolved.view === "player" || resolved.view === "find"
           ? resolved.cameraId

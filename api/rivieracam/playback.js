@@ -26,6 +26,18 @@ function windowAround(atIso) {
 
 async function enqueueJob(admin, row, startAt, endAt, origin) {
   const dedupeKey = clipDedupeKey(row.assignmentId, startAt, endAt);
+  // No re-encolar ni resetear jobs listos / en curso para el mismo instante.
+  const { data: existing } = await admin
+    .from("rivieracam_clip_jobs")
+    .select("id, status, start_at, end_at")
+    .eq("dedupe_key", dedupeKey)
+    .maybeSingle();
+  if (
+    existing &&
+    ["ready", "queued", "claimed", "uploading"].includes(existing.status)
+  ) {
+    return existing;
+  }
   const { data, error } = await admin
     .from("rivieracam_clip_jobs")
     .upsert(

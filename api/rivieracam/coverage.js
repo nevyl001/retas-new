@@ -1,6 +1,7 @@
 /**
  * GET /api/rivieracam/coverage?assignmentId=&date=YYYY-MM-DD
- * Cobertura del día civil (TZ del club) desde meta.vodCoverage del conector.
+ * Cobertura del día civil (TZ del club) desde meta.vodCoverageByDate / vodCoverage.
+ * Encola pedido on-demand en meta.vodCoverageRequests si falta el día.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
@@ -10,9 +11,155 @@ const {
   DAY_START_MIN,
   DAY_END_MIN,
 } = require("./_lib/scheduleWindow");
+const {
+  LOOKBACK_DAYS,
+  civilDateInTimeZone,
+  validateCoverageDate,
+} = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
 
-const COVERAGE_FRESH_MS = 6 * 60 * 1000;
+/** Hoy: fresco 6 min. Días pasados: varias horas. */
+const COVERAGE_FRESH_TODAY_MS = 6 * 60 * 1000;
+const COVERAGE_FRESH_PAST_MS = 6 * 60 * 60 * 1000;
+/** No re-encolar el mismo día más de una vez cada 20 s por conector. */
+const REQUEST_THROTTLE_MS = 20 * 1000;
+/** Máximo de fechas pendientes en cola por conector. */
+const MAX_PENDING_REQUESTS = 8;
+
+function pendingDaySegments() {
+  return [
+    {
+      startMin: DAY_START_MIN,
+      endMin: DAY_END_MIN,
+      kind: "pending",
+    },
+  ];
+}
+
+function gapDaySegments() {
+  return [
+    {
+      startMin: DAY_START_MIN,
+      endMin: DAY_END_MIN,
+      kind: "gap",
+    },
+  ];
+}
+
+function normalizeSegments(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((s) => ({
+      startMin: Number(s.startMin),
+      endMin: Number(s.endMin),
+      kind: s.kind === "gap" ? "gap" : "recorded",
+    }))
+    .filter(
+      (s) =>
+        Number.isFinite(s.startMin) &&
+        Number.isFinite(s.endMin) &&
+        s.endMin > s.startMin
+    );
+}
+
+function coverageFreshMs(date, today) {
+  return date === today ? COVERAGE_FRESH_TODAY_MS : COVERAGE_FRESH_PAST_MS;
+}
+
+function pickCoverageFromMeta(meta, date, parsed, today) {
+  if (!meta || typeof meta !== "object") return null;
+  const byDate =
+    meta.vodCoverageByDate && typeof meta.vodCoverageByDate === "object"
+      ? meta.vodCoverageByDate
+      : null;
+  const candidates = [];
+  if (byDate && byDate[date] && typeof byDate[date] === "object") {
+    candidates.push(byDate[date]);
+  }
+  if (meta.vodCoverage && typeof meta.vodCoverage === "object") {
+    candidates.push(meta.vodCoverage);
+  }
+
+  let soft = null;
+  for (const vc of candidates) {
+    if (String(vc.date || "") !== date) continue;
+    if (
+      parsed.alias &&
+      vc.alias &&
+      String(vc.alias) !== String(parsed.alias)
+    ) {
+      continue;
+    }
+    if (
+      parsed.alias &&
+      Number.isFinite(Number(parsed.channel)) &&
+      vc.channel != null &&
+      Number(vc.channel) !== Number(parsed.channel)
+    ) {
+      continue;
+    }
+    const fetched = Date.parse(vc.fetchedAt || "");
+    const freshMs = coverageFreshMs(date, today);
+    const fresh =
+      Number.isFinite(fetched) && Date.now() - fetched <= freshMs;
+    if (Array.isArray(vc.segments) && vc.segments.length) {
+      if (fresh) return { vc, fresh: true };
+      if (!soft) soft = { vc, fresh: false };
+    }
+  }
+  return soft;
+}
+
+function recordedDatesFromMeta(meta) {
+  if (!meta || !Array.isArray(meta.recordedDates)) return [];
+  return meta.recordedDates
+    .map((d) => String(d || "").trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+}
+
+/**
+ * Encola fecha en meta.vodCoverageRequests (merge, con throttle).
+ */
+async function enqueueCoverageRequest(admin, connectorRow, date) {
+  // Releer meta justo antes de escribir para no pisar liveState del heartbeat.
+  const { data: fresh } = await admin
+    .from("rivieracam_connectors")
+    .select("id, meta")
+    .eq("id", connectorRow.id)
+    .maybeSingle();
+  const meta =
+    fresh?.meta && typeof fresh.meta === "object" ? { ...fresh.meta } : {};
+  const reqs = Array.isArray(meta.vodCoverageRequests)
+    ? meta.vodCoverageRequests.map((d) => String(d || "").trim())
+    : [];
+  const throttle =
+    meta.vodCoverageRequestAt && typeof meta.vodCoverageRequestAt === "object"
+      ? { ...meta.vodCoverageRequestAt }
+      : {};
+  const last = Date.parse(throttle[date] || "");
+  if (Number.isFinite(last) && Date.now() - last < REQUEST_THROTTLE_MS) {
+    return { enqueued: false, reason: "throttled" };
+  }
+  if (reqs.includes(date)) {
+    return { enqueued: false, reason: "already_queued" };
+  }
+  if (reqs.length >= MAX_PENDING_REQUESTS) {
+    return { enqueued: false, reason: "queue_full" };
+  }
+  reqs.push(date);
+  meta.vodCoverageRequests = reqs;
+  throttle[date] = new Date().toISOString();
+  meta.vodCoverageRequestAt = throttle;
+  const { error } = await admin
+    .from("rivieracam_connectors")
+    .update({ meta, updated_at: new Date().toISOString() })
+    .eq("id", connectorRow.id);
+  if (error) {
+    safeLogError("coverage_enqueue", error);
+    return { enqueued: false, reason: "update_failed" };
+  }
+  return { enqueued: true };
+}
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -26,8 +173,8 @@ module.exports = async function handler(req, res) {
   }
 
   const assignmentId = String(req.query?.assignmentId || "").trim();
-  const date = String(req.query?.date || "").trim();
-  if (!assignmentId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  const dateRaw = String(req.query?.date || "").trim();
+  if (!assignmentId) {
     json(res, 400, { ok: false, error: "assignment_and_date_required" });
     return;
   }
@@ -65,6 +212,28 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const timeZone =
+      (asg.rivieracam_courts && asg.rivieracam_courts.time_zone) ||
+      "America/Mexico_City";
+    const today = civilDateInTimeZone(timeZone);
+    const validated = validateCoverageDate(dateRaw, timeZone, {
+      lookbackDays: LOOKBACK_DAYS,
+    });
+    if (!validated.ok) {
+      json(res, 400, {
+        ok: false,
+        error: validated.error,
+        message:
+          validated.error === "date_in_future"
+            ? "No se puede consultar una fecha futura"
+            : validated.error === "date_too_old"
+              ? `Solo se consultan los últimos ${LOOKBACK_DAYS} días`
+              : "Fecha inválida",
+      });
+      return;
+    }
+    const date = validated.date;
+
     const cam = asg.rivieracam_cameras || {};
     const sourceKind = cam.source_kind || "pending_connector";
     const parsed = parseSourceRef(cam.source_ref);
@@ -74,6 +243,7 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: "ready",
         connectorOnline: true,
+        recordedDates: null,
         segments: [
           {
             startMin: DAY_START_MIN,
@@ -90,20 +260,15 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: "pending",
         connectorOnline: false,
-        segments: [
-          {
-            startMin: DAY_START_MIN,
-            endMin: DAY_END_MIN,
-            kind: "pending",
-          },
-        ],
+        recordedDates: [],
+        segments: pendingDaySegments(),
       });
       return;
     }
 
     const { data: cons } = await admin
       .from("rivieracam_connectors")
-      .select("last_seen_at, revoked_at, meta")
+      .select("id, last_seen_at, revoked_at, meta")
       .eq("club_id", asg.club_id)
       .is("revoked_at", null);
     const cutoff = Date.now() - 2 * 60 * 1000;
@@ -117,105 +282,78 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: "connector_offline",
         connectorOnline: false,
-        segments: [
-          {
-            startMin: DAY_START_MIN,
-            endMin: DAY_END_MIN,
-            kind: "pending",
-          },
-        ],
+        recordedDates: [],
+        segments: pendingDaySegments(),
       });
       return;
     }
 
-    // Prefer coverage matching alias|channel|date from heartbeat meta.
-    let coverage = null;
+    let recordedDates = [];
     for (const c of onlineCons) {
-      const vc = c.meta && c.meta.vodCoverage;
-      if (!vc || typeof vc !== "object") continue;
-      if (String(vc.date || "") !== date) continue;
-      if (
-        parsed.alias &&
-        vc.alias &&
-        String(vc.alias) !== String(parsed.alias)
-      ) {
-        continue;
-      }
-      if (
-        parsed.alias &&
-        Number.isFinite(Number(parsed.channel)) &&
-        vc.channel != null &&
-        Number(vc.channel) !== Number(parsed.channel)
-      ) {
-        continue;
-      }
-      const fetched = Date.parse(vc.fetchedAt || "");
-      if (!Number.isFinite(fetched) || Date.now() - fetched > COVERAGE_FRESH_MS) {
-        continue;
-      }
-      if (Array.isArray(vc.segments) && vc.segments.length) {
-        coverage = vc;
+      const rd = recordedDatesFromMeta(c.meta);
+      if (rd.length) {
+        recordedDates = rd;
         break;
       }
     }
 
-    // Same date but stale / any channel match as soft fallback.
-    if (!coverage) {
-      for (const c of onlineCons) {
-        const vc = c.meta && c.meta.vodCoverage;
-        if (!vc || typeof vc !== "object") continue;
-        if (String(vc.date || "") !== date) continue;
-        if (Array.isArray(vc.segments) && vc.segments.length) {
-          coverage = vc;
-          break;
-        }
-      }
-    }
-
-    if (!coverage) {
+    // Día conocido sin grabación (sondeo 30d): gap inmediato, sin saturar NVR.
+    if (
+      recordedDates.length > 0 &&
+      !recordedDates.includes(date) &&
+      date !== today
+    ) {
       json(res, 200, {
         ok: true,
-        status: "searching",
+        status: "gap",
         connectorOnline: true,
-        segments: [
-          {
-            startMin: DAY_START_MIN,
-            endMin: DAY_END_MIN,
-            kind: "pending",
-          },
-        ],
-        hint: "El puente está inventariando grabaciones del NVR…",
+        recordedDates,
+        segments: gapDaySegments(),
+        message: "No hay grabación este día",
       });
       return;
     }
 
-    const segments = coverage.segments
-      .map((s) => ({
-        startMin: Number(s.startMin),
-        endMin: Number(s.endMin),
-        kind: s.kind === "gap" ? "gap" : "recorded",
-      }))
-      .filter(
-        (s) =>
-          Number.isFinite(s.startMin) &&
-          Number.isFinite(s.endMin) &&
-          s.endMin > s.startMin
-      );
+    let coverageHit = null;
+    let targetConnector = onlineCons[0] || null;
+    for (const c of onlineCons) {
+      const hit = pickCoverageFromMeta(c.meta, date, parsed, today);
+      if (!hit) continue;
+      targetConnector = c;
+      if (hit.fresh) {
+        coverageHit = hit;
+        break;
+      }
+      if (!coverageHit) coverageHit = hit;
+    }
+
+    if (coverageHit && coverageHit.vc) {
+      const segments = normalizeSegments(coverageHit.vc.segments);
+      const hasRecorded = segments.some((s) => s.kind === "recorded");
+      json(res, 200, {
+        ok: true,
+        status: hasRecorded ? "ready" : "gap",
+        connectorOnline: true,
+        recordedDates,
+        segments: segments.length ? segments : gapDaySegments(),
+        coverageFetchedAt: coverageHit.vc.fetchedAt || null,
+        message: hasRecorded ? undefined : "No hay grabación este día",
+      });
+      return;
+    }
+
+    // Sin cobertura: encolar pedido on-demand y responder searching.
+    if (targetConnector) {
+      await enqueueCoverageRequest(admin, targetConnector, date);
+    }
 
     json(res, 200, {
       ok: true,
-      status: segments.some((s) => s.kind === "recorded") ? "ready" : "gap",
+      status: "searching",
       connectorOnline: true,
-      segments: segments.length
-        ? segments
-        : [
-            {
-              startMin: DAY_START_MIN,
-              endMin: DAY_END_MIN,
-              kind: "gap",
-            },
-          ],
-      coverageFetchedAt: coverage.fetchedAt || null,
+      recordedDates,
+      segments: pendingDaySegments(),
+      hint: "Buscando grabaciones…",
     });
   } catch (err) {
     safeLogError("coverage", err);

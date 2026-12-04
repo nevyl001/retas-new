@@ -62,7 +62,8 @@ export type PlaybackPrepStatus =
   | "preparing"
   | "gap"
   | "connector_offline"
-  | "pending";
+  | "pending"
+  | "error";
 
 export const RIVIERACAM_TIMELINE_START_MIN = 7 * 60;
 export const RIVIERACAM_TIMELINE_END_MIN = 23 * 60;

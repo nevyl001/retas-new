@@ -133,8 +133,11 @@ export type CoverageLoadResult = {
     | "preparing"
     | "connector_offline"
     | "pending"
-    | "gap";
+    | "gap"
+    | "error";
   connectorOnline?: boolean;
+  recordedDates?: string[] | null;
+  message?: string | null;
 };
 
 /**
@@ -153,7 +156,8 @@ export async function loadCoverageForCourt(
 export async function loadCoverageDetail(
   courtId: string,
   cameraAssignmentId?: string | null,
-  civilDate?: string | null
+  civilDate?: string | null,
+  opts?: { signal?: AbortSignal }
 ): Promise<CoverageLoadResult> {
   if (!courtId) {
     return { segments: PENDING_DAY, status: "pending" };
@@ -165,14 +169,34 @@ export async function loadCoverageDetail(
         `/api/rivieracam/coverage?assignmentId=${encodeURIComponent(
           cameraAssignmentId
         )}&date=${encodeURIComponent(civilDate)}`,
-        { method: "GET", credentials: "include" }
+        {
+          method: "GET",
+          credentials: "include",
+          signal: opts?.signal,
+        }
       );
       const data = (await res.json()) as {
         ok?: boolean;
         status?: CoverageLoadResult["status"];
         connectorOnline?: boolean;
         segments?: CoverageSegment[];
+        recordedDates?: string[] | null;
+        message?: string;
+        error?: string;
       };
+      if (res.status === 400) {
+        return {
+          segments: [
+            {
+              startMin: RIVIERACAM_TIMELINE_START_MIN,
+              endMin: RIVIERACAM_TIMELINE_END_MIN,
+              kind: "gap",
+            },
+          ],
+          status: "gap",
+          message: data.message || "Fecha no disponible",
+        };
+      }
       if (res.ok && data.ok && Array.isArray(data.segments)) {
         return {
           segments: data.segments.map((s) => ({
@@ -181,10 +205,28 @@ export async function loadCoverageDetail(
           })),
           status: data.status || "pending",
           connectorOnline: data.connectorOnline,
+          recordedDates: Array.isArray(data.recordedDates)
+            ? data.recordedDates
+            : data.recordedDates === null
+              ? null
+              : undefined,
+          message: data.message || null,
         };
       }
-    } catch {
-      /* fall through */
+      return {
+        segments: PENDING_DAY,
+        status: "error",
+        message: data.message || data.error || "No se pudo cargar el inventario",
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { segments: PENDING_DAY, status: "searching" };
+      }
+      return {
+        segments: PENDING_DAY,
+        status: "error",
+        message: "No se pudo cargar el inventario",
+      };
     }
   }
 
@@ -266,14 +308,19 @@ export type PlaybackRequestResult =
 /** Solicita (o reutiliza) un clip para el instante UTC indicado. */
 export async function requestPlaybackAt(
   assignmentId: string,
-  atIso: string
+  atIso: string,
+  opts?: { signal?: AbortSignal }
 ): Promise<PlaybackRequestResult> {
   try {
     const res = await fetch(
       `/api/rivieracam/playback?assignmentId=${encodeURIComponent(
         assignmentId
       )}&at=${encodeURIComponent(atIso)}`,
-      { method: "GET", credentials: "include" }
+      {
+        method: "GET",
+        credentials: "include",
+        signal: opts?.signal,
+      }
     );
     const data = (await res.json()) as {
       ok?: boolean;
@@ -317,7 +364,10 @@ export async function requestPlaybackAt(
       status: "gap",
       message: data.message || "Sin grabación en este horario",
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return { status: "searching", message: "Preparando grabación…" };
+    }
     return { status: "error", message: "No se pudo solicitar la grabación" };
   }
 }

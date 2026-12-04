@@ -83,6 +83,9 @@ export function RivieraCamCourtPlayer({
   const scrubGenRef = useRef(0);
   const prefetchGenRef = useRef(0);
   const prepPollRef = useRef<number | null>(null);
+  const playbackAbortRef = useRef<AbortController | null>(null);
+  /** Evita loadHistoryAt repetido al resolver coverage del mismo día. */
+  const autoHistoryDateRef = useRef<string | null>(null);
 
   const [mode, setMode] = useState<PlayMode>("live");
   const [liveUi, setLiveUi] = useState<
@@ -99,7 +102,11 @@ export function RivieraCamCourtPlayer({
   const [liveReceiving, setLiveReceiving] = useState(false);
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [coverageStatus, setCoverageStatus] =
-    useState<PlaybackPrepStatus>("ready");
+    useState<PlaybackPrepStatus>("pending");
+  const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
+  const [recordedDates, setRecordedDates] = useState<string[] | null>(null);
+  const [coverageRetryKey, setCoverageRetryKey] = useState(0);
+  const [gapNotice, setGapNotice] = useState<string | null>(null);
   const [histUrl, setHistUrl] = useState<string | null>(null);
   const [histWindowStartMs, setHistWindowStartMs] = useState<number | null>(
     null
@@ -124,7 +131,35 @@ export function RivieraCamCourtPlayer({
     RIVIERACAM_TIMELINE_END_MIN - RIVIERACAM_TIMELINE_START_MIN;
   const timeValue = minutesToLabel(clampTimelineMin(selectedMin));
   const today = civilDateInTimeZone(timeZone);
+  const oldestDate = shiftCivilDate(today, -30);
   const status = statusAtMinute(coverage, clampTimelineMin(selectedMin));
+
+  const statusLineText = (() => {
+    if (coverageStatus === "searching" || status.kind === "pending") {
+      return "Buscando grabaciones…";
+    }
+    if (coverageStatus === "error") {
+      return coverageMessage || "Error al cargar el inventario";
+    }
+    if (coverageStatus === "connector_offline") {
+      return "Puente del club desconectado";
+    }
+    if (status.kind === "recorded") return "Tramo grabado";
+    if (coverageStatus === "gap" || status.kind === "gap") {
+      if (
+        recordedDates &&
+        recordedDates.length > 0 &&
+        !recordedDates.includes(selectedDate)
+      ) {
+        return coverageMessage || "No hay grabación este día";
+      }
+      return (
+        coverageMessage ||
+        (status.kind === "gap" ? "Sin grabación" : "No hay grabación este día")
+      );
+    }
+    return "Buscando grabaciones…";
+  })();
 
   const currentUtcMs = useCallback((): number => {
     if (mode === "history" && histWindowStartMs != null) {
@@ -210,25 +245,88 @@ export function RivieraCamCourtPlayer({
     };
   }, [assignmentId, camera?.offersLive]);
 
-  // Coverage for selected date
+  // Coverage for selected date — poll mientras searching; timeout terminal.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) {
       setCoverage([]);
       setCoverageStatus("pending");
+      setCoverageMessage(null);
       return;
     }
+    const ac = new AbortController();
     let cancelled = false;
-    void loadCoverageDetail(court.id, assignmentId, selectedDate).then(
-      (detail) => {
-        if (cancelled) return;
-        setCoverage(detail.segments || []);
-        setCoverageStatus(detail.status || "ready");
+    let pollTimer: number | null = null;
+    const startedAt = Date.now();
+    const TERMINAL_MS = 90_000;
+    const POLL_MS = 2500;
+
+    autoHistoryDateRef.current = null;
+    setCoverageStatus("searching");
+    setCoverageMessage(null);
+    setGapNotice(null);
+    setCoverage([
+      {
+        startMin: RIVIERACAM_TIMELINE_START_MIN,
+        endMin: RIVIERACAM_TIMELINE_END_MIN,
+        kind: "pending",
+      },
+    ]);
+
+    const tick = async () => {
+      const detail = await loadCoverageDetail(
+        court.id,
+        assignmentId,
+        selectedDate,
+        { signal: ac.signal }
+      );
+      if (cancelled || ac.signal.aborted) return;
+
+      setCoverage(detail.segments || []);
+      if (detail.recordedDates !== undefined) {
+        setRecordedDates(detail.recordedDates);
       }
-    );
+
+      if (detail.status === "searching" || detail.status === "pending") {
+        if (Date.now() - startedAt >= TERMINAL_MS) {
+          setCoverageStatus("error");
+          setCoverageMessage(
+            "No se pudo completar el inventario. Revisa la conexión e inténtalo de nuevo."
+          );
+          return;
+        }
+        setCoverageStatus("searching");
+        setCoverageMessage(null);
+        pollTimer = window.setTimeout(() => {
+          void tick();
+        }, POLL_MS);
+        return;
+      }
+
+      if (detail.status === "error") {
+        setCoverageStatus("error");
+        setCoverageMessage(
+          detail.message || "No se pudo cargar el inventario"
+        );
+        return;
+      }
+
+      setCoverageStatus(detail.status || "ready");
+      setCoverageMessage(detail.message || null);
+    };
+
+    void tick();
     return () => {
       cancelled = true;
+      ac.abort();
+      if (pollTimer != null) window.clearTimeout(pollTimer);
     };
-  }, [assignmentId, selectedDate, camera?.offersDvr, court.id]);
+  }, [
+    assignmentId,
+    selectedDate,
+    camera?.offersDvr,
+    court.id,
+    coverageRetryKey,
+  ]);
 
   // Frame clock ticker
   useEffect(() => {
@@ -270,25 +368,86 @@ export function RivieraCamCourtPlayer({
       window.clearTimeout(prepPollRef.current);
       prepPollRef.current = null;
     }
+    playbackAbortRef.current?.abort();
+    playbackAbortRef.current = null;
     setMode("live");
     setHistUrl(null);
     setHistWindowStartMs(null);
     setPrepMessage(null);
+    setGapNotice(null);
     setPaused(false);
   };
 
+  const pickDate = (next: string) => {
+    if (!next) return;
+    if (next > today) return;
+    if (next < oldestDate) {
+      setCoverageMessage("Solo se pueden consultar los últimos 30 días");
+      return;
+    }
+    if (next === today) {
+      goLive();
+    }
+    onDateChange(next);
+  };
+
+  const resolveMinutesForCoverage = useCallback(
+    (minutes: number, segs: CoverageSegment[]): number | null => {
+      const clamped = clampTimelineMin(minutes);
+      const st = statusAtMinute(segs, clamped);
+      if (st.kind === "recorded") return clamped;
+      if (st.kind === "gap" && st.nextRecordedStartMin != null) {
+        setGapNotice(
+          `Sin grabación a las ${minutesToLabel(clamped)}; saltamos a ${minutesToLabel(
+            st.nextRecordedStartMin
+          )}`
+        );
+        return st.nextRecordedStartMin;
+      }
+      if (st.kind === "gap") {
+        setGapNotice("Sin grabación en este horario");
+        return null;
+      }
+      return clamped;
+    },
+    []
+  );
+
   const loadHistoryAt = useCallback(
-    async (date: string, minutes: number) => {
+    async (date: string, minutes: number, segs?: CoverageSegment[]) => {
       if (!assignmentId || !camera?.offersDvr) {
         setPrepMessage("Grabaciones no disponibles en esta cámara");
         return;
       }
+
+      const activeSegs = segs || coverage;
+      let targetMin = clampTimelineMin(minutes);
+      if (activeSegs.some((s) => s.kind === "recorded" || s.kind === "gap")) {
+        const resolved = resolveMinutesForCoverage(targetMin, activeSegs);
+        if (resolved == null) {
+          setPrepMessage("Sin grabación en este horario");
+          setMode("history");
+          setHistUrl(null);
+          return;
+        }
+        if (resolved !== targetMin) {
+          targetMin = resolved;
+          onMinutesChange(resolved);
+        } else {
+          setGapNotice(null);
+        }
+      }
+
       const gen = ++scrubGenRef.current;
-      const atIso = civilDateAndMinutesToUtcIso(
-        date,
-        clampTimelineMin(minutes),
-        timeZone
-      );
+      if (prepPollRef.current != null) {
+        window.clearTimeout(prepPollRef.current);
+        prepPollRef.current = null;
+      }
+      playbackAbortRef.current?.abort();
+      const ac = new AbortController();
+      playbackAbortRef.current = ac;
+
+      const atIso = civilDateAndMinutesToUtcIso(date, targetMin, timeZone);
 
       // Prefer local HLS archive window when covering this instant.
       if (
@@ -317,7 +476,7 @@ export function RivieraCamCourtPlayer({
               v.currentTime = Math.max(0, Math.min(edge, targetMedia));
               void v.play();
             } catch {
-              /* ignore */
+              /* seek opcional en archivo HLS */
             }
           }
           return;
@@ -325,13 +484,15 @@ export function RivieraCamCourtPlayer({
       }
 
       setMode("history");
-      setPrepMessage("Cargando tramo…");
+      setPrepMessage("Preparando grabación…");
       setHistUrl(null);
 
       const attempt = async (tries: number) => {
-        if (scrubGenRef.current !== gen) return;
-        const result = await requestPlaybackAt(assignmentId, atIso);
-        if (scrubGenRef.current !== gen) return;
+        if (scrubGenRef.current !== gen || ac.signal.aborted) return;
+        const result = await requestPlaybackAt(assignmentId, atIso, {
+          signal: ac.signal,
+        });
+        if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         if (result.status === "ready") {
           setHistUrl(result.playbackUrl);
           setHistWindowStartMs(
@@ -347,22 +508,74 @@ export function RivieraCamCourtPlayer({
           (result.status === "searching" || result.status === "preparing") &&
           tries < 40
         ) {
-          setPrepMessage(result.message || "Preparando tramo…");
-          setCoverageStatus(result.status);
+          setPrepMessage(result.message || "Preparando grabación…");
           prepPollRef.current = window.setTimeout(() => {
             void attempt(tries + 1);
           }, 3000);
           return;
         }
-        setPrepMessage(result.message || "Sin grabación en este horario");
-        setCoverageStatus(
-          result.status === "connector_offline" ? "connector_offline" : "gap"
+        setPrepMessage(
+          result.message ||
+            (result.status === "error"
+              ? "Error al cargar la grabación"
+              : "Sin grabación en este horario")
         );
       };
       void attempt(0);
     },
-    [assignmentId, camera?.offersDvr, timeZone, liveUi]
+    [
+      assignmentId,
+      camera?.offersDvr,
+      timeZone,
+      liveUi,
+      coverage,
+      resolveMinutesForCoverage,
+      onMinutesChange,
+    ]
   );
+
+  // Cuando el inventario del día queda listo: una sola carga de histórico.
+  useEffect(() => {
+    if (!assignmentId || !camera?.offersDvr) return;
+    if (coverageStatus !== "ready" && coverageStatus !== "gap") {
+      return;
+    }
+    // Evitar el render inicial (coverage vacío + status aún no hidratado).
+    if (!coverage.length) return;
+    if (autoHistoryDateRef.current === selectedDate) return;
+
+    // "Hoy": no forzar histórico al abrir — se mantiene el directo hasta que
+    // el jugador mueva hora/timeline (comportamiento ya validado).
+    if (selectedDate === civilDateInTimeZone(timeZone)) {
+      autoHistoryDateRef.current = selectedDate;
+      return;
+    }
+
+    const hasRecorded = coverage.some((s) => s.kind === "recorded");
+    if (!hasRecorded) {
+      autoHistoryDateRef.current = selectedDate;
+      scrubGenRef.current += 1;
+      playbackAbortRef.current?.abort();
+      setMode("history");
+      setHistUrl(null);
+      setHistWindowStartMs(null);
+      setPrepMessage(coverageMessage || "No hay grabación este día");
+      return;
+    }
+
+    autoHistoryDateRef.current = selectedDate;
+    void loadHistoryAt(selectedDate, selectedMin, coverage);
+  }, [
+    assignmentId,
+    camera?.offersDvr,
+    coverageStatus,
+    selectedDate,
+    selectedMin,
+    coverage,
+    coverageMessage,
+    loadHistoryAt,
+    timeZone,
+  ]);
 
   // Prefetch next 90s near end of history window
   useEffect(() => {
@@ -418,7 +631,8 @@ export function RivieraCamCourtPlayer({
     if (mode === "history") {
       const v = histVideoRef.current;
       if (!v) return;
-      v.currentTime = Math.max(0, v.currentTime + delta);
+      const max = Number.isFinite(v.duration) ? v.duration : v.currentTime + delta;
+      v.currentTime = Math.max(0, Math.min(max, v.currentTime + delta));
       return;
     }
     const v = liveVideoRef.current;
@@ -465,7 +679,9 @@ export function RivieraCamCourtPlayer({
     );
     const clamped = clampTimelineMin(minutes);
     onMinutesChange(clamped);
-    void loadHistoryAt(selectedDate, clamped);
+    if (coverageStatus === "ready" || coverageStatus === "gap") {
+      void loadHistoryAt(selectedDate, clamped);
+    }
   };
 
   const markStart = () => {
@@ -661,7 +877,7 @@ export function RivieraCamCourtPlayer({
             <button
               type="button"
               className={`rcam-chip${selectedDate === today ? " is-active" : ""}`}
-              onClick={() => onDateChange(today)}
+              onClick={() => pickDate(today)}
             >
               Hoy
             </button>
@@ -670,7 +886,7 @@ export function RivieraCamCourtPlayer({
               className={`rcam-chip${
                 selectedDate === shiftCivilDate(today, -1) ? " is-active" : ""
               }`}
-              onClick={() => onDateChange(shiftCivilDate(today, -1))}
+              onClick={() => pickDate(shiftCivilDate(today, -1))}
             >
               Ayer
             </button>
@@ -687,9 +903,10 @@ export function RivieraCamCourtPlayer({
                 className="rcam-date-hidden"
                 type="date"
                 value={selectedDate}
+                min={oldestDate}
                 max={today}
                 onChange={(e) => {
-                  if (e.target.value) onDateChange(e.target.value);
+                  if (e.target.value) pickDate(e.target.value);
                 }}
               />
             </label>
@@ -701,26 +918,39 @@ export function RivieraCamCourtPlayer({
               value={timeValue}
               min="07:00"
               max="22:59"
+              step={60}
               onChange={(e) => {
                 const mins = labelToMinutes(e.target.value);
                 if (mins == null) return;
                 onMinutesChange(mins);
-                void loadHistoryAt(selectedDate, mins);
+                if (
+                  coverageStatus === "ready" ||
+                  coverageStatus === "gap"
+                ) {
+                  void loadHistoryAt(selectedDate, mins);
+                }
               }}
             />
           </label>
         </div>
         <div className="rcam-timeblock__timeline-wrap">
           <p className="rcam-status-line rcam-timeblock__status">
-            {formatLongCivilDate(selectedDate)} ·{" "}
-            {status.kind === "recorded"
-              ? "Tramo grabado"
-              : status.kind === "gap"
-                ? "Sin grabación"
-                : coverageStatus === "connector_offline"
-                  ? "Puente del club desconectado"
-                  : "Inventario en curso"}
+            {formatLongCivilDate(selectedDate)} · {statusLineText}
           </p>
+          {coverageStatus === "error" ? (
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--ghost"
+              onClick={() => setCoverageRetryKey((k) => k + 1)}
+            >
+              Reintentar
+            </button>
+          ) : null}
+          {gapNotice ? (
+            <p className="rcam-cta__msg" role="status">
+              {gapNotice}
+            </p>
+          ) : null}
           <div
             className="rcam-timeline"
             role="slider"

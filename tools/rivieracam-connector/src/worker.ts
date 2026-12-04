@@ -23,7 +23,10 @@ import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
 import { getLiveState, persistLiveStateFile, resolveLivePresence } from "./livePush";
 import { extractClip } from "./reolinkExtract";
 import { runCmd } from "./runCmd";
-import { refreshVodCoverage } from "./vodCoverage";
+import { processVodCoverageCycle } from "./vodCoverage";
+
+/** Fechas pedidas por la API en el heartbeat anterior (on-demand). */
+let pendingCoverageDates: string[] = [];
 
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
   const body = fs.readFileSync(filePath);
@@ -61,7 +64,7 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
     })),
     aliases: [cfg.recorderAlias],
   });
-  lines.push(`heartbeat=${hb ? "ok" : "fail"}`);
+  lines.push(`heartbeat=${hb.ok ? "ok" : "fail"}`);
 
   const ping = await runCmd(cfg.reolinkCliPath, [
     "-c",
@@ -76,7 +79,7 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
   lines.push(`ffprobe=${fp.code === 0 ? "ok" : "fail"}`);
 
   console.log(lines.join("\n"));
-  return hb && ping.code === 0 && ff.code === 0 && fp.code === 0 ? 0 : 1;
+  return hb.ok && ping.code === 0 && ff.code === 0 && fp.code === 0 ? 0 : 1;
 }
 
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
@@ -94,9 +97,24 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     !cfMode && rawPublic
       ? buildHlsPublicOrigin(rawPublic, getOrCreateHlsOriginKey())
       : null;
-  const vodCoverage = await refreshVodCoverage(cfg, {
+  const requestedThisCycle = [...pendingCoverageDates];
+  const coverageCycle = await processVodCoverageCycle(cfg, {
     timeZone: "America/Mexico_City",
+    requestedDates: requestedThisCycle,
   });
+  const vodCoverage = coverageCycle.today;
+  const vodCoverageByDate: Record<string, unknown> = {};
+  for (const [date, day] of Object.entries(coverageCycle.byDate)) {
+    vodCoverageByDate[date] = {
+      date: day.date,
+      alias: day.alias,
+      channel: day.channel,
+      fetchedAt: new Date(day.fetchedAt).toISOString(),
+      fileCount: day.fileCount,
+      segments: day.segments,
+      ...(day.error ? { error: day.error } : {}),
+    };
+  }
 
   // Meta base (siempre). Live presence: no marcar offline desde un worker de
   // jobs si el LaunchAgent aún emite — eso apagaba el directo en producción.
@@ -118,6 +136,16 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           segments: vodCoverage.segments,
         }
       : null,
+    vodCoverageByDate,
+    recordedDates: coverageCycle.recordedDates,
+    // Fechas ya inventariadas — el merge del heartbeat las saca de la cola
+    // sin borrar pedidos nuevos que lleguen en paralelo.
+    vodCoverageAckDates: Array.from(
+      new Set([
+        ...requestedThisCycle,
+        ...(vodCoverage ? [vodCoverage.date] : []),
+      ])
+    ),
   };
 
   if (presence.running) {
@@ -142,7 +170,10 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     meta.hlsWindow = null;
   }
 
-  await heartbeat(cfg, meta);
+  const hb = await heartbeat(cfg, meta);
+  pendingCoverageDates = Array.isArray(hb.vodCoverageRequests)
+    ? hb.vodCoverageRequests.filter((d) => typeof d === "string")
+    : [];
 
   const jobs = await listJobs(cfg);
   for (const job of jobs) {

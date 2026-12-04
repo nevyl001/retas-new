@@ -25,13 +25,82 @@ function opOf(req) {
   return "";
 }
 
+function normalizeCoverageDateList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const d = String(item || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || seen.has(d)) continue;
+    seen.add(d);
+    out.push(d);
+  }
+  return out;
+}
+
+/**
+ * Fusiona meta del puente con pedidos de inventario hechos por la API.
+ * Conserva vodCoverageRequests hasta que el puente las ack-ee o publique byDate.
+ */
+function mergeConnectorMeta(existing, incoming) {
+  const prev = existing && typeof existing === "object" ? existing : {};
+  const next = incoming && typeof incoming === "object" ? incoming : {};
+  const merged = { ...prev, ...next };
+
+  const prevByDate =
+    prev.vodCoverageByDate && typeof prev.vodCoverageByDate === "object"
+      ? prev.vodCoverageByDate
+      : {};
+  const nextByDate =
+    next.vodCoverageByDate && typeof next.vodCoverageByDate === "object"
+      ? next.vodCoverageByDate
+      : {};
+  const byDate = { ...prevByDate, ...nextByDate };
+  merged.vodCoverageByDate = byDate;
+
+  const prevDates = Array.isArray(prev.recordedDates) ? prev.recordedDates : [];
+  const nextDates = Array.isArray(next.recordedDates) ? next.recordedDates : [];
+  if (nextDates.length) {
+    merged.recordedDates = normalizeCoverageDateList(nextDates);
+  } else if (prevDates.length) {
+    merged.recordedDates = normalizeCoverageDateList(prevDates);
+  }
+
+  const ack = new Set(normalizeCoverageDateList(next.vodCoverageAckDates));
+  // Pedidos que la API escribió en meta (prev). El puente no reescribe la cola;
+  // solo envía acks + byDate.
+  const prevReqs = normalizeCoverageDateList(prev.vodCoverageRequests);
+  const kept = [];
+  const seen = new Set();
+  for (const d of prevReqs) {
+    if (seen.has(d) || ack.has(d)) continue;
+    if (byDate[d] && Array.isArray(byDate[d].segments)) continue;
+    seen.add(d);
+    kept.push(d);
+  }
+  merged.vodCoverageRequests = kept;
+  delete merged.vodCoverageAckDates;
+  return merged;
+}
+
 async function handleHeartbeat(admin, connector, req, res) {
   const body = (await readJsonBody(req)) || {};
   if (body.clubId && String(body.clubId) !== String(connector.clubId)) {
     json(res, 403, { ok: false, error: "club_mismatch" });
     return;
   }
-  const meta = body.meta && typeof body.meta === "object" ? body.meta : {};
+  const incoming = body.meta && typeof body.meta === "object" ? body.meta : {};
+  // Releer meta: la API puede haber encolado vodCoverageRequests desde el
+  // load inicial del Bearer.
+  const { data: freshRow } = await admin
+    .from("rivieracam_connectors")
+    .select("meta")
+    .eq("id", connector.id)
+    .maybeSingle();
+  const meta = mergeConnectorMeta(
+    (freshRow && freshRow.meta) || connector.meta || {},
+    incoming
+  );
   const { error } = await admin
     .from("rivieracam_connectors")
     .update({
@@ -136,6 +205,7 @@ async function handleHeartbeat(admin, connector, req, res) {
     ok: true,
     connectorId: connector.id,
     clubId: connector.clubId,
+    vodCoverageRequests: normalizeCoverageDateList(meta.vodCoverageRequests),
   });
 }
 

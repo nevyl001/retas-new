@@ -24,10 +24,15 @@ async function req(
   return { status: res.status, json };
 }
 
+export type HeartbeatResult = {
+  ok: boolean;
+  vodCoverageRequests: string[];
+};
+
 export async function heartbeat(
   cfg: ConnectorConfig,
   meta: Record<string, unknown>
-): Promise<boolean> {
+): Promise<HeartbeatResult> {
   const { status, json } = await req(
     cfg,
     "POST",
@@ -38,7 +43,15 @@ export async function heartbeat(
       meta,
     }
   );
-  return status === 200 && json.ok === true;
+  const raw = Array.isArray(json.vodCoverageRequests)
+    ? json.vodCoverageRequests
+    : [];
+  return {
+    ok: status === 200 && json.ok === true,
+    vodCoverageRequests: raw
+      .map((d) => String(d || "").trim())
+      .filter(Boolean),
+  };
 }
 
 export type RemoteJob = {
