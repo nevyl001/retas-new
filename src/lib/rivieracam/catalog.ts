@@ -5,6 +5,10 @@
  */
 import { enrichRivieraCamClubs } from "./clubVisuals";
 import { normalizePlayerCatalogClubs } from "./playerCatalogNormalize";
+import {
+  MAX_CLIP_SEC,
+  clampUiMaxClipSec,
+} from "./clipPolicy";
 import type {
   CoverageSegment,
   RivieraCamCatalogResult,
@@ -446,7 +450,7 @@ export async function loadLiveSession(
       clipWindow?: LiveClipWindow | null;
     };
     const latencyMs = data.latencyMs ?? 8000;
-    const maxClipSec = data.maxClipSec ?? 120;
+    const maxClipSec = clampUiMaxClipSec(data.maxClipSec ?? MAX_CLIP_SEC);
     if (data.ok && data.status === "live" && data.hlsUrl) {
       return {
         status: "live",
@@ -482,16 +486,19 @@ export async function loadLiveSession(
       status: "error",
       message: "Reconectando…",
       latencyMs: 8000,
-      maxClipSec: 120,
+      maxClipSec: MAX_CLIP_SEC,
     };
   }
 }
 
 export type ClipJobStatusResult = {
   status: "preparing" | "ready" | "failed" | "expired" | "error";
+  jobStatus?: string;
   jobId?: string;
   downloadUrl?: string;
+  fileName?: string;
   durationMs?: number;
+  errorCode?: string;
   message?: string;
   maxClipSec?: number;
 };
@@ -512,7 +519,10 @@ export async function createPlayerClip(input: {
     const data = (await res.json()) as {
       ok?: boolean;
       status?: string;
+      jobStatus?: string;
       jobId?: string;
+      fileName?: string;
+      durationMs?: number;
       message?: string;
       maxClipSec?: number;
       error?: string;
@@ -520,13 +530,17 @@ export async function createPlayerClip(input: {
     if (!res.ok || !data.ok) {
       return {
         status: "failed",
+        errorCode: data.error,
         message: data.message || data.error || "No se pudo crear el clip",
         maxClipSec: data.maxClipSec,
       };
     }
     return {
       status: data.status === "ready" ? "ready" : "preparing",
+      jobStatus: data.jobStatus || (data.status === "ready" ? "ready" : "queued"),
       jobId: data.jobId,
+      fileName: data.fileName,
+      durationMs: data.durationMs,
       maxClipSec: data.maxClipSec,
     };
   } catch {
@@ -535,24 +549,34 @@ export async function createPlayerClip(input: {
 }
 
 export async function fetchClipJob(
-  jobId: string
+  jobId: string,
+  opts?: { download?: boolean }
 ): Promise<ClipJobStatusResult> {
   try {
-    const res = await fetch(
-      `/api/rivieracam/clips?jobId=${encodeURIComponent(jobId)}`,
-      { method: "GET", credentials: "include" }
-    );
+    const qs = new URLSearchParams({ jobId });
+    if (opts?.download) qs.set("download", "1");
+    const res = await fetch(`/api/rivieracam/clips?${qs.toString()}`, {
+      method: "GET",
+      credentials: "include",
+    });
     const data = (await res.json()) as {
       ok?: boolean;
       status?: string;
+      jobStatus?: string;
       jobId?: string;
       downloadUrl?: string;
+      fileName?: string;
       durationMs?: number;
+      errorCode?: string;
       message?: string;
       error?: string;
     };
     if (!res.ok || !data.ok) {
-      return { status: "error", message: data.error || "Error de clip" };
+      return {
+        status: "error",
+        errorCode: data.error,
+        message: data.message || data.error || "Error de clip",
+      };
     }
     const st = String(data.status || "preparing");
     return {
@@ -560,12 +584,22 @@ export async function fetchClipJob(
         st === "ready" || st === "failed" || st === "expired"
           ? st
           : "preparing",
+      jobStatus: data.jobStatus,
       jobId: data.jobId || jobId,
       downloadUrl: data.downloadUrl,
+      fileName: data.fileName,
       durationMs: data.durationMs,
+      errorCode: data.errorCode,
       message: data.message,
     };
   } catch {
     return { status: "error", message: "No se pudo consultar el clip" };
   }
+}
+
+/** Genera una URL firmada nueva (300 s, con Content-Disposition) justo al hacer clic en Descargar. */
+export async function fetchClipDownloadUrl(
+  jobId: string
+): Promise<ClipJobStatusResult> {
+  return fetchClipJob(jobId, { download: true });
 }

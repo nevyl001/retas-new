@@ -1,12 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   createPlayerClip,
+  fetchClipDownloadUrl,
   fetchClipJob,
   loadCoverageDetail,
   loadLiveSession,
   requestPlaybackAt,
   type LiveClipWindow,
 } from "../../lib/rivieracam/catalog";
+import {
+  CLIP_POLL_INTERVAL_MS,
+  CLIP_POLL_TIMEOUT_MS,
+  HISTORICAL_PLAYBACK_RATES,
+  MAX_CLIP_SEC,
+  clampUiMaxClipSec,
+  formatClipStageMessage,
+  validateUiClipMarks,
+  type HistoricalPlaybackRate,
+} from "../../lib/rivieracam/clipPolicy";
 import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
 import type {
   CoverageSegment,
@@ -112,20 +123,36 @@ export function RivieraCamCourtPlayer({
     null
   );
   const [prepMessage, setPrepMessage] = useState<string | null>(null);
+  const [prepCanRetry, setPrepCanRetry] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<HistoricalPlaybackRate>(1);
+  const playbackRateRef = useRef<HistoricalPlaybackRate>(1);
+  playbackRateRef.current = playbackRate;
   const [frameClock, setFrameClock] = useState("—");
   const [paused, setPaused] = useState(false);
 
   const [markStartUtcMs, setMarkStartUtcMs] = useState<number | null>(null);
   const [markEndUtcMs, setMarkEndUtcMs] = useState<number | null>(null);
   const [clipJobId, setClipJobId] = useState<string | null>(null);
-  const [clipDownloadUrl, setClipDownloadUrl] = useState<string | null>(null);
-  const [clipMsg, setClipMsg] = useState<string | null>(null);
-  const [clipBusy, setClipBusy] = useState(false);
+  const [clipPhase, setClipPhase] = useState<
+    "idle" | "preparing" | "ready" | "error"
+  >("idle");
+  const [clipStageMsg, setClipStageMsg] = useState<string | null>(null);
+  const [clipFileName, setClipFileName] = useState<string | null>(null);
+  const [clipDownloading, setClipDownloading] = useState(false);
+  const [clipValidationMsg, setClipValidationMsg] = useState<string | null>(
+    null
+  );
+
+  const prevContextRef = useRef({
+    selectedDate,
+    mode,
+    assignmentId,
+  });
 
   const maxClipSec =
     liveUi.phase === "live" || liveUi.phase === "blocked"
-      ? liveUi.maxClipSec
-      : 120;
+      ? clampUiMaxClipSec(liveUi.maxClipSec)
+      : MAX_CLIP_SEC;
 
   const timelineSpan =
     RIVIERACAM_TIMELINE_END_MIN - RIVIERACAM_TIMELINE_START_MIN;
@@ -192,7 +219,7 @@ export function RivieraCamCourtPlayer({
       setLiveUi({
         phase: "blocked",
         message: "Esta cámara no ofrece directo",
-        maxClipSec: 120,
+        maxClipSec: MAX_CLIP_SEC,
       });
       return;
     }
@@ -338,31 +365,70 @@ export function RivieraCamCourtPlayer({
     return () => window.clearInterval(id);
   }, [currentUtcMs, timeZone]);
 
-  // Clip job poll
+  // Limpiar marcas y estado del clip al cambiar de fecha, modo (live/histórico) o cámara.
   useEffect(() => {
-    if (!clipJobId || clipDownloadUrl) return;
+    const prev = prevContextRef.current;
+    const changed =
+      prev.selectedDate !== selectedDate ||
+      prev.mode !== mode ||
+      prev.assignmentId !== assignmentId;
+    prevContextRef.current = { selectedDate, mode, assignmentId };
+    if (!changed) return;
+    setMarkStartUtcMs(null);
+    setMarkEndUtcMs(null);
+    setClipJobId(null);
+    setClipPhase("idle");
+    setClipStageMsg(null);
+    setClipFileName(null);
+    setClipDownloading(false);
+    setClipValidationMsg(null);
+    // Histórico arranca siempre en 1x al cambiar de fecha, modo o cámara.
+    setPlaybackRate(1);
+  }, [selectedDate, mode, assignmentId]);
+
+  // Clip job poll con estados excluyentes y timeout terminal (10 min).
+  useEffect(() => {
+    if (!clipJobId || clipPhase !== "preparing") return;
     let cancelled = false;
+    let timer: number | null = null;
+    const startedAt = Date.now();
+
     const poll = async () => {
+      if (Date.now() - startedAt >= CLIP_POLL_TIMEOUT_MS) {
+        if (!cancelled) {
+          setClipPhase("error");
+          setClipStageMsg(
+            "La exportación tardó demasiado. Intenta de nuevo."
+          );
+        }
+        return;
+      }
       const st = await fetchClipJob(clipJobId);
       if (cancelled) return;
-      if (st.status === "ready" && st.downloadUrl) {
-        setClipDownloadUrl(st.downloadUrl);
-        setClipBusy(false);
-        setClipMsg("Jugada lista para descargar");
+      if (st.status === "ready") {
+        setClipFileName(st.fileName || clipFileName);
+        setClipPhase("ready");
+        setClipStageMsg("Listo para descargar");
         return;
       }
-      if (st.status === "failed" || st.status === "expired" || st.status === "error") {
-        setClipBusy(false);
-        setClipMsg(st.message || "No se pudo exportar la jugada");
+      if (
+        st.status === "failed" ||
+        st.status === "expired" ||
+        st.status === "error"
+      ) {
+        setClipPhase("error");
+        setClipStageMsg(st.message || "No se pudo exportar la jugada");
         return;
       }
-      window.setTimeout(() => void poll(), 2500);
+      setClipStageMsg(formatClipStageMessage(st.jobStatus));
+      timer = window.setTimeout(() => void poll(), CLIP_POLL_INTERVAL_MS);
     };
     void poll();
     return () => {
       cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
     };
-  }, [clipJobId, clipDownloadUrl]);
+  }, [clipJobId, clipPhase, clipFileName]);
 
   const goLive = () => {
     scrubGenRef.current += 1;
@@ -376,6 +442,8 @@ export function RivieraCamCourtPlayer({
     setHistUrl(null);
     setHistWindowStartMs(null);
     setPrepMessage(null);
+    setPrepCanRetry(false);
+    setPlaybackRate(1);
     setGapNotice(null);
     setPaused(false);
   };
@@ -487,6 +555,7 @@ export function RivieraCamCourtPlayer({
 
       setMode("history");
       setPrepMessage("Preparando grabación…");
+      setPrepCanRetry(false);
       setHistUrl(null);
 
       const attempt = async (tries: number) => {
@@ -503,6 +572,7 @@ export function RivieraCamCourtPlayer({
               : Date.parse(atIso)
           );
           setPrepMessage(null);
+          setPrepCanRetry(false);
           setPaused(false);
           return;
         }
@@ -511,9 +581,17 @@ export function RivieraCamCourtPlayer({
           tries < 40
         ) {
           setPrepMessage(result.message || "Preparando grabación…");
+          setPrepCanRetry(false);
           prepPollRef.current = window.setTimeout(() => {
             void attempt(tries + 1);
           }, 3000);
+          return;
+        }
+        if (result.status === "searching" || result.status === "preparing") {
+          setPrepMessage(
+            "La grabación tardó demasiado en cargar. Intenta de nuevo."
+          );
+          setPrepCanRetry(true);
           return;
         }
         setPrepMessage(
@@ -521,6 +599,9 @@ export function RivieraCamCourtPlayer({
             (result.status === "error"
               ? "Error al cargar la grabación"
               : "Sin grabación en este horario")
+        );
+        setPrepCanRetry(
+          result.status === "error" || result.status === "connector_offline"
         );
       };
       void attempt(0);
@@ -588,7 +669,8 @@ export function RivieraCamCourtPlayer({
     if (!v) return;
     const onTime = () => {
       if (!Number.isFinite(v.duration) || v.duration < 10) return;
-      if (v.currentTime < v.duration - 12) return;
+      const prefetchLeadSec = Math.max(12, 12 * playbackRate);
+      if (v.currentTime < v.duration - prefetchLeadSec) return;
       const gen = ++prefetchGenRef.current;
       const nextAt =
         (histWindowStartMs ?? Date.now()) + Math.floor(v.duration * 1000) - 2000;
@@ -621,15 +703,23 @@ export function RivieraCamCourtPlayer({
       v.removeEventListener("timeupdate", onTime);
       v.removeEventListener("ended", onEnded);
     };
-  }, [mode, histUrl, assignmentId, histWindowStartMs]);
+  }, [mode, histUrl, assignmentId, histWindowStartMs, playbackRate]);
 
   useEffect(() => {
     if (mode !== "history" || !histUrl) return;
     const v = histVideoRef.current;
     if (!v) return;
     v.src = histUrl;
+    v.playbackRate = playbackRateRef.current;
     void v.play().catch(() => setPaused(true));
   }, [mode, histUrl]);
+
+  useEffect(() => {
+    if (mode !== "history") return;
+    const v = histVideoRef.current;
+    if (!v) return;
+    v.playbackRate = playbackRate;
+  }, [mode, playbackRate, histUrl]);
 
   const seekBy = (delta: number) => {
     if (mode === "history") {
@@ -692,34 +782,40 @@ export function RivieraCamCourtPlayer({
     const utc = currentUtcMs();
     setMarkStartUtcMs(utc);
     setMarkEndUtcMs(null);
-    setClipDownloadUrl(null);
     setClipJobId(null);
-    setClipMsg(null);
+    setClipPhase("idle");
+    setClipStageMsg(null);
+    setClipFileName(null);
+    setClipValidationMsg(null);
   };
 
   const markEnd = () => {
     const utc = currentUtcMs();
-    if (markStartUtcMs == null) {
-      setClipMsg("Marca primero el inicio");
-      return;
-    }
-    if (utc <= markStartUtcMs + 2000) {
-      setClipMsg("El fin debe ser al menos 2 s después del inicio");
-      return;
-    }
-    if ((utc - markStartUtcMs) / 1000 > maxClipSec) {
-      setClipMsg(`Máximo ${maxClipSec} s por jugada`);
+    const check = validateUiClipMarks(markStartUtcMs, utc, maxClipSec);
+    if (!check.ok) {
+      setClipValidationMsg(check.message);
       return;
     }
     setMarkEndUtcMs(utc);
-    setClipMsg(null);
+    setClipJobId(null);
+    setClipPhase("idle");
+    setClipStageMsg(null);
+    setClipFileName(null);
+    setClipValidationMsg(null);
   };
 
-  const downloadClip = async () => {
-    if (!assignmentId || markStartUtcMs == null || markEndUtcMs == null) return;
-    setClipBusy(true);
-    setClipMsg("Exportando jugada…");
-    setClipDownloadUrl(null);
+  const requestClipExport = async () => {
+    if (!assignmentId) return;
+    const check = validateUiClipMarks(markStartUtcMs, markEndUtcMs, maxClipSec);
+    if (!check.ok || markStartUtcMs == null || markEndUtcMs == null) {
+      setClipValidationMsg(check.ok ? "Marca inicio y fin" : check.message);
+      return;
+    }
+    setClipValidationMsg(null);
+    setClipPhase("preparing");
+    setClipStageMsg("Preparando clip…");
+    setClipFileName(null);
+    setClipJobId(null);
     const origin = mode === "live" ? "live_mark" : "history_mark";
     const res = await createPlayerClip({
       assignmentId,
@@ -727,16 +823,43 @@ export function RivieraCamCourtPlayer({
       endAt: new Date(markEndUtcMs).toISOString(),
       origin,
     });
+    if (res.fileName) setClipFileName(res.fileName);
     if (res.jobId) setClipJobId(res.jobId);
-    if (res.status === "ready" && res.downloadUrl) {
-      setClipDownloadUrl(res.downloadUrl);
-      setClipBusy(false);
-      setClipMsg("Jugada lista para descargar");
+    if (res.status === "ready") {
+      setClipPhase("ready");
+      setClipStageMsg("Listo para descargar");
       return;
     }
     if (res.status === "failed" || res.status === "error") {
-      setClipBusy(false);
-      setClipMsg(res.message || "No se pudo exportar");
+      setClipPhase("error");
+      setClipStageMsg(res.message || "No se pudo exportar la jugada");
+      return;
+    }
+    setClipStageMsg(formatClipStageMessage(res.jobStatus));
+  };
+
+  const handleSaveSignedClip = async () => {
+    if (!clipJobId || clipDownloading) return;
+    setClipDownloading(true);
+    try {
+      const signed = await fetchClipDownloadUrl(clipJobId);
+      if (signed.status === "ready" && signed.downloadUrl) {
+        const a = document.createElement("a");
+        a.href = signed.downloadUrl;
+        a.download = signed.fileName || clipFileName || "riviera-open-jugada.mp4";
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      setClipPhase("error");
+      setClipStageMsg(
+        signed.message ||
+          "El enlace expiró o falló la descarga. Intenta exportar de nuevo."
+      );
+    } finally {
+      setClipDownloading(false);
     }
   };
 
@@ -814,11 +937,28 @@ export function RivieraCamCourtPlayer({
                 playsInline
                 preload="auto"
                 controls={false}
+                onLoadedMetadata={(e) => {
+                  e.currentTarget.playbackRate = playbackRate;
+                }}
+                onPlay={(e) => {
+                  e.currentTarget.playbackRate = playbackRate;
+                }}
               />
             ) : (
-              <p className="rcam-player__pending-title" role="status">
-                {prepMessage || "Cargando tramo…"}
-              </p>
+              <div>
+                <p className="rcam-player__pending-title" role="status">
+                  {prepMessage || "Cargando tramo…"}
+                </p>
+                {prepCanRetry ? (
+                  <button
+                    type="button"
+                    className="rcam__btn rcam__btn--ghost"
+                    onClick={() => void loadHistoryAt(selectedDate, selectedMin)}
+                  >
+                    Reintentar
+                  </button>
+                ) : null}
+              </div>
             )}
           </div>
         ) : null}
@@ -874,6 +1014,25 @@ export function RivieraCamCourtPlayer({
           Pantalla completa
         </button>
       </div>
+
+      {mode === "history" && histUrl ? (
+        <div
+          className="rcam-angle-row"
+          role="group"
+          aria-label="Velocidad de reproducción"
+        >
+          {HISTORICAL_PLAYBACK_RATES.map((rate) => (
+            <button
+              key={rate}
+              type="button"
+              className={`rcam-chip${playbackRate === rate ? " is-active" : ""}`}
+              onClick={() => setPlaybackRate(rate)}
+            >
+              {rate}x
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="rcam-timeblock">
         <div className="rcam-timeblock__head">
@@ -1012,11 +1171,6 @@ export function RivieraCamCourtPlayer({
             Hueco
           </li>
         </ul>
-        {prepMessage && mode === "history" && !histUrl ? (
-          <p className="rcam-cta__msg" role="status">
-            {prepMessage}
-          </p>
-        ) : null}
       </div>
 
       <div className="rcam-clip-panel">
@@ -1069,33 +1223,52 @@ export function RivieraCamCourtPlayer({
             la jugada.
           </p>
         )}
-        {clipMsg ? (
+        {clipValidationMsg ? (
           <p className="rcam-cta__msg" role="status">
-            {clipMsg}
+            {clipValidationMsg}
+          </p>
+        ) : clipPhase !== "idle" && clipStageMsg ? (
+          <p className="rcam-cta__msg" role="status">
+            {clipStageMsg}
           </p>
         ) : null}
         <div className="rcam-live-actions rcam-clip-panel__download-row">
-          <button
-            type="button"
-            className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
-            disabled={
-              clipBusy || markStartUtcMs == null || markEndUtcMs == null
-            }
-            onClick={() => void downloadClip()}
-          >
-            <TablerIcon name="download" size={16} />
-            Descargar jugada
-          </button>
-          {clipDownloadUrl ? (
-            <a
+          {clipPhase === "ready" && clipJobId ? (
+            <button
+              type="button"
               className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
-              href={clipDownloadUrl}
-              download="rivieracam-jugada.mp4"
+              disabled={clipDownloading}
+              onClick={() => void handleSaveSignedClip()}
             >
               <TablerIcon name="download" size={16} />
-              Guardar MP4
-            </a>
-          ) : null}
+              {clipDownloading ? "Generando enlace…" : "Listo, descargar"}
+            </button>
+          ) : clipPhase === "error" ? (
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--ghost rcam-clip-panel__download"
+              disabled={markStartUtcMs == null || markEndUtcMs == null}
+              onClick={() => void requestClipExport()}
+            >
+              Reintentar
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
+              disabled={
+                clipPhase === "preparing" ||
+                markStartUtcMs == null ||
+                markEndUtcMs == null
+              }
+              onClick={() => void requestClipExport()}
+            >
+              <TablerIcon name="download" size={16} />
+              {clipPhase === "preparing"
+                ? "Preparando clip…"
+                : "Descargar jugada"}
+            </button>
+          )}
         </div>
       </div>
     </section>
