@@ -368,7 +368,7 @@ module.exports = async function handler(req, res) {
       // Túnel del puente: el reproductor carga el origen HTTPS directo
       // (path-secret). El proxy vía Vercel falla a menudo porque el egress
       // serverless no alcanza trycloudflare/localhost.run aunque el móvil sí.
-      // La sesión/admin grant ya autorizó; no reexpone el NVR.
+      // La sesión (o grant admin) ya autorizó el acceso; no reexpone el NVR.
       let probeOk = false;
       let probeStatus = null;
       try {
