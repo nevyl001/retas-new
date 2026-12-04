@@ -2,13 +2,22 @@
 
 ## Para qué
 
-El NVR Reolink no entrega HLS. El puente Mac captura `preview` (sub 640×360@10) y empuja RTMPS a **Cloudflare Stream Live Input**, que publica HLS HTTPS para Safari iPhone / Chrome.
+El NVR Reolink no entrega HLS. El puente en un **equipo permanente del club** captura `preview` (sub 640×360@10) y empuja RTMPS a **Cloudflare Stream Live Input**, que publica HLS HTTPS para Safari iPhone / Chrome.
 
-## Costos (oficiales Cloudflare Stream)
+Es el servicio de medios requerido para:
 
-- Ingesta / encoding: gratis
-- Entrega: ~USD 1 / 1 000 minutos vistos
-- Grabación automática del live: ~USD 5 / 1 000 minutos almacenados — borra recordings del Live Input tras pruebas; no dejes 24/7 sin limpieza
+- ver el piloto desde **datos móviles** con latencia usable;
+- apagar la Mac del propietario (el puente corre en otro equipo de la sede).
+
+Un túnel gratis (`localhost.run`) solo sirve para desarrollo en LAN/Mac encendida: el free tier frena segmentos (~30–60 s) y el iPhone se queda en «Conectando directo…».
+
+## Costos estimados (oficiales Cloudflare Stream, revisar dashboard)
+
+- Ingesta / encoding del Live Input: **gratis**
+- Entrega HLS: **~USD 1 / 1 000 minutos vistos**
+- Grabación automática del live (si se deja activa): **~USD 5 / 1 000 minutos almacenados** — desactívala o borra recordings tras pruebas; no dejes 24/7 sin limpieza
+
+**Antes de activar:** crear un Live Input en la cuenta Cloudflare del proyecto y cargar `CF_STREAM_*` en el equipo del club + `CF_STREAM_CUSTOMER_CODE` en Vercel (`riviera-padel`). No activar facturación de grabación 24/7 sin cupo.
 
 ## Pasos
 

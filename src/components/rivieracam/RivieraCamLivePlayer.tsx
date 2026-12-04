@@ -42,12 +42,14 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     if (!video || !hlsUrl) return;
 
     let cancelled = false;
+    let sawPlaying = false;
     setUi("connecting");
     setMsg("Conectando directo…");
     onReceivingChange?.(false);
 
     const markPlaying = () => {
       if (cancelled) return;
+      sawPlaying = true;
       setUi("playing");
       setMsg("");
       onReceivingChange?.(true);
@@ -72,7 +74,8 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         video.setAttribute("muted", "");
         video.setAttribute("playsinline", "");
         await video.play();
-        if (!cancelled) markPlaying();
+        // play() puede resolverse antes del primer fotograma; esperar 'playing'.
+        if (!cancelled && video.readyState >= 2) markPlaying();
       } catch {
         if (!cancelled) {
           setUi("needs_gesture");
@@ -84,14 +87,24 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     const onPlaying = () => markPlaying();
     const onWaiting = () => markWaiting();
     const onPause = () => onReceivingChange?.(false);
-    const onVidError = () => markError("No se pudo reproducir. Reintenta.");
+    const onVidError = () =>
+      markError("Señal interrumpida. Reintenta en unos segundos.");
 
     video.addEventListener("playing", onPlaying);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("pause", onPause);
     video.addEventListener("error", onVidError);
 
+    // Si el manifiesto llega pero los segmentos no (túnel lento), no dejar «Conectando» eterno.
+    const stallTimer = window.setTimeout(() => {
+      if (cancelled || sawPlaying) return;
+      markError(
+        "No llegó video a tiempo. Revisa la señal del club o toca Reintentar."
+      );
+    }, 15000);
+
     const cleanupMedia = () => {
+      window.clearTimeout(stallTimer);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("pause", onPause);
@@ -106,6 +119,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
 
     // Safari/iOS: HLS nativo. Chrome/Android: hls.js (video.src=m3u8 = pantalla negra).
     if (canUseNativeHls(video)) {
+      video.crossOrigin = "use-credentials";
       video.src = hlsUrl;
       void tryAutoplay();
     } else if (Hls.isSupported()) {
@@ -128,11 +142,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          setMsg("Reconectando…");
+          setMsg("Señal interrumpida — reconectando…");
           hls.startLoad();
           return;
         }
-        markError("Fallo al cargar el directo. Reintenta.");
+        markError("Señal interrumpida. Reintenta.");
       });
     } else {
       markError("Este navegador no puede reproducir el directo HLS.");
