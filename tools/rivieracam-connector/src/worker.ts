@@ -8,10 +8,11 @@ import {
   getUploadUrl,
   heartbeat,
   listJobs,
+  recoverStaleJobs,
 } from "./apiClient";
 import type { ConnectorConfig } from "./config";
-import { probeFile } from "./ffmpeg";
-import { ensureDirs, tempDir } from "./paths";
+import { applyWatermarkToMp4, probeFile } from "./ffmpeg";
+import { blocksCacheDir, ensureDirs, tempDir } from "./paths";
 import {
   archiveCoversRange,
   extractClipFromArchive,
@@ -21,7 +22,14 @@ import {
 } from "./hlsArchive";
 import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
 import { getLiveState, persistLiveStateFile, resolveLivePresence } from "./livePush";
-import { extractClip } from "./reolinkExtract";
+import { extractClip, type ExtractTimings, type VodStream } from "./reolinkExtract";
+import { pruneBlockCache } from "./blockCache";
+import {
+  assertWatermarkLogoAvailable,
+  isWatermarkedOrigin,
+  STALE_CLAIM_MINUTES,
+  validateConnectorDuration,
+} from "./clipPolicy";
 import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
 
@@ -77,9 +85,71 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
   lines.push(`ffmpeg=${ff.code === 0 ? "ok" : "fail"}`);
   const fp = await runCmd(cfg.ffprobePath, ["-version"]);
   lines.push(`ffprobe=${fp.code === 0 ? "ok" : "fail"}`);
+  const logo = assertWatermarkLogoAvailable();
+  lines.push(`watermark_logo=${logo.ok ? "ok" : "missing"}`);
 
   console.log(lines.join("\n"));
-  return hb.ok && ping.code === 0 && ff.code === 0 && fp.code === 0 ? 0 : 1;
+  return hb.ok && ping.code === 0 && ff.code === 0 && fp.code === 0 && logo.ok
+    ? 0
+    : 1;
+}
+
+let lastStaleSweepMs = 0;
+
+function clipStreamChoice(): VodStream {
+  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "sub")
+    .trim()
+    .toLowerCase();
+  return env === "main" ? "main" : "sub";
+}
+
+function staleClaimMinutes(): number {
+  const raw = Number(
+    process.env.RIVIERACAM_STALE_CLAIM_MIN || STALE_CLAIM_MINUTES
+  );
+  return Math.max(
+    1,
+    Math.min(120, Number.isFinite(raw) ? raw : STALE_CLAIM_MINUTES)
+  );
+}
+
+function jobTimeoutMs(): number {
+  const raw = Number(process.env.RIVIERACAM_JOB_TIMEOUT_MS || 480_000);
+  return Math.max(
+    30_000,
+    Math.min(1_800_000, Number.isFinite(raw) ? raw : 480_000)
+  );
+}
+
+function logJobMetric(payload: Record<string, unknown>): void {
+  // Log estructurado de una línea (sin credenciales, tokens ni URLs firmadas).
+  console.log(
+    JSON.stringify({
+      event: "clip_job",
+      ts: new Date().toISOString(),
+      ...payload,
+    })
+  );
+}
+
+function withJobTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err = new Error("job_timeout");
+      (err as Error & { code?: string }).code = "job_timeout";
+      reject(err);
+    }, timeoutMs);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
 }
 
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
@@ -175,7 +245,28 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     ? hb.vodCoverageRequests.filter((d) => typeof d === "string")
     : [];
 
+  if (Date.now() - lastStaleSweepMs >= 5 * 60 * 1000) {
+    lastStaleSweepMs = Date.now();
+    try {
+      const rec = await recoverStaleJobs(cfg, {
+        onStartup: false,
+        staleMinutes: staleClaimMinutes(),
+      });
+      if (rec.recoveredCount > 0) {
+        logJobMetric({
+          event: "stale_claims_recovered",
+          recoveredCount: rec.recoveredCount,
+          staleMinutes: staleClaimMinutes(),
+        });
+      }
+    } catch {
+      /* no interrumpir el ciclo */
+    }
+  }
+
   const jobs = await listJobs(cfg);
+  // Concurrencia = 1 trabajo pesado a la vez en la Mac; la API ya entrega clips
+  // de descarga priorizados por encima de scrub_play.
   for (const job of jobs) {
     if (!cfg.channelAllowlist.includes(job.channel)) {
       await failJob(cfg, job.id, "channel_not_allowed");
@@ -187,112 +278,263 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     const claimed = await claimJob(cfg, job.id);
     if (!claimed) continue;
 
+    const jobStartTs = Date.now();
+    const origin = String(job.origin || "dvr");
+    const requiresWatermark =
+      typeof job.requiresWatermark === "boolean"
+        ? job.requiresWatermark
+        : isWatermarkedOrigin(origin);
+    const rawPath = path.join(tempDir(), `${job.id}.raw.mp4`);
     const outPath = path.join(tempDir(), `${job.id}.mp4`);
+
+    let timings: ExtractTimings | undefined;
+    let watermarkMs = 0;
+    let uploadMs = 0;
+    let streamUsed: string | undefined;
+    let modeUsed: string | undefined;
+
     try {
       const startMs = Date.parse(job.startAt);
       const endMs = Date.parse(job.endAt);
-      let clipPath: string | undefined;
-      let probe: { durationSec?: number } | null | undefined;
-      let extractDetail: string | undefined;
-
-      // Recientes: MP4 desde segmentos HLS ya recibidos. VOD solo fuera de ventana.
-      if (
-        Number.isFinite(startMs) &&
-        Number.isFinite(endMs) &&
-        archiveCoversRange(startMs, endMs)
-      ) {
-        pinArchiveRange(job.id, startMs, endMs);
-        const hls = await extractClipFromArchive({
-          ffmpegPath: cfg.ffmpegPath,
-          ffprobePath: cfg.ffprobePath,
-          startMs,
-          endMs,
-          outPath,
+      const durCheck = validateConnectorDuration(startMs, endMs);
+      if (!durCheck.ok) {
+        await failJob(cfg, job.id, durCheck.errorCode, durCheck.errorMessage);
+        logJobMetric({
           jobId: job.id,
+          origin,
+          status: "failed",
+          errorCode: durCheck.errorCode,
+          totalMs: Date.now() - jobStartTs,
         });
-        if (hls.ok && hls.clipPath) {
-          clipPath = hls.clipPath;
-          probe = hls.probe;
-          extractDetail =
-            hls.coverage === "partial" ? "hls_partial_gaps" : "hls_archive";
-        } else if (hls.error && hls.error !== "outside_hls_window") {
-          unpinArchive(job.id);
-          await failJob(cfg, job.id, hls.error, hls.detail);
+        continue;
+      }
+
+      // Verificación temprana del logo: nunca extraer ni entregar un clip de descarga sin marca de agua.
+      if (requiresWatermark) {
+        const logoPre = assertWatermarkLogoAvailable();
+        if (!logoPre.ok) {
+          await failJob(cfg, job.id, logoPre.errorCode, logoPre.errorMessage);
+          logJobMetric({
+            jobId: job.id,
+            origin,
+            status: "failed",
+            errorCode: logoPre.errorCode,
+            totalMs: Date.now() - jobStartTs,
+          });
           continue;
         }
       }
 
-      if (!clipPath) {
-        const origin = String(job.origin || "dvr");
-        const scrub = origin === "scrub_play";
-        const extracted = await extractClip({
-          reolinkCli: cfg.reolinkCliPath,
-          ffmpegPath: cfg.ffmpegPath,
-          ffprobePath: cfg.ffprobePath,
-          alias: cfg.recorderAlias,
-          channel: job.channel,
-          fromLocal: job.localFrom,
-          toLocal: job.localTo,
-          outPath,
-          stream: scrub ? "sub" : "main",
-          allowStreamFallback: !scrub,
-        });
-        if (!extracted.ok || !extracted.clipPath) {
-          unpinArchive(job.id);
-          await failJob(
-            cfg,
-            job.id,
-            extracted.manualReferenceRequired
-              ? "manual_reference_required"
-              : extracted.error || "extract_failed",
-            extracted.detail
-          );
-          continue;
-        }
-        clipPath = extracted.clipPath;
-        probe = extracted.probe;
-        extractDetail = extracted.mode;
-      }
+      const workResult = await withJobTimeout(
+        (async () => {
+          const baseTarget = requiresWatermark ? rawPath : outPath;
+          let basePath: string | undefined;
+          let probe: { durationSec?: number } | null | undefined;
 
-      const up = await getUploadUrl(cfg, job.id);
-      if (!up) {
-        unpinArchive(job.id);
-        await failJob(cfg, job.id, "upload_url_failed");
-        continue;
-      }
-      const putOk = await uploadPut(up.uploadUrl, clipPath);
-      if (!putOk) {
-        unpinArchive(job.id);
-        await failJob(cfg, job.id, "upload_put_failed");
-        continue;
-      }
-      const finalProbe =
-        probe || (await probeFile(cfg.ffprobePath, clipPath));
-      void extractDetail;
-      const ok = await completeJob(cfg, {
-        jobId: job.id,
-        storagePath: up.storagePath,
-        durationMs: finalProbe?.durationSec
-          ? Math.round(finalProbe.durationSec * 1000)
-          : undefined,
-        byteSize: fs.statSync(clipPath).size,
-        sha256: sha256File(clipPath),
-      });
+          // Recientes: MP4 desde segmentos HLS ya recibidos. VOD solo fuera de ventana.
+          if (archiveCoversRange(startMs, endMs)) {
+            pinArchiveRange(job.id, startMs, endMs);
+            const hls = await extractClipFromArchive({
+              ffmpegPath: cfg.ffmpegPath,
+              ffprobePath: cfg.ffprobePath,
+              startMs,
+              endMs,
+              outPath: baseTarget,
+              jobId: job.id,
+            });
+            if (hls.ok && hls.clipPath) {
+              basePath = hls.clipPath;
+              probe = hls.probe;
+              modeUsed =
+                hls.coverage === "partial" ? "hls_partial_gaps" : "hls_archive";
+              streamUsed = "hls";
+            } else if (hls.error && hls.error !== "outside_hls_window") {
+              return {
+                ok: false as const,
+                errorCode: hls.error,
+                errorMessage: hls.detail,
+              };
+            }
+          }
+
+          if (!basePath) {
+            const scrub = origin === "scrub_play";
+            const preferredStream: VodStream = scrub
+              ? "sub"
+              : clipStreamChoice();
+            const extracted = await extractClip({
+              reolinkCli: cfg.reolinkCliPath,
+              ffmpegPath: cfg.ffmpegPath,
+              ffprobePath: cfg.ffprobePath,
+              alias: cfg.recorderAlias,
+              channel: job.channel,
+              fromLocal: job.localFrom,
+              toLocal: job.localTo,
+              startUtcMs: startMs,
+              endUtcMs: endMs,
+              outPath: baseTarget,
+              stream: preferredStream,
+              allowStreamFallback: !scrub && preferredStream === "main",
+            });
+            timings = extracted.timings;
+            streamUsed = extracted.streamUsed || preferredStream;
+            modeUsed = extracted.mode;
+
+            if (!extracted.ok || !extracted.clipPath) {
+              return {
+                ok: false as const,
+                errorCode:
+                  extracted.error === "nvr_unreachable" ||
+                  extracted.error === "no_recordings_in_window"
+                    ? extracted.error
+                    : extracted.manualReferenceRequired
+                      ? "manual_reference_required"
+                      : extracted.error || "extract_failed",
+                errorMessage: extracted.detail || extracted.error,
+              };
+            }
+            basePath = extracted.clipPath;
+            probe = extracted.probe;
+          }
+
+          let finalPath = basePath;
+          if (requiresWatermark) {
+            const wm = await applyWatermarkToMp4({
+              ffmpegPath: cfg.ffmpegPath,
+              ffprobePath: cfg.ffprobePath,
+              inputPath: basePath,
+              outputPath: outPath,
+            });
+            watermarkMs = wm.watermarkMs || 0;
+            if (!wm.ok) {
+              return {
+                ok: false as const,
+                errorCode: wm.errorCode || "watermark_ffmpeg_failed",
+                errorMessage: wm.error,
+              };
+            }
+            finalPath = outPath;
+            probe = wm.probe;
+          }
+
+          const tUp = Date.now();
+          const up = await getUploadUrl(cfg, job.id);
+          if (!up) {
+            return {
+              ok: false as const,
+              errorCode: "upload_url_failed",
+              errorMessage: "No se pudo obtener URL firmada de subida",
+            };
+          }
+          const putOk = await uploadPut(up.uploadUrl, finalPath);
+          uploadMs = Date.now() - tUp;
+          if (!putOk) {
+            return {
+              ok: false as const,
+              errorCode: "upload_put_failed",
+              errorMessage: "Falló la subida del MP4 a Storage",
+            };
+          }
+
+          const finalProbe =
+            probe || (await probeFile(cfg.ffprobePath, finalPath));
+          const byteSize = fs.statSync(finalPath).size;
+          const ok = await completeJob(cfg, {
+            jobId: job.id,
+            storagePath: up.storagePath,
+            durationMs: finalProbe?.durationSec
+              ? Math.round(finalProbe.durationSec * 1000)
+              : undefined,
+            byteSize,
+            sha256: sha256File(finalPath),
+          });
+          if (!ok) {
+            return {
+              ok: false as const,
+              errorCode: "complete_failed",
+              errorMessage: "No se pudo confirmar el clip listo",
+            };
+          }
+
+          return {
+            ok: true as const,
+            durationSec: finalProbe?.durationSec,
+            byteSize,
+          };
+        })(),
+        jobTimeoutMs()
+      );
+
       unpinArchive(job.id);
-      if (!ok) await failJob(cfg, job.id, "complete_failed");
+      if (!workResult.ok) {
+        await failJob(
+          cfg,
+          job.id,
+          workResult.errorCode,
+          workResult.errorMessage
+        );
+        logJobMetric({
+          jobId: job.id,
+          origin,
+          status: "failed",
+          mode: modeUsed,
+          stream: streamUsed,
+          requiresWatermark,
+          errorCode: workResult.errorCode,
+          ...(timings || {}),
+          watermarkMs,
+          uploadMs,
+          totalMs: Date.now() - jobStartTs,
+        });
+      } else {
+        logJobMetric({
+          jobId: job.id,
+          origin,
+          status: "ready",
+          mode: modeUsed,
+          stream: streamUsed,
+          requiresWatermark,
+          ...(timings || {}),
+          watermarkMs,
+          uploadMs,
+          outDurationSec: workResult.durationSec,
+          byteSize: workResult.byteSize,
+          totalMs: Date.now() - jobStartTs,
+        });
+      }
     } catch (e) {
       unpinArchive(job.id);
+      const errCode =
+        e instanceof Error &&
+        (e as Error & { code?: string }).code === "job_timeout"
+          ? "job_timeout"
+          : "worker_exception";
       await failJob(
         cfg,
         job.id,
-        "worker_exception",
+        errCode,
         e instanceof Error ? e.message : String(e)
       );
+      logJobMetric({
+        jobId: job.id,
+        origin,
+        status: "failed",
+        mode: modeUsed,
+        stream: streamUsed,
+        requiresWatermark,
+        errorCode: errCode,
+        ...(timings || {}),
+        watermarkMs,
+        uploadMs,
+        totalMs: Date.now() - jobStartTs,
+      });
     } finally {
-      try {
-        fs.rmSync(outPath, { force: true });
-      } catch {
-        /* ignore */
+      for (const f of [rawPath, outPath]) {
+        try {
+          fs.rmSync(f, { force: true });
+        } catch {
+          /* ignore */
+        }
       }
     }
   }
@@ -300,6 +542,30 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
 
 export async function runLoop(cfg: ConnectorConfig): Promise<void> {
   console.log("rivieracam-connector started");
+  ensureDirs();
+  // Limpieza inicial de caché y recuperación de jobs colgados por reinicio previo.
+  try {
+    const pruned = pruneBlockCache(blocksCacheDir());
+    if (pruned.removedFiles > 0) {
+      logJobMetric({ event: "cache_pruned_startup", ...pruned });
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    const rec = await recoverStaleJobs(cfg, {
+      onStartup: true,
+      staleMinutes: staleClaimMinutes(),
+    });
+    lastStaleSweepMs = Date.now();
+    logJobMetric({
+      event: "stale_claims_startup",
+      recoveredCount: rec.recoveredCount,
+      staleMinutes: staleClaimMinutes(),
+    });
+  } catch (e) {
+    console.error("stale_recover_error", e instanceof Error ? e.message : e);
+  }
   // eslint-disable-next-line no-constant-condition
   while (true) {
     try {

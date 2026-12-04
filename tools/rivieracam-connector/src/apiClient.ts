@@ -66,6 +66,8 @@ export type RemoteJob = {
   recorderAlias: string;
   /** dvr | live_mark | admin_test | scrub_play | history_mark */
   origin: string;
+  dedupeKey?: string | null;
+  requiresWatermark?: boolean;
 };
 
 export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
@@ -76,10 +78,37 @@ export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
   );
   if (status !== 200 || json.ok !== true) return [];
   const jobs = Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
-  return jobs.map((j) => ({
-    ...j,
-    origin: String(j.origin || "dvr"),
-  }));
+  return jobs.map((j) => {
+    const origin = String(j.origin || "dvr");
+    return {
+      ...j,
+      origin,
+      requiresWatermark:
+        typeof j.requiresWatermark === "boolean"
+          ? j.requiresWatermark
+          : origin !== "scrub_play",
+    };
+  });
+}
+
+export async function recoverStaleJobs(
+  cfg: ConnectorConfig,
+  opts: { onStartup?: boolean; staleMinutes?: number } = {}
+): Promise<{ ok: boolean; recoveredCount: number }> {
+  const { status, json } = await req(
+    cfg,
+    "POST",
+    "/api/rivieracam/connector?op=recover_stale",
+    {
+      connectorId: cfg.connectorId,
+      onStartup: opts.onStartup === true,
+      staleMinutes: opts.staleMinutes,
+    }
+  );
+  return {
+    ok: status === 200 && json.ok === true,
+    recoveredCount: Number(json.recoveredCount || 0),
+  };
 }
 
 export async function claimJob(
