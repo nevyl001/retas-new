@@ -151,11 +151,13 @@ export function RivieraCamCourtPlayer({
         recordedDates.length > 0 &&
         !recordedDates.includes(selectedDate)
       ) {
-        return coverageMessage || "No hay grabación este día";
+        return coverageMessage || "Sin grabación en horario de cancha";
       }
       return (
         coverageMessage ||
-        (status.kind === "gap" ? "Sin grabación" : "No hay grabación este día")
+        (status.kind === "gap"
+          ? "Sin grabación"
+          : "Sin grabación en horario de cancha")
       );
     }
     return "Buscando grabaciones…";
@@ -559,7 +561,9 @@ export function RivieraCamCourtPlayer({
       setMode("history");
       setHistUrl(null);
       setHistWindowStartMs(null);
-      setPrepMessage(coverageMessage || "No hay grabación este día");
+      setPrepMessage(
+        coverageMessage || "Sin grabación en horario de cancha"
+      );
       return;
     }
 

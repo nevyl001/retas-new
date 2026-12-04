@@ -101,6 +101,55 @@ function fileCivilDate(file: VodFile): string | null {
   return m ? m[1] : null;
 }
 
+/** Comparación civil (sin TZ del host): YYYY-MM-DDTHH:mm:ss → ms UTC ficticios. */
+function parseCivilLocalMs(local: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(
+    String(local || "").trim()
+  );
+  if (!m) return null;
+  return Date.UTC(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4]),
+    Number(m[5]),
+    Number(m[6])
+  );
+}
+
+/** True si el archivo solapa la ventana de cancha 07:00–23:00 de esa fecha civil. */
+function fileOverlapsCourtWindow(file: VodFile, date: string): boolean {
+  if (!file.start || !file.end) return false;
+  const startMs = parseCivilLocalMs(file.start);
+  const endMs = parseCivilLocalMs(file.end);
+  const winStart = parseCivilLocalMs(
+    `${date}T${String(Math.floor(DAY_START_MIN / 60)).padStart(2, "0")}:00:00`
+  );
+  const endH = Math.floor(DAY_END_MIN / 60);
+  const winEnd = parseCivilLocalMs(
+    `${date}T${String(endH).padStart(2, "0")}:00:00`
+  );
+  if (
+    startMs == null ||
+    endMs == null ||
+    winStart == null ||
+    winEnd == null
+  ) {
+    return false;
+  }
+  return startMs < winEnd && endMs > winStart;
+}
+
+function civilDatesTouchedByFile(file: VodFile): string[] {
+  const out: string[] = [];
+  const startD = fileCivilDate(file);
+  if (startD) out.push(startD);
+  const endRaw = String(file.end || "").trim();
+  const endM = /^(\d{4}-\d{2}-\d{2})/.exec(endRaw);
+  if (endM && !out.includes(endM[1])) out.push(endM[1]);
+  return out;
+}
+
 async function searchDay(
   cfg: ConnectorConfig,
   alias: string,
@@ -276,17 +325,21 @@ export async function refreshRecordedDates(
 
       if (range.ok && range.files.length) {
         for (const f of range.files) {
-          const d = fileCivilDate(f);
-          if (!d) continue;
-          const v = validateCoverageDate(d, timeZone);
-          if (v.ok) dates.add(d);
+          for (const d of civilDatesTouchedByFile(f)) {
+            const v = validateCoverageDate(d, timeZone);
+            if (!v.ok) continue;
+            // Solo cuenta si hay solape real con 07:00–23:00 (no madrugada sola).
+            if (fileOverlapsCourtWindow(f, d)) dates.add(d);
+          }
         }
       } else {
-        // Fallback: sondeo por día (más lento; solo si el rango falla).
+        // Fallback: sondeo por día (ventana 07–23); files.length > 0 ⇒ hay tramo.
         for (let i = 0; i <= LOOKBACK_DAYS; i++) {
           const d = shiftCivilDate(today, -i);
           const day = await searchDay(cfg, alias, channel, d);
-          if (day.files.length > 0) dates.add(d);
+          if (day.files.some((f) => fileOverlapsCourtWindow(f, d))) {
+            dates.add(d);
+          }
         }
       }
 
@@ -342,13 +395,22 @@ export async function processVodCoverageCycle(
     await refreshVodCoverageForDate(cfg, d, { timeZone });
   }
 
-  const recordedDates = await refreshRecordedDates(cfg, { timeZone });
+  const recordedDatesRaw = await refreshRecordedDates(cfg, { timeZone });
   const alias = cfg.recorderAlias;
   const channel = cfg.liveChannel ?? cfg.channelAllowlist[0] ?? 0;
   const snap = getCoverageByDateSnapshot(alias, channel);
+
+  // Refinar con inventarios ya conocidos: sin tramo recorded en 07–23 ⇒ fuera.
+  const refined = new Set(recordedDatesRaw);
+  for (const [date, day] of Object.entries(snap)) {
+    const hasRecorded = (day.segments || []).some((s) => s.kind === "recorded");
+    if (hasRecorded) refined.add(date);
+    else refined.delete(date);
+  }
+
   return {
     today: snap[todayStr] || null,
     byDate: snap,
-    recordedDates,
+    recordedDates: Array.from(refined).sort(),
   };
 }

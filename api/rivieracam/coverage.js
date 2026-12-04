@@ -309,7 +309,7 @@ module.exports = async function handler(req, res) {
         connectorOnline: true,
         recordedDates,
         segments: gapDaySegments(),
-        message: "No hay grabación este día",
+        message: "Sin grabación en horario de cancha",
       });
       return;
     }
@@ -337,7 +337,9 @@ module.exports = async function handler(req, res) {
         recordedDates,
         segments: segments.length ? segments : gapDaySegments(),
         coverageFetchedAt: coverageHit.vc.fetchedAt || null,
-        message: hasRecorded ? undefined : "No hay grabación este día",
+        message: hasRecorded
+          ? undefined
+          : "Sin grabación en horario de cancha",
       });
       return;
     }
