@@ -27,9 +27,14 @@ const {
   buildSignedCloudflareHlsUrl,
 } = require("./_lib/streamSignedUrl");
 
+const {
+  MAX_CLIP_SEC,
+  clampMaxClipSec,
+} = require("./_lib/clipPolicy");
+
 const DEFAULT_LATENCY_MS = 6000;
-const CLIP_MAX_SEC_DEFAULT = Number(
-  process.env.RIVIERACAM_CLIP_MAX_SEC || 120
+const CLIP_MAX_SEC_DEFAULT = clampMaxClipSec(
+  process.env.RIVIERACAM_CLIP_MAX_SEC || MAX_CLIP_SEC
 );
 
 function isHttpsUrl(s) {
@@ -265,7 +270,9 @@ module.exports = async function handler(req, res) {
       .select("max_clip_sec")
       .eq("club_id", asg.club_id)
       .maybeSingle();
-    const maxClipSec = lim?.max_clip_sec || CLIP_MAX_SEC_DEFAULT;
+    const maxClipSec = clampMaxClipSec(
+      lim?.max_clip_sec || CLIP_MAX_SEC_DEFAULT
+    );
     const latencyMs = cam.live_latency_ms || DEFAULT_LATENCY_MS;
 
     const media = resolveCameraMedia(cam);

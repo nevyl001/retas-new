@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { buildClipDedupeKey } = require("./clipPolicy");
 
 function hashConnectorToken(token) {
   return crypto
@@ -54,9 +55,9 @@ function buildSourceRef({ connectorId, alias, channel }) {
   return `connector:${connectorId}|alias:${alias}|ch:${Number(channel) || 0}`;
 }
 
-/** dedupe_key estable assignment|startISO|endISO */
-function clipDedupeKey(assignmentId, startAt, endAt) {
-  return `${assignmentId}|${startAt}|${endAt}`;
+/** dedupe_key estable versionado assignment|startISO|endISO|pv2[|wm1] */
+function clipDedupeKey(assignmentId, startAt, endAt, origin = "history_mark") {
+  return buildClipDedupeKey(assignmentId, startAt, endAt, origin);
 }
 
 /**

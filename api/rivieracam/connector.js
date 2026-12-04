@@ -9,6 +9,12 @@ const {
   parseSourceRef,
   utcToDeviceLocal,
 } = require("./_lib/connectorAuth");
+const {
+  STALE_CLAIM_MINUTES,
+  isWatermarkedOrigin,
+  prioritizeConnectorJobs,
+  findStaleClaimJobIds,
+} = require("./_lib/clipPolicy");
 const { safeLogError } = require("./_lib/safeLog");
 
 const CLIP_TTL_DAYS = 7;
@@ -213,12 +219,12 @@ async function handleJobs(admin, connector, res) {
   const { data: jobs, error } = await admin
     .from("rivieracam_clip_jobs")
     .select(
-      "id, assignment_id, club_id, court_id, camera_id, start_at, end_at, status, origin"
+      "id, assignment_id, club_id, court_id, camera_id, start_at, end_at, status, origin, dedupe_key, created_at"
     )
     .eq("club_id", connector.clubId)
     .in("status", ["queued", "uploading"])
     .order("created_at", { ascending: true })
-    .limit(10);
+    .limit(25);
 
   if (error) {
     safeLogError("connector/jobs", error);
@@ -226,9 +232,27 @@ async function handleJobs(admin, connector, res) {
     return;
   }
 
-  const rows = Array.isArray(jobs) ? jobs : [];
+  const { ordered, supersededScrubIds } = prioritizeConnectorJobs(jobs || []);
+
+  if (supersededScrubIds.length > 0) {
+    try {
+      await admin
+        .from("rivieracam_clip_jobs")
+        .update({
+          status: "expired",
+          error_code: "superseded_scrub",
+          error_message: "Reemplazado por otra búsqueda más reciente",
+          updated_at: new Date().toISOString(),
+        })
+        .in("id", supersededScrubIds)
+        .eq("status", "queued");
+    } catch (e) {
+      safeLogError("connector/jobs_supersede", e);
+    }
+  }
+
   const out = [];
-  for (const j of rows) {
+  for (const j of ordered.slice(0, 10)) {
     const { data: cam } = await admin
       .from("rivieracam_cameras")
       .select("source_ref, source_kind")
@@ -241,6 +265,7 @@ async function handleJobs(admin, connector, res) {
       .maybeSingle();
     const parsed = parseSourceRef(cam?.source_ref);
     const tz = court?.time_zone || "America/Mexico_City";
+    const origin = j.origin || "dvr";
     out.push({
       id: j.id,
       assignmentId: j.assignment_id,
@@ -251,10 +276,65 @@ async function handleJobs(admin, connector, res) {
       localTo: utcToDeviceLocal(j.end_at, tz),
       channel: parsed.channel,
       recorderAlias: parsed.alias,
-      origin: j.origin || "dvr",
+      origin,
+      dedupeKey: j.dedupe_key || null,
+      requiresWatermark: isWatermarkedOrigin(origin),
     });
   }
   json(res, 200, { ok: true, jobs: out });
+}
+
+async function handleRecoverStale(admin, connector, req, res) {
+  const body = (await readJsonBody(req)) || {};
+  const staleMinutes = Number(body.staleMinutes || STALE_CLAIM_MINUTES);
+  const onStartup = body.onStartup === true;
+
+  const { data: rows, error } = await admin
+    .from("rivieracam_clip_jobs")
+    .select("id, status, connector_id, claimed_at, updated_at, created_at")
+    .eq("club_id", connector.clubId)
+    .in("status", ["claimed", "uploading"])
+    .limit(50);
+
+  if (error) {
+    safeLogError("connector/recover_stale", error);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+
+  const staleIds = findStaleClaimJobIds(rows || [], {
+    connectorId: connector.id,
+    onStartup,
+    staleMinutes,
+  });
+
+  if (staleIds.length > 0) {
+    const nowIso = new Date().toISOString();
+    const { error: updErr } = await admin
+      .from("rivieracam_clip_jobs")
+      .update({
+        status: "failed",
+        error_code: "stale_claim",
+        error_message:
+          "El equipo del club se reinició o tardó demasiado; vuelve a intentarlo.",
+        updated_at: nowIso,
+      })
+      .in("id", staleIds)
+      .eq("club_id", connector.clubId)
+      .in("status", ["claimed", "uploading"]);
+    if (updErr) {
+      safeLogError("connector/recover_stale_upd", updErr);
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
+  }
+
+  json(res, 200, {
+    ok: true,
+    recoveredCount: staleIds.length,
+    recoveredIds: staleIds,
+    staleMinutes,
+  });
 }
 
 async function handleClaim(admin, connector, req, res) {
@@ -487,6 +567,14 @@ module.exports = async function handler(req, res) {
         return;
       }
       await handleComplete(admin, connector, req, res);
+      return;
+    }
+    if (op === "recover_stale") {
+      if (req.method !== "POST") {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+        return;
+      }
+      await handleRecoverStale(admin, connector, req, res);
       return;
     }
 
