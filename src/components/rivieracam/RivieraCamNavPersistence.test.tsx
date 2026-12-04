@@ -25,6 +25,7 @@ jest.mock("../../lib/rivieracam/catalog", () => ({
   resolvePlayableVideoUrl: jest.fn(() => null),
   createPlayerClip: (...args: unknown[]) => mockCreatePlayerClip(...args),
   fetchClipJob: jest.fn(),
+  fetchClipDownloadUrl: jest.fn(),
 }));
 
 jest.mock("./RivieraCamLivePlayer", () => {

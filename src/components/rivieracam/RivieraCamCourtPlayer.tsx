@@ -934,6 +934,7 @@ export function RivieraCamCourtPlayer({
               <video
                 ref={histVideoRef}
                 className="rcam-player__video"
+                aria-label="Grabación histórica"
                 playsInline
                 preload="auto"
                 controls={false}
