@@ -1,6 +1,17 @@
 import fs from "fs";
 import path from "path";
 import { runCmd } from "./runCmd";
+import {
+  assertWatermarkLogoAvailable,
+  computeWatermarkLayout,
+  type WatermarkLayout,
+} from "./clipPolicy";
+import {
+  extractReolinkWindowToElementary,
+  inferDeviceOffsetSec,
+  inspectReolinkContainer,
+  type ReolinkCodec,
+} from "./reolinkContainer";
 
 export type ProbeInfo = {
   format?: string;
@@ -10,6 +21,8 @@ export type ProbeInfo = {
   width?: number;
   height?: number;
   pixFmt?: string;
+  avgFrameRate?: string;
+  rFrameRate?: string;
 };
 
 async function probeWithArgs(
@@ -37,10 +50,13 @@ async function probeWithArgs(
         width?: number;
         height?: number;
         pix_fmt?: string;
+        avg_frame_rate?: string;
+        r_frame_rate?: string;
       }>;
     };
     const video = (data.streams || []).find((s) => s.codec_type === "video");
     const audio = (data.streams || []).find((s) => s.codec_type === "audio");
+    if (!video && !data.format?.format_name) return null;
     return {
       format: data.format?.format_name,
       videoCodec: video?.codec_name,
@@ -51,6 +67,8 @@ async function probeWithArgs(
       width: video?.width,
       height: video?.height,
       pixFmt: video?.pix_fmt,
+      avgFrameRate: video?.avg_frame_rate,
+      rFrameRate: video?.r_frame_rate,
     };
   } catch {
     return null;
@@ -63,24 +81,74 @@ export async function probeFile(
 ): Promise<ProbeInfo | null> {
   const normal = await probeWithArgs(ffprobePath, filePath, []);
   if (normal) return normal;
-  // Bloques VOD Reolink suelen ser ES H.264 sin contenedor.
+  // Bloques VOD Reolink: detectar primero si es contenedor Reolink H.264 o HEVC.
+  const rc = inspectReolinkContainer(filePath);
+  if (rc) {
+    return probeWithArgs(ffprobePath, filePath, ["-f", rc.codec]);
+  }
   return probeWithArgs(ffprobePath, filePath, ["-f", "h264"]);
 }
 
-/** True si ffprobe normal falla pero el archivo parece ES H.264. */
-export async function isElementaryH264(
+/** Cuenta frames reales de un stream elemental sin contenedor (fallback sin chunks 00dc). */
+export async function countElementaryFrames(
+  ffprobePath: string,
+  filePath: string,
+  codec: ReolinkCodec
+): Promise<number | null> {
+  const res = await runCmd(
+    ffprobePath,
+    [
+      "-v",
+      "quiet",
+      "-f",
+      codec,
+      "-count_frames",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=nb_read_frames",
+      "-print_format",
+      "json",
+      filePath,
+    ],
+    { timeoutMs: 180_000 }
+  );
+  if (res.code !== 0) return null;
+  try {
+    const data = JSON.parse(res.stdout) as {
+      streams?: Array<{ nb_read_frames?: string | number }>;
+    };
+    const raw = Number(data.streams?.[0]?.nb_read_frames);
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True si el archivo es contenedor Reolink por chunks o ES sin contenedor MP4/MOV. */
+export async function isElementaryOrReolinkBlock(
   ffprobePath: string,
   filePath: string
 ): Promise<boolean> {
+  if (inspectReolinkContainer(filePath)) return true;
   const normal = await probeWithArgs(ffprobePath, filePath, []);
   if (normal && (normal.format || "").includes("h264")) return true;
-  if (normal && normal.videoCodec === "h264" && !(normal.format || "").includes("mp4")) {
+  if (normal && (normal.format || "").includes("hevc")) return true;
+  if (
+    normal &&
+    (normal.videoCodec === "h264" || normal.videoCodec === "hevc") &&
+    !(normal.format || "").includes("mp4") &&
+    !(normal.format || "").includes("mov")
+  ) {
     return true;
   }
   if (normal) return false;
   const hinted = await probeWithArgs(ffprobePath, filePath, ["-f", "h264"]);
   return Boolean(hinted?.videoCodec === "h264" || hinted);
 }
+
+/** Alias de compatibilidad. */
+export const isElementaryH264 = isElementaryOrReolinkBlock;
 
 export async function decodeSmoke(
   ffmpegPath: string,
@@ -94,7 +162,7 @@ export async function decodeSmoke(
   return res.code === 0 && !/error/i.test(res.stderr);
 }
 
-function isBrowserCompatible(probe: ProbeInfo): boolean {
+export function isBrowserCompatible(probe: ProbeInfo): boolean {
   const fmt = String(probe.format || "");
   const okContainer = fmt.includes("mp4") || fmt.includes("mov");
   const okVideo =
@@ -104,8 +172,7 @@ function isBrowserCompatible(probe: ProbeInfo): boolean {
 }
 
 /**
- * Remux/transcode a MP4 H.264 yuv420p + faststart.
- * Si ya es compatible, intenta stream copy; si no, re-encode.
+ * Remux/transcode de archivo con contenedor estándar a MP4 H.264 yuv420p + faststart.
  */
 export async function makeBrowserMp4(input: {
   ffmpegPath: string;
@@ -114,7 +181,8 @@ export async function makeBrowserMp4(input: {
   outputPath: string;
   startOffsetSec?: number;
   durationSec?: number;
-}): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string }> {
+}): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string; encodeMs?: number }> {
+  const t0 = Date.now();
   const { ffmpegPath, ffprobePath, inputPath, outputPath } = input;
   if (!fs.existsSync(inputPath)) {
     return { ok: false, probe: null, error: "input_missing" };
@@ -132,7 +200,7 @@ export async function makeBrowserMp4(input: {
       : [];
 
   const needsTrim = ss.length > 0 || t.length > 0;
-  const canCopy = pre && isBrowserCompatible(pre) && !needsTrim;
+  const canCopy = Boolean(pre && isBrowserCompatible(pre) && !needsTrim);
 
   const args = [
     "-y",
@@ -145,14 +213,14 @@ export async function makeBrowserMp4(input: {
       : [
           "-c:v",
           "libx264",
+          "-preset",
+          "veryfast",
           "-pix_fmt",
           "yuv420p",
-          "-c:a",
-          "aac",
-          "-movflags",
-          "+faststart",
+          ...(pre?.audioCodec ? ["-c:a", "aac"] : ["-an"]),
         ]),
-    ...(canCopy ? ["-movflags", "+faststart"] : []),
+    "-movflags",
+    "+faststart",
     outputPath,
   ];
 
@@ -162,6 +230,7 @@ export async function makeBrowserMp4(input: {
       ok: false,
       probe: pre,
       error: `ffmpeg_failed:${res.stderr.slice(0, 400)}`,
+      encodeMs: Date.now() - t0,
     };
   }
 
@@ -171,18 +240,27 @@ export async function makeBrowserMp4(input: {
       ok: false,
       probe,
       error: "probe_not_browser_compatible",
+      encodeMs: Date.now() - t0,
     };
   }
   const decoded = await decodeSmoke(ffmpegPath, outputPath);
   if (!decoded) {
-    return { ok: false, probe, error: "decode_smoke_failed" };
+    return {
+      ok: false,
+      probe,
+      error: "decode_smoke_failed",
+      encodeMs: Date.now() - t0,
+    };
   }
-  return { ok: true, probe };
+  return { ok: true, probe, encodeMs: Date.now() - t0 };
 }
 
 /**
- * Recorta un ES H.264 (bloques VOD Reolink) por offset de bytes estimado
- * desde la duración civil del bloque — los timestamps del ES no son fiables.
+ * Fuente única compartida (scrub_play y clips de descarga) para recortar un bloque VOD Reolink
+ * a velocidad real 1x:
+ * 1. Si el archivo tiene contenedor de chunks Reolink (00dc/01dc H264 o H265), busca el
+ *    keyframe exacto por epoch Unix embebido, extrae ES limpio y calcula FPS reales desde los PTS.
+ * 2. Si no tiene encabezados 00dc (ES crudo), mide los FPS reales con ffprobe -count_frames / duración real.
  */
 export async function makeBrowserMp4FromElementary(input: {
   ffmpegPath: string;
@@ -193,8 +271,18 @@ export async function makeBrowserMp4FromElementary(input: {
   blockEndMs: number;
   windowStartMs: number;
   windowEndMs: number;
+  windowStartUtcMs?: number;
+  windowEndUtcMs?: number;
   workDir: string;
-}): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string }> {
+  maxOutputWidth?: number;
+}): Promise<{
+  ok: boolean;
+  probe: ProbeInfo | null;
+  error?: string;
+  realFps?: number;
+  demuxMs?: number;
+  encodeMs?: number;
+}> {
   const {
     ffmpegPath,
     ffprobePath,
@@ -204,8 +292,12 @@ export async function makeBrowserMp4FromElementary(input: {
     blockEndMs,
     windowStartMs,
     windowEndMs,
+    windowStartUtcMs,
+    windowEndUtcMs,
     workDir,
+    maxOutputWidth,
   } = input;
+
   if (!fs.existsSync(inputPath)) {
     return { ok: false, probe: null, error: "input_missing" };
   }
@@ -214,71 +306,438 @@ export async function makeBrowserMp4FromElementary(input: {
   if (size < 1024) {
     return { ok: false, probe: null, error: "block_too_small" };
   }
-  const startOff = Math.max(0, windowStartMs - blockStartMs);
-  const winDurMs = Math.max(2000, windowEndMs - windowStartMs);
-  const byteStart = Math.min(
-    size - 1,
-    Math.floor((size * startOff) / blockDurMs)
-  );
-  // Margen extra de bytes por cabeceras/SPS y bitrate variable.
-  const byteLen = Math.min(
-    size - byteStart,
-    Math.floor((size * winDurMs) / blockDurMs) + 3_000_000
-  );
+  const winDurMs = Math.max(1000, windowEndMs - windowStartMs);
+  const durationSec = Math.max(1, Number((winDurMs / 1000).toFixed(3)));
+
   fs.mkdirSync(workDir, { recursive: true });
-  const slicePath = path.join(workDir, `slice-${Date.now()}.h264`);
-  const fd = fs.openSync(inputPath, "r");
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+
+  const containerHeader = inspectReolinkContainer(inputPath);
+  let esPath: string | null = null;
+  let codec: ReolinkCodec = "h264";
+  let realFps = 10;
+  let trimStartSec = 0;
+  let demuxMs = 0;
+
   try {
-    const buf = Buffer.alloc(byteLen);
-    const read = fs.readSync(fd, buf, 0, byteLen, byteStart);
-    fs.writeFileSync(slicePath, buf.subarray(0, read));
+    if (containerHeader) {
+      codec = containerHeader.codec;
+      const offsetSec = inferDeviceOffsetSec(
+        blockEndMs,
+        containerHeader.lastEpochSec
+      );
+      let targetStartEpochSec = windowStartMs / 1000 + offsetSec;
+      let targetEndEpochSec = windowEndMs / 1000 + offsetSec;
+
+      if (
+        typeof windowStartUtcMs === "number" &&
+        typeof windowEndUtcMs === "number" &&
+        Number.isFinite(windowStartUtcMs) &&
+        Number.isFinite(windowEndUtcMs)
+      ) {
+        const sUtc = windowStartUtcMs / 1000;
+        const eUtc = windowEndUtcMs / 1000;
+        if (
+          sUtc >= containerHeader.firstEpochSec - 120 &&
+          sUtc <= containerHeader.lastEpochSec + 120
+        ) {
+          targetStartEpochSec = sUtc;
+          targetEndEpochSec = eUtc;
+        }
+      }
+
+      esPath = path.join(
+        workDir,
+        `reolink-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${codec}`
+      );
+      const extracted = extractReolinkWindowToElementary({
+        blockPath: inputPath,
+        header: containerHeader,
+        targetStartEpochSec,
+        targetEndEpochSec,
+        outEsPath: esPath,
+      });
+
+      if (!extracted) {
+        return {
+          ok: false,
+          probe: null,
+          error: "reolink_window_extract_empty",
+        };
+      }
+      realFps = extracted.realFps;
+      trimStartSec = extracted.trimStartSec;
+      demuxMs = extracted.demuxMs;
+    } else {
+      // Fallback para ES crudo sin contenedor Reolink 00dc: medir FPS reales del bloque.
+      const tDemux = Date.now();
+      const totalFrames = await countElementaryFrames(
+        ffprobePath,
+        inputPath,
+        "h264"
+      );
+      if (!totalFrames) {
+        return {
+          ok: false,
+          probe: null,
+          error: "unable_to_measure_real_fps",
+        };
+      }
+      const blockDurSec = blockDurMs / 1000;
+      realFps = Math.max(
+        1,
+        Math.min(60, Number((totalFrames / blockDurSec).toFixed(4)))
+      );
+
+      const startOff = Math.max(0, windowStartMs - blockStartMs);
+      const byteStart = Math.min(
+        size - 1,
+        Math.floor((size * startOff) / blockDurMs)
+      );
+      const byteLen = Math.min(
+        size - byteStart,
+        Math.floor((size * winDurMs) / blockDurMs) + 3_000_000
+      );
+      esPath = path.join(
+        workDir,
+        `slice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.h264`
+      );
+      const fd = fs.openSync(inputPath, "r");
+      try {
+        const buf = Buffer.alloc(byteLen);
+        const read = fs.readSync(fd, buf, 0, byteLen, byteStart);
+        fs.writeFileSync(esPath, buf.subarray(0, read));
+      } finally {
+        fs.closeSync(fd);
+      }
+      demuxMs = Date.now() - tDemux;
+    }
+
+    const tEnc = Date.now();
+    const vfArgs =
+      codec === "hevc" && maxOutputWidth && maxOutputWidth > 0
+        ? ["-vf", `scale='min(${maxOutputWidth},iw)':-2`]
+        : [];
+    const args = [
+      "-y",
+      "-fflags",
+      "+genpts",
+      "-f",
+      codec,
+      "-framerate",
+      String(realFps),
+      "-i",
+      esPath,
+      ...(trimStartSec > 0 ? ["-ss", String(trimStartSec)] : []),
+      "-t",
+      String(durationSec),
+      ...vfArgs,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-pix_fmt",
+      "yuv420p",
+      "-video_track_timescale",
+      "90000",
+      "-an",
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ];
+    const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    const encodeMs = Date.now() - tEnc;
+    if (
+      res.code !== 0 ||
+      !fs.existsSync(outputPath) ||
+      fs.statSync(outputPath).size < 1000
+    ) {
+      return {
+        ok: false,
+        probe: null,
+        error: `elementary_ffmpeg_failed:${(res.stderr || "").slice(0, 400)}`,
+        realFps,
+        demuxMs,
+        encodeMs,
+      };
+    }
+
+    const probe = await probeFile(ffprobePath, outputPath);
+    if (!probe || !isBrowserCompatible(probe)) {
+      return {
+        ok: false,
+        probe,
+        error: "probe_not_browser_compatible",
+        realFps,
+        demuxMs,
+        encodeMs,
+      };
+    }
+    const decoded = await decodeSmoke(ffmpegPath, outputPath);
+    if (!decoded) {
+      return {
+        ok: false,
+        probe,
+        error: "decode_smoke_failed",
+        realFps,
+        demuxMs,
+        encodeMs,
+      };
+    }
+    return { ok: true, probe, realFps, demuxMs, encodeMs };
   } finally {
-    fs.closeSync(fd);
+    if (esPath) {
+      try {
+        fs.rmSync(esPath, { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+/**
+ * Concatena segmentos MP4 ya normalizados (misma resolución, h264, yuv420p,
+ * timescale 90000) usando el demuxer concat + re-encode limpio para garantizar
+ * timestamps continuos sin saltos ni congelamientos.
+ */
+export async function concatNormalizedMp4s(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  segmentPaths: string[];
+  outputPath: string;
+  workDir: string;
+  targetDurationSec?: number;
+}): Promise<{
+  ok: boolean;
+  probe: ProbeInfo | null;
+  error?: string;
+  encodeMs?: number;
+}> {
+  const t0 = Date.now();
+  const {
+    ffmpegPath,
+    ffprobePath,
+    segmentPaths,
+    outputPath,
+    workDir,
+    targetDurationSec,
+  } = input;
+
+  if (!segmentPaths.length) {
+    return { ok: false, probe: null, error: "concat_no_segments" };
+  }
+  if (segmentPaths.length === 1) {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.copyFileSync(segmentPaths[0], outputPath);
+    const probe = await probeFile(ffprobePath, outputPath);
+    return probe && isBrowserCompatible(probe)
+      ? { ok: true, probe, encodeMs: Date.now() - t0 }
+      : { ok: false, probe, error: "probe_not_browser_compatible" };
   }
 
+  fs.mkdirSync(workDir, { recursive: true });
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  const durationSec = Math.max(2, winDurMs / 1000);
+  const listPath = path.join(workDir, `concat-${Date.now()}.txt`);
+  const lines = segmentPaths.map(
+    (p) => `file '${path.resolve(p).replace(/'/g, "'\\''")}'`
+  );
+  fs.writeFileSync(listPath, `${lines.join("\n")}\n`, "utf8");
+
+  try {
+    const firstProbe = await probeFile(ffprobePath, segmentPaths[0]);
+    const hasAudio = Boolean(firstProbe?.audioCodec);
+    const args = [
+      "-y",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      listPath,
+      ...(targetDurationSec && targetDurationSec > 0
+        ? ["-t", String(targetDurationSec)]
+        : []),
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-pix_fmt",
+      "yuv420p",
+      "-video_track_timescale",
+      "90000",
+      ...(hasAudio ? ["-c:a", "aac"] : ["-an"]),
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ];
+    const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    const encodeMs = Date.now() - t0;
+    if (
+      res.code !== 0 ||
+      !fs.existsSync(outputPath) ||
+      fs.statSync(outputPath).size < 1000
+    ) {
+      return {
+        ok: false,
+        probe: null,
+        error: `concat_ffmpeg_failed:${(res.stderr || "").slice(0, 400)}`,
+        encodeMs,
+      };
+    }
+    const probe = await probeFile(ffprobePath, outputPath);
+    if (!probe || !isBrowserCompatible(probe)) {
+      return {
+        ok: false,
+        probe,
+        error: "probe_not_browser_compatible",
+        encodeMs,
+      };
+    }
+    const decoded = await decodeSmoke(ffmpegPath, outputPath);
+    if (!decoded) {
+      return { ok: false, probe, error: "decode_smoke_failed", encodeMs };
+    }
+    return { ok: true, probe, encodeMs };
+  } finally {
+    try {
+      fs.rmSync(listPath, { force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Aplica marca de agua obligatoria (logo Riviera Open):
+ * - Abajo a la izquierda, margen 2%, ancho = 15% del ancho REAL medido por ffprobe (par),
+ *   opacidad 0.8, sin deformar (scale=W:-1).
+ * - Si falta el logo, falla con watermark_logo_missing (sin fallback).
+ */
+export async function applyWatermarkToMp4(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  inputPath: string;
+  outputPath: string;
+  logoPath?: string;
+}): Promise<{
+  ok: boolean;
+  probe: ProbeInfo | null;
+  errorCode?: string;
+  error?: string;
+  layout?: WatermarkLayout;
+  ffmpegArgs?: string[];
+  watermarkMs?: number;
+}> {
+  const t0 = Date.now();
+  const { ffmpegPath, ffprobePath, inputPath, outputPath, logoPath } = input;
+
+  const logoCheck = assertWatermarkLogoAvailable(logoPath);
+  if (!logoCheck.ok) {
+    return {
+      ok: false,
+      probe: null,
+      errorCode: logoCheck.errorCode,
+      error: logoCheck.errorMessage,
+      watermarkMs: Date.now() - t0,
+    };
+  }
+
+  if (!fs.existsSync(inputPath)) {
+    return {
+      ok: false,
+      probe: null,
+      errorCode: "input_missing",
+      error: "Archivo base de clip no encontrado",
+      watermarkMs: Date.now() - t0,
+    };
+  }
+
+  const pre = await probeFile(ffprobePath, inputPath);
+  if (!pre?.width || !pre?.height) {
+    return {
+      ok: false,
+      probe: pre,
+      errorCode: "watermark_probe_failed",
+      error: "No se pudieron medir las dimensiones del video para la marca de agua",
+      watermarkMs: Date.now() - t0,
+    };
+  }
+
+  const layout = computeWatermarkLayout(pre.width, pre.height);
+  const filterComplex = `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=x=${layout.marginX}:y=H-h-${layout.marginY}[vout]`;
+
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const args = [
     "-y",
-    "-fflags",
-    "+genpts",
-    "-f",
-    "h264",
-    "-framerate",
-    "25",
     "-i",
-    slicePath,
-    "-t",
-    String(durationSec),
+    inputPath,
+    "-i",
+    logoCheck.logoPath,
+    "-filter_complex",
+    filterComplex,
+    "-map",
+    "[vout]",
+    ...(pre.audioCodec ? ["-map", "0:a:0?", "-c:a", "aac"] : ["-an"]),
     "-c:v",
     "libx264",
+    "-preset",
+    "veryfast",
     "-pix_fmt",
     "yuv420p",
-    "-an",
     "-movflags",
     "+faststart",
     outputPath,
   ];
+
   const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
-  try {
-    fs.rmSync(slicePath, { force: true });
-  } catch {
-    /* ignore */
-  }
-  if (res.code !== 0 || !fs.existsSync(outputPath) || fs.statSync(outputPath).size < 1000) {
+  const watermarkMs = Date.now() - t0;
+  if (
+    res.code !== 0 ||
+    !fs.existsSync(outputPath) ||
+    fs.statSync(outputPath).size < 1000
+  ) {
     return {
       ok: false,
       probe: null,
-      error: `elementary_ffmpeg_failed:${(res.stderr || "").slice(0, 400)}`,
+      errorCode: "watermark_ffmpeg_failed",
+      error: (res.stderr || "ffmpeg watermark failed").slice(0, 400),
+      layout,
+      ffmpegArgs: args,
+      watermarkMs,
     };
   }
+
   const probe = await probeFile(ffprobePath, outputPath);
   if (!probe || !isBrowserCompatible(probe)) {
-    return { ok: false, probe, error: "probe_not_browser_compatible" };
+    return {
+      ok: false,
+      probe,
+      errorCode: "probe_not_browser_compatible",
+      error: "MP4 con marca de agua incompatible con navegador",
+      layout,
+      ffmpegArgs: args,
+      watermarkMs,
+    };
   }
   const decoded = await decodeSmoke(ffmpegPath, outputPath);
   if (!decoded) {
-    return { ok: false, probe, error: "decode_smoke_failed" };
+    return {
+      ok: false,
+      probe,
+      errorCode: "decode_smoke_failed",
+      error: "MP4 con marca de agua falló verificación de decodificación",
+      layout,
+      ffmpegArgs: args,
+      watermarkMs,
+    };
   }
-  return { ok: true, probe };
+
+  return {
+    ok: true,
+    probe,
+    layout,
+    ffmpegArgs: args,
+    watermarkMs,
+  };
 }

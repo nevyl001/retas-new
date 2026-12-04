@@ -3,6 +3,7 @@ import path from "path";
 import { loadConfig, saveConfig, type ConnectorConfig } from "./config";
 import { ensureDirs, tempDir } from "./paths";
 import { extractClip } from "./reolinkExtract";
+import { applyWatermarkToMp4 } from "./ffmpeg";
 import {
   getLiveState,
   liveDoctor,
@@ -90,6 +91,7 @@ async function cmdExtractPilot(argv: string[]): Promise<number> {
   const streamArg = argValue(argv, "--stream");
   const stream =
     streamArg === "main" || streamArg === "sub" ? streamArg : "sub";
+  const wantsWatermark = argv.includes("--watermark");
   if (!from || !to) {
     console.error("extract:pilot requiere --from y --to (hora local del NVR, sin offset)");
     return 2;
@@ -100,20 +102,61 @@ async function cmdExtractPilot(argv: string[]): Promise<number> {
   } catch {
     cfg = {};
   }
+  const ffmpegPath = String(cfg.ffmpegPath || process.env.FFMPEG_PATH || "ffmpeg");
+  const ffprobePath = String(cfg.ffprobePath || process.env.FFPROBE_PATH || "ffprobe");
+  const rawOut = wantsWatermark ? `${out}.raw.mp4` : out;
   const result = await extractClip({
     reolinkCli: String(cfg.reolinkCliPath || process.env.REOLINK_CLI_PATH || "reolink-cli"),
-    ffmpegPath: String(cfg.ffmpegPath || process.env.FFMPEG_PATH || "ffmpeg"),
-    ffprobePath: String(cfg.ffprobePath || process.env.FFPROBE_PATH || "ffprobe"),
+    ffmpegPath,
+    ffprobePath,
     alias,
     channel,
     fromLocal: from,
     toLocal: to,
-    outPath: out,
+    outPath: rawOut,
     stream,
     allowStreamFallback: stream === "main",
   });
-  console.log(JSON.stringify(result, null, 2));
-  return result.ok ? 0 : 1;
+  if (!result.ok || !wantsWatermark) {
+    console.log(JSON.stringify(result, null, 2));
+    return result.ok ? 0 : 1;
+  }
+  try {
+    const wm = await applyWatermarkToMp4({
+      ffmpegPath,
+      ffprobePath,
+      inputPath: rawOut,
+      outputPath: out,
+    });
+    console.log(
+      JSON.stringify(
+        {
+          ok: wm.ok,
+          mode: result.mode,
+          clipPath: wm.ok ? out : undefined,
+          probe: wm.probe,
+          timings: result.timings,
+          watermark: {
+            ok: wm.ok,
+            errorCode: wm.errorCode,
+            error: wm.error,
+            layout: wm.layout,
+            watermarkMs: wm.watermarkMs,
+            ffmpegArgs: wm.ffmpegArgs,
+          },
+        },
+        null,
+        2
+      )
+    );
+    return wm.ok ? 0 : 1;
+  } finally {
+    try {
+      fs.rmSync(rawOut, { force: true });
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 async function cmdStop(): Promise<number> {

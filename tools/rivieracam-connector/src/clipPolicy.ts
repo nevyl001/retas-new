@@ -1,0 +1,126 @@
+import fs from "fs";
+import path from "path";
+
+/**
+ * Constantes canónicas sincronizadas con API y UI (verificadas por test).
+ */
+export const MIN_CLIP_SEC = 2;
+export const MAX_CLIP_SEC = 300;
+export const PIPELINE_VERSION = "pv2";
+export const WATERMARK_VERSION = "wm1";
+export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
+export const STALE_CLAIM_MINUTES = 10;
+export const CLIP_RETENTION_DAYS = 30;
+
+export const WATERMARK_WIDTH_RATIO = 0.15;
+export const WATERMARK_MARGIN_RATIO = 0.02;
+export const WATERMARK_OPACITY = 0.8;
+
+export function isWatermarkedOrigin(origin: string | null | undefined): boolean {
+  return String(origin || "").trim() !== "scrub_play";
+}
+
+export type WatermarkLayout = {
+  logoWidth: number;
+  marginX: number;
+  marginY: number;
+  opacity: number;
+};
+
+/**
+ * Calcula ancho par del logo (15% del ancho real del video) y márgenes (2%),
+ * sin deformar (height = -1 en scale).
+ */
+export function computeWatermarkLayout(
+  videoWidth: number,
+  videoHeight: number
+): WatermarkLayout {
+  if (!Number.isFinite(videoWidth) || videoWidth < 64) {
+    throw new Error(`invalid_video_width:${videoWidth}`);
+  }
+  if (!Number.isFinite(videoHeight) || videoHeight < 64) {
+    throw new Error(`invalid_video_height:${videoHeight}`);
+  }
+  const rawW = videoWidth * WATERMARK_WIDTH_RATIO;
+  const evenW = Math.max(24, Math.round(rawW / 2) * 2);
+  const marginX = Math.max(4, Math.round(videoWidth * WATERMARK_MARGIN_RATIO));
+  const marginY = Math.max(4, Math.round(videoHeight * WATERMARK_MARGIN_RATIO));
+  return {
+    logoWidth: evenW,
+    marginX,
+    marginY,
+    opacity: WATERMARK_OPACITY,
+  };
+}
+
+export function resolveWatermarkLogoPath(): string {
+  const override = String(process.env.RIVIERACAM_WATERMARK_LOGO_PATH || "").trim();
+  if (override) return path.resolve(override);
+  return path.resolve(__dirname, "..", "assets", "riviera-open-logo.png");
+}
+
+export function assertWatermarkLogoAvailable(logoPath?: string): {
+  ok: true;
+  logoPath: string;
+} | {
+  ok: false;
+  errorCode: "watermark_logo_missing";
+  errorMessage: string;
+} {
+  const resolved = logoPath ? path.resolve(logoPath) : resolveWatermarkLogoPath();
+  try {
+    if (!fs.existsSync(resolved)) {
+      return {
+        ok: false,
+        errorCode: "watermark_logo_missing",
+        errorMessage: "Falta el logo oficial para aplicar la marca de agua",
+      };
+    }
+    const st = fs.statSync(resolved);
+    if (!st.isFile() || st.size < 128) {
+      return {
+        ok: false,
+        errorCode: "watermark_logo_missing",
+        errorMessage: "El archivo del logo oficial está vacío o dañado",
+      };
+    }
+    return { ok: true, logoPath: resolved };
+  } catch {
+    return {
+      ok: false,
+      errorCode: "watermark_logo_missing",
+      errorMessage: "No se pudo leer el logo oficial de marca de agua",
+    };
+  }
+}
+
+export function validateConnectorDuration(
+  startMs: number,
+  endMs: number,
+  maxSec = MAX_CLIP_SEC
+): { ok: true; durationSec: number } | { ok: false; errorCode: string; errorMessage: string } {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return {
+      ok: false,
+      errorCode: "invalid_range",
+      errorMessage: "Rango de inicio y fin inválido",
+    };
+  }
+  const durSec = (endMs - startMs) / 1000;
+  if (durSec < MIN_CLIP_SEC) {
+    return {
+      ok: false,
+      errorCode: "clip_too_short",
+      errorMessage: `La jugada debe durar al menos ${MIN_CLIP_SEC} s`,
+    };
+  }
+  const ceiling = Math.max(MIN_CLIP_SEC, Math.min(MAX_CLIP_SEC, maxSec));
+  if (durSec > ceiling + 0.5) {
+    return {
+      ok: false,
+      errorCode: "clip_too_long",
+      errorMessage: `La jugada no puede superar ${ceiling} s`,
+    };
+  }
+  return { ok: true, durationSec: durSec };
+}

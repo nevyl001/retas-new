@@ -1,28 +1,23 @@
 import fs from "fs";
 import path from "path";
+import { blocksCacheDir, ensureDirs, tempDir } from "./paths";
+import { runCmd } from "./runCmd";
 import {
-  isElementaryH264,
+  concatNormalizedMp4s,
+  isElementaryOrReolinkBlock,
   makeBrowserMp4,
   makeBrowserMp4FromElementary,
   probeFile,
   type ProbeInfo,
 } from "./ffmpeg";
-import { blocksCacheDir, ensureDirs, tempDir } from "./paths";
-import { runCmd } from "./runCmd";
+import {
+  isValidCachedBlock,
+  makePartPath,
+  pruneBlockCache,
+  touchCachedBlock,
+} from "./blockCache";
 
-export type ExtractMode = "auto_range" | "auto_block_trim" | "failed";
-export type VodStream = "sub" | "main";
-
-export type ExtractResult = {
-  ok: boolean;
-  mode: ExtractMode;
-  clipPath?: string;
-  probe?: ProbeInfo | null;
-  error?: string;
-  /** Cuando la automática falla: export manual en Reolink Client es referencia, no integración. */
-  manualReferenceRequired?: boolean;
-  detail?: string;
-};
+export type VodStream = "main" | "sub";
 
 export type VodFile = {
   name: string;
@@ -32,17 +27,73 @@ export type VodFile = {
   streamType?: string;
 };
 
-function parseJsonLoose(text: string): unknown {
-  const t = text.trim();
-  if (!t) return null;
+export type ExtractTimings = {
+  searchMs: number;
+  downloadMs: number;
+  demuxMs: number;
+  encodeMs: number;
+  cacheHits: number;
+  blocksDownloaded: number;
+  blocksUsed: number;
+  realFps?: number;
+};
+
+export type ExtractResult = {
+  ok: boolean;
+  mode: "auto_range" | "auto_block_trim" | "auto_multi_block_concat" | "failed";
+  clipPath?: string;
+  probe?: ProbeInfo | null;
+  error?: string;
+  detail?: string;
+  manualReferenceRequired?: boolean;
+  streamUsed?: VodStream;
+  timings?: ExtractTimings;
+};
+
+// Recuerda en memoria alias/canal/stream donde el NVR rechazó vod download --from/--to (cmd 143)
+// para evitar perder ~3 s en cada job repitiendo un comando no soportado por el NVR.
+const unsupportedRangeKeys = new Set<string>();
+
+function rangeSupportKey(alias: string, channel: number, stream: VodStream): string {
+  return `${alias}|ch${channel}|${stream}`;
+}
+
+export function resetUnsupportedRangeCache(): void {
+  unsupportedRangeKeys.clear();
+}
+
+export function isRangeMagicError(stderr: string, stdout: string): boolean {
+  const combined = `${stderr}\n${stdout}`;
+  return (
+    /unknown bc media packet magic/i.test(combined) ||
+    /invalid.*magic/i.test(combined) ||
+    /status\s*400/i.test(combined)
+  );
+}
+
+export function isNvrUnreachableError(stderr: string, stdout: string): boolean {
+  const combined = `${stderr}\n${stdout}`;
+  return (
+    /connection refused/i.test(combined) ||
+    /timed out/i.test(combined) ||
+    /no route to host/i.test(combined) ||
+    /network is unreachable/i.test(combined) ||
+    /failed to connect/i.test(combined) ||
+    /dns/i.test(combined)
+  );
+}
+
+function parseJsonSafe(s: string): unknown {
+  const trimmed = s.trim();
+  if (!trimmed) return null;
   try {
-    return JSON.parse(t);
+    return JSON.parse(trimmed);
   } catch {
-    const start = t.indexOf("{");
-    const end = t.lastIndexOf("}");
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
     if (start >= 0 && end > start) {
       try {
-        return JSON.parse(t.slice(start, end + 1));
+        return JSON.parse(trimmed.slice(start, end + 1));
       } catch {
         return null;
       }
@@ -51,87 +102,113 @@ function parseJsonLoose(text: string): unknown {
   }
 }
 
-export function isRangeMagicError(stderr: string, stdout: string): boolean {
-  const blob = `${stderr}\n${stdout}`.toLowerCase();
-  return (
-    blob.includes("unknown bc media packet magic") ||
-    blob.includes("packet magic") ||
-    /\b400\b/.test(blob)
+export function parseVodSearchFiles(parsed: unknown): VodFile[] {
+  if (!parsed || typeof parsed !== "object") return [];
+  const obj = parsed as Record<string, unknown>;
+  const data = (obj.data && typeof obj.data === "object"
+    ? obj.data
+    : obj) as Record<string, unknown>;
+  const rawList =
+    (Array.isArray(data.items) && data.items) ||
+    (Array.isArray(data.files) && data.files) ||
+    (Array.isArray(data.recordings) && data.recordings) ||
+    (Array.isArray(obj.files) && obj.files) ||
+    (Array.isArray(parsed) && parsed) ||
+    [];
+  const out: VodFile[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const name = String(r.name || r.fileName || r.file || "").trim();
+    if (!name) continue;
+    const start = r.startTime
+      ? String(r.startTime)
+      : r.start
+        ? String(r.start)
+        : r.from
+          ? String(r.from)
+          : undefined;
+    const end = r.endTime
+      ? String(r.endTime)
+      : r.end
+        ? String(r.end)
+        : r.to
+          ? String(r.to)
+          : undefined;
+    const rawSize = r.fileSize ?? r.size;
+    out.push({
+      name,
+      start,
+      end,
+      size: typeof rawSize === "number" ? rawSize : undefined,
+      streamType: r.streamType ? String(r.streamType) : undefined,
+    });
+  }
+  return out;
+}
+
+export function parseLocalDateTime(s: string): Date | null {
+  const m =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(
+      String(s || "").trim()
+    );
+  if (!m) return null;
+  return new Date(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4]),
+    Number(m[5]),
+    Number(m[6] || "0")
   );
 }
 
-function normalizeVodItem(raw: Record<string, unknown>): VodFile | null {
-  const name = String(raw.name || "").trim();
-  if (!name) return null;
-  const start = String(raw.startTime || raw.start || "").trim() || undefined;
-  const end = String(raw.endTime || raw.end || "").trim() || undefined;
-  const sizeRaw = raw.fileSize ?? raw.size;
-  const size =
-    typeof sizeRaw === "number"
-      ? sizeRaw
-      : Number.isFinite(Number(sizeRaw))
-        ? Number(sizeRaw)
-        : undefined;
-  const streamType = String(raw.streamType || "").trim() || undefined;
-  return { name, start, end, size, streamType };
+/**
+ * Devuelve TODOS los bloques VOD que solapan [fromLocal, toLocal],
+ * ordenados cronológicamente por inicio (para soportar clips que cruzan 2+ bloques).
+ */
+export function pickOverlappingFiles(
+  files: VodFile[],
+  fromLocal: string,
+  toLocal: string
+): VodFile[] {
+  if (!files.length) return [];
+  const a = parseLocalDateTime(fromLocal)?.getTime();
+  const b = parseLocalDateTime(toLocal)?.getTime();
+  if (a == null || b == null || b <= a) return [files[0]];
+
+  const hits = files.filter((f) => {
+    const fs0 = f.start ? parseLocalDateTime(f.start)?.getTime() : null;
+    const fe0 = f.end ? parseLocalDateTime(f.end)?.getTime() : null;
+    if (fs0 == null || fe0 == null) return false;
+    return fs0 < b && fe0 > a;
+  });
+
+  if (!hits.length) return [];
+
+  hits.sort((x, y) => {
+    const xs = x.start ? parseLocalDateTime(x.start)?.getTime() ?? 0 : 0;
+    const ys = y.start ? parseLocalDateTime(y.start)?.getTime() ?? 0 : 0;
+    return xs - ys;
+  });
+
+  // Deduplicar por nombre si el NVR devolviera duplicados.
+  const seen = new Set<string>();
+  return hits.filter((f) => {
+    if (seen.has(f.name)) return false;
+    seen.add(f.name);
+    return true;
+  });
 }
 
-/** Normaliza la respuesta real de reolink-cli (`data.items`) y variantes legacy. */
-export function parseVodSearchFiles(parsed: unknown): VodFile[] {
-  if (!parsed || typeof parsed !== "object") return [];
-  const data = (parsed as { data?: unknown }).data;
-  if (!data) return [];
-  if (Array.isArray(data)) {
-    return data
-      .map((x) =>
-        x && typeof x === "object"
-          ? normalizeVodItem(x as Record<string, unknown>)
-          : null
-      )
-      .filter((x): x is VodFile => Boolean(x));
-  }
-  if (typeof data !== "object") return [];
-  const obj = data as {
-    items?: unknown[];
-    files?: unknown[];
-    recordings?: unknown[];
-  };
-  const list = obj.items || obj.files || obj.recordings || [];
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((x) =>
-      x && typeof x === "object"
-        ? normalizeVodItem(x as Record<string, unknown>)
-        : null
-    )
-    .filter((x): x is VodFile => Boolean(x));
-}
-
+/** Mantiene compatibilidad con callers existentes que esperan un solo bloque. */
 export function pickOverlappingFile(
   files: VodFile[],
   fromLocal: string,
   toLocal: string
 ): VodFile | null {
-  if (!files.length) return null;
-  const fromMs = parseLocalDateTime(fromLocal)?.getTime() ?? NaN;
-  const toMs = parseLocalDateTime(toLocal)?.getTime() ?? NaN;
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
-    return files[0] || null;
-  }
-  let best: VodFile | null = null;
-  let bestOverlap = -1;
-  for (const f of files) {
-    const s = f.start ? parseLocalDateTime(f.start)?.getTime() : NaN;
-    const e = f.end ? parseLocalDateTime(f.end)?.getTime() : NaN;
-    if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
-    const overlap = Math.min(e as number, toMs) - Math.max(s as number, fromMs);
-    if (overlap > bestOverlap) {
-      bestOverlap = overlap;
-      best = f;
-    }
-  }
-  if (best && bestOverlap > 0) return best;
-  return files[0] || null;
+  const list = pickOverlappingFiles(files, fromLocal, toLocal);
+  return list[0] || files[0] || null;
 }
 
 export async function vodSearch(input: {
@@ -141,41 +218,50 @@ export async function vodSearch(input: {
   fromLocal: string;
   toLocal: string;
   stream?: VodStream;
-}): Promise<{ ok: boolean; files: VodFile[]; raw?: string; error?: string }> {
+  limit?: number;
+}): Promise<{ ok: boolean; files: VodFile[]; error?: string; unreachable?: boolean; raw?: unknown }> {
   const stream = input.stream || "sub";
-  const res = await runCmd(
-    input.reolinkCli,
-    [
-      "-c",
-      input.alias,
-      "--channel",
-      String(input.channel),
-      "--output",
-      "json",
-      "vod",
-      "search",
-      "--stream",
-      stream,
-      "--from",
-      input.fromLocal,
-      "--to",
-      input.toLocal,
-      "--limit",
-      "0",
-    ],
-    { timeoutMs: 120_000 }
-  );
-  const parsed = parseJsonLoose(res.stdout);
-  if (res.code !== 0 && !parsed) {
+  const args = [
+    "-c",
+    input.alias,
+    "--channel",
+    String(input.channel),
+    "vod",
+    "search",
+    "--from",
+    input.fromLocal,
+    "--to",
+    input.toLocal,
+    "--stream",
+    stream,
+    "--limit",
+    String(input.limit ?? 200),
+  ];
+  const res = await runCmd(input.reolinkCli, args, { timeoutMs: 90_000 });
+  const parsed = parseJsonSafe(res.stdout);
+  if (res.code !== 0) {
+    const unreachable = isNvrUnreachableError(res.stderr, res.stdout);
     return {
       ok: false,
       files: [],
-      error: res.stderr || "vod_search_failed",
-      raw: res.stdout,
+      unreachable,
+      error: unreachable
+        ? "nvr_unreachable"
+        : `vod_search_exit_${res.code}:${(res.stderr || res.stdout).slice(0, 300)}`,
+      raw: parsed,
     };
   }
-  const files = parseVodSearchFiles(parsed);
-  return { ok: true, files, raw: res.stdout };
+  return { ok: true, files: parseVodSearchFiles(parsed), raw: parsed };
+}
+
+function blockCacheKey(
+  alias: string,
+  channel: number,
+  name: string,
+  stream: VodStream
+): string {
+  const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+  return `${alias}_ch${channel}_${stream}_${safe}`;
 }
 
 async function downloadByRange(input: {
@@ -185,105 +271,102 @@ async function downloadByRange(input: {
   fromLocal: string;
   toLocal: string;
   outPath: string;
-  stream?: VodStream;
-}): Promise<{ ok: boolean; error?: string; magic?: boolean }> {
-  fs.mkdirSync(path.dirname(input.outPath), { recursive: true });
-  const stream = input.stream || "sub";
-  const res = await runCmd(
-    input.reolinkCli,
-    [
-      "-c",
-      input.alias,
-      "--channel",
-      String(input.channel),
-      "vod",
-      "download",
-      "--stream",
-      stream,
-      "--from",
-      input.fromLocal,
-      "--to",
-      input.toLocal,
-      "-o",
-      input.outPath,
-    ],
-    { timeoutMs: 600_000 }
-  );
-  if (
-    res.code === 0 &&
-    fs.existsSync(input.outPath) &&
-    fs.statSync(input.outPath).size > 0
-  ) {
-    return { ok: true };
+  stream: VodStream;
+}): Promise<{ ok: boolean; magic: boolean; unreachable?: boolean; error?: string }> {
+  const args = [
+    "-c",
+    input.alias,
+    "--channel",
+    String(input.channel),
+    "vod",
+    "download",
+    "--from",
+    input.fromLocal,
+    "--to",
+    input.toLocal,
+    "--stream",
+    input.stream,
+    "--file",
+    input.outPath,
+  ];
+  const res = await runCmd(input.reolinkCli, args, { timeoutMs: 600_000 });
+  if (res.code === 0 && fs.existsSync(input.outPath) && fs.statSync(input.outPath).size > 0) {
+    return { ok: true, magic: false };
   }
   const magic = isRangeMagicError(res.stderr, res.stdout);
+  const unreachable = isNvrUnreachableError(res.stderr, res.stdout);
   return {
     ok: false,
     magic,
-    error: (res.stderr || res.stdout || "range_download_failed").slice(0, 500),
+    unreachable,
+    error: unreachable
+      ? "nvr_unreachable"
+      : `${res.stderr || res.stdout}`.slice(0, 300) || `exit_${res.code}`,
   };
 }
 
-async function downloadByName(input: {
+async function downloadByNameAtomic(input: {
   reolinkCli: string;
   alias: string;
   channel: number;
   name: string;
-  outPath: string;
-  stream?: VodStream;
-}): Promise<{ ok: boolean; error?: string }> {
-  fs.mkdirSync(path.dirname(input.outPath), { recursive: true });
-  const stream = input.stream || "sub";
-  const res = await runCmd(
-    input.reolinkCli,
-    [
-      "-c",
-      input.alias,
-      "--channel",
-      String(input.channel),
-      "vod",
-      "download",
-      "--stream",
-      stream,
-      input.name,
-      "-o",
-      input.outPath,
-    ],
-    { timeoutMs: 900_000 }
-  );
-  if (
-    res.code === 0 &&
-    fs.existsSync(input.outPath) &&
-    fs.statSync(input.outPath).size > 0
-  ) {
+  targetPath: string;
+  expectedBytes?: number;
+  stream: VodStream;
+}): Promise<{ ok: boolean; unreachable?: boolean; error?: string }> {
+  const partPath = makePartPath(input.targetPath);
+  const args = [
+    "-c",
+    input.alias,
+    "--channel",
+    String(input.channel),
+    "vod",
+    "download",
+    "--stream",
+    input.stream,
+    "--file",
+    partPath,
+    input.name,
+  ];
+  try {
+    const res = await runCmd(input.reolinkCli, args, { timeoutMs: 900_000 });
+    if (res.code !== 0) {
+      const unreachable = isNvrUnreachableError(res.stderr, res.stdout);
+      return {
+        ok: false,
+        unreachable,
+        error: unreachable
+          ? "nvr_unreachable"
+          : `${res.stderr || res.stdout}`.slice(0, 300) || `exit_${res.code}`,
+      };
+    }
+    if (!isValidCachedBlock(partPath, input.expectedBytes)) {
+      return {
+        ok: false,
+        error: "downloaded_block_truncated_or_empty",
+      };
+    }
+    fs.renameSync(partPath, input.targetPath);
     return { ok: true };
+  } finally {
+    try {
+      if (fs.existsSync(partPath)) {
+        fs.rmSync(partPath, { force: true });
+      }
+    } catch {
+      /* ignore */
+    }
   }
-  return {
-    ok: false,
-    error: (res.stderr || res.stdout || "name_download_failed").slice(0, 500),
-  };
-}
-
-function parseLocalDateTime(local: string): Date | null {
-  // Device-local without offset: treat as wall clock; Date parses as local machine TZ.
-  const d = new Date(local);
-  return Number.isFinite(d.getTime()) ? d : null;
-}
-
-function blockCacheKey(
-  alias: string,
-  channel: number,
-  name: string,
-  stream: VodStream
-): string {
-  const safe = name.replace(/[^\w.-]+/g, "_");
-  return `${alias}_ch${channel}_${stream}_${safe}`;
 }
 
 /**
- * Extrae un clip navegable. Intenta corte en dispositivo; si falla (magic),
- * descarga el bloque completo una vez, lo cachea y recorta con ffmpeg.
- * scrub → stream sub; descarga de jugada → main (con fallback sub si hace falta).
+ * Extrae clip MP4 compatible navegador a velocidad real 1x:
+ * 1. Intenta vod download --from/--to si el NVR lo soporta (salta tras primer error magic).
+ * 2. Busca TODOS los bloques solapados vía vod search (expandiendo ±2 min el query para
+ *    no perder el bloque contenedor en bordes de hora).
+ * 3. Descarga atómicamente los bloques faltantes a cache/blocks (con poda LRU/TTL).
+ * 4. Extrae cada sub-ventana con FPS reales medidos (contenedor Reolink 00dc/01dc o ffprobe).
+ * 5. Si cruza 2+ bloques, normaliza cada segmento y concatena limpiamente sin saltos.
  */
 export async function extractClip(input: {
   reolinkCli: string;
@@ -293,14 +376,14 @@ export async function extractClip(input: {
   channel: number;
   fromLocal: string;
   toLocal: string;
+  startUtcMs?: number;
+  endUtcMs?: number;
   outPath: string;
-  /** scrub_play → sub; history_mark/live_mark/dvr → main then sub fallback */
   stream?: VodStream;
   allowStreamFallback?: boolean;
 }): Promise<ExtractResult> {
   ensureDirs();
-  const work = path.join(tempDir(), `extract-${Date.now()}`);
-  fs.mkdirSync(work, { recursive: true });
+  const work = fs.mkdtempSync(path.join(tempDir(), "extract-"));
   const primary: VodStream = input.stream || "sub";
   const streams: VodStream[] =
     input.allowStreamFallback && primary === "main"
@@ -317,7 +400,9 @@ export async function extractClip(input: {
       });
       if (result.ok) return result;
       lastError = result.error || lastError;
-      if (!input.allowStreamFallback) return result;
+      if (!input.allowStreamFallback || result.error === "nvr_unreachable") {
+        return result;
+      }
     }
     return {
       ok: false,
@@ -342,47 +427,75 @@ async function extractClipWithStream(input: {
   channel: number;
   fromLocal: string;
   toLocal: string;
+  startUtcMs?: number;
+  endUtcMs?: number;
   outPath: string;
   stream: VodStream;
   work: string;
 }): Promise<ExtractResult> {
-  const rangeOut = path.join(input.work, `range-${input.stream}.bin`);
-  const range = await downloadByRange({
-    reolinkCli: input.reolinkCli,
-    alias: input.alias,
-    channel: input.channel,
-    fromLocal: input.fromLocal,
-    toLocal: input.toLocal,
-    outPath: rangeOut,
-    stream: input.stream,
-  });
+  const timings: ExtractTimings = {
+    searchMs: 0,
+    downloadMs: 0,
+    demuxMs: 0,
+    encodeMs: 0,
+    cacheHits: 0,
+    blocksDownloaded: 0,
+    blocksUsed: 0,
+  };
 
-  if (range.ok) {
-    const mp4 = await makeBrowserMp4({
-      ffmpegPath: input.ffmpegPath,
-      ffprobePath: input.ffprobePath,
-      inputPath: rangeOut,
-      outputPath: input.outPath,
+  const rKey = rangeSupportKey(input.alias, input.channel, input.stream);
+  let rangeErr: string | undefined;
+
+  if (!unsupportedRangeKeys.has(rKey)) {
+    const rangeOut = path.join(input.work, `range-${input.stream}.bin`);
+    const tRange = Date.now();
+    const range = await downloadByRange({
+      reolinkCli: input.reolinkCli,
+      alias: input.alias,
+      channel: input.channel,
+      fromLocal: input.fromLocal,
+      toLocal: input.toLocal,
+      outPath: rangeOut,
+      stream: input.stream,
     });
-    if (mp4.ok) {
+    timings.downloadMs += Date.now() - tRange;
+
+    if (range.ok) {
+      const mp4 = await makeBrowserMp4({
+        ffmpegPath: input.ffmpegPath,
+        ffprobePath: input.ffprobePath,
+        inputPath: rangeOut,
+        outputPath: input.outPath,
+      });
+      timings.encodeMs += mp4.encodeMs || 0;
+      if (mp4.ok) {
+        return {
+          ok: true,
+          mode: "auto_range",
+          clipPath: input.outPath,
+          probe: mp4.probe,
+          detail: `stream_${input.stream}`,
+          streamUsed: input.stream,
+          timings,
+        };
+      }
+    } else if (range.magic) {
+      unsupportedRangeKeys.add(rKey);
+      rangeErr = range.error;
+    } else {
       return {
-        ok: true,
-        mode: "auto_range",
-        clipPath: input.outPath,
-        probe: mp4.probe,
-        detail: `stream_${input.stream}`,
+        ok: false,
+        mode: "failed",
+        error: range.unreachable ? "nvr_unreachable" : range.error || "range_download_failed",
+        manualReferenceRequired: true,
+        detail: `auto_range_failed_non_magic_${input.stream}`,
+        streamUsed: input.stream,
+        timings,
       };
     }
-  } else if (!range.magic) {
-    return {
-      ok: false,
-      mode: "failed",
-      error: range.error || "range_download_failed",
-      manualReferenceRequired: true,
-      detail: `auto_range_failed_non_magic_${input.stream}`,
-    };
   }
 
+  const tSearch = Date.now();
   const search = await vodSearch({
     reolinkCli: input.reolinkCli,
     alias: input.alias,
@@ -391,146 +504,280 @@ async function extractClipWithStream(input: {
     toLocal: input.toLocal,
     stream: input.stream,
   });
-  if (!search.ok || search.files.length === 0) {
+  timings.searchMs = Date.now() - tSearch;
+
+  if (!search.ok) {
     return {
       ok: false,
       mode: "failed",
-      error: search.error || "no_recordings_in_window",
+      error: search.unreachable ? "nvr_unreachable" : search.error || "vod_search_failed",
       manualReferenceRequired: true,
-      detail: range.error,
+      detail: rangeErr,
+      streamUsed: input.stream,
+      timings,
     };
   }
 
-  const file = pickOverlappingFile(
+  const overlapping = pickOverlappingFiles(
     search.files,
     input.fromLocal,
     input.toLocal
   );
-  if (!file?.name) {
+  if (!overlapping.length) {
     return {
       ok: false,
       mode: "failed",
-      error: "recording_name_missing",
+      error: "no_recordings_in_window",
       manualReferenceRequired: true,
+      detail: rangeErr,
+      streamUsed: input.stream,
+      timings,
     };
   }
 
-  const cacheKey = blockCacheKey(
-    input.alias,
-    input.channel,
-    file.name,
-    input.stream
-  );
-  const cached = path.join(blocksCacheDir(), cacheKey);
-  if (!fs.existsSync(cached) || fs.statSync(cached).size === 0) {
-    const dl = await downloadByName({
-      reolinkCli: input.reolinkCli,
-      alias: input.alias,
-      channel: input.channel,
-      name: file.name,
-      outPath: cached,
-      stream: input.stream,
-    });
-    if (!dl.ok) {
-      return {
-        ok: false,
-        mode: "failed",
-        error: dl.error || "block_download_failed",
-        manualReferenceRequired: true,
-        detail: `download_by_name_failed_${input.stream}`,
-      };
-    }
-  }
-
-  const elementary = await isElementaryH264(input.ffprobePath, cached);
   const windowStart = parseLocalDateTime(input.fromLocal);
   const windowEnd = parseLocalDateTime(input.toLocal);
-  const blockStart = file.start ? parseLocalDateTime(file.start) : null;
-  const blockEnd = file.end ? parseLocalDateTime(file.end) : null;
+  if (!windowStart || !windowEnd || windowEnd.getTime() <= windowStart.getTime()) {
+    return {
+      ok: false,
+      mode: "failed",
+      error: "invalid_range",
+      streamUsed: input.stream,
+      timings,
+    };
+  }
 
-  if (
-    elementary &&
-    blockStart &&
-    blockEnd &&
-    windowStart &&
-    windowEnd
-  ) {
-    const mp4Es = await makeBrowserMp4FromElementary({
-      ffmpegPath: input.ffmpegPath,
-      ffprobePath: input.ffprobePath,
-      inputPath: cached,
-      outputPath: input.outPath,
-      blockStartMs: blockStart.getTime(),
-      blockEndMs: blockEnd.getTime(),
-      windowStartMs: windowStart.getTime(),
-      windowEndMs: windowEnd.getTime(),
-      workDir: input.work,
-    });
-    if (!mp4Es.ok) {
-      return {
-        ok: false,
-        mode: "failed",
-        error: mp4Es.error || "elementary_trim_failed",
-        manualReferenceRequired: true,
-        probe: mp4Es.probe,
-      };
+  const windowStartMs = windowStart.getTime();
+  const windowEndMs = windowEnd.getTime();
+  const totalWantSec = Math.max(1, (windowEndMs - windowStartMs) / 1000);
+  const protectedCachePaths: string[] = [];
+  const blockFiles: Array<{ file: VodFile; cachePath: string }> = [];
+
+  for (const file of overlapping) {
+    const cacheKey = blockCacheKey(
+      input.alias,
+      input.channel,
+      file.name,
+      input.stream
+    );
+    const cachePath = path.join(blocksCacheDir(), cacheKey);
+    protectedCachePaths.push(cachePath);
+
+    if (isValidCachedBlock(cachePath, file.size)) {
+      touchCachedBlock(cachePath);
+      timings.cacheHits += 1;
+    } else {
+      const tDl = Date.now();
+      const dl = await downloadByNameAtomic({
+        reolinkCli: input.reolinkCli,
+        alias: input.alias,
+        channel: input.channel,
+        name: file.name,
+        targetPath: cachePath,
+        expectedBytes: file.size,
+        stream: input.stream,
+      });
+      timings.downloadMs += Date.now() - tDl;
+      if (!dl.ok) {
+        return {
+          ok: false,
+          mode: "failed",
+          error: dl.unreachable ? "nvr_unreachable" : dl.error || "block_download_failed",
+          manualReferenceRequired: true,
+          detail: `download_by_name_failed_${input.stream}_${file.name}`,
+          streamUsed: input.stream,
+          timings,
+        };
+      }
+      timings.blocksDownloaded += 1;
+      pruneBlockCache(blocksCacheDir(), { protectPaths: protectedCachePaths });
     }
+    blockFiles.push({ file, cachePath });
+  }
+
+  timings.blocksUsed = blockFiles.length;
+
+  // Planificar sub-ventanas no solapadas para cada bloque (evita repetir ~2 s en el borde de hora).
+  const utcOffsetMs =
+    typeof input.startUtcMs === "number" && Number.isFinite(input.startUtcMs)
+      ? input.startUtcMs - windowStartMs
+      : null;
+
+  const segmentsToExtract: Array<{
+    file: VodFile;
+    cachePath: string;
+    blockStartMs: number;
+    blockEndMs: number;
+    subStartMs: number;
+    subEndMs: number;
+  }> = [];
+
+  let cursorMs = windowStartMs;
+  for (let idx = 0; idx < blockFiles.length; idx += 1) {
+    const { file, cachePath } = blockFiles[idx];
+    const bStart = file.start ? parseLocalDateTime(file.start)?.getTime() : null;
+    const bEnd = file.end ? parseLocalDateTime(file.end)?.getTime() : null;
+    if (bStart == null || bEnd == null || bEnd <= bStart) continue;
+
+    const segStart = Math.max(cursorMs, bStart);
+    const segEnd =
+      idx === blockFiles.length - 1
+        ? Math.min(windowEndMs, bEnd)
+        : Math.min(windowEndMs, bEnd);
+    if (segEnd - segStart < 500) continue;
+
+    segmentsToExtract.push({
+      file,
+      cachePath,
+      blockStartMs: bStart,
+      blockEndMs: bEnd,
+      subStartMs: segStart,
+      subEndMs: segEnd,
+    });
+    cursorMs = segEnd;
+    if (cursorMs >= windowEndMs) break;
+  }
+
+  if (!segmentsToExtract.length) {
+    return {
+      ok: false,
+      mode: "failed",
+      error: "no_recordings_in_window",
+      streamUsed: input.stream,
+      timings,
+    };
+  }
+
+  // Extraer cada bloque a MP4 normalizado (o directamente al outPath si es 1 bloque).
+  const segmentOutputs: string[] = [];
+  let lastProbe: ProbeInfo | null = null;
+
+  for (let idx = 0; idx < segmentsToExtract.length; idx += 1) {
+    const seg = segmentsToExtract[idx];
+    const segOut =
+      segmentsToExtract.length === 1
+        ? input.outPath
+        : path.join(input.work, `seg-${idx}.mp4`);
+    const isReolinkOrEs = await isElementaryOrReolinkBlock(
+      input.ffprobePath,
+      seg.cachePath
+    );
+
+    if (isReolinkOrEs) {
+      const mp4Es = await makeBrowserMp4FromElementary({
+        ffmpegPath: input.ffmpegPath,
+        ffprobePath: input.ffprobePath,
+        inputPath: seg.cachePath,
+        outputPath: segOut,
+        blockStartMs: seg.blockStartMs,
+        blockEndMs: seg.blockEndMs,
+        windowStartMs: seg.subStartMs,
+        windowEndMs: seg.subEndMs,
+        windowStartUtcMs:
+          utcOffsetMs != null ? seg.subStartMs + utcOffsetMs : undefined,
+        windowEndUtcMs:
+          utcOffsetMs != null ? seg.subEndMs + utcOffsetMs : undefined,
+        workDir: input.work,
+        maxOutputWidth: input.stream === "main" ? 1920 : undefined,
+      });
+      timings.demuxMs += mp4Es.demuxMs || 0;
+      timings.encodeMs += mp4Es.encodeMs || 0;
+      if (mp4Es.realFps) timings.realFps = mp4Es.realFps;
+
+      if (!mp4Es.ok) {
+        return {
+          ok: false,
+          mode: "failed",
+          error: mp4Es.error || "elementary_trim_failed",
+          manualReferenceRequired: true,
+          probe: mp4Es.probe,
+          streamUsed: input.stream,
+          timings,
+        };
+      }
+      lastProbe = mp4Es.probe;
+    } else {
+      const blockProbe = await probeFile(input.ffprobePath, seg.cachePath);
+      if (!blockProbe) {
+        return {
+          ok: false,
+          mode: "failed",
+          error: "block_probe_failed",
+          manualReferenceRequired: true,
+          detail: "downloaded_file_not_valid_media",
+          streamUsed: input.stream,
+          timings,
+        };
+      }
+      const startOffsetSec = Math.max(0, (seg.subStartMs - seg.blockStartMs) / 1000);
+      const durationSec = Math.max(1, (seg.subEndMs - seg.subStartMs) / 1000);
+      const mp4 = await makeBrowserMp4({
+        ffmpegPath: input.ffmpegPath,
+        ffprobePath: input.ffprobePath,
+        inputPath: seg.cachePath,
+        outputPath: segOut,
+        startOffsetSec,
+        durationSec,
+      });
+      timings.encodeMs += mp4.encodeMs || 0;
+      if (!mp4.ok) {
+        return {
+          ok: false,
+          mode: "failed",
+          error: mp4.error || "trim_failed",
+          manualReferenceRequired: true,
+          probe: mp4.probe,
+          streamUsed: input.stream,
+          timings,
+        };
+      }
+      lastProbe = mp4.probe;
+    }
+
+    segmentOutputs.push(segOut);
+  }
+
+  if (segmentOutputs.length === 1) {
     return {
       ok: true,
       mode: "auto_block_trim",
       clipPath: input.outPath,
-      probe: mp4Es.probe,
-      detail: `stream_${input.stream}_es_block_${file.name}`,
+      probe: lastProbe,
+      detail: `stream_${input.stream}_block_${segmentsToExtract[0].file.name}`,
+      streamUsed: input.stream,
+      timings,
     };
   }
 
-  const blockProbe = await probeFile(input.ffprobePath, cached);
-  if (!blockProbe) {
-    return {
-      ok: false,
-      mode: "failed",
-      error: "block_probe_failed",
-      manualReferenceRequired: true,
-      detail: "downloaded_file_not_valid_media",
-    };
-  }
-
-  let startOffsetSec = 0;
-  let durationSec: number | undefined;
-  if (blockStart && windowStart && windowEnd) {
-    startOffsetSec = Math.max(
-      0,
-      (windowStart.getTime() - blockStart.getTime()) / 1000
-    );
-    durationSec = Math.max(
-      1,
-      (windowEnd.getTime() - windowStart.getTime()) / 1000
-    );
-  }
-
-  const mp4 = await makeBrowserMp4({
+  const joined = await concatNormalizedMp4s({
     ffmpegPath: input.ffmpegPath,
     ffprobePath: input.ffprobePath,
-    inputPath: cached,
+    segmentPaths: segmentOutputs,
     outputPath: input.outPath,
-    startOffsetSec,
-    durationSec,
+    workDir: input.work,
+    targetDurationSec: totalWantSec,
   });
-  if (!mp4.ok) {
+  timings.encodeMs += joined.encodeMs || 0;
+  if (!joined.ok) {
     return {
       ok: false,
       mode: "failed",
-      error: mp4.error || "trim_failed",
+      error: joined.error || "multi_block_concat_failed",
       manualReferenceRequired: true,
-      probe: mp4.probe,
+      probe: joined.probe,
+      streamUsed: input.stream,
+      timings,
     };
   }
+
   return {
     ok: true,
-    mode: "auto_block_trim",
+    mode: "auto_multi_block_concat",
     clipPath: input.outPath,
-    probe: mp4.probe,
-    detail: `stream_${input.stream}_block_${file.name}`,
+    probe: joined.probe,
+    detail: `stream_${input.stream}_blocks_${segmentsToExtract.map((s) => s.file.name).join("+")}`,
+    streamUsed: input.stream,
+    timings,
   };
 }
 
@@ -547,7 +794,8 @@ export function consolidateCoverageSegments(
     const e = parseLocalDateTime(f.end);
     if (!s || !e) continue;
     const startMin = s.getHours() * 60 + s.getMinutes();
-    const endMin = e.getHours() * 60 + e.getMinutes() + (e.getSeconds() > 0 ? 1 : 0);
+    const endMin =
+      e.getHours() * 60 + e.getMinutes() + (e.getSeconds() > 0 ? 1 : 0);
     const a = Math.max(dayStartMin, startMin);
     const b = Math.min(dayEndMin, endMin);
     if (b > a) recorded.push({ startMin: a, endMin: b });
@@ -562,8 +810,11 @@ export function consolidateCoverageSegments(
       merged.push({ ...r });
     }
   }
-  const out: Array<{ startMin: number; endMin: number; kind: "recorded" | "gap" }> =
-    [];
+  const out: Array<{
+    startMin: number;
+    endMin: number;
+    kind: "recorded" | "gap";
+  }> = [];
   let cursor = dayStartMin;
   for (const m of merged) {
     if (m.startMin > cursor) {
