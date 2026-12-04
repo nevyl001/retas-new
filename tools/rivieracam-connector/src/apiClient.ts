@@ -51,6 +51,8 @@ export type RemoteJob = {
   localTo: string;
   channel: number;
   recorderAlias: string;
+  /** dvr | live_mark | admin_test | scrub_play | history_mark */
+  origin: string;
 };
 
 export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
@@ -60,7 +62,11 @@ export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
     `/api/rivieracam/connector?op=jobs&clubId=${encodeURIComponent(cfg.clubId)}`
   );
   if (status !== 200 || json.ok !== true) return [];
-  return Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
+  const jobs = Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
+  return jobs.map((j) => ({
+    ...j,
+    origin: String(j.origin || "dvr"),
+  }));
 }
 
 export async function claimJob(

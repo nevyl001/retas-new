@@ -248,10 +248,19 @@ export async function loadCoverageDetail(
 }
 
 export type PlaybackRequestResult =
-  | { status: "ready"; playbackUrl: string }
+  | {
+      status: "ready";
+      playbackUrl: string;
+      windowStartAt?: string | null;
+      windowEndAt?: string | null;
+      windowSec?: number;
+    }
   | {
       status: "searching" | "preparing" | "connector_offline" | "gap" | "error";
       message: string;
+      windowStartAt?: string | null;
+      windowEndAt?: string | null;
+      windowSec?: number;
     };
 
 /** Solicita (o reutiliza) un clip para el instante UTC indicado. */
@@ -272,9 +281,18 @@ export async function requestPlaybackAt(
       status?: string;
       message?: string;
       error?: string;
+      windowStartAt?: string;
+      windowEndAt?: string;
+      windowSec?: number;
     };
     if ((res.ok || res.status === 200) && data.ok && data.playbackUrl) {
-      return { status: "ready", playbackUrl: data.playbackUrl };
+      return {
+        status: "ready",
+        playbackUrl: data.playbackUrl,
+        windowStartAt: data.windowStartAt || null,
+        windowEndAt: data.windowEndAt || null,
+        windowSec: data.windowSec,
+      };
     }
     const st = String(data.status || data.error || "");
     if (st === "searching" || (res.status === 202 && data.error === "searching")) {

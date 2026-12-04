@@ -7,9 +7,8 @@
  *
  *   /rivieracam                                   → selector de club
  *   /rivieracam?club=<id>                         → canchas del club
- *   /rivieracam?club=<id>&cancha=<id>&camara=<id>&vista=directo
- *   /rivieracam?club=<id>&cancha=<id>&camara=<id>&vista=grabaciones&fecha=AAAA-MM-DD&hora=HH:MM
- *   …&vista=reproductor                           → reproducción (al abrir directo se resuelve a grabaciones)
+ *   /rivieracam?club=<id>&cancha=<id>&camara=<id>&vista=directo[&fecha=&hora=]
+ *   (grabaciones/reproductor se resuelven al reproductor único de cancha)
  *
  * `camara` es el `assignmentId` de la cámara publicada para esa cancha.
  */
@@ -205,32 +204,31 @@ export function resolveRivieraCamNav(
   }
 
   let degraded = false;
-  let view: RivieraCamView;
+  camera = camera || primary;
+  // Reproductor único de cancha: find/player legacy → live (+ fecha/hora).
+  let view: RivieraCamView = "live";
   if (request.view === "court") {
-    camera = camera || primary;
-    view = camera?.offersLive && camera.assignmentId ? "live" : "find";
-  } else if (request.view === "live") {
-    camera = camera || primary;
-    if (camera) {
-      view = "live";
-    } else {
-      view = "find";
-      degraded = true;
-    }
+    view = camera?.assignmentId ? "live" : "find";
+  } else if (
+    request.view === "live" ||
+    request.view === "find" ||
+    request.view === "player"
+  ) {
+    view = camera?.assignmentId ? "live" : "find";
   } else {
-    camera = camera || primary;
     view = request.view;
   }
 
-  const recordings = view === "find" || view === "player";
+  const keepTimeline =
+    view === "live" || view === "find" || view === "player";
   return {
     nav: {
       view,
       clubId: club.id,
       courtId: court.id,
       cameraId: camera?.assignmentId || null,
-      date: recordings ? request.date : null,
-      minutes: recordings ? request.minutes : null,
+      date: keepTimeline ? request.date : null,
+      minutes: keepTimeline ? request.minutes : null,
     },
     degraded,
   };
@@ -252,7 +250,7 @@ export function buildRivieraCamUrl(
       if (nav.cameraId) out.set("camara", nav.cameraId);
       const vista = VIEW_TO_VISTA[nav.view];
       if (vista) out.set("vista", vista);
-      if (nav.view === "find" || nav.view === "player") {
+      if (nav.view === "live" || nav.view === "find" || nav.view === "player") {
         if (nav.date) out.set("fecha", nav.date);
         if (nav.minutes != null) out.set("hora", minutesLabel(nav.minutes));
       }

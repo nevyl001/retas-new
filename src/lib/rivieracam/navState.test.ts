@@ -65,11 +65,11 @@ describe("rivieracam navState", () => {
       CLUBS
     );
     expect(rec.degraded).toBe(false);
-    expect(rec.nav.view).toBe("find");
+    expect(rec.nav.view).toBe("live");
     expect(rec.nav.date).toBe("2026-12-03");
     expect(rec.nav.minutes).toBe(20 * 60 + 40);
     expect(buildRivieraCamUrl(rec.nav)).toBe(
-      "/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=grabaciones&fecha=2026-12-03&hora=20%3A40"
+      "/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=directo&fecha=2026-12-03&hora=20%3A40"
     );
 
     // Cámara retirada → canchas del club

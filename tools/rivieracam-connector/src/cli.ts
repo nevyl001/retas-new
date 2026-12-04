@@ -87,6 +87,9 @@ async function cmdExtractPilot(argv: string[]): Promise<number> {
   const to = argValue(argv, "--to");
   const out =
     argValue(argv, "--out") || path.join(tempDir(), `pilot-${Date.now()}.mp4`);
+  const streamArg = argValue(argv, "--stream");
+  const stream =
+    streamArg === "main" || streamArg === "sub" ? streamArg : "sub";
   if (!from || !to) {
     console.error("extract:pilot requiere --from y --to (hora local del NVR, sin offset)");
     return 2;
@@ -106,6 +109,8 @@ async function cmdExtractPilot(argv: string[]): Promise<number> {
     fromLocal: from,
     toLocal: to,
     outPath: out,
+    stream,
+    allowStreamFallback: stream === "main",
   });
   console.log(JSON.stringify(result, null, 2));
   return result.ok ? 0 : 1;

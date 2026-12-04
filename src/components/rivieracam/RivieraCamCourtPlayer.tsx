@@ -1,0 +1,808 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createPlayerClip,
+  fetchClipJob,
+  loadCoverageDetail,
+  loadLiveSession,
+  requestPlaybackAt,
+  type LiveClipWindow,
+} from "../../lib/rivieracam/catalog";
+import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
+import type {
+  CoverageSegment,
+  PlaybackPrepStatus,
+  RivieraCamCamera,
+  RivieraCamClub,
+  RivieraCamCourt,
+} from "../../lib/rivieracam/types";
+import {
+  RIVIERACAM_TIMELINE_END_MIN,
+  RIVIERACAM_TIMELINE_START_MIN,
+} from "../../lib/rivieracam/types";
+import {
+  civilDateInTimeZone,
+  clampTimelineMin,
+  formatLongCivilDate,
+  labelToMinutes,
+  minutesToLabel,
+  shiftCivilDate,
+  statusAtMinute,
+} from "../../lib/rivieracam/coverageUtils";
+import { RivieraCamLivePlayer } from "./RivieraCamLivePlayer";
+
+type PlayMode = "live" | "history";
+
+type Props = {
+  club: RivieraCamClub;
+  court: RivieraCamCourt;
+  camera: RivieraCamCamera | null;
+  assignmentId: string | null;
+  timeZone: string;
+  selectedDate: string;
+  selectedMin: number;
+  onBack: () => void;
+  onDateChange: (date: string) => void;
+  onMinutesChange: (minutes: number) => void;
+  onAngleChange?: (assignmentId: string) => void;
+};
+
+function formatFrameClock(isoMs: number, timeZone: string): string {
+  try {
+    return new Date(isoMs).toLocaleString("es-MX", {
+      timeZone: timeZone || "America/Mexico_City",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+export function RivieraCamCourtPlayer({
+  club,
+  court,
+  camera,
+  assignmentId,
+  timeZone,
+  selectedDate,
+  selectedMin,
+  onBack,
+  onDateChange,
+  onMinutesChange,
+  onAngleChange,
+}: Props) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const histVideoRef = useRef<HTMLVideoElement>(null);
+  const liveVideoRef = useRef<HTMLVideoElement>(null);
+  const scrubGenRef = useRef(0);
+  const prefetchGenRef = useRef(0);
+  const prepPollRef = useRef<number | null>(null);
+
+  const [mode, setMode] = useState<PlayMode>("live");
+  const [liveUi, setLiveUi] = useState<
+    | { phase: "loading" }
+    | {
+        phase: "live";
+        hlsUrl: string;
+        latencyMs: number;
+        maxClipSec: number;
+        clipWindow: LiveClipWindow | null;
+      }
+    | { phase: "blocked"; message: string; maxClipSec: number }
+  >({ phase: "loading" });
+  const [liveReceiving, setLiveReceiving] = useState(false);
+  const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
+  const [coverageStatus, setCoverageStatus] =
+    useState<PlaybackPrepStatus>("ready");
+  const [histUrl, setHistUrl] = useState<string | null>(null);
+  const [histWindowStartMs, setHistWindowStartMs] = useState<number | null>(
+    null
+  );
+  const [prepMessage, setPrepMessage] = useState<string | null>(null);
+  const [frameClock, setFrameClock] = useState("—");
+  const [paused, setPaused] = useState(false);
+
+  const [markStartUtcMs, setMarkStartUtcMs] = useState<number | null>(null);
+  const [markEndUtcMs, setMarkEndUtcMs] = useState<number | null>(null);
+  const [clipJobId, setClipJobId] = useState<string | null>(null);
+  const [clipDownloadUrl, setClipDownloadUrl] = useState<string | null>(null);
+  const [clipMsg, setClipMsg] = useState<string | null>(null);
+  const [clipBusy, setClipBusy] = useState(false);
+
+  const maxClipSec =
+    liveUi.phase === "live" || liveUi.phase === "blocked"
+      ? liveUi.maxClipSec
+      : 120;
+
+  const timelineSpan =
+    RIVIERACAM_TIMELINE_END_MIN - RIVIERACAM_TIMELINE_START_MIN;
+  const timeValue = minutesToLabel(clampTimelineMin(selectedMin));
+  const today = civilDateInTimeZone(timeZone);
+  const status = statusAtMinute(coverage, clampTimelineMin(selectedMin));
+
+  const currentUtcMs = useCallback((): number => {
+    if (mode === "history" && histWindowStartMs != null) {
+      const t = histVideoRef.current?.currentTime ?? 0;
+      return histWindowStartMs + t * 1000;
+    }
+    if (mode === "live" && liveUi.phase === "live") {
+      const v = liveVideoRef.current;
+      const edgeUtc = liveUi.clipWindow?.latestUtc
+        ? Date.parse(liveUi.clipWindow.latestUtc)
+        : Date.now() - liveUi.latencyMs;
+      if (v && v.seekable && v.seekable.length > 0) {
+        try {
+          const edgeMedia = v.seekable.end(v.seekable.length - 1);
+          return edgeUtc - (edgeMedia - v.currentTime) * 1000;
+        } catch {
+          /* fall through */
+        }
+      }
+      return Date.now() - liveUi.latencyMs;
+    }
+    return Date.now();
+  }, [mode, histWindowStartMs, liveUi]);
+
+  // Live session
+  useEffect(() => {
+    if (!assignmentId || !camera?.offersLive) {
+      setLiveUi({
+        phase: "blocked",
+        message: "Esta cámara no ofrece directo",
+        maxClipSec: 120,
+      });
+      return;
+    }
+    let cancelled = false;
+    setLiveUi({ phase: "loading" });
+    void (async () => {
+      const live = await loadLiveSession(assignmentId);
+      if (cancelled) return;
+      if (live.status === "live") {
+        setLiveUi({
+          phase: "live",
+          hlsUrl: live.hlsUrl,
+          latencyMs: live.latencyMs,
+          maxClipSec: live.maxClipSec,
+          clipWindow: live.clipWindow || null,
+        });
+      } else {
+        setLiveUi({
+          phase: "blocked",
+          message: live.message,
+          maxClipSec: live.maxClipSec,
+        });
+      }
+    })();
+    const iv = window.setInterval(() => {
+      void loadLiveSession(assignmentId).then((live) => {
+        if (cancelled) return;
+        if (live.status === "live") {
+          setLiveUi({
+            phase: "live",
+            hlsUrl: live.hlsUrl,
+            latencyMs: live.latencyMs,
+            maxClipSec: live.maxClipSec,
+            clipWindow: live.clipWindow || null,
+          });
+        }
+      });
+    }, 45000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(iv);
+    };
+  }, [assignmentId, camera?.offersLive]);
+
+  // Coverage for selected date
+  useEffect(() => {
+    if (!assignmentId || !camera?.offersDvr) {
+      setCoverage([]);
+      setCoverageStatus("pending");
+      return;
+    }
+    let cancelled = false;
+    void loadCoverageDetail(court.id, assignmentId, selectedDate).then(
+      (detail) => {
+        if (cancelled) return;
+        setCoverage(detail.segments || []);
+        setCoverageStatus(detail.status || "ready");
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [assignmentId, selectedDate, camera?.offersDvr, court.id]);
+
+  // Frame clock ticker
+  useEffect(() => {
+    const tick = () => setFrameClock(formatFrameClock(currentUtcMs(), timeZone));
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [currentUtcMs, timeZone]);
+
+  // Clip job poll
+  useEffect(() => {
+    if (!clipJobId || clipDownloadUrl) return;
+    let cancelled = false;
+    const poll = async () => {
+      const st = await fetchClipJob(clipJobId);
+      if (cancelled) return;
+      if (st.status === "ready" && st.downloadUrl) {
+        setClipDownloadUrl(st.downloadUrl);
+        setClipBusy(false);
+        setClipMsg("Jugada lista para descargar");
+        return;
+      }
+      if (st.status === "failed" || st.status === "expired" || st.status === "error") {
+        setClipBusy(false);
+        setClipMsg(st.message || "No se pudo exportar la jugada");
+        return;
+      }
+      window.setTimeout(() => void poll(), 2500);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+    };
+  }, [clipJobId, clipDownloadUrl]);
+
+  const goLive = () => {
+    scrubGenRef.current += 1;
+    if (prepPollRef.current != null) {
+      window.clearTimeout(prepPollRef.current);
+      prepPollRef.current = null;
+    }
+    setMode("live");
+    setHistUrl(null);
+    setHistWindowStartMs(null);
+    setPrepMessage(null);
+    setPaused(false);
+  };
+
+  const loadHistoryAt = useCallback(
+    async (date: string, minutes: number) => {
+      if (!assignmentId || !camera?.offersDvr) {
+        setPrepMessage("Grabaciones no disponibles en esta cámara");
+        return;
+      }
+      const gen = ++scrubGenRef.current;
+      const atIso = civilDateAndMinutesToUtcIso(
+        date,
+        clampTimelineMin(minutes),
+        timeZone
+      );
+
+      // Prefer local HLS archive window when covering this instant.
+      if (
+        liveUi.phase === "live" &&
+        liveUi.clipWindow?.earliestUtc &&
+        liveUi.clipWindow?.latestUtc
+      ) {
+        const earliest = Date.parse(liveUi.clipWindow.earliestUtc);
+        const latest = Date.parse(liveUi.clipWindow.latestUtc);
+        const at = Date.parse(atIso);
+        if (
+          Number.isFinite(earliest) &&
+          Number.isFinite(latest) &&
+          at >= earliest &&
+          at <= latest + 2000
+        ) {
+          setMode("live");
+          setHistUrl(null);
+          setPrepMessage(null);
+          const v = liveVideoRef.current;
+          if (v && v.seekable.length > 0) {
+            try {
+              const edge = v.seekable.end(v.seekable.length - 1);
+              const edgeUtc = latest;
+              const targetMedia = edge - (edgeUtc - at) / 1000;
+              v.currentTime = Math.max(0, Math.min(edge, targetMedia));
+              void v.play();
+            } catch {
+              /* ignore */
+            }
+          }
+          return;
+        }
+      }
+
+      setMode("history");
+      setPrepMessage("Cargando tramo…");
+      setHistUrl(null);
+
+      const attempt = async (tries: number) => {
+        if (scrubGenRef.current !== gen) return;
+        const result = await requestPlaybackAt(assignmentId, atIso);
+        if (scrubGenRef.current !== gen) return;
+        if (result.status === "ready") {
+          setHistUrl(result.playbackUrl);
+          setHistWindowStartMs(
+            result.windowStartAt
+              ? Date.parse(result.windowStartAt)
+              : Date.parse(atIso)
+          );
+          setPrepMessage(null);
+          setPaused(false);
+          return;
+        }
+        if (
+          (result.status === "searching" || result.status === "preparing") &&
+          tries < 40
+        ) {
+          setPrepMessage(result.message || "Preparando tramo…");
+          setCoverageStatus(result.status);
+          prepPollRef.current = window.setTimeout(() => {
+            void attempt(tries + 1);
+          }, 3000);
+          return;
+        }
+        setPrepMessage(result.message || "Sin grabación en este horario");
+        setCoverageStatus(
+          result.status === "connector_offline" ? "connector_offline" : "gap"
+        );
+      };
+      void attempt(0);
+    },
+    [assignmentId, camera?.offersDvr, timeZone, liveUi]
+  );
+
+  // Prefetch next 90s near end of history window
+  useEffect(() => {
+    if (mode !== "history" || !histUrl || !assignmentId) return;
+    const v = histVideoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      if (!Number.isFinite(v.duration) || v.duration < 10) return;
+      if (v.currentTime < v.duration - 12) return;
+      const gen = ++prefetchGenRef.current;
+      const nextAt =
+        (histWindowStartMs ?? Date.now()) + Math.floor(v.duration * 1000) - 2000;
+      void requestPlaybackAt(assignmentId, new Date(nextAt).toISOString()).then(
+        (r) => {
+          if (gen !== prefetchGenRef.current) return;
+          if (r.status === "ready" && r.playbackUrl) {
+            // Store only; chain on ended
+            (v as HTMLVideoElement & { __nextUrl?: string; __nextStart?: number }).__nextUrl =
+              r.playbackUrl;
+            (v as HTMLVideoElement & { __nextStart?: number }).__nextStart =
+              r.windowStartAt ? Date.parse(r.windowStartAt) : nextAt;
+          }
+        }
+      );
+    };
+    const onEnded = () => {
+      const next = (v as HTMLVideoElement & { __nextUrl?: string; __nextStart?: number })
+        .__nextUrl;
+      const nextStart = (v as HTMLVideoElement & { __nextStart?: number }).__nextStart;
+      if (next) {
+        setHistUrl(next);
+        setHistWindowStartMs(nextStart ?? null);
+        (v as HTMLVideoElement & { __nextUrl?: string }).__nextUrl = undefined;
+      }
+    };
+    v.addEventListener("timeupdate", onTime);
+    v.addEventListener("ended", onEnded);
+    return () => {
+      v.removeEventListener("timeupdate", onTime);
+      v.removeEventListener("ended", onEnded);
+    };
+  }, [mode, histUrl, assignmentId, histWindowStartMs]);
+
+  useEffect(() => {
+    if (mode !== "history" || !histUrl) return;
+    const v = histVideoRef.current;
+    if (!v) return;
+    v.src = histUrl;
+    void v.play().catch(() => setPaused(true));
+  }, [mode, histUrl]);
+
+  const seekBy = (delta: number) => {
+    if (mode === "history") {
+      const v = histVideoRef.current;
+      if (!v) return;
+      v.currentTime = Math.max(0, v.currentTime + delta);
+      return;
+    }
+    const v = liveVideoRef.current;
+    if (!v) return;
+    try {
+      const min = v.seekable.length ? v.seekable.start(0) : 0;
+      const max = v.seekable.length
+        ? v.seekable.end(v.seekable.length - 1)
+        : v.currentTime;
+      v.currentTime = Math.min(max, Math.max(min, v.currentTime + delta));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const togglePlay = () => {
+    const v =
+      mode === "history" ? histVideoRef.current : liveVideoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      void v.play();
+      setPaused(false);
+    } else {
+      v.pause();
+      setPaused(true);
+    }
+  };
+
+  const requestFullscreen = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen();
+    }
+  };
+
+  const onTimelinePointer = (
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const minutes = Math.round(
+      RIVIERACAM_TIMELINE_START_MIN + ratio * timelineSpan
+    );
+    const clamped = clampTimelineMin(minutes);
+    onMinutesChange(clamped);
+    void loadHistoryAt(selectedDate, clamped);
+  };
+
+  const markStart = () => {
+    const utc = currentUtcMs();
+    setMarkStartUtcMs(utc);
+    setMarkEndUtcMs(null);
+    setClipDownloadUrl(null);
+    setClipJobId(null);
+    setClipMsg(null);
+  };
+
+  const markEnd = () => {
+    const utc = currentUtcMs();
+    if (markStartUtcMs == null) {
+      setClipMsg("Marca primero el inicio");
+      return;
+    }
+    if (utc <= markStartUtcMs + 2000) {
+      setClipMsg("El fin debe ser al menos 2 s después del inicio");
+      return;
+    }
+    if ((utc - markStartUtcMs) / 1000 > maxClipSec) {
+      setClipMsg(`Máximo ${maxClipSec} s por jugada`);
+      return;
+    }
+    setMarkEndUtcMs(utc);
+    setClipMsg(null);
+  };
+
+  const downloadClip = async () => {
+    if (!assignmentId || markStartUtcMs == null || markEndUtcMs == null) return;
+    setClipBusy(true);
+    setClipMsg("Exportando jugada…");
+    setClipDownloadUrl(null);
+    const origin = mode === "live" ? "live_mark" : "history_mark";
+    const res = await createPlayerClip({
+      assignmentId,
+      startAt: new Date(markStartUtcMs).toISOString(),
+      endAt: new Date(markEndUtcMs).toISOString(),
+      origin,
+    });
+    if (res.jobId) setClipJobId(res.jobId);
+    if (res.status === "ready" && res.downloadUrl) {
+      setClipDownloadUrl(res.downloadUrl);
+      setClipBusy(false);
+      setClipMsg("Jugada lista para descargar");
+      return;
+    }
+    if (res.status === "failed" || res.status === "error") {
+      setClipBusy(false);
+      setClipMsg(res.message || "No se pudo exportar");
+    }
+  };
+
+  const markDurationSec =
+    markStartUtcMs != null && markEndUtcMs != null
+      ? Math.max(0, (markEndUtcMs - markStartUtcMs) / 1000)
+      : null;
+
+  const cams = court.cameras || [];
+
+  return (
+    <section className="rcam-player rcam-player--court" aria-label="Cancha">
+      <button type="button" className="rcam-back" onClick={onBack}>
+        ← Volver a canchas
+      </button>
+      <p className="rcam-find__meta">
+        <span>{club.name}</span>
+        <span aria-hidden="true"> · </span>
+        <strong>{court.name}</strong>
+        {camera ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>{camera.angleLabel || camera.name}</span>
+          </>
+        ) : null}
+      </p>
+
+      {cams.length > 1 && onAngleChange ? (
+        <div className="rcam-angle-row" role="group" aria-label="Ángulo">
+          {cams.map((c) =>
+            c.assignmentId ? (
+              <button
+                key={c.assignmentId}
+                type="button"
+                className={`rcam-chip${
+                  c.assignmentId === assignmentId ? " is-active" : ""
+                }`}
+                onClick={() => onAngleChange(c.assignmentId as string)}
+              >
+                {c.angleLabel || c.name}
+              </button>
+            ) : null
+          )}
+        </div>
+      ) : null}
+
+      <div className="rcam-player__stage" ref={stageRef}>
+        {mode === "live" && liveUi.phase === "live" ? (
+          <RivieraCamLivePlayer
+            ref={liveVideoRef}
+            hlsUrl={liveUi.hlsUrl}
+            onReceivingChange={setLiveReceiving}
+          />
+        ) : null}
+        {mode === "live" && liveUi.phase === "loading" ? (
+          <div className="rcam-player__frame">
+            <p className="rcam-player__pending-title">Conectando directo…</p>
+          </div>
+        ) : null}
+        {mode === "live" && liveUi.phase === "blocked" ? (
+          <div className="rcam-player__frame">
+            <p className="rcam-player__pending-title">Directo no disponible</p>
+            <p className="rcam-player__pending-copy">{liveUi.message}</p>
+            <p className="rcam-player__pending-copy">
+              Puedes usar la línea de tiempo si hay grabación.
+            </p>
+          </div>
+        ) : null}
+        {mode === "history" ? (
+          <div className="rcam-player__frame rcam-player__frame--video">
+            {histUrl ? (
+              <video
+                ref={histVideoRef}
+                className="rcam-player__video"
+                playsInline
+                preload="auto"
+                controls={false}
+              />
+            ) : (
+              <p className="rcam-player__pending-title" role="status">
+                {prepMessage || "Cargando tramo…"}
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      <p className="rcam-frame-clock" aria-live="polite">
+        {frameClock}
+        {mode === "live" && liveReceiving ? (
+          <span className="rcam-frame-clock__live"> · En vivo</span>
+        ) : null}
+        {mode === "history" ? (
+          <span className="rcam-frame-clock__hist"> · Grabación</span>
+        ) : null}
+      </p>
+
+      <div className="rcam-player__controls" aria-label="Controles">
+        <button type="button" className="rcam-ctrl" onClick={() => seekBy(-10)}>
+          −10 s
+        </button>
+        <button
+          type="button"
+          className="rcam-ctrl rcam-ctrl--main"
+          onClick={togglePlay}
+        >
+          {paused ? "Reproducir" : "Pausar"}
+        </button>
+        <button type="button" className="rcam-ctrl" onClick={() => seekBy(10)}>
+          +10 s
+        </button>
+        <button type="button" className="rcam-ctrl" onClick={goLive}>
+          En vivo
+        </button>
+        <button type="button" className="rcam-ctrl" onClick={requestFullscreen}>
+          Pantalla completa
+        </button>
+      </div>
+
+      <div className="rcam-timeblock">
+        <div className="rcam-timeblock__head">
+          <div className="rcam-date-chips" role="group" aria-label="Fecha">
+            <button
+              type="button"
+              className={`rcam-chip${selectedDate === today ? " is-active" : ""}`}
+              onClick={() => onDateChange(today)}
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
+              className={`rcam-chip${
+                selectedDate === shiftCivilDate(today, -1) ? " is-active" : ""
+              }`}
+              onClick={() => onDateChange(shiftCivilDate(today, -1))}
+            >
+              Ayer
+            </button>
+            <label className="rcam-chip rcam-chip--file">
+              Otra fecha
+              <input
+                className="rcam-date-hidden"
+                type="date"
+                value={selectedDate}
+                max={today}
+                onChange={(e) => {
+                  if (e.target.value) onDateChange(e.target.value);
+                }}
+              />
+            </label>
+          </div>
+          <label className="rcam-goto">
+            Hora
+            <input
+              type="time"
+              value={timeValue}
+              min="07:00"
+              max="22:59"
+              onChange={(e) => {
+                const mins = labelToMinutes(e.target.value);
+                if (mins == null) return;
+                onMinutesChange(mins);
+                void loadHistoryAt(selectedDate, mins);
+              }}
+            />
+          </label>
+        </div>
+        <p className="rcam-status-line">
+          {formatLongCivilDate(selectedDate)} ·{" "}
+          {status.kind === "recorded"
+            ? "Tramo grabado"
+            : status.kind === "gap"
+              ? "Sin grabación"
+              : coverageStatus === "connector_offline"
+                ? "Puente del club desconectado"
+                : "Inventario en curso"}
+        </p>
+        <div
+          className="rcam-timeline"
+          role="slider"
+          aria-valuemin={RIVIERACAM_TIMELINE_START_MIN}
+          aria-valuemax={RIVIERACAM_TIMELINE_END_MIN}
+          aria-valuenow={clampTimelineMin(selectedMin)}
+          aria-label="Línea de tiempo"
+          tabIndex={0}
+          onPointerDown={onTimelinePointer}
+        >
+          <div className="rcam-timeline__track">
+            {coverage.map((seg) => {
+              const left =
+                ((seg.startMin - RIVIERACAM_TIMELINE_START_MIN) /
+                  timelineSpan) *
+                100;
+              const width =
+                ((seg.endMin - seg.startMin) / timelineSpan) * 100;
+              return (
+                <span
+                  key={`${seg.startMin}-${seg.endMin}-${seg.kind}`}
+                  className={`rcam-timeline__seg rcam-timeline__seg--${seg.kind}`}
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                />
+              );
+            })}
+            <span
+              className="rcam-timeline__needle"
+              style={{
+                left: `${
+                  ((clampTimelineMin(selectedMin) -
+                    RIVIERACAM_TIMELINE_START_MIN) /
+                    timelineSpan) *
+                  100
+                }%`,
+              }}
+            />
+          </div>
+          <div className="rcam-timeline__hours" aria-hidden="true">
+            <span>07:00</span>
+            <span>15:00</span>
+            <span>23:00</span>
+          </div>
+        </div>
+        <ul className="rcam-legend">
+          <li>
+            <span className="rcam-legend__swatch rcam-legend__swatch--recorded" />
+            Grabado
+          </li>
+          <li>
+            <span className="rcam-legend__swatch rcam-legend__swatch--gap" />
+            Hueco
+          </li>
+        </ul>
+        {prepMessage && mode === "history" && !histUrl ? (
+          <p className="rcam-cta__msg" role="status">
+            {prepMessage}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="rcam-clip-panel">
+        <div className="rcam-live-actions">
+          <button type="button" className="rcam__btn rcam__btn--ghost" onClick={markStart}>
+            Marcar inicio
+          </button>
+          <button type="button" className="rcam__btn rcam__btn--ghost" onClick={markEnd}>
+            Marcar fin
+          </button>
+        </div>
+        {markStartUtcMs != null ? (
+          <p className="rcam-status-line">
+            Inicio: {formatFrameClock(markStartUtcMs, timeZone)}
+            {markEndUtcMs != null ? (
+              <>
+                {" → "}
+                Fin: {formatFrameClock(markEndUtcMs, timeZone)}
+                {markDurationSec != null
+                  ? ` · ${markDurationSec.toFixed(0)} s`
+                  : ""}
+              </>
+            ) : (
+              " · elige el fin"
+            )}
+          </p>
+        ) : (
+          <p className="rcam-status-line">
+            Marca inicio y fin sobre el video que estás viendo para descargar
+            la jugada.
+          </p>
+        )}
+        {clipMsg ? (
+          <p className="rcam-cta__msg" role="status">
+            {clipMsg}
+          </p>
+        ) : null}
+        <div className="rcam-live-actions">
+          <button
+            type="button"
+            className="rcam__btn rcam__btn--primary"
+            disabled={
+              clipBusy || markStartUtcMs == null || markEndUtcMs == null
+            }
+            onClick={() => void downloadClip()}
+          >
+            Descargar jugada
+          </button>
+          {clipDownloadUrl ? (
+            <a
+              className="rcam__btn rcam__btn--primary"
+              href={clipDownloadUrl}
+              download="rivieracam-jugada.mp4"
+            >
+              Guardar MP4
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default RivieraCamCourtPlayer;

@@ -23,6 +23,7 @@ import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
 import { getLiveState } from "./livePush";
 import { extractClip } from "./reolinkExtract";
 import { runCmd } from "./runCmd";
+import { refreshVodCoverage } from "./vodCoverage";
 
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
   const body = fs.readFileSync(filePath);
@@ -91,6 +92,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     !cfMode && rawPublic
       ? buildHlsPublicOrigin(rawPublic, getOrCreateHlsOriginKey())
       : null;
+  const vodCoverage = await refreshVodCoverage(cfg, {
+    timeZone: "America/Mexico_City",
+  });
   await heartbeat(cfg, {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
@@ -108,6 +112,16 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     hlsPublicBase: hlsPublic,
     liveError: live.error,
     hlsWindow: cfMode ? null : getArchiveWindow(),
+    vodCoverage: vodCoverage
+      ? {
+          date: vodCoverage.date,
+          alias: vodCoverage.alias,
+          channel: vodCoverage.channel,
+          fetchedAt: new Date(vodCoverage.fetchedAt).toISOString(),
+          fileCount: vodCoverage.fileCount,
+          segments: vodCoverage.segments,
+        }
+      : null,
   });
 
   const jobs = await listJobs(cfg);
@@ -158,6 +172,8 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
       }
 
       if (!clipPath) {
+        const origin = String(job.origin || "dvr");
+        const scrub = origin === "scrub_play";
         const extracted = await extractClip({
           reolinkCli: cfg.reolinkCliPath,
           ffmpegPath: cfg.ffmpegPath,
@@ -167,6 +183,8 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           fromLocal: job.localFrom,
           toLocal: job.localTo,
           outPath,
+          stream: scrub ? "sub" : "main",
+          allowStreamFallback: !scrub,
         });
         if (!extracted.ok || !extracted.clipPath) {
           unpinArchive(job.id);

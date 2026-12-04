@@ -1,24 +1,18 @@
 /**
  * GET /api/rivieracam/coverage?assignmentId=&date=YYYY-MM-DD
- * Cobertura del día civil (TZ del club) + encola jobs para ventanas pedidas.
+ * Cobertura del día civil (TZ del club) desde meta.vodCoverage del conector.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
+const { parseSourceRef } = require("./_lib/connectorAuth");
 const {
-  clipDedupeKey,
-  civilLocalToUtcGuess,
-  utcToDeviceLocal,
-} = require("./_lib/connectorAuth");
+  DAY_START_MIN,
+  DAY_END_MIN,
+} = require("./_lib/scheduleWindow");
 const { safeLogError } = require("./_lib/safeLog");
 
-const DAY_START = "07:00:00";
-const DAY_END = "23:00:00";
-
-function minutesFromLabel(hhmmss) {
-  const [h, m] = String(hhmmss).split(":").map(Number);
-  return h * 60 + m;
-}
+const COVERAGE_FRESH_MS = 6 * 60 * 1000;
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -72,26 +66,8 @@ module.exports = async function handler(req, res) {
     }
 
     const cam = asg.rivieracam_cameras || {};
-    const court = asg.rivieracam_courts || {};
-    const timeZone = court.time_zone || "America/Mexico_City";
     const sourceKind = cam.source_kind || "pending_connector";
-
-    // Connector online?
-    let connectorOnline = false;
-    if (sourceKind === "club_connector") {
-      const { data: cons } = await admin
-        .from("rivieracam_connectors")
-        .select("last_seen_at, revoked_at")
-        .eq("club_id", asg.club_id)
-        .is("revoked_at", null);
-      const cutoff = Date.now() - 2 * 60 * 1000;
-      connectorOnline = (cons || []).some(
-        (c) => c.last_seen_at && Date.parse(c.last_seen_at) >= cutoff
-      );
-    }
-
-    const dayStartUtc = civilLocalToUtcGuess(`${date}T${DAY_START}`, timeZone);
-    const dayEndUtc = civilLocalToUtcGuess(`${date}T${DAY_END}`, timeZone);
+    const parsed = parseSourceRef(cam.source_ref);
 
     if (sourceKind === "https_playback" && cam.offers_dvr) {
       json(res, 200, {
@@ -100,8 +76,8 @@ module.exports = async function handler(req, res) {
         connectorOnline: true,
         segments: [
           {
-            startMin: minutesFromLabel(DAY_START),
-            endMin: minutesFromLabel(DAY_END),
+            startMin: DAY_START_MIN,
+            endMin: DAY_END_MIN,
             kind: "recorded",
           },
         ],
@@ -116,14 +92,25 @@ module.exports = async function handler(req, res) {
         connectorOnline: false,
         segments: [
           {
-            startMin: minutesFromLabel(DAY_START),
-            endMin: minutesFromLabel(DAY_END),
+            startMin: DAY_START_MIN,
+            endMin: DAY_END_MIN,
             kind: "pending",
           },
         ],
       });
       return;
     }
+
+    const { data: cons } = await admin
+      .from("rivieracam_connectors")
+      .select("last_seen_at, revoked_at, meta")
+      .eq("club_id", asg.club_id)
+      .is("revoked_at", null);
+    const cutoff = Date.now() - 2 * 60 * 1000;
+    const onlineCons = (cons || []).filter(
+      (c) => c.last_seen_at && Date.parse(c.last_seen_at) >= cutoff
+    );
+    const connectorOnline = onlineCons.length > 0;
 
     if (!connectorOnline) {
       json(res, 200, {
@@ -132,8 +119,8 @@ module.exports = async function handler(req, res) {
         connectorOnline: false,
         segments: [
           {
-            startMin: minutesFromLabel(DAY_START),
-            endMin: minutesFromLabel(DAY_END),
+            startMin: DAY_START_MIN,
+            endMin: DAY_END_MIN,
             kind: "pending",
           },
         ],
@@ -141,87 +128,94 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    // Ready clips overlapping the civil day.
-    const { data: jobs } = await admin
-      .from("rivieracam_clip_jobs")
-      .select("id, start_at, end_at, status")
-      .eq("assignment_id", assignmentId)
-      .lt("start_at", dayEndUtc)
-      .gt("end_at", dayStartUtc)
-      .in("status", ["ready", "queued", "claimed", "uploading"]);
+    // Prefer coverage matching alias|channel|date from heartbeat meta.
+    let coverage = null;
+    for (const c of onlineCons) {
+      const vc = c.meta && c.meta.vodCoverage;
+      if (!vc || typeof vc !== "object") continue;
+      if (String(vc.date || "") !== date) continue;
+      if (
+        parsed.alias &&
+        vc.alias &&
+        String(vc.alias) !== String(parsed.alias)
+      ) {
+        continue;
+      }
+      if (
+        parsed.alias &&
+        Number.isFinite(Number(parsed.channel)) &&
+        vc.channel != null &&
+        Number(vc.channel) !== Number(parsed.channel)
+      ) {
+        continue;
+      }
+      const fetched = Date.parse(vc.fetchedAt || "");
+      if (!Number.isFinite(fetched) || Date.now() - fetched > COVERAGE_FRESH_MS) {
+        continue;
+      }
+      if (Array.isArray(vc.segments) && vc.segments.length) {
+        coverage = vc;
+        break;
+      }
+    }
 
-    const ready = (jobs || []).filter((j) => j.status === "ready");
-    const preparing = (jobs || []).filter((j) =>
-      ["queued", "claimed", "uploading"].includes(j.status)
-    );
+    // Same date but stale / any channel match as soft fallback.
+    if (!coverage) {
+      for (const c of onlineCons) {
+        const vc = c.meta && c.meta.vodCoverage;
+        if (!vc || typeof vc !== "object") continue;
+        if (String(vc.date || "") !== date) continue;
+        if (Array.isArray(vc.segments) && vc.segments.length) {
+          coverage = vc;
+          break;
+        }
+      }
+    }
 
-    if (ready.length === 0 && preparing.length === 0) {
+    if (!coverage) {
       json(res, 200, {
         ok: true,
         status: "searching",
         connectorOnline: true,
         segments: [
           {
-            startMin: minutesFromLabel(DAY_START),
-            endMin: minutesFromLabel(DAY_END),
+            startMin: DAY_START_MIN,
+            endMin: DAY_END_MIN,
             kind: "pending",
           },
         ],
-        hint: "Selecciona una hora y pulsa Ver grabación para solicitar el clip",
+        hint: "El puente está inventariando grabaciones del NVR…",
       });
       return;
     }
 
-    const segments = [];
-    for (const j of ready) {
-      const localStart = utcToDeviceLocal(j.start_at, timeZone);
-      const localEnd = utcToDeviceLocal(j.end_at, timeZone);
-      if (!localStart || !localEnd) continue;
-      const startMin = minutesFromLabel(localStart.slice(11, 19));
-      const endMin = minutesFromLabel(localEnd.slice(11, 19));
-      if (endMin > startMin) {
-        segments.push({
-          startMin,
-          endMin,
-          kind: "recorded",
-          jobId: j.id,
-        });
-      }
-    }
-    segments.sort((a, b) => a.startMin - b.startMin);
-
-    // Fill gaps as gap kind between timeline bounds.
-    const filled = [];
-    let cursor = minutesFromLabel(DAY_START);
-    const endBound = minutesFromLabel(DAY_END);
-    for (const seg of segments) {
-      if (seg.startMin > cursor) {
-        filled.push({ startMin: cursor, endMin: seg.startMin, kind: "gap" });
-      }
-      filled.push(seg);
-      cursor = Math.max(cursor, seg.endMin);
-    }
-    if (cursor < endBound) {
-      filled.push({
-        startMin: cursor,
-        endMin: endBound,
-        kind: preparing.length ? "pending" : "gap",
-      });
-    }
+    const segments = coverage.segments
+      .map((s) => ({
+        startMin: Number(s.startMin),
+        endMin: Number(s.endMin),
+        kind: s.kind === "gap" ? "gap" : "recorded",
+      }))
+      .filter(
+        (s) =>
+          Number.isFinite(s.startMin) &&
+          Number.isFinite(s.endMin) &&
+          s.endMin > s.startMin
+      );
 
     json(res, 200, {
       ok: true,
-      status: preparing.length ? "preparing" : "ready",
+      status: segments.some((s) => s.kind === "recorded") ? "ready" : "gap",
       connectorOnline: true,
-      segments: filled.length
-        ? filled
+      segments: segments.length
+        ? segments
         : [
             {
-              startMin: minutesFromLabel(DAY_START),
-              endMin: minutesFromLabel(DAY_END),
-              kind: "pending",
+              startMin: DAY_START_MIN,
+              endMin: DAY_END_MIN,
+              kind: "gap",
             },
           ],
+      coverageFetchedAt: coverage.fetchedAt || null,
     });
   } catch (err) {
     safeLogError("coverage", err);

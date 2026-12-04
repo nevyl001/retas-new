@@ -6,7 +6,18 @@ const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json, readJsonBody } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
 const { clipDedupeKey } = require("./_lib/connectorAuth");
+const {
+  rangeWithinAuthorizedHours,
+} = require("./_lib/scheduleWindow");
 const { safeLogError } = require("./_lib/safeLog");
+
+const ALLOWED_ORIGINS = [
+  "dvr",
+  "live_mark",
+  "admin_test",
+  "scrub_play",
+  "history_mark",
+];
 
 const CLIP_MAX_SEC_DEFAULT = Number(
   process.env.RIVIERACAM_CLIP_MAX_SEC || 120
@@ -17,7 +28,7 @@ async function loadPublishedAssignment(admin, assignmentId) {
   const { data: asg } = await admin
     .from("rivieracam_camera_assignments")
     .select(
-      "id, club_id, court_id, camera_id, published, valid_to, rivieracam_cameras(offers_dvr, offers_live)"
+      "id, club_id, court_id, camera_id, published, valid_to, rivieracam_cameras(offers_dvr, offers_live), rivieracam_courts(time_zone)"
     )
     .eq("id", assignmentId)
     .maybeSingle();
@@ -150,6 +161,16 @@ module.exports = async function handler(req, res) {
       json(res, 404, { ok: false, error: "not_published" });
       return;
     }
+    const timeZone =
+      asg.rivieracam_courts?.time_zone || "America/Mexico_City";
+    if (!rangeWithinAuthorizedHours(startAt, endAt, timeZone)) {
+      json(res, 400, {
+        ok: false,
+        error: "outside_authorized_hours",
+        message: "El intervalo debe estar entre 07:00 y 23:00",
+      });
+      return;
+    }
     const maxSec = await maxClipSecForClub(admin, asg.club_id);
     const durSec = (endMs - startMs) / 1000;
     if (durSec > maxSec) {
@@ -166,6 +187,10 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const safeOrigin = ALLOWED_ORIGINS.includes(origin)
+      ? origin
+      : "history_mark";
+
     const dedupeKey = clipDedupeKey(assignmentId, startAt, endAt);
     const { data: job, error } = await admin
       .from("rivieracam_clip_jobs")
@@ -179,9 +204,7 @@ module.exports = async function handler(req, res) {
           start_at: startAt,
           end_at: endAt,
           status: "queued",
-          origin: ["dvr", "live_mark", "admin_test"].includes(origin)
-            ? origin
-            : "live_mark",
+          origin: safeOrigin,
           expires_at: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
           updated_at: new Date().toISOString(),
           error_code: null,

@@ -152,12 +152,11 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     });
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
-      expect(mockLoadCoverageDetail).toHaveBeenCalledWith(
-        "court-hack-1",
-        null,
-        expect.any(String)
-      );
+      expect(
+        screen.getByText(/grabaciones de esta cancha estarán disponibles/i)
+      ).toBeInTheDocument();
     });
+    expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
 
     // Volver a canchas → Cambiar club → entrar a Padelito Warehouse → abrir su Cancha 1
     fireEvent.click(screen.getByRole("button", { name: "← Volver a canchas" }));
@@ -174,11 +173,9 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     });
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
-      expect(mockLoadCoverageDetail).toHaveBeenCalledWith(
-        "court-padelito-1",
-        null,
-        expect.any(String)
-      );
+      expect(
+        screen.getByText(/grabaciones de esta cancha estarán disponibles/i)
+      ).toBeInTheDocument();
     });
   });
 

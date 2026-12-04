@@ -1,7 +1,6 @@
 /**
  * GET /api/rivieracam/playback?assignmentId=&at=
- * Devuelve URL de reproducción autorizada para sesión Riviera Cam.
- * Para club_connector: encola job si falta y firma URL temporal si está ready.
+ * Ventana scrub ~90s (origin scrub_play) para buscar jugada sin exportar el partido.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
@@ -10,9 +9,12 @@ const {
   clipDedupeKey,
   utcToDeviceLocal,
 } = require("./_lib/connectorAuth");
+const {
+  isWithinAuthorizedHours,
+} = require("./_lib/scheduleWindow");
 const { safeLogError } = require("./_lib/safeLog");
 
-const CLIP_WINDOW_SEC = 60;
+const CLIP_WINDOW_SEC = 90;
 const SIGNED_URL_TTL_SEC = 300;
 
 function windowAround(atIso) {
@@ -22,7 +24,7 @@ function windowAround(atIso) {
   return { startAt: start.toISOString(), endAt: end.toISOString() };
 }
 
-async function enqueueJob(admin, row, startAt, endAt) {
+async function enqueueJob(admin, row, startAt, endAt, origin) {
   const dedupeKey = clipDedupeKey(row.assignmentId, startAt, endAt);
   const { data, error } = await admin
     .from("rivieracam_clip_jobs")
@@ -36,12 +38,15 @@ async function enqueueJob(admin, row, startAt, endAt) {
         start_at: startAt,
         end_at: endAt,
         status: "queued",
+        origin: origin || "scrub_play",
         expires_at: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
         updated_at: new Date().toISOString(),
+        error_code: null,
+        error_message: null,
       },
       { onConflict: "dedupe_key" }
     )
-    .select("id, status")
+    .select("id, status, start_at, end_at")
     .maybeSingle();
   if (error) throw error;
   return data;
@@ -95,6 +100,17 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const timeZone = data?.timeZone || "America/Mexico_City";
+    if (!isWithinAuthorizedHours(atIso, timeZone)) {
+      json(res, 404, {
+        ok: false,
+        error: "outside_authorized_hours",
+        status: "gap",
+        message: "Horario fuera de 07:00–23:00",
+      });
+      return;
+    }
+
     if (data?.ok === true && data.storagePath) {
       const { data: signed, error: signErr } = await admin.storage
         .from("rivieracam-clips")
@@ -104,6 +120,23 @@ module.exports = async function handler(req, res) {
         json(res, 503, { ok: false, error: "sign_failed" });
         return;
       }
+      // Prefer job window times if available.
+      let windowStartAt = null;
+      let windowEndAt = null;
+      const { data: clipRow } = await admin
+        .from("rivieracam_clips")
+        .select("job_id")
+        .eq("storage_path", data.storagePath)
+        .maybeSingle();
+      if (clipRow?.job_id) {
+        const { data: job } = await admin
+          .from("rivieracam_clip_jobs")
+          .select("start_at, end_at")
+          .eq("id", clipRow.job_id)
+          .maybeSingle();
+        windowStartAt = job?.start_at || null;
+        windowEndAt = job?.end_at || null;
+      }
       json(res, 200, {
         ok: true,
         playbackUrl: signed.signedUrl,
@@ -112,9 +145,12 @@ module.exports = async function handler(req, res) {
         courtName: data.courtName,
         offersLive: Boolean(data.offersLive),
         offersDvr: Boolean(data.offersDvr),
-        timeZone: data.timeZone,
+        timeZone,
         sourceKind: data.sourceKind || "club_connector",
         status: "ready",
+        windowStartAt,
+        windowEndAt,
+        windowSec: CLIP_WINDOW_SEC,
       });
       return;
     }
@@ -128,9 +164,10 @@ module.exports = async function handler(req, res) {
         courtName: data.courtName,
         offersLive: Boolean(data.offersLive),
         offersDvr: Boolean(data.offersDvr),
-        timeZone: data.timeZone,
+        timeZone,
         sourceKind: data.sourceKind || "https_playback",
         status: "ready",
+        windowSec: CLIP_WINDOW_SEC,
       });
       return;
     }
@@ -144,12 +181,12 @@ module.exports = async function handler(req, res) {
         status: "preparing",
         jobId: data.jobId,
         message: "Preparando video",
+        windowSec: CLIP_WINDOW_SEC,
       });
       return;
     }
 
     if (errCode === "needs_job" || errCode === "no_playable_video") {
-      // Check connector online for club_connector
       const clubId = data?.clubId;
       if (clubId) {
         const { data: cons } = await admin
@@ -183,16 +220,20 @@ module.exports = async function handler(req, res) {
             cameraId: data.cameraId,
           },
           startAt,
-          endAt
+          endAt,
+          "scrub_play"
         );
         json(res, 202, {
           ok: false,
           error: "searching",
           status: "searching",
           jobId: job?.id,
-          message: "Buscando grabación",
-          localFrom: utcToDeviceLocal(startAt, data.timeZone),
-          localTo: utcToDeviceLocal(endAt, data.timeZone),
+          message: "Cargando tramo para reproducir…",
+          localFrom: utcToDeviceLocal(startAt, timeZone),
+          localTo: utcToDeviceLocal(endAt, timeZone),
+          windowStartAt: startAt,
+          windowEndAt: endAt,
+          windowSec: CLIP_WINDOW_SEC,
         });
         return;
       } catch (e) {

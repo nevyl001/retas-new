@@ -134,7 +134,7 @@ async function handleJobs(admin, connector, res) {
   const { data: jobs, error } = await admin
     .from("rivieracam_clip_jobs")
     .select(
-      "id, assignment_id, club_id, court_id, camera_id, start_at, end_at, status"
+      "id, assignment_id, club_id, court_id, camera_id, start_at, end_at, status, origin"
     )
     .eq("club_id", connector.clubId)
     .in("status", ["queued", "uploading"])
@@ -172,6 +172,7 @@ async function handleJobs(admin, connector, res) {
       localTo: utcToDeviceLocal(j.end_at, tz),
       channel: parsed.channel,
       recorderAlias: parsed.alias,
+      origin: j.origin || "dvr",
     });
   }
   json(res, 200, { ok: true, jobs: out });

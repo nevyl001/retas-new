@@ -99,8 +99,8 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       })),
     });
     mockLoadCoverageDetail.mockResolvedValue({
-      status: "pending",
-      segments: [{ startMin: 420, endMin: 1380, kind: "pending" }],
+      status: "ready",
+      segments: [{ startMin: 420, endMin: 1380, kind: "recorded" }],
     });
     mockLoadLiveSession.mockResolvedValue({
       status: "offline",
@@ -206,8 +206,10 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       });
 
       const videoEl = screen.getByTestId("mock-live-video");
-      fireEvent.click(screen.getByRole("button", { name: "Grabar jugada" }));
-      expect(screen.getByRole("button", { name: "Terminar" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Marcar inicio" }));
+      expect(
+        screen.getByRole("button", { name: "Marcar fin" })
+      ).toBeInTheDocument();
 
       // Simula dos ciclos de reconexión en segundo plano (offline transitorio → live)
       await act(async () => {
@@ -217,9 +219,11 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
         jest.advanceTimersByTime(8200);
       });
 
-      // Mismo nodo de video montado, marca de grabación intacta y 0 clips creados
+      // Mismo nodo de video montado; marca de inicio intacta y 0 clips creados
       expect(screen.getByTestId("mock-live-video")).toBe(videoEl);
-      expect(screen.getByRole("button", { name: "Terminar" })).toBeInTheDocument();
+      expect(
+        screen.getByText(/Inicio:/i)
+      ).toBeInTheDocument();
       expect(mockCreatePlayerClip).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
