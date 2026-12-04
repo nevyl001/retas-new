@@ -365,59 +365,38 @@ module.exports = async function handler(req, res) {
         return;
       }
     } else {
-      // Túnel: si no responde, no fingir directo sano.
+      // Túnel del puente: el reproductor carga el origen HTTPS directo
+      // (path-secret). El proxy vía Vercel falla a menudo porque el egress
+      // serverless no alcanza trycloudflare/localhost.run aunque el móvil sí.
+      // La sesión/admin grant ya autorizó; no reexpone el NVR.
+      let probeOk = false;
+      let probeStatus = null;
       try {
         const probe = await fetch(`${origin}/index.m3u8`, {
           headers: { Accept: "*/*" },
           signal: AbortSignal.timeout(8000),
         });
-        if (!probe.ok) {
-          json(res, 200, {
-            ok: true,
-            status: "offline",
-            message:
-              probe.status === 404
-                ? "El puente aún no genera video HLS"
-                : "Fallo de entrega del directo (túnel/HLS). La cámara puede seguir grabando.",
-            reason: "delivery_failed",
-            latencyMs,
-            maxClipSec,
-            cameraName: cam.name,
-            courtName: court.name,
-          });
-          return;
-        }
-        const bodyText = await probe.text();
-        if (!/^\s*#EXTM3U/m.test(bodyText)) {
-          json(res, 200, {
-            ok: true,
-            status: "offline",
-            message:
-              "Fallo de entrega del directo (respuesta no HLS). La cámara puede seguir en línea en el NVR.",
-            reason: "delivery_failed",
-            latencyMs,
-            maxClipSec,
-            cameraName: cam.name,
-            courtName: court.name,
-          });
-          return;
+        probeStatus = probe.status;
+        if (probe.ok) {
+          const bodyText = await probe.text();
+          probeOk = /^\s*#EXTM3U/m.test(bodyText);
         }
       } catch {
-        json(res, 200, {
-          ok: true,
-          status: "offline",
-          message:
-            "Fallo de entrega del directo (túnel inalcanzable). La cámara no está necesariamente desconectada.",
-          reason: "delivery_failed",
-          latencyMs,
-          maxClipSec,
-          cameraName: cam.name,
-          courtName: court.name,
-        });
-        return;
+        probeStatus = "unreachable";
       }
-      hlsUrl = buildHlsProxyUrl(assignmentId, grant || undefined);
-      mediaMode = "local_tunnel_proxy";
+      // Sin heartbeat fresco ya salimos arriba. Si el probe desde Vercel falla,
+      // igual devolvemos la URL directa para que el navegador del jugador pruebe.
+      hlsUrl = `${origin}/index.m3u8`;
+      mediaMode = probeOk
+        ? "local_tunnel_direct"
+        : "local_tunnel_direct_unprobed";
+      if (!probeOk) {
+        // Señal interna para soporte; el cliente sigue recibiendo hlsUrl.
+        safeLogError("live_tunnel_probe", {
+          message: "tunnel_probe_failed_serving_direct",
+          probeStatus,
+        });
+      }
     }
 
     // Ventana de recorte reciente reportada por el puente (archivo HLS local).

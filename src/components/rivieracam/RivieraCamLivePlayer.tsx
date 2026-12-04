@@ -116,10 +116,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       video.load();
     };
 
-    // Proxy same-origin (túnel): cookies/grant. CF Stream firmado: origen distinto, sin credentials.
+    // Proxy same-origin (legado): cookies/grant. Túnel directo / CF firmado: otro origen, sin credentials.
     const sameOriginProxy =
       typeof window !== "undefined" &&
-      hlsUrl.startsWith(window.location.origin);
+      (hlsUrl.startsWith(window.location.origin) ||
+        hlsUrl.startsWith("/"));
 
     // Safari/iOS: HLS nativo. Chrome/Android: hls.js (video.src=m3u8 = pantalla negra).
     if (canUseNativeHls(video)) {
