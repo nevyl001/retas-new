@@ -25,6 +25,7 @@ import {
   resetProtectedPathToAppHome,
   PATH_SYNC_EVENT,
 } from "../lib/appRouting";
+import { shouldSilentSameUserAuthRefresh } from "./sessionAuthRefresh";
 
 interface UserProfile {
   id: string;
@@ -160,6 +161,32 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
         userIdRef.current = null;
         setLoading(false);
         debugLog("[branding] UserContext.applySession:skip-init-anonymous", {});
+        return;
+      }
+
+      // Mismo usuario (TOKEN_REFRESHED / restore al volver de pestaña): no
+      // desmontar UI. /rivieracam pone appliedBranding=null (madre) y antes
+      // eso forzaba beginBrandingTransition → BrandingTransitionGate null.
+      if (
+        nextSession?.user &&
+        shouldSilentSameUserAuthRefresh({
+          event,
+          previousUserId,
+          nextUserId,
+          reason,
+        })
+      ) {
+        if (!isMounted || generation !== applySessionGenerationRef.current) {
+          return;
+        }
+        setSession(nextSession);
+        setUser(nextSession.user);
+        userIdRef.current = nextUserId;
+        setLoading(false);
+        debugLog("[branding] UserContext.applySession:silent-same-user", {
+          event,
+          orgId: nextUserId,
+        });
         return;
       }
 
