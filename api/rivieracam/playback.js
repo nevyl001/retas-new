@@ -12,6 +12,10 @@ const {
   SIGNED_URL_TTL_SEC,
 } = require("./_lib/clipPolicy");
 const { isWithinAuthorizedHours } = require("./_lib/scheduleWindow");
+const {
+  civilDateInTimeZone,
+  validateCoverageDate,
+} = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
 
 const CLIP_WINDOW_SEC = 90;
@@ -238,10 +242,16 @@ module.exports = async function handler(req, res) {
     }
 
     const errCode = data?.error || "not_available";
-    if (
-      data?.ok !== true &&
-      !["preparing", "needs_job", "no_playable_video"].includes(errCode)
-    ) {
+    // outside_assignment_window: la RPC corta si p_at < valid_from. Para DVR
+    // publicado y activo seguimos con scrub si el día cae en la retención (el
+    // NVR puede tener grabación de antes de publicar la asignación).
+    const softErrors = [
+      "preparing",
+      "needs_job",
+      "no_playable_video",
+      "outside_assignment_window",
+    ];
+    if (data?.ok !== true && !softErrors.includes(errCode)) {
       if (errCode === "pending_connector") {
         json(res, 404, {
           ok: false,
@@ -287,6 +297,32 @@ module.exports = async function handler(req, res) {
         message: "Sin grabación en este horario",
       });
       return;
+    }
+
+    if (errCode === "outside_assignment_window") {
+      if (!meta.offersDvr || meta.sourceKind !== "club_connector") {
+        json(res, 404, {
+          ok: false,
+          error: "outside_assignment_window",
+          status: "gap",
+          message: "Sin grabación en este horario",
+        });
+        return;
+      }
+      const civil = civilDateInTimeZone(meta.timeZone, new Date(atIso));
+      const dateOk = validateCoverageDate(civil, meta.timeZone);
+      if (!dateOk.ok) {
+        json(res, 404, {
+          ok: false,
+          error: dateOk.error,
+          status: "gap",
+          message:
+            dateOk.error === "date_too_old"
+              ? "Esa fecha está fuera del periodo de retención"
+              : "Sin grabación en este horario",
+        });
+        return;
+      }
     }
 
     const scrubMatch = await findCurrentScrubJob(admin, assignmentId, atIso);
