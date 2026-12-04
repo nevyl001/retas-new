@@ -74,8 +74,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         video.setAttribute("muted", "");
         video.setAttribute("playsinline", "");
         await video.play();
-        // play() puede resolverse antes del primer fotograma; esperar 'playing'.
-        if (!cancelled && video.readyState >= 2) markPlaying();
+        // «En vivo» solo con evento playing (fotograma real), no con play() vacío.
       } catch {
         if (!cancelled) {
           setUi("needs_gesture");
@@ -117,9 +116,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       video.load();
     };
 
+    // Proxy same-origin (túnel): cookies/grant. CF Stream firmado: origen distinto, sin credentials.
+    const sameOriginProxy =
+      typeof window !== "undefined" &&
+      hlsUrl.startsWith(window.location.origin);
+
     // Safari/iOS: HLS nativo. Chrome/Android: hls.js (video.src=m3u8 = pantalla negra).
     if (canUseNativeHls(video)) {
-      video.crossOrigin = "use-credentials";
+      if (sameOriginProxy) video.crossOrigin = "use-credentials";
+      else video.removeAttribute("crossorigin");
       video.src = hlsUrl;
       void tryAutoplay();
     } else if (Hls.isSupported()) {
@@ -128,7 +133,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         lowLatencyMode: true,
         backBufferLength: 30,
         xhrSetup: (xhr) => {
-          xhr.withCredentials = true;
+          xhr.withCredentials = sameOriginProxy;
         },
       });
       hlsRef.current = hls;
@@ -162,19 +167,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   const handleGesturePlay = async () => {
     const video = videoRef.current;
     if (!video) return;
+    // No marcar «En vivo» aquí: solo el evento `playing` (fotograma real).
     try {
       video.muted = false;
       await video.play();
-      setUi("playing");
-      setMsg("");
-      onReceivingChange?.(true);
     } catch {
       try {
         video.muted = true;
         await video.play();
-        setUi("playing");
         setMsg("Reproduciendo en silencio — toca de nuevo para audio");
-        onReceivingChange?.(true);
       } catch {
         setUi("error");
         setMsg("No se pudo iniciar. Reintenta.");

@@ -46,8 +46,8 @@ async function handleHeartbeat(admin, connector, req, res) {
     return;
   }
 
-  // Propagate live presence ONLY to cameras tagged with this live_input_id
-  // (piloto: live_input_id = 'pilot_local_hls'). Nunca uses un URL global.
+  // Propagate live presence solo a cámaras de este puente (source_ref / live_input_id).
+  // Nunca uses un URL global RIVIERACAM_LIVE_HLS_URL.
   const liveState = String(meta.liveState || "");
   const liveInputId = meta.liveInputId
     ? String(meta.liveInputId)
@@ -64,16 +64,63 @@ async function handleHeartbeat(admin, connector, req, res) {
         Math.min(60000, meta.latencyEstimateMs)
       );
     }
-    // Origen HLS por cámara (túnel). Solo esta etiqueta.
-    if (meta.hlsPublicBase && String(meta.hlsPublicBase).startsWith("https://")) {
+    const liveMode = String(meta.liveMode || "");
+    const isCfUid =
+      liveMode === "cf_stream" &&
+      liveInputId &&
+      liveInputId !== "pilot_local_hls" &&
+      !/^https?:\/\//i.test(liveInputId);
+
+    // Cloudflare Stream: UID en live_input_id; limpia túnel viejo para que
+    // el jugador no siga pidiendo manifiestos a localhost.run.
+    if (isCfUid) {
+      patch.live_input_id = liveInputId;
+      patch.live_playback_id = null;
+    } else if (
+      meta.hlsPublicBase &&
+      String(meta.hlsPublicBase).startsWith("https://")
+    ) {
       patch.live_playback_id = String(meta.hlsPublicBase).replace(/\/$/, "");
       patch.live_input_id = liveInputId;
     }
-    await admin
-      .from("rivieracam_cameras")
-      .update(patch)
-      .eq("club_id", connector.clubId)
-      .eq("live_input_id", liveInputId);
+
+    const alias = String(meta.recorderAlias || "").trim();
+    const channel =
+      meta.liveChannel != null && meta.liveChannel !== ""
+        ? Number(meta.liveChannel)
+        : null;
+
+    if (isCfUid && alias && channel != null && !Number.isNaN(channel)) {
+      // Migrar piloto (pilot_local_hls / túnel) → UID CF por source_ref del canal.
+      const { data: cams } = await admin
+        .from("rivieracam_cameras")
+        .select("id, source_ref, live_input_id")
+        .eq("club_id", connector.clubId);
+      const ids = (cams || [])
+        .filter((c) => {
+          if (String(c.live_input_id || "") === liveInputId) return true;
+          const p = parseSourceRef(c.source_ref);
+          if (!p || p.alias !== alias || Number(p.channel) !== channel) {
+            return false;
+          }
+          const cur = String(c.live_input_id || "");
+          return (
+            cur === "pilot_local_hls" ||
+            cur === "" ||
+            /^https?:\/\//i.test(cur)
+          );
+        })
+        .map((c) => c.id);
+      if (ids.length) {
+        await admin.from("rivieracam_cameras").update(patch).in("id", ids);
+      }
+    } else {
+      await admin
+        .from("rivieracam_cameras")
+        .update(patch)
+        .eq("club_id", connector.clubId)
+        .eq("live_input_id", liveInputId);
+    }
   }
 
   json(res, 200, {

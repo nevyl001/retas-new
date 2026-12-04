@@ -335,16 +335,27 @@ export async function liveDoctor(
 ): Promise<{ ok: boolean; checks: Record<string, string> }> {
   const checks: Record<string, string> = {};
   const target = rtmpsTarget(cfg);
+  const liveUid = String(
+    cfg.cfStreamLiveInputId || process.env.CF_STREAM_LIVE_INPUT_ID || ""
+  ).trim();
   checks.mode_default = "local_hls";
-  checks.cf_stream = target ? "optional_configured" : "not_used_for_pilot";
+  checks.cf_rtmps = target ? "ok" : "missing_CF_STREAM_RTMPS_URL_or_KEY";
+  checks.cf_live_input_id = liveUid || "missing_CF_STREAM_LIVE_INPUT_ID";
+  checks.cf_ready_for_flag =
+    target && liveUid ? "yes_use_live:start_--cf" : "no_fill_CF_STREAM_*";
   checks.live_running = state.running ? "yes" : "no";
+  checks.live_mode = state.mode;
   checks.hls_dir = hlsDir();
   checks.hls_port = String(HLS_PORT);
-  checks.hls_public = state.hlsPublicBase || "none";
+  checks.hls_public =
+    state.mode === "cf_stream"
+      ? "ignored_in_cf_mode"
+      : state.hlsPublicBase || "none";
   checks.profile = state.profile;
   checks.alias = cfg.recorderAlias;
   checks.ffmpeg = cfg.ffmpegPath;
   const ff = fs.existsSync(cfg.ffmpegPath) || cfg.ffmpegPath === "ffmpeg";
   checks.ffmpeg_ok = ff ? "path_set" : "check_PATH";
-  return { ok: true, checks };
+  const ok = ff;
+  return { ok, checks };
 }

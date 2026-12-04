@@ -81,13 +81,16 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
   const live = getLiveState();
+  const cfMode = live.mode === "cf_stream";
   const rawPublic =
     live.hlsPublicBase ||
     String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim() ||
     null;
-  const hlsPublic = rawPublic
-    ? buildHlsPublicOrigin(rawPublic, getOrCreateHlsOriginKey())
-    : null;
+  // En modo CF no publicar base de túnel: el origen es Stream, no localhost.run.
+  const hlsPublic =
+    !cfMode && rawPublic
+      ? buildHlsPublicOrigin(rawPublic, getOrCreateHlsOriginKey())
+      : null;
   await heartbeat(cfg, {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
@@ -104,7 +107,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     liveMode: live.mode,
     hlsPublicBase: hlsPublic,
     liveError: live.error,
-    hlsWindow: getArchiveWindow(),
+    hlsWindow: cfMode ? null : getArchiveWindow(),
   });
 
   const jobs = await listJobs(cfg);

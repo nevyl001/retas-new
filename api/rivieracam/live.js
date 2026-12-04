@@ -11,8 +11,8 @@
  *   (?grant=) — el secreto del túnel nunca sale al cliente.
  *
  * IMPORTANTE: no usar RIVIERACAM_LIVE_HLS_URL global — afecta a todas las
- * cámaras. El origen va en rivieracam_cameras.live_playback_id (https base
- * del túnel) solo para la cámara piloto.
+ * cámaras. Con Cloudflare: live_input_id = UID → HLS firmado
+ * (requireSignedURLs). Túnel legado: live_playback_id = https base.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
@@ -22,6 +22,10 @@ const {
   mintAdminLiveGrant,
   verifyAdminLiveGrant,
 } = require("./_lib/crypto");
+const {
+  isCfLiveUid,
+  buildSignedCloudflareHlsUrl,
+} = require("./_lib/streamSignedUrl");
 
 const DEFAULT_LATENCY_MS = 6000;
 const CLIP_MAX_SEC_DEFAULT = Number(
@@ -32,20 +36,24 @@ function isHttpsUrl(s) {
   return /^https:\/\//i.test(String(s || "").trim());
 }
 
-function cameraHlsOrigin(cam) {
-  // Preferir URL https por cámara (túnel piloto).
-  const playback = String(cam.live_playback_id || "").trim();
-  if (isHttpsUrl(playback)) return playback.replace(/\/$/, "");
+/**
+ * Origen de medios por cámara.
+ * Si live_input_id es UID de Cloudflare Stream, CF gana aunque quede un
+ * live_playback_id de túnel viejo (localhost.run) — evita segmentos por el túnel.
+ */
+function resolveCameraMedia(cam) {
   const input = String(cam.live_input_id || "").trim();
-  if (isHttpsUrl(input)) return input.replace(/\/$/, "");
-  return null;
-}
-
-function cloudflareHlsUrl(playbackId) {
-  if (!playbackId || isHttpsUrl(playbackId)) return null;
-  const code = process.env.CF_STREAM_CUSTOMER_CODE;
-  if (!code) return null;
-  return `https://customer-${code}.cloudflarestream.com/${playbackId}/manifest/video.m3u8`;
+  const playback = String(cam.live_playback_id || "").trim();
+  if (isCfLiveUid(input)) {
+    return { kind: "cloudflare", uid: input };
+  }
+  if (isHttpsUrl(playback)) {
+    return { kind: "tunnel", origin: playback.replace(/\/$/, "") };
+  }
+  if (isHttpsUrl(input)) {
+    return { kind: "tunnel", origin: input.replace(/\/$/, "") };
+  }
+  return { kind: "none" };
 }
 
 async function loadAssignment(admin, assignmentId) {
@@ -241,8 +249,8 @@ module.exports = async function handler(req, res) {
     const maxClipSec = lim?.max_clip_sec || CLIP_MAX_SEC_DEFAULT;
     const latencyMs = cam.live_latency_ms || DEFAULT_LATENCY_MS;
 
-    const origin = cameraHlsOrigin(cam);
-    const cfUrl = cloudflareHlsUrl(cam.live_playback_id || cam.live_input_id);
+    const media = resolveCameraMedia(cam);
+    const origin = media.kind === "tunnel" ? media.origin : null;
 
     let grant =
       access.kind === "admin_grant"
@@ -261,7 +269,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Proxy de segmentos/playlist: solo si hay origen https por cámara.
+    // Proxy de segmentos/playlist: solo túnel local. CF Stream no se proxifica.
     if (file != null) {
       if (!origin) {
         json(res, 404, { ok: false, error: "no_hls_origin" });
@@ -285,13 +293,13 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    if (!origin && !cfUrl) {
+    if (media.kind === "none") {
       json(res, 200, {
         ok: true,
         status: "needs_media_service",
         message:
-          "Falta origen HLS en esta cámara (túnel del puente o Live Input). No uses RIVIERACAM_LIVE_HLS_URL global.",
-        piece: "Túnel HTTPS del Mac (cloudflared) o Cloudflare Stream",
+          "Falta origen HLS en esta cámara (Cloudflare Stream Live Input o túnel del puente). No uses RIVIERACAM_LIVE_HLS_URL global.",
+        piece: "Cloudflare Stream Live Input (recomendado) o túnel HTTPS del puente",
         latencyMs,
         maxClipSec,
         cameraName: cam.name,
@@ -305,7 +313,7 @@ module.exports = async function handler(req, res) {
       cam.live_last_at &&
       Date.parse(cam.live_last_at) > Date.now() - 3 * 60 * 1000;
 
-    if (!connectorLive && !cfUrl) {
+    if (!connectorLive) {
       json(res, 200, {
         ok: true,
         status: "offline",
@@ -318,8 +326,35 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    // Si el túnel/origen no responde, no fingir directo sano.
-    if (origin && connectorLive) {
+    let hlsUrl = null;
+    let mediaMode = null;
+
+    if (media.kind === "cloudflare") {
+      try {
+        const signed = await buildSignedCloudflareHlsUrl(media.uid);
+        if (!signed) {
+          json(res, 200, {
+            ok: true,
+            status: "needs_media_service",
+            message:
+              "Live Input listo, pero faltan claves de firma en el servidor (CF_STREAM_CUSTOMER_CODE + CF_STREAM_SIGNING_KEY_* o CF_STREAM_API_TOKEN).",
+            piece: "Firma Cloudflare Stream en Vercel",
+            latencyMs,
+            maxClipSec,
+            cameraName: cam.name,
+            courtName: court.name,
+          });
+          return;
+        }
+        hlsUrl = signed.hlsUrl;
+        mediaMode = "cloudflare_stream_signed";
+      } catch (err) {
+        safeLogError("live_cf_sign", err);
+        json(res, 503, { ok: false, error: "service_unavailable" });
+        return;
+      }
+    } else {
+      // Túnel: si no responde, no fingir directo sano.
       try {
         const probe = await fetch(`${origin}/index.m3u8`, {
           headers: { Accept: "*/*" },
@@ -352,12 +387,9 @@ module.exports = async function handler(req, res) {
         });
         return;
       }
+      hlsUrl = buildHlsProxyUrl(assignmentId, grant || undefined);
+      mediaMode = "local_tunnel_proxy";
     }
-
-    // HLS vía mismo origen de la app (cookie/grant protege playlist y segmentos).
-    const hlsUrl = origin
-      ? buildHlsProxyUrl(assignmentId, grant || undefined)
-      : cfUrl;
 
     // Ventana de recorte reciente reportada por el puente (archivo HLS local).
     let clipWindow = null;
@@ -392,7 +424,7 @@ module.exports = async function handler(req, res) {
       courtName: court.name,
       timeZone: court.time_zone || "America/Mexico_City",
       liveLastAt: cam.live_last_at,
-      mediaMode: origin ? "local_tunnel_proxy" : "cloudflare_stream",
+      mediaMode,
       clipWindow,
       previewRole: isAdmin ? "admin" : "player",
     });
