@@ -203,6 +203,36 @@ describe("clipPolicy — dedupe pv2/wm1, nombre sanitizado, prioridad y stale cl
     });
     assert.deepEqual(periodic, ["old"]);
   });
+
+  it("impide entregar jobs pv2/wm1 a conectores antiguos y rechaza complete sin watermarkVersion", () => {
+    const wmJob = {
+      origin: "history_mark",
+      dedupe_key: "asg-1|2026-12-03T15:45:00.000Z|2026-12-03T15:45:10.000Z|pv2|wm1",
+    };
+    const scrubJob = {
+      origin: "scrub_play",
+      dedupe_key: "asg-1|2026-12-03T15:45:00.000Z|2026-12-03T15:46:30.000Z|pv2",
+    };
+
+    const emptyCaps = policy.parseConnectorCapabilities("", {});
+    assert.equal(policy.connectorCanProcessJob(wmJob, emptyCaps), false);
+    assert.equal(policy.connectorCanProcessJob(scrubJob, emptyCaps), false);
+
+    const onlyPv2 = policy.parseConnectorCapabilities("pv2", {});
+    assert.equal(policy.connectorCanProcessJob(scrubJob, onlyPv2), true);
+    assert.equal(policy.connectorCanProcessJob(wmJob, onlyPv2), false);
+
+    const fullCaps = policy.parseConnectorCapabilities("pv2,wm1", {});
+    assert.equal(policy.connectorCanProcessJob(scrubJob, fullCaps), true);
+    assert.equal(policy.connectorCanProcessJob(wmJob, fullCaps), true);
+
+    assert.equal(policy.validateCompleteWatermark(wmJob, {}).ok, false);
+    assert.equal(
+      policy.validateCompleteWatermark(wmJob, { watermarkVersion: "wm1" }).ok,
+      true
+    );
+    assert.equal(policy.validateCompleteWatermark(scrubJob, {}).ok, true);
+  });
 });
 
 /** Mock liviano de Supabase Admin para probar handleClipsRequest end-to-end. */

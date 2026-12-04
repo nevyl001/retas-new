@@ -280,6 +280,63 @@ function findStaleClaimJobIds(rows, { connectorId, onStartup = false, staleMinut
   return staleIds;
 }
 
+/**
+ * Parsea capacidades declaradas por el conector vía header X-RivieraCam-Capabilities
+ * o meta.capabilities del último heartbeat.
+ */
+function parseConnectorCapabilities(headerVal, meta) {
+  const caps = new Set();
+  if (typeof headerVal === "string" && headerVal.trim()) {
+    for (const part of headerVal.split(",")) {
+      const c = part.trim().toLowerCase();
+      if (c) caps.add(c);
+    }
+  }
+  const metaCaps = Array.isArray(meta?.capabilities) ? meta.capabilities : [];
+  for (const part of metaCaps) {
+    const c = String(part || "").trim().toLowerCase();
+    if (c) caps.add(c);
+  }
+  return caps;
+}
+
+/**
+ * Impide entregar jobs pv2/wm1 a un conector antiguo que no declare soporte.
+ */
+function connectorCanProcessJob(job, capsSet) {
+  const origin = String(job?.origin || "dvr");
+  const dk = String(job?.dedupe_key || "");
+  if (dk.includes(`|${PIPELINE_VERSION}`) && !capsSet.has(PIPELINE_VERSION)) {
+    return false;
+  }
+  if (
+    (isWatermarkedOrigin(origin) || dk.includes(`|${WATERMARK_VERSION}`)) &&
+    !capsSet.has(WATERMARK_VERSION)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Impide cerrar como ready un clip de descarga sin confirmación explícita de marca de agua wm1.
+ */
+function validateCompleteWatermark(job, body) {
+  const origin = String(job?.origin || "dvr");
+  const dk = String(job?.dedupe_key || "");
+  const needsWm = isWatermarkedOrigin(origin) || dk.includes(`|${WATERMARK_VERSION}`);
+  if (!needsWm) return { ok: true };
+  const got = String(body?.watermarkVersion || "").trim();
+  if (got !== WATERMARK_VERSION) {
+    return {
+      ok: false,
+      error: "watermark_required",
+      message: `Se requiere confirmación de marca de agua ${WATERMARK_VERSION}`,
+    };
+  }
+  return { ok: true };
+}
+
 module.exports = {
   MIN_CLIP_SEC,
   MAX_CLIP_SEC,
@@ -301,4 +358,7 @@ module.exports = {
   buildClipDownloadFilename,
   prioritizeConnectorJobs,
   findStaleClaimJobIds,
+  parseConnectorCapabilities,
+  connectorCanProcessJob,
+  validateCompleteWatermark,
 };

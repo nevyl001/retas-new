@@ -1,4 +1,7 @@
 import type { ConnectorConfig } from "./config";
+import { PIPELINE_VERSION, WATERMARK_VERSION } from "./clipPolicy";
+
+const CONNECTOR_CAPABILITIES_HEADER = `${PIPELINE_VERSION},${WATERMARK_VERSION}`;
 
 async function req(
   cfg: ConnectorConfig,
@@ -12,6 +15,7 @@ async function req(
       Authorization: `Bearer ${cfg.token}`,
       "Content-Type": "application/json",
       Accept: "application/json",
+      "X-RivieraCam-Capabilities": CONNECTOR_CAPABILITIES_HEADER,
     },
     body: body == null ? undefined : JSON.stringify(body),
   });
@@ -155,6 +159,8 @@ export async function completeJob(
     durationMs?: number;
     byteSize?: number;
     sha256?: string;
+    pipelineVersion?: string;
+    watermarkVersion?: string;
   }
 ): Promise<boolean> {
   const { status, json } = await req(

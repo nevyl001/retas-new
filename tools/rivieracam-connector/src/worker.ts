@@ -27,8 +27,10 @@ import { pruneBlockCache } from "./blockCache";
 import {
   assertWatermarkLogoAvailable,
   isWatermarkedOrigin,
+  PIPELINE_VERSION,
   STALE_CLAIM_MINUTES,
   validateConnectorDuration,
+  WATERMARK_VERSION,
 } from "./clipPolicy";
 import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
@@ -191,6 +193,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   const meta: Record<string, unknown> = {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
+    capabilities: [PIPELINE_VERSION, WATERMARK_VERSION],
     channels: cfg.channelAllowlist.map((n) => ({
       index: n,
       name: `Canal ${n}`,
@@ -447,6 +450,8 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
               : undefined,
             byteSize,
             sha256: sha256File(finalPath),
+            pipelineVersion: PIPELINE_VERSION,
+            watermarkVersion: requiresWatermark ? WATERMARK_VERSION : undefined,
           });
           if (!ok) {
             return {

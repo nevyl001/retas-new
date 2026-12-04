@@ -14,6 +14,9 @@ const {
   isWatermarkedOrigin,
   prioritizeConnectorJobs,
   findStaleClaimJobIds,
+  parseConnectorCapabilities,
+  connectorCanProcessJob,
+  validateCompleteWatermark,
 } = require("./_lib/clipPolicy");
 const { safeLogError } = require("./_lib/safeLog");
 
@@ -215,7 +218,11 @@ async function handleHeartbeat(admin, connector, req, res) {
   });
 }
 
-async function handleJobs(admin, connector, res) {
+async function handleJobs(admin, connector, req, res) {
+  const caps = parseConnectorCapabilities(
+    req.headers["x-rivieracam-capabilities"],
+    connector.meta
+  );
   const { data: jobs, error } = await admin
     .from("rivieracam_clip_jobs")
     .select(
@@ -251,8 +258,9 @@ async function handleJobs(admin, connector, res) {
     }
   }
 
+  const eligible = ordered.filter((j) => connectorCanProcessJob(j, caps));
   const out = [];
-  for (const j of ordered.slice(0, 10)) {
+  for (const j of eligible.slice(0, 10)) {
     const { data: cam } = await admin
       .from("rivieracam_cameras")
       .select("source_ref, source_kind")
@@ -435,7 +443,7 @@ async function handleComplete(admin, connector, req, res) {
   }
   const { data: job } = await admin
     .from("rivieracam_clip_jobs")
-    .select("id, club_id, status")
+    .select("id, club_id, status, origin, dedupe_key")
     .eq("id", jobId)
     .maybeSingle();
   if (!job || String(job.club_id) !== String(connector.clubId)) {
@@ -455,6 +463,15 @@ async function handleComplete(admin, connector, req, res) {
       })
       .eq("id", jobId);
     json(res, 200, { ok: true, status: "failed" });
+    return;
+  }
+  const wmCheck = validateCompleteWatermark(job, body);
+  if (!wmCheck.ok) {
+    json(res, 400, {
+      ok: false,
+      error: wmCheck.error,
+      message: wmCheck.message,
+    });
     return;
   }
   const storagePath = String(body.storagePath || "").trim();
@@ -542,7 +559,7 @@ module.exports = async function handler(req, res) {
         json(res, 405, { ok: false, error: "method_not_allowed" });
         return;
       }
-      await handleJobs(admin, connector, res);
+      await handleJobs(admin, connector, req, res);
       return;
     }
     if (op === "claim") {
