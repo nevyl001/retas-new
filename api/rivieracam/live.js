@@ -36,6 +36,24 @@ function isHttpsUrl(s) {
   return /^https:\/\//i.test(String(s || "").trim());
 }
 
+const LIVE_FRESH_MS = 3 * 60 * 1000;
+
+/**
+ * Presencia del puente. No exigir live_status==="live" a rajatabla: un worker
+ * de jobs en otro proceso puede marcar offline con live_last_at fresco y el
+ * frontend convertía eso en «Cámara fuera de línea» sin montar el video.
+ */
+function isConnectorLive(cam) {
+  const last = cam.live_last_at ? Date.parse(cam.live_last_at) : NaN;
+  if (!Number.isFinite(last) || last <= Date.now() - LIVE_FRESH_MS) {
+    return false;
+  }
+  if (String(cam.live_status || "") === "live") return true;
+  const input = String(cam.live_input_id || "").trim();
+  const playback = String(cam.live_playback_id || "").trim();
+  return isHttpsUrl(playback) || isCfLiveUid(input) || isHttpsUrl(input);
+}
+
 /**
  * Origen de medios por cámara.
  * Prioridad: túnel HTTPS del puente (NVR → HLS local) cuando live_playback_id
@@ -276,11 +294,7 @@ module.exports = async function handler(req, res) {
         json(res, 404, { ok: false, error: "no_hls_origin" });
         return;
       }
-      const connectorLive =
-        cam.live_status === "live" &&
-        cam.live_last_at &&
-        Date.parse(cam.live_last_at) > Date.now() - 3 * 60 * 1000;
-      if (!connectorLive) {
+      if (!isConnectorLive(cam)) {
         json(res, 503, { ok: false, error: "live_offline" });
         return;
       }
@@ -309,12 +323,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const connectorLive =
-      cam.live_status === "live" &&
-      cam.live_last_at &&
-      Date.parse(cam.live_last_at) > Date.now() - 3 * 60 * 1000;
-
-    if (!connectorLive) {
+    if (!isConnectorLive(cam)) {
       json(res, 200, {
         ok: true,
         status: "offline",
@@ -360,7 +369,7 @@ module.exports = async function handler(req, res) {
       try {
         const probe = await fetch(`${origin}/index.m3u8`, {
           headers: { Accept: "*/*" },
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(8000),
         });
         if (!probe.ok) {
           json(res, 200, {
