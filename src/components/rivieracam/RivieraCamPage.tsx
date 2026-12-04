@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   fetchRivieraCamSession,
   loginRivieraCam,
   logoutRivieraCam,
 } from "../../lib/rivieracam/rivieracamApi";
+import { PATH_SYNC_EVENT } from "../../lib/appRouting";
+import { buildRivieraCamUrl } from "../../lib/rivieracam/navState";
 import { RivieraCamExperience } from "./RivieraCamExperience";
 import "./rivieracam.css";
 
@@ -11,6 +13,7 @@ type Step = "welcome" | "authed";
 
 export const RivieraCamPage: React.FC = () => {
   const [bootstrapping, setBootstrapping] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("welcome");
   const [rivieraId, setRivieraId] = useState("");
   const [email, setEmail] = useState("");
@@ -18,39 +21,57 @@ export const RivieraCamPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        // Solo localhost: atajo de revisión visual sin sesión real.
-        const host =
-          typeof window !== "undefined" ? window.location.hostname : "";
-        const preview =
-          (host === "localhost" || host === "127.0.0.1") &&
-          new URLSearchParams(window.location.search).get(
-            "previewExperience"
-          ) === "1";
-        if (preview) {
-          if (!cancelled) {
-            setDisplayName("Cam Jugador A");
-            setStep("authed");
-          }
-          return;
-        }
-        const session = await fetchRivieraCamSession();
-        if (cancelled) return;
-        if (session.authenticated) {
-          setDisplayName(session.displayName);
+  const checkSession = useCallback(async (isCancelled?: () => boolean) => {
+    setBootstrapping(true);
+    setSessionError(null);
+    try {
+      // Solo localhost: atajo de revisión visual sin sesión real.
+      const host =
+        typeof window !== "undefined" ? window.location.hostname : "";
+      const preview =
+        (host === "localhost" || host === "127.0.0.1") &&
+        new URLSearchParams(window.location.search).get("previewExperience") ===
+          "1";
+      if (preview) {
+        if (!isCancelled?.()) {
+          setDisplayName("Cam Jugador A");
           setStep("authed");
         }
-      } finally {
-        if (!cancelled) setBootstrapping(false);
+        return;
       }
-    })();
+      const session = await fetchRivieraCamSession();
+      if (isCancelled?.()) return;
+      if (session.authenticated) {
+        setDisplayName(session.displayName);
+        setStep("authed");
+        return;
+      }
+      if (session.networkError) {
+        setSessionError(
+          session.error ||
+            "No se pudo validar tu sesión. Revisa tu conexión e intenta de nuevo."
+        );
+        return;
+      }
+      setStep("welcome");
+    } catch {
+      if (!isCancelled?.()) {
+        setSessionError(
+          "No se pudo validar tu sesión. Revisa tu conexión e intenta de nuevo."
+        );
+      }
+    } finally {
+      if (!isCancelled?.()) setBootstrapping(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void checkSession(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [checkSession]);
 
   const onEnter = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,16 +102,61 @@ export const RivieraCamPage: React.FC = () => {
       setDisplayName("");
       setStep("welcome");
       setError(null);
+      if (typeof window !== "undefined") {
+        const cleanUrl = buildRivieraCamUrl(
+          {
+            view: "clubs",
+            clubId: null,
+            courtId: null,
+            cameraId: null,
+            date: null,
+            minutes: null,
+          },
+          window.location.search
+        );
+        window.history.replaceState({}, "", cleanUrl);
+        window.dispatchEvent(new Event(PATH_SYNC_EVENT));
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
+  const onSessionExpired = useCallback(() => {
+    setDisplayName("");
+    setStep("welcome");
+    setError("Tu sesión expiró. Vuelve a entrar.");
+  }, []);
+
   if (bootstrapping) {
     return (
       <div className="rcam">
         <div className="rcam__shell">
-          <p className="rcam__status">Cargando…</p>
+          <p className="rcam__status" role="status">
+            Cargando…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <div className="rcam">
+        <div className="rcam__shell">
+          <div className="rcam__card">
+            <h1 className="rcam__title">Riviera Cam</h1>
+            <p className="rcam__error" role="alert">
+              {sessionError}
+            </p>
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--primary"
+              onClick={() => void checkSession()}
+            >
+              Reintentar
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -101,6 +167,7 @@ export const RivieraCamPage: React.FC = () => {
       <RivieraCamExperience
         playerName={displayName || "Jugador"}
         onLogout={onLogout}
+        onSessionExpired={onSessionExpired}
         loggingOut={submitting}
       />
     );

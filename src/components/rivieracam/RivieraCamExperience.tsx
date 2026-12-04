@@ -1,4 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PATH_SYNC_EVENT } from "../../lib/appRouting";
+import {
+  buildRivieraCamUrl,
+  hasRivieraCamNavParams,
+  parseRivieraCamSearch,
+  resolveRivieraCamNav,
+  type RivieraCamNav,
+  type RivieraCamView,
+} from "../../lib/rivieracam/navState";
 import {
   createPlayerClip,
   fetchClipJob,
@@ -35,7 +44,7 @@ import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
 import { RivieraCamLivePlayer } from "./RivieraCamLivePlayer";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
 
-type View = "clubs" | "courts" | "find" | "player" | "live";
+type View = RivieraCamView;
 type LiveUi =
   | { phase: "loading" }
   | {
@@ -56,8 +65,25 @@ type CatalogUi =
 type Props = {
   playerName: string;
   onLogout: () => void;
+  onSessionExpired?: () => void;
   loggingOut?: boolean;
 };
+
+function syncRivieraCamHistory(
+  nav: RivieraCamNav,
+  mode: "push" | "replace"
+): void {
+  if (typeof window === "undefined") return;
+  const next = buildRivieraCamUrl(nav, window.location.search);
+  const current = window.location.pathname + window.location.search;
+  if (next === current) return;
+  if (mode === "push") {
+    window.history.pushState({}, "", next);
+  } else {
+    window.history.replaceState({}, "", next);
+  }
+  window.dispatchEvent(new Event(PATH_SYNC_EVENT));
+}
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
@@ -125,6 +151,7 @@ function CourtGraphic() {
 export const RivieraCamExperience: React.FC<Props> = ({
   playerName,
   onLogout,
+  onSessionExpired,
   loggingOut = false,
 }) => {
   const [catalogUi, setCatalogUi] = useState<CatalogUi>({ phase: "loading" });
@@ -162,6 +189,16 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [clipMsg, setClipMsg] = useState<string | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const mediaEpochUtcRef = useRef<number | null>(null);
+  const catalogReqIdRef = useRef(0);
+  const recordModeRef = useRef<RecordMode>("idle");
+  const playUrlRef = useRef<string | null>(null);
+  const viewRef = useRef<View>("clubs");
+  const cameraIdRef = useRef<string | null>(null);
+
+  recordModeRef.current = recordMode;
+  playUrlRef.current = playUrl;
+  viewRef.current = view;
+  cameraIdRef.current = cameraAssignmentId;
 
   const clubs = useMemo(
     () => (catalogUi.phase === "ready" ? catalogUi.clubs : []),
@@ -185,18 +222,90 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const prepPollRef = useRef<number | null>(null);
   const prepAttemptsRef = useRef(0);
 
-  const loadCatalog = async () => {
+  const applyResolvedNav = useCallback(
+    (
+      resolved: RivieraCamNav,
+      authorizedClubs: readonly RivieraCamClub[],
+      opts?: { syncMode?: "replace" | "none" }
+    ) => {
+      const targetClub =
+        authorizedClubs.find((c) => c.id === resolved.clubId) || null;
+      const tz = targetClub?.timeZone || "America/Mexico_City";
+      const defaultDate = shiftCivilDate(civilDateInTimeZone(tz), -1);
+      const effectiveView: View =
+        resolved.view === "player" && !playUrlRef.current
+          ? "find"
+          : resolved.view;
+      const nextDate =
+        effectiveView === "find" || effectiveView === "player"
+          ? resolved.date || defaultDate
+          : defaultDate;
+      const nextMin =
+        effectiveView === "find" || effectiveView === "player"
+          ? resolved.minutes ?? 20 * 60 + 40
+          : 20 * 60 + 40;
+
+      const cameraChanged =
+        cameraIdRef.current !== resolved.cameraId ||
+        (viewRef.current !== "live" && effectiveView === "live");
+
+      setClubId(resolved.clubId || "");
+      setCourtId(resolved.courtId);
+      setCameraAssignmentId(resolved.cameraId);
+      setView(effectiveView);
+      setSelectedDate(nextDate);
+      setSelectedMin(nextMin);
+      if (effectiveView !== "player") {
+        setPlayUrl(null);
+      }
+      if (cameraChanged) {
+        setLiveUi({ phase: "loading" });
+        setLiveReceiving(false);
+        setRecordMode("idle");
+        setClipJobId(null);
+        setClipDownloadUrl(null);
+        setClipMsg(null);
+      }
+
+      if (opts?.syncMode === "replace") {
+        const canonical: RivieraCamNav = {
+          ...resolved,
+          view: effectiveView,
+          date:
+            effectiveView === "find" || effectiveView === "player"
+              ? nextDate
+              : null,
+          minutes:
+            effectiveView === "find" || effectiveView === "player"
+              ? nextMin
+              : null,
+        };
+        syncRivieraCamHistory(canonical, "replace");
+      }
+    },
+    []
+  );
+
+  const loadCatalog = useCallback(async () => {
+    const reqId = ++catalogReqIdRef.current;
     setCatalogUi({ phase: "loading" });
     try {
       const result = await loadRivieraCamCatalog();
+      if (reqId !== catalogReqIdRef.current) return;
       if (result.status === "ok") {
+        const search =
+          typeof window !== "undefined" ? window.location.search : "";
+        const req = parseRivieraCamSearch(search);
+        const { nav, degraded } = resolveRivieraCamNav(req, result.clubs);
+        applyResolvedNav(nav, result.clubs, {
+          syncMode:
+            degraded ||
+            hasRivieraCamNavParams(search) ||
+            nav.view !== "clubs"
+              ? "replace"
+              : "none",
+        });
         setCatalogUi({ phase: "ready", clubs: result.clubs });
-        setClubId((prev) =>
-          result.clubs.some((c) => c.id === prev) ? prev : ""
-        );
-        if (result.clubs.length === 0) {
-          setView("clubs");
-        }
         return;
       }
       if (result.status === "empty") {
@@ -205,23 +314,61 @@ export const RivieraCamExperience: React.FC<Props> = ({
           associationGap: result.associationGap,
         });
         setClubId("");
+        setCourtId(null);
+        setCameraAssignmentId(null);
         setView("clubs");
+        if (
+          typeof window !== "undefined" &&
+          hasRivieraCamNavParams(window.location.search)
+        ) {
+          syncRivieraCamHistory(
+            {
+              view: "clubs",
+              clubId: null,
+              courtId: null,
+              cameraId: null,
+              date: null,
+              minutes: null,
+            },
+            "replace"
+          );
+        }
+        return;
+      }
+      if (
+        result.message === "Tu sesión expiró. Vuelve a entrar." &&
+        onSessionExpired
+      ) {
+        onSessionExpired();
         return;
       }
       setCatalogUi({ phase: "error", message: result.message });
-      setView("clubs");
     } catch {
+      if (reqId !== catalogReqIdRef.current) return;
       setCatalogUi({
         phase: "error",
         message: "No se pudo cargar el catálogo de clubes.",
       });
-      setView("clubs");
     }
-  };
+  }, [applyResolvedNav, onSessionExpired]);
 
   useEffect(() => {
     void loadCatalog();
-  }, []);
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    if (catalogUi.phase !== "ready") return;
+    const onPopState = () => {
+      if (typeof window === "undefined") return;
+      const req = parseRivieraCamSearch(window.location.search);
+      const { nav, degraded } = resolveRivieraCamNav(req, catalogUi.clubs);
+      applyResolvedNav(nav, catalogUi.clubs, {
+        syncMode: degraded ? "replace" : "none",
+      });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [catalogUi, applyResolvedNav]);
 
   useEffect(() => {
     return () => {
@@ -279,13 +426,32 @@ export const RivieraCamExperience: React.FC<Props> = ({
         if (!opts?.soft || mediaEpochUtcRef.current == null) {
           mediaEpochUtcRef.current = Date.now() - live.latencyMs;
         }
-        setLiveUi({
-          phase: "live",
-          hlsUrl: live.hlsUrl,
-          latencyMs: live.latencyMs,
-          maxClipSec: live.maxClipSec,
-          clipWindow: live.clipWindow || null,
+        setLiveUi((prev) => {
+          const nextClip = live.clipWindow || null;
+          if (
+            opts?.soft &&
+            prev.phase === "live" &&
+            prev.hlsUrl === live.hlsUrl &&
+            prev.maxClipSec === live.maxClipSec &&
+            prev.clipWindow?.earliestUtc === nextClip?.earliestUtc &&
+            prev.clipWindow?.latestUtc === nextClip?.latestUtc &&
+            prev.clipWindow?.windowSec === nextClip?.windowSec &&
+            prev.clipWindow?.gapCount === nextClip?.gapCount
+          ) {
+            return prev;
+          }
+          return {
+            phase: "live",
+            hlsUrl: live.hlsUrl,
+            latencyMs: live.latencyMs,
+            maxClipSec: live.maxClipSec,
+            clipWindow: nextClip,
+          };
         });
+        return;
+      }
+      if (opts?.soft && recordModeRef.current !== "idle") {
+        setSignalCutDuringMark(true);
         return;
       }
       setLiveReceiving(false);
@@ -378,19 +544,42 @@ export const RivieraCamExperience: React.FC<Props> = ({
   }, [clipJobId, recordMode, cameraAssignmentId]);
 
   const enterClub = (next: RivieraCamClub) => {
+    const nextDate = shiftCivilDate(civilDateInTimeZone(next.timeZone), -1);
+    syncRivieraCamHistory(
+      {
+        view: "courts",
+        clubId: next.id,
+        courtId: null,
+        cameraId: null,
+        date: null,
+        minutes: null,
+      },
+      "push"
+    );
     runViewTransition(() => {
       setClubId(next.id);
       setCourtId(null);
       setCameraAssignmentId(null);
       setPlayUrl(null);
       setView("courts");
-      setSelectedDate(shiftCivilDate(civilDateInTimeZone(next.timeZone), -1));
+      setSelectedDate(nextDate);
       setSelectedMin(20 * 60 + 40);
     });
   };
 
   const changeClub = () => {
     const restoreClubId = clubId;
+    syncRivieraCamHistory(
+      {
+        view: "clubs",
+        clubId: null,
+        courtId: null,
+        cameraId: null,
+        date: null,
+        minutes: null,
+      },
+      "push"
+    );
     runViewTransition(() => {
       setView("clubs");
       setCourtId(null);
@@ -411,6 +600,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
     const cams = court.cameras || [];
     const primary = cams.find((c) => c.isPrimary) || cams[0] || null;
     const goLive = Boolean(primary?.offersLive && primary.assignmentId);
+    const nextView: View = goLive ? "live" : "find";
+    if (club) {
+      syncRivieraCamHistory(
+        {
+          view: nextView,
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: primary?.assignmentId || null,
+          date: nextView === "find" ? selectedDate : null,
+          minutes: nextView === "find" ? clampTimelineMin(selectedMin) : null,
+        },
+        "push"
+      );
+    }
     runViewTransition(() => {
       setCourtId(court.id);
       setCameraAssignmentId(primary?.assignmentId || null);
@@ -421,12 +624,25 @@ export const RivieraCamExperience: React.FC<Props> = ({
       setClipJobId(null);
       setClipDownloadUrl(null);
       setClipMsg(null);
-      setView(goLive ? "live" : "find");
+      setView(nextView);
     });
   };
 
   const goBackToCourts = () => {
     const restoreId = courtId;
+    if (club) {
+      syncRivieraCamHistory(
+        {
+          view: "courts",
+          clubId: club.id,
+          courtId: null,
+          cameraId: null,
+          date: null,
+          minutes: null,
+        },
+        "push"
+      );
+    }
     runViewTransition(() => {
       setView("courts");
       setPlayUrl(null);
@@ -440,10 +656,33 @@ export const RivieraCamExperience: React.FC<Props> = ({
     }, prefersReducedMotion() ? 0 : 320);
   };
 
-  const goBackToFind = () => {
+  const openRecordingsView = () => {
+    const activeCamId =
+      cameraAssignmentId ||
+      club?.courts
+        .find((c) => c.id === courtId)
+        ?.cameras?.find((x) => x.isPrimary)?.assignmentId ||
+      null;
+    if (club && courtId) {
+      syncRivieraCamHistory(
+        {
+          view: "find",
+          clubId: club.id,
+          courtId,
+          cameraId: activeCamId,
+          date: selectedDate,
+          minutes: clampTimelineMin(selectedMin),
+        },
+        "push"
+      );
+    }
     runViewTransition(() => {
       setView("find");
     });
+  };
+
+  const goBackToFind = () => {
+    openRecordingsView();
   };
 
   const court = club?.courts.find((c) => c.id === courtId) || null;
@@ -460,10 +699,65 @@ export const RivieraCamExperience: React.FC<Props> = ({
       : null;
   const timeValue = minutesToLabel(clampTimelineMin(selectedMin));
 
+  const selectFindDate = (nextDate: string) => {
+    setSelectedDate(nextDate);
+    if (club && court && (view === "find" || view === "player")) {
+      syncRivieraCamHistory(
+        {
+          view,
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: nextDate,
+          minutes: clampTimelineMin(selectedMin),
+        },
+        "replace"
+      );
+    }
+  };
+
+  const selectFindMinutes = (nextMinutes: number) => {
+    const clamped = clampTimelineMin(nextMinutes);
+    setSelectedMin(clamped);
+    if (club && court && (view === "find" || view === "player")) {
+      syncRivieraCamHistory(
+        {
+          view,
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: selectedDate,
+          minutes: clamped,
+        },
+        "replace"
+      );
+    }
+  };
+
+  const selectAngle = (assignmentId: string) => {
+    setCameraAssignmentId(assignmentId);
+    if (club && court) {
+      syncRivieraCamHistory(
+        {
+          view,
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: assignmentId,
+          date: view === "find" || view === "player" ? selectedDate : null,
+          minutes:
+            view === "find" || view === "player"
+              ? clampTimelineMin(selectedMin)
+              : null,
+        },
+        "replace"
+      );
+    }
+  };
+
   const onTimeInput = (value: string) => {
     const mins = labelToMinutes(value);
     if (mins == null) return;
-    setSelectedMin(clampTimelineMin(mins));
+    selectFindMinutes(mins);
   };
 
   const mediaNowSec = () => liveVideoRef.current?.currentTime ?? 0;
@@ -678,6 +972,19 @@ export const RivieraCamExperience: React.FC<Props> = ({
     if (result.status === "ready") {
       prepAttemptsRef.current = 0;
       setPrepMessage(null);
+      if (club && court) {
+        syncRivieraCamHistory(
+          {
+            view: "player",
+            clubId: club.id,
+            courtId: court.id,
+            cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+            date: selectedDate,
+            minutes: clampTimelineMin(selectedMin),
+          },
+          "push"
+        );
+      }
       runViewTransition(() => {
         setPlayUrl(result.playbackUrl);
         setView("player");
@@ -786,13 +1093,18 @@ export const RivieraCamExperience: React.FC<Props> = ({
       <main className="rcam-main">
         {catalogUi.phase === "loading" ? (
           <p className="rcam__status" role="status">
-            Cargando clubes…
+            Cargando…
           </p>
         ) : null}
 
         {catalogUi.phase === "error" ? (
           <section className="rcam-empty" aria-live="polite">
-            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <h1 className="rcam-dir__title">
+              {typeof window !== "undefined" &&
+              hasRivieraCamNavParams(window.location.search)
+                ? "Riviera Cam"
+                : "Elige tu club"}
+            </h1>
             <p className="rcam-empty__msg" role="alert">
               {catalogUi.message}
             </p>
@@ -1031,7 +1343,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                         ? "rcam-chip is-active"
                         : "rcam-chip"
                     }
-                    onClick={() => setCameraAssignmentId(cam.assignmentId)}
+                    onClick={() => selectAngle(cam.assignmentId)}
                   >
                     {cam.angleLabel || cam.name}
                   </button>
@@ -1045,7 +1357,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 className={
                   selectedDate === today ? "rcam-chip is-active" : "rcam-chip"
                 }
-                onClick={() => setSelectedDate(today)}
+                onClick={() => selectFindDate(today)}
               >
                 Hoy
               </button>
@@ -1056,7 +1368,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                     ? "rcam-chip is-active"
                     : "rcam-chip"
                 }
-                onClick={() => setSelectedDate(yesterday)}
+                onClick={() => selectFindDate(yesterday)}
               >
                 Ayer
               </button>
@@ -1083,7 +1395,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 className="rcam-date-hidden"
                 type="date"
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
+                onChange={(e) => selectFindDate(e.target.value)}
                 aria-label="Elegir fecha"
               />
             </div>
@@ -1221,7 +1533,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                       type="button"
                       className="rcam__btn rcam__btn--primary"
                       onClick={() =>
-                        setSelectedMin(status.nextRecordedStartMin as number)
+                        selectFindMinutes(status.nextRecordedStartMin as number)
                       }
                     >
                       Ir a las {minutesToLabel(status.nextRecordedStartMin)}
@@ -1258,6 +1570,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
               <span>{club.name}</span>
               <span aria-hidden="true"> · </span>
               <strong>{court.name}</strong>
+              {selectedCamera ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>{selectedCamera.angleLabel || selectedCamera.name}</span>
+                </>
+              ) : null}
             </p>
 
             {liveUi.phase === "loading" ? (
@@ -1273,7 +1591,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 <button
                   type="button"
                   className="rcam__btn rcam__btn--ghost"
-                  onClick={() => setView("find")}
+                  onClick={openRecordingsView}
                 >
                   Ver grabaciones
                 </button>

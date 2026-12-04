@@ -1,5 +1,5 @@
 export type RivieraCamSessionState =
-  | { authenticated: false }
+  | { authenticated: false; networkError?: boolean; error?: string }
   | { authenticated: true; displayName: string; expiresAt: string };
 
 const PUBLIC_UNAVAILABLE_ES =
@@ -30,19 +30,34 @@ async function parseJson(res: Response): Promise<Record<string, unknown>> {
 }
 
 export async function fetchRivieraCamSession(): Promise<RivieraCamSessionState> {
-  const res = await fetch("/api/rivieracam/session", {
-    method: "GET",
-    credentials: "include",
-  });
-  const data = await parseJson(res);
-  if (data.authenticated === true && typeof data.displayName === "string") {
+  try {
+    const res = await fetch("/api/rivieracam/session", {
+      method: "GET",
+      credentials: "include",
+    });
+    if (!res.ok) {
+      return {
+        authenticated: false,
+        networkError: true,
+        error: "No se pudo validar tu sesión. Revisa tu conexión e intenta de nuevo.",
+      };
+    }
+    const data = await parseJson(res);
+    if (data.authenticated === true && typeof data.displayName === "string") {
+      return {
+        authenticated: true,
+        displayName: data.displayName,
+        expiresAt: String(data.expiresAt || ""),
+      };
+    }
+    return { authenticated: false };
+  } catch {
     return {
-      authenticated: true,
-      displayName: data.displayName,
-      expiresAt: String(data.expiresAt || ""),
+      authenticated: false,
+      networkError: true,
+      error: "No se pudo validar tu sesión. Revisa tu conexión e intenta de nuevo.",
     };
   }
-  return { authenticated: false };
 }
 
 /** Login en un paso: Riviera ID + correo → sesión. */
