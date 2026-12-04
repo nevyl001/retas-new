@@ -90,28 +90,37 @@ async function handleHeartbeat(admin, connector, req, res) {
         ? Number(meta.liveChannel)
         : null;
 
-    if (isCfUid && alias && channel != null && !Number.isNaN(channel)) {
-      // Migrar piloto (pilot_local_hls / túnel) → UID CF por source_ref del canal.
+    if (alias && channel != null && !Number.isNaN(channel)) {
       const { data: cams } = await admin
         .from("rivieracam_cameras")
         .select("id, source_ref, live_input_id")
         .eq("club_id", connector.clubId);
       const ids = (cams || [])
         .filter((c) => {
-          if (String(c.live_input_id || "") === liveInputId) return true;
           const p = parseSourceRef(c.source_ref);
-          if (!p || p.alias !== alias || Number(p.channel) !== channel) {
-            return false;
+          if (p && p.alias === alias && Number(p.channel) === channel) {
+            if (isCfUid) {
+              // Migrar piloto / túnel → UID CF, o refrescar el mismo UID.
+              const cur = String(c.live_input_id || "");
+              return (
+                cur === liveInputId ||
+                cur === "pilot_local_hls" ||
+                cur === "" ||
+                /^https?:\/\//i.test(cur)
+              );
+            }
+            // local_hls: siempre el canal del alias, aunque quede un UID CF
+            // huérfano (sin Stream contratado) que ocultaría el túnel.
+            return true;
           }
-          const cur = String(c.live_input_id || "");
-          return (
-            cur === "pilot_local_hls" ||
-            cur === "" ||
-            /^https?:\/\//i.test(cur)
-          );
+          return String(c.live_input_id || "") === liveInputId;
         })
         .map((c) => c.id);
       if (ids.length) {
+        if (!isCfUid && patch.live_playback_id) {
+          // Restaurar origen piloto cuando el puente publica túnel.
+          patch.live_input_id = "pilot_local_hls";
+        }
         await admin.from("rivieracam_cameras").update(patch).in("id", ids);
       }
     } else {

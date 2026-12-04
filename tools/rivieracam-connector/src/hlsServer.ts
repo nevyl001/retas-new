@@ -63,7 +63,10 @@ function contentType(file: string): string {
   return "application/octet-stream";
 }
 
-export function startHlsServer(port: number, originKey?: string): http.Server {
+export async function startHlsServer(
+  port: number,
+  originKey?: string
+): Promise<http.Server> {
   const root = ensureHlsDir();
   const key = originKey || getOrCreateHlsOriginKey();
   const server = http.createServer((req, res) => {
@@ -109,6 +112,20 @@ export function startHlsServer(port: number, originKey?: string): http.Server {
     res.setHeader("Cache-Control", "no-store");
     fs.createReadStream(full).pipe(res);
   });
-  server.listen(port, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      try {
+        server.close();
+      } catch {
+        /* ignore */
+      }
+      reject(err);
+    };
+    server.once("error", onError);
+    server.listen(port, "127.0.0.1", () => {
+      server.removeListener("error", onError);
+      resolve();
+    });
+  });
   return server;
 }

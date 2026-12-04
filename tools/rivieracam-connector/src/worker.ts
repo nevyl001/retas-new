@@ -20,7 +20,7 @@ import {
   unpinArchive,
 } from "./hlsArchive";
 import { buildHlsPublicOrigin, getOrCreateHlsOriginKey } from "./hlsServer";
-import { getLiveState } from "./livePush";
+import { getLiveState, persistLiveStateFile, resolveLivePresence } from "./livePush";
 import { extractClip } from "./reolinkExtract";
 import { runCmd } from "./runCmd";
 import { refreshVodCoverage } from "./vodCoverage";
@@ -82,9 +82,11 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
   const live = getLiveState();
-  const cfMode = live.mode === "cf_stream";
+  if (live.running) persistLiveStateFile();
+  const presence = resolveLivePresence();
+  const cfMode = presence.mode === "cf_stream";
   const rawPublic =
-    live.hlsPublicBase ||
+    presence.hlsPublicBase ||
     String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim() ||
     null;
   // En modo CF no publicar base de túnel: el origen es Stream, no localhost.run.
@@ -95,7 +97,10 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   const vodCoverage = await refreshVodCoverage(cfg, {
     timeZone: "America/Mexico_City",
   });
-  await heartbeat(cfg, {
+
+  // Meta base (siempre). Live presence: no marcar offline desde un worker de
+  // jobs si el LaunchAgent aún emite — eso apagaba el directo en producción.
+  const meta: Record<string, unknown> = {
     recorderAlias: cfg.recorderAlias,
     aliases: [cfg.recorderAlias],
     channels: cfg.channelAllowlist.map((n) => ({
@@ -103,15 +108,6 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
       name: `Canal ${n}`,
     })),
     platform: process.platform,
-    liveState: live.running ? "live" : "offline",
-    streamProfile: live.profile,
-    latencyEstimateMs: live.latencyEstimateMs,
-    liveChannel: live.channel,
-    liveInputId: cfg.cfStreamLiveInputId || "pilot_local_hls",
-    liveMode: live.mode,
-    hlsPublicBase: hlsPublic,
-    liveError: live.error,
-    hlsWindow: cfMode ? null : getArchiveWindow(),
     vodCoverage: vodCoverage
       ? {
           date: vodCoverage.date,
@@ -122,7 +118,31 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           segments: vodCoverage.segments,
         }
       : null,
-  });
+  };
+
+  if (presence.running) {
+    meta.liveState = "live";
+    meta.streamProfile = presence.profile;
+    meta.latencyEstimateMs = presence.latencyEstimateMs;
+    meta.liveChannel = presence.channel;
+    meta.liveInputId = cfg.cfStreamLiveInputId || "pilot_local_hls";
+    meta.liveMode = presence.mode;
+    meta.hlsPublicBase = hlsPublic;
+    meta.liveError = presence.error;
+    meta.hlsWindow = cfMode ? null : getArchiveWindow();
+  } else if (!presence.deferOffline) {
+    meta.liveState = "offline";
+    meta.streamProfile = presence.profile;
+    meta.latencyEstimateMs = presence.latencyEstimateMs;
+    meta.liveChannel = presence.channel;
+    meta.liveInputId = cfg.cfStreamLiveInputId || "pilot_local_hls";
+    meta.liveMode = presence.mode;
+    meta.hlsPublicBase = null;
+    meta.liveError = presence.error;
+    meta.hlsWindow = null;
+  }
+
+  await heartbeat(cfg, meta);
 
   const jobs = await listJobs(cfg);
   for (const job of jobs) {

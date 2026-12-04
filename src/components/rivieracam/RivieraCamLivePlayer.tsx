@@ -78,7 +78,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       } catch {
         if (!cancelled) {
           setUi("needs_gesture");
-          setMsg("Toca para reproducir el directo");
+          setMsg("Safari requiere un toque para iniciar el directo");
         }
       }
     };
@@ -221,7 +221,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
               className="rcam__btn rcam__btn--primary"
               onClick={() => void handleGesturePlay()}
             >
-              Tocar para reproducir
+              Ver en vivo
             </button>
           ) : null}
           {ui === "error" ? (

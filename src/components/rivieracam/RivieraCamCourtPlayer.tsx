@@ -190,9 +190,19 @@ export function RivieraCamCourtPlayer({
             maxClipSec: live.maxClipSec,
             clipWindow: live.clipWindow || null,
           });
+        } else if (!cancelled) {
+          setLiveUi((prev) =>
+            prev.phase === "live"
+              ? prev
+              : {
+                  phase: "blocked",
+                  message: live.message,
+                  maxClipSec: live.maxClipSec,
+                }
+          );
         }
       });
-    }, 45000);
+    }, 12000);
     return () => {
       cancelled = true;
       window.clearInterval(iv);
@@ -611,6 +621,11 @@ export function RivieraCamCourtPlayer({
           type="button"
           className="rcam-ctrl rcam-ctrl--main"
           onClick={togglePlay}
+          disabled={
+            mode === "live"
+              ? liveUi.phase !== "live" || (!liveReceiving && !paused)
+              : !histUrl
+          }
         >
           {paused ? "Reproducir" : "Pausar"}
         </button>

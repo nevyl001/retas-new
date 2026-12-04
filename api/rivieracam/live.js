@@ -38,17 +38,18 @@ function isHttpsUrl(s) {
 
 /**
  * Origen de medios por cámara.
- * Si live_input_id es UID de Cloudflare Stream, CF gana aunque quede un
- * live_playback_id de túnel viejo (localhost.run) — evita segmentos por el túnel.
+ * Prioridad: túnel HTTPS del puente (NVR → HLS local) cuando live_playback_id
+ * está publicado. CF Stream es opcional y no debe ocultar un directo funcional
+ * si el UID quedó huérfano sin claves / sin contrato Stream.
  */
 function resolveCameraMedia(cam) {
   const input = String(cam.live_input_id || "").trim();
   const playback = String(cam.live_playback_id || "").trim();
-  if (isCfLiveUid(input)) {
-    return { kind: "cloudflare", uid: input };
-  }
   if (isHttpsUrl(playback)) {
     return { kind: "tunnel", origin: playback.replace(/\/$/, "") };
+  }
+  if (isCfLiveUid(input)) {
+    return { kind: "cloudflare", uid: input };
   }
   if (isHttpsUrl(input)) {
     return { kind: "tunnel", origin: input.replace(/\/$/, "") };
@@ -318,6 +319,7 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: "offline",
         message: "Cámara temporalmente fuera de línea",
+        reason: "connector_heartbeat_stale",
         latencyMs,
         maxClipSec,
         cameraName: cam.name,
@@ -367,7 +369,23 @@ module.exports = async function handler(req, res) {
             message:
               probe.status === 404
                 ? "El puente aún no genera video HLS"
-                : "Reconectando…",
+                : "Fallo de entrega del directo (túnel/HLS). La cámara puede seguir grabando.",
+            reason: "delivery_failed",
+            latencyMs,
+            maxClipSec,
+            cameraName: cam.name,
+            courtName: court.name,
+          });
+          return;
+        }
+        const bodyText = await probe.text();
+        if (!/^\s*#EXTM3U/m.test(bodyText)) {
+          json(res, 200, {
+            ok: true,
+            status: "offline",
+            message:
+              "Fallo de entrega del directo (respuesta no HLS). La cámara puede seguir en línea en el NVR.",
+            reason: "delivery_failed",
             latencyMs,
             maxClipSec,
             cameraName: cam.name,
@@ -379,7 +397,9 @@ module.exports = async function handler(req, res) {
         json(res, 200, {
           ok: true,
           status: "offline",
-          message: "Reconectando…",
+          message:
+            "Fallo de entrega del directo (túnel inalcanzable). La cámara no está necesariamente desconectada.",
+          reason: "delivery_failed",
           latencyMs,
           maxClipSec,
           cameraName: cam.name,
