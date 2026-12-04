@@ -203,6 +203,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     <div className="rcam-player__frame rcam-player__frame--video">
       {ui === "playing" ? (
         <span className="rcam-live-badge" aria-live="polite">
+          <span className="rcam-live-badge__dot" aria-hidden="true" />
           En vivo
         </span>
       ) : null}

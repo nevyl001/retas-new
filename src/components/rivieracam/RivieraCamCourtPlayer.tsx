@@ -29,6 +29,7 @@ import {
   statusAtMinute,
 } from "../../lib/rivieracam/coverageUtils";
 import { RivieraCamLivePlayer } from "./RivieraCamLivePlayer";
+import { TablerIcon } from "../ui/TablerIcon";
 
 type PlayMode = "live" | "history";
 
@@ -614,28 +615,42 @@ export function RivieraCamCourtPlayer({
       </p>
 
       <div className="rcam-player__controls" aria-label="Controles">
-        <button type="button" className="rcam-ctrl" onClick={() => seekBy(-10)}>
-          −10 s
-        </button>
+        <div className="rcam-player__controls-group">
+          <button type="button" className="rcam-ctrl" onClick={() => seekBy(-10)}>
+            −10 s
+          </button>
+          <button
+            type="button"
+            className="rcam-ctrl rcam-ctrl--main"
+            onClick={togglePlay}
+            disabled={
+              mode === "live"
+                ? liveUi.phase !== "live" || (!liveReceiving && !paused)
+                : !histUrl
+            }
+          >
+            {paused ? "Reproducir" : "Pausar"}
+          </button>
+          <button type="button" className="rcam-ctrl" onClick={() => seekBy(10)}>
+            +10 s
+          </button>
+          <button
+            type="button"
+            className={`rcam-ctrl rcam-ctrl--live${
+              mode === "live" && liveReceiving ? " is-live" : ""
+            }`}
+            onClick={goLive}
+          >
+            <span className="rcam-ctrl__live-dot" aria-hidden="true" />
+            En vivo
+          </button>
+        </div>
         <button
           type="button"
-          className="rcam-ctrl rcam-ctrl--main"
-          onClick={togglePlay}
-          disabled={
-            mode === "live"
-              ? liveUi.phase !== "live" || (!liveReceiving && !paused)
-              : !histUrl
-          }
+          className="rcam-ctrl rcam-ctrl--fullscreen"
+          onClick={requestFullscreen}
         >
-          {paused ? "Reproducir" : "Pausar"}
-        </button>
-        <button type="button" className="rcam-ctrl" onClick={() => seekBy(10)}>
-          +10 s
-        </button>
-        <button type="button" className="rcam-ctrl" onClick={goLive}>
-          En vivo
-        </button>
-        <button type="button" className="rcam-ctrl" onClick={requestFullscreen}>
+          <TablerIcon name="maximize" size={16} />
           Pantalla completa
         </button>
       </div>
@@ -659,7 +674,14 @@ export function RivieraCamCourtPlayer({
             >
               Ayer
             </button>
-            <label className="rcam-chip rcam-chip--file">
+            <label
+              className={`rcam-chip rcam-chip--file${
+                selectedDate !== today &&
+                selectedDate !== shiftCivilDate(today, -1)
+                  ? " is-active"
+                  : ""
+              }`}
+            >
               Otra fecha
               <input
                 className="rcam-date-hidden"
@@ -688,58 +710,62 @@ export function RivieraCamCourtPlayer({
             />
           </label>
         </div>
-        <p className="rcam-status-line">
-          {formatLongCivilDate(selectedDate)} ·{" "}
-          {status.kind === "recorded"
-            ? "Tramo grabado"
-            : status.kind === "gap"
-              ? "Sin grabación"
-              : coverageStatus === "connector_offline"
-                ? "Puente del club desconectado"
-                : "Inventario en curso"}
-        </p>
-        <div
-          className="rcam-timeline"
-          role="slider"
-          aria-valuemin={RIVIERACAM_TIMELINE_START_MIN}
-          aria-valuemax={RIVIERACAM_TIMELINE_END_MIN}
-          aria-valuenow={clampTimelineMin(selectedMin)}
-          aria-label="Línea de tiempo"
-          tabIndex={0}
-          onPointerDown={onTimelinePointer}
-        >
-          <div className="rcam-timeline__track">
-            {coverage.map((seg) => {
-              const left =
-                ((seg.startMin - RIVIERACAM_TIMELINE_START_MIN) /
-                  timelineSpan) *
-                100;
-              const width =
-                ((seg.endMin - seg.startMin) / timelineSpan) * 100;
-              return (
-                <span
-                  key={`${seg.startMin}-${seg.endMin}-${seg.kind}`}
-                  className={`rcam-timeline__seg rcam-timeline__seg--${seg.kind}`}
-                  style={{ left: `${left}%`, width: `${width}%` }}
-                />
-              );
-            })}
-            <span
-              className="rcam-timeline__needle"
-              style={{
-                left: `${
-                  ((clampTimelineMin(selectedMin) -
-                    RIVIERACAM_TIMELINE_START_MIN) /
-                    timelineSpan) *
-                  100
-                }%`,
-              }}
-            />
-          </div>
-          <div className="rcam-timeline__hours" aria-hidden="true">
-            <span>07:00</span>
-            <span>15:00</span>
-            <span>23:00</span>
+        <div className="rcam-timeblock__timeline-wrap">
+          <p className="rcam-status-line rcam-timeblock__status">
+            {formatLongCivilDate(selectedDate)} ·{" "}
+            {status.kind === "recorded"
+              ? "Tramo grabado"
+              : status.kind === "gap"
+                ? "Sin grabación"
+                : coverageStatus === "connector_offline"
+                  ? "Puente del club desconectado"
+                  : "Inventario en curso"}
+          </p>
+          <div
+            className="rcam-timeline"
+            role="slider"
+            aria-valuemin={RIVIERACAM_TIMELINE_START_MIN}
+            aria-valuemax={RIVIERACAM_TIMELINE_END_MIN}
+            aria-valuenow={clampTimelineMin(selectedMin)}
+            aria-label="Línea de tiempo"
+            tabIndex={0}
+            onPointerDown={onTimelinePointer}
+          >
+            <div className="rcam-timeline__track">
+              <div className="rcam-timeline__segs" aria-hidden="true">
+                {coverage.map((seg) => {
+                  const left =
+                    ((seg.startMin - RIVIERACAM_TIMELINE_START_MIN) /
+                      timelineSpan) *
+                    100;
+                  const width =
+                    ((seg.endMin - seg.startMin) / timelineSpan) * 100;
+                  return (
+                    <span
+                      key={`${seg.startMin}-${seg.endMin}-${seg.kind}`}
+                      className={`rcam-timeline__seg rcam-timeline__seg--${seg.kind}`}
+                      style={{ left: `${left}%`, width: `${width}%` }}
+                    />
+                  );
+                })}
+              </div>
+              <span
+                className="rcam-timeline__needle"
+                style={{
+                  left: `${
+                    ((clampTimelineMin(selectedMin) -
+                      RIVIERACAM_TIMELINE_START_MIN) /
+                      timelineSpan) *
+                    100
+                  }%`,
+                }}
+              />
+            </div>
+            <div className="rcam-timeline__hours" aria-hidden="true">
+              <span>07:00</span>
+              <span>15:00</span>
+              <span>23:00</span>
+            </div>
           </div>
         </div>
         <ul className="rcam-legend">
@@ -760,16 +786,36 @@ export function RivieraCamCourtPlayer({
       </div>
 
       <div className="rcam-clip-panel">
-        <div className="rcam-live-actions">
-          <button type="button" className="rcam__btn rcam__btn--ghost" onClick={markStart}>
+        <div className="rcam-live-actions rcam-clip-panel__marks">
+          <button
+            type="button"
+            className={`rcam__btn rcam__btn--ghost rcam-mark-btn${
+              markStartUtcMs != null ? " is-marked" : ""
+            }`}
+            onClick={markStart}
+          >
+            <TablerIcon
+              name={markStartUtcMs != null ? "flag-filled" : "flag"}
+              size={16}
+            />
             Marcar inicio
           </button>
-          <button type="button" className="rcam__btn rcam__btn--ghost" onClick={markEnd}>
+          <button
+            type="button"
+            className={`rcam__btn rcam__btn--ghost rcam-mark-btn${
+              markEndUtcMs != null ? " is-marked" : ""
+            }`}
+            onClick={markEnd}
+          >
+            <TablerIcon
+              name={markEndUtcMs != null ? "flag-filled" : "flag"}
+              size={16}
+            />
             Marcar fin
           </button>
         </div>
         {markStartUtcMs != null ? (
-          <p className="rcam-status-line">
+          <p className="rcam-status-line rcam-clip-panel__help">
             Inicio: {formatFrameClock(markStartUtcMs, timeZone)}
             {markEndUtcMs != null ? (
               <>
@@ -784,7 +830,7 @@ export function RivieraCamCourtPlayer({
             )}
           </p>
         ) : (
-          <p className="rcam-status-line">
+          <p className="rcam-status-line rcam-clip-panel__help">
             Marca inicio y fin sobre el video que estás viendo para descargar
             la jugada.
           </p>
@@ -794,23 +840,25 @@ export function RivieraCamCourtPlayer({
             {clipMsg}
           </p>
         ) : null}
-        <div className="rcam-live-actions">
+        <div className="rcam-live-actions rcam-clip-panel__download-row">
           <button
             type="button"
-            className="rcam__btn rcam__btn--primary"
+            className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
             disabled={
               clipBusy || markStartUtcMs == null || markEndUtcMs == null
             }
             onClick={() => void downloadClip()}
           >
+            <TablerIcon name="download" size={16} />
             Descargar jugada
           </button>
           {clipDownloadUrl ? (
             <a
-              className="rcam__btn rcam__btn--primary"
+              className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
               href={clipDownloadUrl}
               download="rivieracam-jugada.mp4"
             >
+              <TablerIcon name="download" size={16} />
               Guardar MP4
             </a>
           ) : null}

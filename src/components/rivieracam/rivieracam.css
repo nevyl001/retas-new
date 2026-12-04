@@ -1279,3 +1279,608 @@
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Pantalla de reproducción de cancha (.rcam-player--court)
+   Solo presentación visual, encapsulada a esta vista.
+   ========================================================================== */
+
+.rcam-main:has(> .rcam-player--court) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.rcam-player--court {
+  --rcam-cp-radius-sm: 12px;
+  --rcam-cp-radius-md: 16px;
+  --rcam-cp-border: rgba(255, 255, 255, 0.1);
+  --rcam-cp-border-hover: rgba(255, 255, 255, 0.22);
+  --rcam-cp-surface: rgba(18, 18, 21, 0.92);
+  --rcam-cp-text-secondary: rgba(245, 244, 240, 0.65);
+  --rcam-cp-text-muted: rgba(245, 244, 240, 0.48);
+  --rcam-cp-live-red: #f87171;
+  --rcam-cp-live-dot: #ef4444;
+  --rcam-cp-space-1: 8px;
+  --rcam-cp-space-2: 12px;
+  --rcam-cp-space-3: 16px;
+  --rcam-cp-space-4: 24px;
+
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 var(--rcam-cp-space-4) 40px;
+  box-sizing: border-box;
+  font-family: "Inter", var(--rcam-font-body, system-ui, sans-serif);
+}
+
+/* 1. Video: 16/9, max-height 70vh, fondo negro, radio 16px */
+.rcam-player--court .rcam-player__stage {
+  margin-top: var(--rcam-cp-space-2);
+  width: 100%;
+}
+
+.rcam-player--court .rcam-player__frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 70vh;
+  border-radius: var(--rcam-cp-radius-md);
+  border: 1px solid var(--rcam-cp-border);
+  background: #000;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.rcam-player--court .rcam-player__frame--video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: #000;
+}
+
+.rcam-player--court .rcam-player__video {
+  width: 100%;
+  height: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  background: #000;
+}
+
+/* Badge EN VIVO discreto arriba a la izquierda con puntito parpadeante suave */
+.rcam-player--court .rcam-live-badge {
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 12, 15, 0.78);
+  backdrop-filter: blur(6px);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.rcam-live-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rcam-cp-live-dot, #ef4444);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+  animation: rcam-live-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes rcam-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.86);
+  }
+}
+
+/* 3. Texto de hora actual debajo del video */
+.rcam-player--court .rcam-frame-clock {
+  margin: var(--rcam-cp-space-2) 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(245, 244, 240, 0.9);
+}
+
+.rcam-player--court .rcam-frame-clock__live {
+  color: var(--rcam-cp-live-red);
+  font-weight: 600;
+}
+
+.rcam-player--court .rcam-frame-clock__hist {
+  color: var(--rcam-cp-text-secondary);
+  font-weight: 500;
+}
+
+/* 2. Barra de controles: 1 fila en desktop, Pausar fijo ~120px, Pantalla completa a la derecha */
+.rcam-player--court .rcam-player__controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rcam-cp-space-1);
+  width: 100%;
+  margin-top: var(--rcam-cp-space-2);
+}
+
+.rcam-player--court .rcam-player__controls-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rcam-cp-space-1);
+}
+
+.rcam-player--court .rcam-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 var(--rcam-cp-space-3);
+  border-radius: var(--rcam-cp-radius-sm);
+  border: 1px solid var(--rcam-cp-border);
+  background: transparent;
+  color: var(--rcam-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.rcam-player--court .rcam-ctrl:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--rcam-cp-border-hover);
+}
+
+.rcam-player--court .rcam-ctrl:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rcam-player--court .rcam-ctrl:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rcam-player--court .rcam-ctrl--main {
+  flex: 0 0 120px;
+  width: 120px;
+  padding: 0 var(--rcam-cp-space-3);
+  border-radius: 999px;
+  border-color: #fff;
+  background: #fff;
+  color: #0b0b0d;
+  font-weight: 700;
+}
+
+.rcam-player--court .rcam-ctrl--main:hover:not(:disabled) {
+  background: #e8e8ec;
+  border-color: #e8e8ec;
+}
+
+.rcam-player--court .rcam-ctrl--live .rcam-ctrl__live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(245, 244, 240, 0.35);
+  flex-shrink: 0;
+}
+
+.rcam-player--court .rcam-ctrl--live.is-live {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+}
+
+.rcam-player--court .rcam-ctrl--live.is-live .rcam-ctrl__live-dot {
+  background: var(--rcam-cp-live-dot);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+}
+
+.rcam-player--court .rcam-ctrl--fullscreen {
+  margin-left: auto;
+}
+
+/* 4. Tarjeta de fecha/hora y timeline */
+.rcam-player--court .rcam-timeblock {
+  margin-top: var(--rcam-cp-space-3);
+  padding: 20px;
+  border-radius: var(--rcam-cp-radius-md);
+  border: 1px solid var(--rcam-cp-border);
+  background: var(--rcam-cp-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rcam-cp-space-3);
+}
+
+.rcam-player--court .rcam-timeblock__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rcam-cp-space-2);
+  margin: 0;
+}
+
+/* Segmented control para Hoy / Ayer / Otra fecha */
+.rcam-player--court .rcam-date-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rcam-cp-space-1);
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--rcam-cp-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.rcam-player--court .rcam-date-chips .rcam-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--rcam-cp-space-3);
+  border-radius: 999px;
+  border: 1px solid var(--rcam-cp-border);
+  background: transparent;
+  color: rgba(245, 244, 240, 0.85);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.rcam-player--court .rcam-date-chips .rcam-chip:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--rcam-cp-border-hover);
+}
+
+.rcam-player--court .rcam-date-chips .rcam-chip:focus-visible,
+.rcam-player--court .rcam-date-chips .rcam-chip:has(input:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rcam-player--court .rcam-date-chips .rcam-chip.is-active {
+  background: #fff;
+  color: #0b0b0d;
+  border-color: #fff;
+}
+
+/* Selector de Hora: mismo alto (36px) y alineado verticalmente con los pills */
+.rcam-player--court .rcam-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rcam-cp-space-1);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rcam-cp-text-secondary);
+}
+
+.rcam-player--court .rcam-goto input {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--rcam-cp-radius-sm);
+  border: 1px solid var(--rcam-cp-border);
+  background: rgba(10, 10, 12, 0.9);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.rcam-player--court .rcam-goto input:hover {
+  border-color: var(--rcam-cp-border-hover);
+}
+
+.rcam-player--court .rcam-goto input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rcam-player--court .rcam-timeblock__timeline-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.rcam-player--court .rcam-timeblock__status {
+  margin: 0 0 var(--rcam-cp-space-2);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--rcam-cp-text-secondary);
+}
+
+/* Barra de timeline 12px con mayor contraste y aguja sobresaliendo 6px arriba/abajo */
+.rcam-player--court .rcam-timeline {
+  touch-action: none;
+  padding: 10px 0 4px;
+  cursor: pointer;
+}
+
+.rcam-player--court .rcam-timeline:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.rcam-player--court .rcam-timeline__track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: visible;
+}
+
+.rcam-player--court .rcam-timeline__segs {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rcam-player--court .rcam-timeline__seg--recorded {
+  background: rgba(245, 244, 240, 0.78);
+}
+
+.rcam-player--court .rcam-timeline__seg--gap {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0.14) 3px,
+    rgba(255, 255, 255, 0.02) 3px,
+    rgba(255, 255, 255, 0.02) 7px
+  );
+}
+
+.rcam-player--court .rcam-timeline__seg--pending {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.rcam-player--court .rcam-timeline__needle {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.rcam-player--court .rcam-timeline__needle::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(-50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.rcam-player--court .rcam-timeline__hours {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--rcam-cp-space-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--rcam-cp-text-muted);
+}
+
+.rcam-player--court .rcam-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--rcam-cp-space-3);
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--rcam-cp-text-secondary);
+}
+
+.rcam-player--court .rcam-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.rcam-player--court .rcam-legend__swatch--recorded {
+  background: rgba(245, 244, 240, 0.78);
+}
+
+/* 5. Botones Marcar inicio / Marcar fin / Descargar jugada */
+.rcam-player--court .rcam-clip-panel {
+  margin-top: var(--rcam-cp-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.rcam-player--court .rcam-clip-panel__marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rcam-cp-space-2);
+  margin: 0;
+}
+
+.rcam-player--court .rcam-mark-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--rcam-cp-radius-sm);
+  border: 1px solid var(--rcam-cp-border);
+  background: transparent;
+  color: var(--rcam-text);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.rcam-player--court .rcam-mark-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--rcam-cp-border-hover);
+}
+
+.rcam-player--court .rcam-mark-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rcam-player--court .rcam-mark-btn.is-marked {
+  border-color: rgba(245, 244, 240, 0.55);
+  background: rgba(245, 244, 240, 0.12);
+  color: #fff;
+}
+
+.rcam-player--court .rcam-clip-panel__help {
+  margin: var(--rcam-cp-space-2) 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  color: var(--rcam-cp-text-secondary);
+}
+
+.rcam-player--court .rcam-clip-panel__download-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rcam-cp-space-2);
+  margin-top: var(--rcam-cp-space-3);
+}
+
+.rcam-player--court .rcam-clip-panel__download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  width: auto;
+  padding: 0 22px;
+  border-radius: var(--rcam-cp-radius-sm);
+  background: #fff;
+  color: #0b0b0d;
+  border: 1px solid #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.rcam-player--court .rcam-clip-panel__download:hover:not(:disabled) {
+  background: #e8e8ec;
+  border-color: #e8e8ec;
+}
+
+.rcam-player--court .rcam-clip-panel__download:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rcam-player--court .rcam-clip-panel__download:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Responsive móvil y tablet */
+@media (max-width: 767px) {
+  .rcam-player--court {
+    padding: 0 var(--rcam-cp-space-3) 40px;
+  }
+
+  .rcam-player--court .rcam-player__controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .rcam-player--court .rcam-player__controls-group {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .rcam-player--court .rcam-ctrl {
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+
+  .rcam-player--court .rcam-ctrl--fullscreen {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .rcam-player--court .rcam-timeblock {
+    padding: var(--rcam-cp-space-3);
+  }
+
+  .rcam-player--court .rcam-date-chips {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .rcam-player--court .rcam-date-chips .rcam-chip {
+    flex: 1 1 auto;
+    padding: 0 10px;
+  }
+
+  .rcam-player--court .rcam-clip-panel__marks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .rcam-player--court .rcam-mark-btn {
+    width: 100%;
+    padding: 0 12px;
+  }
+
+  .rcam-player--court .rcam-clip-panel__download {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rcam-live-badge__dot {
+    animation: none;
+  }
+}
