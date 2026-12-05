@@ -22,23 +22,36 @@ fi
 
 mkdir -p "$LOG_DIR"
 
-# Carga opcional de secretos locales (CF_STREAM_*, túnel, token ya en config).
+# Secretos locales opcionales (CF_STREAM_*). El token del puente NO va al plist:
+# vive en ~/.rivieracam-connector/config.json (mode 600) y/o Keychain
+# (service rivieracam-connector / account padelito) / secrets/connector.token.
 ENV_FILE="$ROOT/tools/rivieracam-connector/.secrets/padelito.env"
 ENV_LINES=""
 HAS_CF_RTMPS=0
 HAS_CF_KEY=0
 HAS_CF_UID=0
+# Nunca embeber estos keys en el plist (quedarían world-readable o en cleartext XML).
+PLIST_DENY_KEYS='^(RIVIERACAM_CONNECTOR_TOKEN|CF_STREAM_KEY|RIVIERACAM_HLS_ORIGIN_KEY)$'
 if [[ -f "$ENV_FILE" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -z "$line" || "$line" =~ ^# ]] && continue
     key="${line%%=*}"
     val="${line#*=}"
-    ENV_LINES+="    <key>${key}</key><string>${val}</string>"$'\n'
     case "$key" in
       CF_STREAM_RTMPS_URL) [[ -n "$val" ]] && HAS_CF_RTMPS=1 ;;
       CF_STREAM_KEY) [[ -n "$val" ]] && HAS_CF_KEY=1 ;;
       CF_STREAM_LIVE_INPUT_ID) [[ -n "$val" ]] && HAS_CF_UID=1 ;;
     esac
+    if [[ "$key" =~ $PLIST_DENY_KEYS ]]; then
+      echo "Aviso: $key no se escribe en el plist (usar config.json / Keychain)."
+      continue
+    fi
+    # Túnel trycloudflare legado: no reinyectar base pública al plist.
+    if [[ "$key" == "RIVIERACAM_HLS_PUBLIC_BASE" && "$val" == *trycloudflare* ]]; then
+      echo "Aviso: RIVIERACAM_HLS_PUBLIC_BASE trycloudflare ignorado (túnel desactivado)."
+      continue
+    fi
+    ENV_LINES+="    <key>${key}</key><string>${val}</string>"$'\n'
   done < "$ENV_FILE"
 fi
 
@@ -146,6 +159,9 @@ else
   echo "Aviso: no hay $REOLINK_CLI — instala reolink-cli o el preview no tendrá gateway." >&2
 fi
 
+chmod 600 "$PLIST"
+[[ -f "$GW_PLIST" ]] && chmod 600 "$GW_PLIST" || true
+
 launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
 launchctl unload "$PLIST" 2>/dev/null || true
 # Liberar :8787 si quedó un huérfano del intento anterior.
@@ -154,7 +170,7 @@ if EXISTING_PID="$(lsof -nP -iTCP:8787 -sTCP:LISTEN -t 2>/dev/null | head -1)"; 
   sleep 1
 fi
 launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl load "$PLIST"
-echo "Instalado: $PLIST"
+echo "Instalado: $PLIST (mode 600; token NO en plist — config.json/Keychain)"
 echo "Modo: $MODE_NOTE"
 echo "Logs: $LOG_DIR"
-echo "Nota: con local_hls hace falta túnel HTTPS (RIVIERACAM_HLS_PUBLIC_BASE) para producción fuera de LAN. No expone el NVR."
+echo "Nota: túnel trycloudflare desactivado. Para HLS público fuera de LAN hace falta un origen HTTPS allowlisteado (Fase 4), no el quick tunnel."
