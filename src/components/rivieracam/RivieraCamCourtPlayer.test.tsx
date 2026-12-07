@@ -252,6 +252,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     const readyBtn = await screen.findByRole("button", {
       name: /^Descargar MP4$/i,
     });
+    expect(screen.getByText(/Clips de esta sesión/i)).toBeInTheDocument();
+    expect(screen.getByText(/Listo en HD/i)).toBeInTheDocument();
     expect(mockFetchClipDownloadUrl).not.toHaveBeenCalled();
 
     const anchorClickSpy = jest
@@ -263,6 +265,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       expect(mockFetchClipDownloadUrl).toHaveBeenCalledWith("job-abc");
     });
     expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByText(/Descargado/i)).toBeInTheDocument();
+    });
 
     // Cambiar de fecha limpia las marcas y reinicia velocidad a 1x
     rerender(

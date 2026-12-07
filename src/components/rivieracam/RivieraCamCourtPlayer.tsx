@@ -66,6 +66,14 @@ import { TablerIcon } from "../ui/TablerIcon";
 
 type PlayMode = "live" | "history";
 
+type SessionClipEntry = {
+  id: string;
+  rangeLabel: string;
+  durationSec: number;
+  fileName: string | null;
+  status: "preparing" | "ready" | "downloaded" | "error";
+};
+
 type Props = {
   club: RivieraCamClub;
   court: RivieraCamCourt;
@@ -264,6 +272,7 @@ export function RivieraCamCourtPlayer({
   const [clipValidationMsg, setClipValidationMsg] = useState<string | null>(
     null
   );
+  const [sessionClips, setSessionClips] = useState<SessionClipEntry[]>([]);
   /** Progreso 0–100 mientras el NVR corta el tramo (scrub). */
   const [prepProgress, setPrepProgress] = useState(0);
 
@@ -715,6 +724,7 @@ export function RivieraCamCourtPlayer({
     setShareFeedback(null);
     pendingShareOnReadyRef.current = false;
     setClipValidationMsg(null);
+    setSessionClips([]);
     // Histórico arranca siempre en 1x al cambiar de fecha, modo o cámara.
     setPlaybackRate(1);
   }, [selectedDate, mode, assignmentId]);
@@ -779,6 +789,17 @@ export function RivieraCamCourtPlayer({
         }
         setClipPhase("ready");
         setClipStageMsg("Listo para descargar");
+        setSessionClips((prev) =>
+          prev.map((c) =>
+            c.id === jobId
+              ? {
+                  ...c,
+                  status: c.status === "downloaded" ? "downloaded" : "ready",
+                  fileName: name || c.fileName,
+                }
+              : c
+          )
+        );
         if (pendingShareOnReadyRef.current) {
           pendingShareOnReadyRef.current = false;
           void executeShareForJobRef.current?.(jobId);
@@ -789,6 +810,9 @@ export function RivieraCamCourtPlayer({
         pendingShareOnReadyRef.current = false;
         setClipPhase("error");
         setClipStageMsg(st.message || "No se pudo exportar la jugada");
+        setSessionClips((prev) =>
+          prev.map((c) => (c.id === jobId ? { ...c, status: "error" } : c))
+        );
         return;
       }
       if (st.status === "error") {
@@ -1961,6 +1985,21 @@ export function RivieraCamCourtPlayer({
     setClipFileName(null);
     setClipJobId(null);
     const origin = mode === "live" ? "live_mark" : "history_mark";
+    const rangeLabel = `${formatClockHms(resolved.startMs, timeZone)} → ${formatClockHms(
+      resolved.endMs,
+      timeZone
+    )}`;
+    const durationSec = Math.max(
+      1,
+      Math.round((resolved.endMs - resolved.startMs) / 1000)
+    );
+    const upsertSessionClip = (entry: SessionClipEntry) => {
+      setSessionClips((prev) => {
+        const filtered = prev.filter((c) => c.id !== entry.id);
+        return [entry, ...filtered].slice(0, 8);
+      });
+    };
+
     const res = await createPlayerClip({
       assignmentId,
       startAt: new Date(resolved.startMs).toISOString(),
@@ -1975,6 +2014,13 @@ export function RivieraCamCourtPlayer({
       setClipJobId(res.jobId);
       setClipPhase("ready");
       setClipStageMsg("Listo para descargar");
+      upsertSessionClip({
+        id: res.jobId,
+        rangeLabel,
+        durationSec,
+        fileName: res.fileName || null,
+        status: "ready",
+      });
       if (pendingShareOnReadyRef.current) {
         pendingShareOnReadyRef.current = false;
         void executeShareForJob(res.jobId);
@@ -1994,21 +2040,46 @@ export function RivieraCamCourtPlayer({
     }
     setClipJobId(res.jobId);
     setClipStageMsg(formatClipStageMessage(res.jobStatus));
+    upsertSessionClip({
+      id: res.jobId,
+      rangeLabel,
+      durationSec,
+      fileName: res.fileName || null,
+      status: "preparing",
+    });
   };
 
-  const handleSaveSignedClip = async () => {
-    if (!clipJobId || clipDownloading) return;
+  const downloadSignedClipJob = async (
+    targetJobId: string,
+    fallbackName?: string | null
+  ) => {
+    if (!targetJobId || clipDownloading) return;
     setClipDownloading(true);
     try {
-      const signed = await fetchClipDownloadUrl(clipJobId);
+      const signed = await fetchClipDownloadUrl(targetJobId);
       if (signed.status === "ready" && signed.downloadUrl) {
         const a = document.createElement("a");
         a.href = signed.downloadUrl;
-        a.download = signed.fileName || clipFileName || "riviera-open-jugada.mp4";
+        a.download =
+          signed.fileName ||
+          fallbackName ||
+          clipFileName ||
+          "riviera-open-jugada.mp4";
         a.rel = "noopener";
         document.body.appendChild(a);
         a.click();
         a.remove();
+        setSessionClips((prev) =>
+          prev.map((c) =>
+            c.id === targetJobId
+              ? {
+                  ...c,
+                  status: "downloaded",
+                  fileName: signed.fileName || c.fileName,
+                }
+              : c
+          )
+        );
         return;
       }
       setClipPhase("error");
@@ -2019,6 +2090,11 @@ export function RivieraCamCourtPlayer({
     } finally {
       setClipDownloading(false);
     }
+  };
+
+  const handleSaveSignedClip = async () => {
+    if (!clipJobId) return;
+    await downloadSignedClipJob(clipJobId, clipFileName);
   };
 
   const handleShareClip = async () => {
@@ -2088,7 +2164,12 @@ export function RivieraCamCourtPlayer({
             <span>{club.name}</span>
             <span aria-hidden="true"> · </span>
             <strong>{court.name}</strong>
-            {replaySession === "watch" || replaySession === "schedule" ? (
+            {replaySession === "watch" && mode === "live" && camera ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span>{camera.angleLabel || camera.name}</span>
+              </>
+            ) : replaySession === "watch" || replaySession === "schedule" ? (
               <>
                 <span className="rcam-breadcrumb__break" aria-hidden="true">
                   {" "}
@@ -2466,7 +2547,7 @@ export function RivieraCamCourtPlayer({
                   {coverageStatus === "error" ? (
                     <button
                       type="button"
-                      className="rcam__btn rcam__btn--ghost"
+                      className="rcam-match-schedule__secondary-btn"
                       onClick={() => setCoverageRetryKey((k) => k + 1)}
                     >
                       Reintentar inventario
@@ -2475,7 +2556,7 @@ export function RivieraCamCourtPlayer({
                   {newestRecordedDate && newestRecordedDate !== selectedDate ? (
                     <button
                       type="button"
-                      className="rcam__btn rcam__btn--ghost"
+                      className="rcam-match-schedule__secondary-btn"
                       onClick={() => pickDate(newestRecordedDate)}
                     >
                       Ir al último día grabado
@@ -2568,23 +2649,27 @@ export function RivieraCamCourtPlayer({
               <div className="rcam-mobile-bar" role="region" aria-label="Resumen de partido">
                 <div className="rcam-mobile-bar__summary rcam-tabular">
                   <span className="rcam-mobile-bar__label">
-                    {dateChipLabel} · {matchSummary.startLabel} ·{" "}
-                    {matchSummary.actualDurationMin} min
+                    {dateChipLabel} · {matchSummary.startLabel} – {matchSummary.endLabel}
                   </span>
                   <span
                     className={`rcam-mobile-bar__state${
                       hasCoverage && matchSummary.cloudReadyCount > 0
                         ? " is-cloud"
-                        : ""
+                        : hasCoverage
+                          ? " is-recorded"
+                          : ""
                     }`}
                   >
-                    {previewBadgeLabel}
+                    <span className="rcam-status-dot" aria-hidden="true" />
+                    <span>
+                      {previewBadgeLabel} · {matchSummary.actualDurationMin} min
+                    </span>
                   </span>
                 </div>
                 <button
                   type="button"
                   className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
-                  aria-label={`Abrir partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
+                  aria-label={`Ver partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
                   onClick={confirmSelectedMatch}
                   disabled={!canConfirmMatch}
                 >
@@ -3022,7 +3107,8 @@ export function RivieraCamCourtPlayer({
           </div>
           </div>
 
-          <div className="rcam-clip-panel">
+          <div className="rcam-watch-sidebar">
+            <div className="rcam-clip-panel">
             <div className="rcam-clip-panel__head">
               <div>
                 <span className="rcam-clip-panel__eyebrow">Estudio de Clips</span>
@@ -3197,8 +3283,70 @@ export function RivieraCamCourtPlayer({
               </button>
             </div>
           </div>
+
+          <section
+            className="rcam-session-clips"
+            aria-label="Clips de esta sesión"
+          >
+            <div className="rcam-session-clips__head">
+              <div>
+                <span className="rcam-session-clips__eyebrow">
+                  Historial del partido
+                </span>
+                <h3 className="rcam-session-clips__title">
+                  Clips de esta sesión
+                </h3>
+              </div>
+              <span className="rcam-session-clips__count rcam-tabular">
+                {sessionClips.length}
+              </span>
+            </div>
+
+            {sessionClips.length === 0 ? (
+              <p className="rcam-session-clips__empty">
+                Aún no has guardado jugadas. Usa los botones de 15s, 25s o 45s
+                después de un gran punto.
+              </p>
+            ) : (
+              <ul className="rcam-session-clips__list">
+                {sessionClips.map((item) => (
+                  <li key={item.id} className="rcam-session-clips__item">
+                    <div className="rcam-session-clips__meta">
+                      <strong className="rcam-session-clips__range rcam-tabular">
+                        {item.rangeLabel}
+                      </strong>
+                      <span className="rcam-session-clips__sub rcam-tabular">
+                        {formatClipDurationLabel(item.durationSec)} ·{" "}
+                        {item.status === "downloaded"
+                          ? "Descargado"
+                          : item.status === "ready"
+                            ? "Listo en HD"
+                            : item.status === "error"
+                              ? "Error al exportar"
+                              : "Preparando…"}
+                      </span>
+                    </div>
+                    {item.status === "ready" || item.status === "downloaded" ? (
+                      <button
+                        type="button"
+                        className="rcam-session-clips__btn"
+                        disabled={clipDownloading}
+                        onClick={() =>
+                          void downloadSignedClipJob(item.id, item.fileName)
+                        }
+                      >
+                        <TablerIcon name="download" size={14} />
+                        <span>Bajar</span>
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
-      )}
+      </div>
+    )}
     </section>
   );
 }
