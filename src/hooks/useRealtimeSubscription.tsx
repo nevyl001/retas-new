@@ -1,169 +1,340 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useMemo } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { debugLog } from "../lib/debug/debugLog";
+import { useVisiblePolling } from "./useVisiblePolling";
 
 interface UseRealtimeSubscriptionOptions {
   tournamentId: string;
   onUpdate: () => void;
-  enabled?: boolean; // Permitir desactivar si es necesario
+  enabled?: boolean;
   /**
-   * IDs de los matches del torneo actual. La tabla `games` no tiene columna
-   * `tournament_id` (solo `match_id`), así que no hay filtro de servidor
-   * posible por torneo: se escucha la tabla completa pero se descarta en
-   * cliente todo cambio cuyo match_id no pertenezca a este torneo, para que
-   * cambios de otra reta no disparen actualizaciones aquí.
+   * IDs de los matches del torneo actual. La tabla `games` no tiene
+   * `tournament_id` (solo `match_id`). Con filtro de servidor se usa
+   * `match_id=in.(...)` en chunks; el descarte en cliente se mantiene
+   * como segunda defensa.
    */
   matchIds?: string[];
+  /**
+   * Poll de respaldo (ms). Default 45s. `0` desactiva (si el caller ya pollea).
+   */
+  backupPollIntervalMs?: number;
+}
+
+/** Docs: max 100 valores en `in`; UUIDs prácticos ~69 antes del digest fix. Chunks de 50. */
+const GAMES_FILTER_CHUNK_SIZE = 50;
+const RESUBSCRIBE_DEBOUNCE_MS = 750;
+const BACKOFF_BASE_MS = 1_500;
+const BACKOFF_MAX_MS = 30_000;
+const DEFAULT_BACKUP_POLL_MS = 45_000;
+
+/**
+ * CRA: REACT_APP_REALTIME_GAMES_SERVER_FILTER.
+ * Default activado; "false" / "0" = comportamiento legacy (tabla games sin filtro).
+ */
+export function isGamesServerFilterEnabled(): boolean {
+  const raw = String(
+    process.env.REACT_APP_REALTIME_GAMES_SERVER_FILTER ?? "true"
+  )
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0";
+}
+
+function normalizeMatchIdsKey(ids: string[] | undefined): string {
+  if (!ids?.length) return "";
+  return Array.from(new Set(ids.map((id) => String(id || "").trim()).filter(Boolean)))
+    .sort()
+    .join(",");
+}
+
+function chunkIds(ids: string[], size: number): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    out.push(ids.slice(i, i + size));
+  }
+  return out;
+}
+
+function buildInFilter(ids: string[]): string {
+  return `match_id=in.(${ids.join(",")})`;
 }
 
 /**
  * Hook para suscribirse a cambios en tiempo real de Supabase
- * 
- * Se suscribe a cambios en:
- * - matches (partidos del torneo)
- * - games (juegos de los partidos)
- * 
- * Si falla la conexión, no rompe nada y el componente puede seguir usando polling
+ *
+ * Se suscribe a:
+ * - matches (filtro tournament_id)
+ * - games (filtro match_id=in chunks si el flag está on; legacy = tabla completa)
+ *
+ * Poll lento de respaldo + refetch al resuscribir / reconectar.
  */
 export const useRealtimeSubscription = ({
   tournamentId,
   onUpdate,
   enabled = true,
   matchIds,
+  backupPollIntervalMs = DEFAULT_BACKUP_POLL_MS,
 }: UseRealtimeSubscriptionOptions) => {
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const isSubscribedRef = useRef(false);
   const matchIdsRef = useRef<Set<string>>(new Set());
+  const subscribedKeyRef = useRef<string | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
+  const backoffMsRef = useRef(BACKOFF_BASE_MS);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+
+  const matchIdsKey = useMemo(
+    () => normalizeMatchIdsKey(matchIds),
+    [matchIds]
+  );
 
   useEffect(() => {
-    matchIdsRef.current = new Set(matchIds ?? []);
-  }, [matchIds]);
+    matchIdsRef.current = new Set(
+      matchIdsKey ? matchIdsKey.split(",") : []
+    );
+  }, [matchIdsKey]);
 
   const handleUpdate = useCallback(() => {
     debugLog("🔄 Cambio detectado en tiempo real, actualizando...");
-    // Pequeño debounce para evitar múltiples actualizaciones muy rápidas
-    setTimeout(() => {
-      onUpdate();
+    window.setTimeout(() => {
+      onUpdateRef.current();
     }, 300);
-  }, [onUpdate]);
+  }, []);
+
+  const clearChannels = useCallback(() => {
+    channelsRef.current.forEach((channel) => {
+      try {
+        supabase.removeChannel(channel);
+      } catch (error) {
+        console.error("Error al limpiar canal realtime:", error);
+      }
+    });
+    channelsRef.current = [];
+    isSubscribedRef.current = false;
+  }, []);
+
+  const scheduleReconnect = useCallback(
+    (subscribeFn: () => void) => {
+      if (reconnectTimerRef.current != null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      const delay = backoffMsRef.current;
+      backoffMsRef.current = Math.min(BACKOFF_MAX_MS, delay * 2);
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        subscribeFn();
+        onUpdateRef.current();
+      }, delay);
+    },
+    []
+  );
+
+  const subscribeAll = useCallback(
+    (opts?: { refetchAfter?: boolean }) => {
+      if (!tournamentId || !enabled) return;
+
+      clearChannels();
+
+      const serverFilter = isGamesServerFilterEnabled();
+      const ids = matchIdsKey ? matchIdsKey.split(",") : [];
+      const channels: RealtimeChannel[] = [];
+
+      try {
+        const matchesChannel = supabase
+          .channel(`matches:${tournamentId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "matches",
+              filter: `tournament_id=eq.${tournamentId}`,
+            },
+            (payload) => {
+              debugLog("📊 Cambio en matches:", payload.eventType);
+              handleUpdate();
+            }
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              backoffMsRef.current = BACKOFF_BASE_MS;
+              debugLog("✅ Suscrito a cambios en matches");
+            } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+              console.error(
+                "Error en suscripción realtime de matches:",
+                status
+              );
+              scheduleReconnect(() =>
+                subscribeAll({ refetchAfter: true })
+              );
+            }
+          });
+        channels.push(matchesChannel);
+
+        const onGamesPayload = (payload: {
+          eventType?: string;
+          new?: { match_id?: string } | null;
+          old?: { match_id?: string } | null;
+        }) => {
+          const row = (payload.new ?? payload.old) as
+            | { match_id?: string }
+            | null;
+          const matchId = row?.match_id;
+          // Segunda defensa: descarte en cliente aunque el filtro de servidor falle.
+          if (!matchId || !matchIdsRef.current.has(matchId)) {
+            return;
+          }
+          debugLog("🎮 Cambio en games:", payload.eventType);
+          handleUpdate();
+        };
+
+        if (!serverFilter) {
+          // Legacy exacto: tabla completa sin filtro de servidor.
+          const gamesChannel = supabase
+            .channel(`games:${tournamentId}`)
+            .on(
+              "postgres_changes",
+              {
+                event: "*",
+                schema: "public",
+                table: "games",
+              },
+              onGamesPayload
+            )
+            .subscribe((status) => {
+              if (status === "SUBSCRIBED") {
+                backoffMsRef.current = BACKOFF_BASE_MS;
+              } else if (
+                status === "CHANNEL_ERROR" ||
+                status === "TIMED_OUT"
+              ) {
+                console.error(
+                  "Error en suscripción realtime de games:",
+                  status
+                );
+                scheduleReconnect(() =>
+                  subscribeAll({ refetchAfter: true })
+                );
+              }
+            });
+          channels.push(gamesChannel);
+        } else if (ids.length > 0) {
+          const chunks = chunkIds(ids, GAMES_FILTER_CHUNK_SIZE);
+          chunks.forEach((chunk, index) => {
+            const filter = buildInFilter(chunk);
+            const channel = supabase
+              .channel(`games:${tournamentId}:${index}:${chunk[0]}`)
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "games",
+                  filter,
+                },
+                onGamesPayload
+              )
+              .subscribe((status) => {
+                if (status === "SUBSCRIBED") {
+                  backoffMsRef.current = BACKOFF_BASE_MS;
+                } else if (
+                  status === "CHANNEL_ERROR" ||
+                  status === "TIMED_OUT"
+                ) {
+                  console.error(
+                    "Error en suscripción realtime de games (chunk):",
+                    status
+                  );
+                  scheduleReconnect(() =>
+                    subscribeAll({ refetchAfter: true })
+                  );
+                }
+              });
+            channels.push(channel);
+          });
+        }
+        // ids.length === 0 + server filter: no suscribir games (no-op).
+
+        channelsRef.current = channels;
+        isSubscribedRef.current = true;
+        subscribedKeyRef.current = `${tournamentId}|${serverFilter ? matchIdsKey : "*"}`;
+
+        if (opts?.refetchAfter) {
+          onUpdateRef.current();
+        }
+      } catch (error) {
+        console.error(
+          "Error configurando suscripciones en tiempo real:",
+          error
+        );
+        clearChannels();
+      }
+    },
+    [
+      tournamentId,
+      enabled,
+      matchIdsKey,
+      clearChannels,
+      handleUpdate,
+      scheduleReconnect,
+    ]
+  );
 
   useEffect(() => {
     if (!tournamentId || !enabled) {
+      clearChannels();
+      subscribedKeyRef.current = null;
       return;
     }
 
-    // Limpiar suscripciones anteriores si existen (por si cambió el tournamentId)
-    if (isSubscribedRef.current && channelsRef.current.length > 0) {
-      debugLog("🔌 Limpiando suscripciones anteriores...");
-      channelsRef.current.forEach((channel) => {
-        try {
-          supabase.removeChannel(channel);
-        } catch (error) {
-          console.error("Error al limpiar canal:", error);
-        }
-      });
-      channelsRef.current = [];
-      isSubscribedRef.current = false;
+    const serverFilter = isGamesServerFilterEnabled();
+    const nextKey = `${tournamentId}|${serverFilter ? matchIdsKey : "*"}`;
+
+    if (subscribedKeyRef.current === nextKey && channelsRef.current.length) {
+      return;
     }
 
-    try {
-      debugLog("🔌 Iniciando suscripciones en tiempo real para torneo:", tournamentId);
-
-      // Suscribirse a cambios en matches del torneo
-      const matchesChannel = supabase
-        .channel(`matches:${tournamentId}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*", // INSERT, UPDATE, DELETE
-            schema: "public",
-            table: "matches",
-            filter: `tournament_id=eq.${tournamentId}`,
-          },
-          (payload) => {
-            debugLog("📊 Cambio en matches:", payload.eventType);
-            handleUpdate();
-          }
-        )
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") {
-            debugLog("✅ Suscrito a cambios en matches");
-          } else if (status === "CHANNEL_ERROR") {
-            console.warn("⚠️ Error en suscripción a matches, usando polling como fallback");
-          }
-        });
-
-      // Suscribirse a cambios en games (todos los games, ya que no tenemos filtro directo por tournament_id)
-      // Filtrado en cliente por match_id: solo dispara handleUpdate si el juego
-      // pertenece a un match de este torneo (ver matchIdsRef).
-      const gamesChannel = supabase
-        .channel(`games:${tournamentId}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "games",
-          },
-          (payload) => {
-            const row = (payload.new ?? payload.old) as
-              | { match_id?: string }
-              | null;
-            const matchId = row?.match_id;
-            if (!matchId || !matchIdsRef.current.has(matchId)) {
-              return;
-            }
-            debugLog("🎮 Cambio en games:", payload.eventType);
-            handleUpdate();
-          }
-        )
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") {
-            debugLog("✅ Suscrito a cambios en games");
-          } else if (status === "CHANNEL_ERROR") {
-            console.warn("⚠️ Error en suscripción a games, usando polling como fallback");
-          }
-        });
-
-      channelsRef.current = [matchesChannel, gamesChannel];
-      isSubscribedRef.current = true;
-
-      debugLog("✅ Suscripciones en tiempo real activadas");
-    } catch (error) {
-      console.error("❌ Error configurando suscripciones en tiempo real:", error);
-      debugLog("ℹ️ Continuando con polling como método de actualización");
-      // No lanzar el error, solo loguearlo - el polling seguirá funcionando
+    if (debounceTimerRef.current != null) {
+      window.clearTimeout(debounceTimerRef.current);
     }
 
-    // Cleanup: desuscribirse cuando el componente se desmonte o cambie el tournamentId
+    const hadPrior = subscribedKeyRef.current != null;
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      subscribeAll({ refetchAfter: hadPrior });
+    }, hadPrior ? RESUBSCRIBE_DEBOUNCE_MS : 0);
+
     return () => {
-      debugLog("🔌 Desuscribiendo de canales en tiempo real");
-      channelsRef.current.forEach((channel) => {
-        try {
-          supabase.removeChannel(channel);
-        } catch (error) {
-          console.error("Error al desuscribirse:", error);
-        }
-      });
-      channelsRef.current = [];
-      isSubscribedRef.current = false;
+      if (debounceTimerRef.current != null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (reconnectTimerRef.current != null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      clearChannels();
+      subscribedKeyRef.current = null;
     };
-  }, [tournamentId, enabled, handleUpdate]);
+  }, [tournamentId, enabled, matchIdsKey, subscribeAll, clearChannels]);
 
-  // Retornar función para desactivar manualmente si es necesario
+  useVisiblePolling({
+    callback: () => {
+      onUpdateRef.current();
+    },
+    intervalMs: Math.max(0, backupPollIntervalMs),
+    enabled: Boolean(tournamentId && enabled && backupPollIntervalMs > 0),
+    runImmediately: false,
+  });
+
   return {
     isSubscribed: isSubscribedRef.current,
     unsubscribe: () => {
-      channelsRef.current.forEach((channel) => {
-        try {
-          supabase.removeChannel(channel);
-        } catch (error) {
-          console.error("Error al desuscribirse:", error);
-        }
-      });
-      channelsRef.current = [];
-      isSubscribedRef.current = false;
+      clearChannels();
+      subscribedKeyRef.current = null;
     },
   };
 };

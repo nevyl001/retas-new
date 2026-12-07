@@ -36,8 +36,6 @@ import {
   loadChampionshipConfig,
 } from "../lib/roundRobinChampionship";
 import { useRealtimeSubscription } from "../hooks/useRealtimeSubscription";
-import { useVisiblePolling } from "../hooks/useVisiblePolling";
-import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../lib/publicTournament/publicPoll";
 import { debugLog } from "../lib/debug/debugLog";
 import { StandingsDifCell } from "./standings/StandingsDifCell";
 import { StandingsPtsCell } from "./standings/StandingsPtsCell";
@@ -225,6 +223,7 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
     onUpdate: loadTournamentData,
     enabled: true,
     matchIds,
+    // Respaldo 45s vive dentro del hook (evita doble poll aquí).
   });
 
   useEffect(() => {
@@ -232,13 +231,6 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
     loadTournamentData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]); // Solo recargar cuando cambia el torneo
-
-  useVisiblePolling({
-    callback: loadTournamentData,
-    intervalMs: PUBLIC_TOURNAMENT_POLL_INTERVAL_MS,
-    enabled: Boolean(tournamentId),
-    runImmediately: false,
-  });
 
   // Recargar cuando cambia forceRefresh con debounce para evitar múltiples recargas
   useEffect(() => {

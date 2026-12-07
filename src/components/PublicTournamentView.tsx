@@ -13,7 +13,6 @@ import { compareMatchCourt, formatMatchCourtLabel, maxAssignedCourt } from "../l
 import { resolveTeamLogoUrl } from "../lib/reta/teamLogoDisplay";
 import { useTeamLogoAccentColors } from "../hooks/useTeamLogoAccentColors";
 import { isTeamsTournament } from "../lib/gameModeMapping";
-import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../lib/publicTournament/publicPoll";
 import {
   getPairTeamIndex,
   getPairTeamName,
@@ -46,7 +45,6 @@ import {
 } from "../lib/reta/teamsPublicCopy";
 import type { TeamConfig } from "./RealTimeStandingsTable";
 import { useRealtimeSubscription } from "../hooks/useRealtimeSubscription";
-import { useVisiblePolling } from "../hooks/useVisiblePolling";
 import { debugLog } from "../lib/debug/debugLog";
 import type { TournamentWinner } from "../lib/tournamentWinner";
 import {
@@ -463,6 +461,7 @@ const PublicTournamentView: React.FC<PublicTournamentViewProps> = ({
     onUpdate: loadTournamentData,
     enabled: true,
     matchIds,
+    // Respaldo 45s vive dentro del hook (evita doble poll aquí).
   });
 
   // Cargar teamConfig desde config pública (anon) lo antes posible
@@ -509,13 +508,6 @@ const PublicTournamentView: React.FC<PublicTournamentViewProps> = ({
     setLoading(true);
     loadTournamentData();
   }, [tournamentId, loadTournamentData]);
-
-  useVisiblePolling({
-    callback: loadTournamentData,
-    intervalMs: PUBLIC_TOURNAMENT_POLL_INTERVAL_MS,
-    enabled: Boolean(tournamentId),
-    runImmediately: false,
-  });
 
   useEffect(() => {
     const id = window.setInterval(() => setClockNow(new Date()), 30_000);
