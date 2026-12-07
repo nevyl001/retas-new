@@ -88,6 +88,28 @@ export function shiftCivilDate(yyyyMmDd: string, deltaDays: number): string {
   return utc.toISOString().slice(0, 10);
 }
 
+/**
+ * El selector del jugador solo admite Hoy y Ayer (TZ del club).
+ * Anteayer u otras fechas caen a Hoy aunque la ventana R2 de 48 h aún las cubra.
+ */
+export function clampPlayerSelectableDate(
+  date: string | null | undefined,
+  today: string
+): string {
+  const yesterday = shiftCivilDate(today, -1);
+  if (date === today || date === yesterday) return date;
+  return today;
+}
+
+export function isPlayerSelectableDate(
+  date: string | null | undefined,
+  today: string
+): boolean {
+  if (!date) return false;
+  const yesterday = shiftCivilDate(today, -1);
+  return date === today || date === yesterday;
+}
+
 export function formatLongCivilDate(yyyyMmDd: string, locale = "es-MX"): string {
   const [y, m, d] = yyyyMmDd.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12));

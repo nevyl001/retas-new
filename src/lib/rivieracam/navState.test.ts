@@ -128,6 +128,18 @@ describe("rivieracam navState", () => {
     expect(expired.nav.view).toBe("find");
     expect(expired.nav.date).toBeNull();
 
+    // Anteayer ya no es seleccionable: vuelve al selector sin conservar esa fecha
+    const dayBeforeYesterday = shiftCivilDate(today, -2);
+    const anteayer = resolveRivieraCamNav(
+      parseRivieraCamSearch(
+        `?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=grabaciones&fecha=${dayBeforeYesterday}&hora=09:15&duracion=90`
+      ),
+      CLUBS
+    );
+    expect(anteayer.degraded).toBe(true);
+    expect(anteayer.nav.view).toBe("find");
+    expect(anteayer.nav.date).toBeNull();
+
     // Cámara retirada → canchas del club
     const goneCam = resolveRivieraCamNav(
       parseRivieraCamSearch(

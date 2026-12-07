@@ -14,6 +14,7 @@ import type { RivieraCamClub, RivieraCamCourt } from "../../lib/rivieracam/types
 import { RIVIERACAM_TIMELINE_START_MIN } from "../../lib/rivieracam/types";
 import {
   civilDateInTimeZone,
+  clampPlayerSelectableDate,
   clampTimelineMin,
 } from "../../lib/rivieracam/coverageUtils";
 import type { MatchDurationMin } from "../../lib/rivieracam/studioUtils";
@@ -234,7 +235,10 @@ export const RivieraCamExperience: React.FC<Props> = ({
       const tz = targetClub?.timeZone || "America/Mexico_City";
       const defaultDate = civilDateInTimeZone(tz);
       const effectiveView: View = resolved.view;
-      const nextDate = resolved.date || defaultDate;
+      const nextDate = clampPlayerSelectableDate(
+        resolved.date || defaultDate,
+        defaultDate
+      );
       const nextMin = resolved.minutes ?? RIVIERACAM_TIMELINE_START_MIN;
       const nextDuration: MatchDurationMin =
         resolved.duration === 60 ||
@@ -495,7 +499,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
       : "find";
 
   const selectFindDate = (nextDate: string) => {
-    setSelectedDate(nextDate);
+    const clamped = clampPlayerSelectableDate(
+      nextDate,
+      civilDateInTimeZone(timeZone)
+    );
+    setSelectedDate(clamped);
     if (club && court) {
       syncRivieraCamHistory(
         {
@@ -503,7 +511,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           clubId: club.id,
           courtId: court.id,
           cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
-          date: nextDate,
+          date: clamped,
           minutes: clampTimelineMin(selectedMin),
           duration: selectedDurationMin,
         },

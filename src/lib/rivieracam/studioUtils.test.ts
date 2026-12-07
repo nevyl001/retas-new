@@ -1,6 +1,5 @@
 import {
   buildCloudTurnSlots,
-  buildDarkCalendarMonth,
   buildMatchHourSlots,
   buildMatchTimelineData,
   buildQuickTurnSlots,
@@ -90,24 +89,6 @@ describe("studioUtils", () => {
     expect(formatDecimalMinuteToHms(19 * 60 + 42.25)).toBe("19:42:15");
     expect(formatClipDurationLabel(25)).toBe("25s");
     expect(formatClipDurationLabel(75)).toBe("1m 15s");
-  });
-
-  test("buildDarkCalendarMonth marca grabaciones y deshabilita fuera de rango", () => {
-    const cells = buildDarkCalendarMonth({
-      year: 2026,
-      monthZeroBased: 11,
-      selectedDate: "2026-12-05",
-      today: "2026-12-06",
-      minDate: "2026-11-10",
-      maxDate: "2026-12-06",
-      recordedDates: new Set(["2026-12-03", "2026-12-05"]),
-    });
-    expect(cells).toHaveLength(42);
-    const dec5 = cells.find((c) => c.date === "2026-12-05");
-    const dec10 = cells.find((c) => c.date === "2026-12-10");
-    expect(dec5?.isSelected).toBe(true);
-    expect(dec5?.hasRecording).toBe(true);
-    expect(dec10?.disabled).toBe(true);
   });
 
   test("clampAuthorizedSlotStart y daypartForMinute respetan ventana estricta 07:00-23:00", () => {

@@ -34,8 +34,10 @@ import {
 } from "../../lib/rivieracam/types";
 import {
   civilDateInTimeZone,
+  clampPlayerSelectableDate,
   clampTimelineMin,
   formatLongCivilDate,
+  isPlayerSelectableDate,
   minutesToLabel,
   shiftCivilDate,
   statusAtMinute,
@@ -53,14 +55,12 @@ import {
   formatClipDurationLabel,
   formatClockHms,
   formatDecimalMinuteToHms,
-  formatShortDateChipEs,
   pickPreferredCloudOrRecordedStart,
   shareOrCopyClipUrl,
   summarizeMatchWindow,
   type MatchDaypartId,
   type MatchDurationMin,
 } from "../../lib/rivieracam/studioUtils";
-import { DarkDatePicker } from "./RivieraCamPickers";
 import { RivieraCamLivePlayer } from "./RivieraCamLivePlayer";
 import { TablerIcon } from "../ui/TablerIcon";
 
@@ -277,8 +277,14 @@ export function RivieraCamCourtPlayer({
   const clampedMin = clampTimelineMin(selectedMin);
   const selectedSlotStart = clampAuthorizedSlotStart(selectedMin);
   const today = civilDateInTimeZone(timeZone);
-  const oldestDate = shiftCivilDate(today, -2);
+  const yesterday = shiftCivilDate(today, -1);
   const status = statusAtMinute(coverage, clampedMin);
+
+  // Enlaces/estado guardado fuera de Hoy/Ayer → volver al selector en Hoy.
+  useEffect(() => {
+    if (isPlayerSelectableDate(selectedDate, today)) return;
+    onDateChange(clampPlayerSelectableDate(selectedDate, today));
+  }, [selectedDate, today, onDateChange]);
 
   const cloudSlotSet = useMemo(() => {
     const s = new Set<number>();
@@ -348,12 +354,10 @@ export function RivieraCamCourtPlayer({
         : "Tramo grabado";
     }
     if (coverageStatus === "gap" || status.kind === "gap") {
-      if (
-        recordedDates &&
-        recordedDates.length > 0 &&
-        !recordedDates.includes(selectedDate)
-      ) {
-        return coverageMessage || "Sin grabación en horario de cancha";
+      if (recordedDates != null && !recordedDates.includes(selectedDate)) {
+        return (
+          coverageMessage || "Sin grabaciones disponibles para este día"
+        );
       }
       return (
         coverageMessage ||
@@ -844,11 +848,7 @@ export function RivieraCamCourtPlayer({
 
   const pickDate = (next: string, fromUser = true) => {
     if (!next) return;
-    if (next > today) return;
-    if (next < oldestDate) {
-      setCoverageMessage("Solo se pueden consultar las últimas 48 horas");
-      return;
-    }
+    const clamped = clampPlayerSelectableDate(next, today);
     if (fromUser) {
       userPickedDateRef.current = true;
     }
@@ -862,7 +862,7 @@ export function RivieraCamCourtPlayer({
     setHistVideoError(null);
     setPrepMessage(null);
     setPrepProgress(0);
-    onDateChange(next);
+    onDateChange(clamped);
   };
 
   const resolveMinutesForCoverage = useCallback(
@@ -1926,11 +1926,11 @@ export function RivieraCamCourtPlayer({
       : null;
 
   const cams = court.cameras || [];
-  const yesterday = shiftCivilDate(today, -1);
-  const newestRecordedDate = useMemo(
-    () => (recordedDates ? findMostRecentRecordedDate(recordedDates) : null),
-    [recordedDates]
-  );
+  const newestRecordedDate = useMemo(() => {
+    if (!recordedDates) return null;
+    const newest = findMostRecentRecordedDate(recordedDates);
+    return newest && isPlayerSelectableDate(newest, today) ? newest : null;
+  }, [recordedDates, today]);
 
   const selectedHour = Math.floor(selectedSlotStart / 60);
   const selectedQuarterMin = selectedSlotStart % 60;
@@ -2020,23 +2020,19 @@ export function RivieraCamCourtPlayer({
             assignmentId && camera?.offersDvr && hasCoverage
           );
           const dateChipLabel =
-            selectedDate === today
-              ? "Hoy"
-              : selectedDate === yesterday
-                ? "Ayer"
-                : formatShortDateChipEs(selectedDate);
+            selectedDate === yesterday ? "Ayer" : "Hoy";
           const cameraLabel = camera?.angleLabel || camera?.name || null;
+          const dayHasNoRecordings =
+            recordedDates != null && !recordedDates.includes(selectedDate);
 
           const emptyReason =
             coverageStatus === "connector_offline"
               ? "Puente del club desconectado · Sin acceso al horario"
               : coverageStatus === "error"
                 ? coverageMessage || "No se pudo verificar la disponibilidad"
-                : recordedDates &&
-                    recordedDates.length > 0 &&
-                    !recordedDates.includes(selectedDate)
-                  ? "Sin grabación en esta fecha (ventana móvil de 48 h)"
-                  : `Sin grabación en este horario (${matchSummary.startLabel}–${matchSummary.endLabel}) · Prueba otra hora o fecha`;
+                : dayHasNoRecordings
+                  ? "Sin grabaciones disponibles para este día"
+                  : `Sin grabación en este horario (${matchSummary.startLabel}–${matchSummary.endLabel}) · Prueba otra hora`;
 
           let summaryDetail = "";
           if (isSearchingTurn) {
@@ -2150,15 +2146,6 @@ export function RivieraCamCourtPlayer({
                       >
                         Ayer
                       </button>
-                      <DarkDatePicker
-                        selectedDate={selectedDate}
-                        today={today}
-                        yesterday={yesterday}
-                        minDate={oldestDate}
-                        maxDate={today}
-                        recordedDates={recordedDates || []}
-                        onSelectDate={(next) => pickDate(next)}
-                      />
                     </div>
                   </div>
                 </div>

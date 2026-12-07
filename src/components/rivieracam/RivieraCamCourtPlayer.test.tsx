@@ -1,6 +1,12 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { RivieraCamCourtPlayer } from "./RivieraCamCourtPlayer";
 import type {
   RivieraCamCamera,
@@ -12,6 +18,10 @@ import {
   MIN_CLIP_SEC,
   validateUiClipMarks,
 } from "../../lib/rivieracam/clipPolicy";
+import * as coverageUtils from "../../lib/rivieracam/coverageUtils";
+
+const FIXED_TODAY = "2026-12-03";
+const FIXED_YESTERDAY = "2026-12-02";
 
 const mockLoadLiveSession = jest.fn();
 const mockLoadCoverageDetail = jest.fn();
@@ -103,6 +113,7 @@ describe("clipPolicy UI helpers", () => {
 describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histórica", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(coverageUtils, "civilDateInTimeZone").mockReturnValue(FIXED_TODAY);
     mockLoadLiveSession.mockResolvedValue({
       status: "live",
       hlsUrl: "https://example.test/live/index.m3u8",
@@ -390,9 +401,16 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     fireEvent.click(leftBtn);
     expect(onAngleChange).toHaveBeenCalledWith("asg-2");
 
-    // Calendario oscuro custom (selector de hora va inline en el wheel)
-    fireEvent.click(screen.getByRole("button", { name: /Elegir fecha en calendario/i }));
-    expect(screen.getByRole("dialog", { name: /Calendario de grabaciones/i })).toBeInTheDocument();
+    // Solo Hoy / Ayer (sin calendario)
+    const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
+    expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
+    expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Elegir fecha en calendario/i })
+    ).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: /Calendario de grabaciones/i })
+    ).toBeNull();
 
     await unlockReplayStudio();
 
@@ -595,7 +613,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     const emptyBtn = await screen.findByRole("button", { name: /Ver mi partido/i });
     await waitFor(() => {
       expect(
-        screen.getByText(/Sin grabación en este horario/i)
+        screen.getByText(/Sin grabaciones disponibles para este día/i)
       ).toBeInTheDocument();
     });
     expect(emptyBtn).toBeDisabled();
@@ -689,5 +707,72 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
     ).toBeInTheDocument();
     expect(onReturnToSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("solo muestra Hoy/Ayer, actualiza al cambiar de día y clampa anteayer a Hoy", async () => {
+    mockLoadCoverageDetail.mockResolvedValue({
+      status: "ready",
+      segments: [
+        {
+          startMin: 10 * 60,
+          endMin: 10 * 60 + 15,
+          kind: "cloud",
+          r2Key: "padelito/ch0/2026-12-03/10-00.mp4",
+        },
+      ],
+      cloudSlots: [
+        {
+          startMin: 10 * 60,
+          endMin: 10 * 60 + 15,
+          label: "10:00",
+          r2Key: "padelito/ch0/2026-12-03/10-00.mp4",
+          kind: "cloud",
+        },
+      ],
+      recordedDates: [FIXED_TODAY, FIXED_YESTERDAY],
+    });
+
+    const onDateChange = jest.fn();
+    const { rerender } = render(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={COURT}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate={FIXED_TODAY}
+        selectedMin={10 * 60}
+        onBack={jest.fn()}
+        onDateChange={onDateChange}
+        onMinutesChange={jest.fn()}
+      />
+    );
+
+    const fechaGroup = await screen.findByRole("group", { name: /^Fecha$/i });
+    expect(within(fechaGroup).getAllByRole("button")).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: /Calendario|Elegir fecha/i })
+    ).toBeNull();
+
+    fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Ayer$/i }));
+    expect(onDateChange).toHaveBeenCalledWith(FIXED_YESTERDAY);
+
+    rerender(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={COURT}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate="2026-12-01"
+        selectedMin={10 * 60}
+        onBack={jest.fn()}
+        onDateChange={onDateChange}
+        onMinutesChange={jest.fn()}
+      />
+    );
+    await waitFor(() => {
+      expect(onDateChange).toHaveBeenCalledWith(FIXED_TODAY);
+    });
   });
 });

@@ -327,54 +327,6 @@ export function formatDecimalMinuteToHms(decimalMinutes: number): string {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
 }
 
-export type DarkCalendarCell = {
-  date: string;
-  day: number;
-  inMonth: boolean;
-  hasRecording: boolean;
-  disabled: boolean;
-  isToday: boolean;
-  isSelected: boolean;
-};
-
-/**
- * Construye una cuadrícula de 42 días (Lunes primero) para el calendario oscuro personalizado.
- */
-export function buildDarkCalendarMonth(params: {
-  year: number;
-  monthZeroBased: number;
-  selectedDate: string;
-  today: string;
-  minDate?: string;
-  maxDate?: string;
-  recordedDates: Set<string>;
-}): DarkCalendarCell[] {
-  const { year, monthZeroBased, selectedDate, today, minDate, maxDate, recordedDates } = params;
-  const firstOfMonth = new Date(Date.UTC(year, monthZeroBased, 1));
-  const jsDow = firstOfMonth.getUTCDay(); // 0=Sun..6=Sat
-  const mondayIndex = (jsDow + 6) % 7; // 0=Mon..6=Sun
-  const gridStartMs = firstOfMonth.getTime() - mondayIndex * 86400_000;
-
-  const cells: DarkCalendarCell[] = [];
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(gridStartMs + i * 86400_000);
-    const iso = d.toISOString().slice(0, 10);
-    const inMonth = d.getUTCMonth() === monthZeroBased && d.getUTCFullYear() === year;
-    const beforeMin = Boolean(minDate && iso < minDate);
-    const afterMax = Boolean(maxDate && iso > maxDate);
-    cells.push({
-      date: iso,
-      day: d.getUTCDate(),
-      inMonth,
-      hasRecording: recordedDates.has(iso),
-      disabled: beforeMin || afterMax,
-      isToday: iso === today,
-      isSelected: iso === selectedDate,
-    });
-  }
-  return cells;
-}
-
 const MONTH_NAMES_ES = [
   "Enero",
   "Febrero",
@@ -389,11 +341,6 @@ const MONTH_NAMES_ES = [
   "Noviembre",
   "Diciembre",
 ];
-
-export function formatMonthYearTitleEs(year: number, monthZeroBased: number): string {
-  const name = MONTH_NAMES_ES[((monthZeroBased % 12) + 12) % 12] || "";
-  return `${name} ${year}`;
-}
 
 export function formatShortDateChipEs(ymd: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);

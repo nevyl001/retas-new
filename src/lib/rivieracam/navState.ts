@@ -14,7 +14,10 @@
  */
 import type { RivieraCamClub } from "./types";
 import { RIVIERACAM_TIMELINE_START_MIN, RIVIERACAM_TIMELINE_END_MIN } from "./types";
-import { civilDateInTimeZone, shiftCivilDate } from "./coverageUtils";
+import {
+  civilDateInTimeZone,
+  isPlayerSelectableDate,
+} from "./coverageUtils";
 
 export const RIVIERACAM_BASE_PATH = "/rivieracam";
 
@@ -220,11 +223,8 @@ export function resolveRivieraCamNav(
   let degraded = false;
   camera = camera || primary;
   const today = civilDateInTimeZone(club.timeZone || "America/Mexico_City");
-  const oldestDate = shiftCivilDate(today, -2);
-  const dateWithinWindow =
-    request.date != null &&
-    request.date >= oldestDate &&
-    request.date <= today;
+  // Solo Hoy/Ayer en el selector del jugador (R2 sigue reteniendo ~48 h).
+  const dateWithinWindow = isPlayerSelectableDate(request.date, today);
 
   // Regla del flujo:
   // - URL con solo club+cancha (`court`) o `vista=grabaciones` (`find`) -> selector («¿A qué hora jugaste?»).
