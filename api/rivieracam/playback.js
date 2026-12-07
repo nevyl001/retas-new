@@ -1,6 +1,7 @@
 /**
  * GET /api/rivieracam/playback?assignmentId=&at=
- * Ventana scrub ~90s (origin scrub_play, pipeline pv2) para buscar jugada sin exportar el partido.
+ * Ventana scrub alineada a slots de 15 min (origin scrub_play, pipeline pv2).
+ * El jugador elige horario de partido; dentro del slot el seek es local en el MP4.
  */
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
@@ -18,13 +19,26 @@ const {
 } = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
 
-const CLIP_WINDOW_SEC = 90;
+/** 15 min: equilibrio entre 1 espera al NVR y seek libre en el teléfono. */
+const CLIP_WINDOW_SEC = 15 * 60;
+const SLOT_MS = CLIP_WINDOW_SEC * 1000;
 
 function windowAround(atIso) {
   const t = Date.parse(atIso);
-  const start = new Date(t);
-  const end = new Date(t + CLIP_WINDOW_SEC * 1000);
-  return { startAt: start.toISOString(), endAt: end.toISOString() };
+  if (!Number.isFinite(t)) {
+    const start = new Date();
+    return {
+      startAt: start.toISOString(),
+      endAt: new Date(start.getTime() + SLOT_MS).toISOString(),
+    };
+  }
+  // Slot fijo: 16:00–16:15, 16:15–16:30… Prefetch y «Ver» comparten dedupe_key.
+  const startMs = Math.floor(t / SLOT_MS) * SLOT_MS;
+  const endMs = startMs + SLOT_MS;
+  return {
+    startAt: new Date(startMs).toISOString(),
+    endAt: new Date(endMs).toISOString(),
+  };
 }
 
 /**
@@ -90,20 +104,39 @@ async function enqueueScrubJob(admin, row, startAt, endAt) {
     return existing;
   }
 
-  // Cancelar scrubs obsoletos en queued de esta misma cámara cuando el jugador cambia de hora.
+  // Cancelar solo scrubs queued que NO se solapan con la nueva ventana.
+  // Así el prefetch del mismo slot (o del siguiente) no se mata al pulsar Ver.
   try {
-    await admin
+    const { data: queued } = await admin
       .from("rivieracam_clip_jobs")
-      .update({
-        status: "expired",
-        error_code: "superseded_scrub",
-        error_message: "Reemplazado por otra búsqueda más reciente",
-        updated_at: new Date().toISOString(),
-      })
+      .select("id, dedupe_key, start_at, end_at")
       .eq("assignment_id", row.assignmentId)
       .eq("origin", "scrub_play")
       .eq("status", "queued")
-      .neq("dedupe_key", dedupeKey);
+      .neq("dedupe_key", dedupeKey)
+      .limit(20);
+    const startMs = Date.parse(startAt);
+    const endMs = Date.parse(endAt);
+    const toExpire = (queued || [])
+      .filter((j) => {
+        const js = Date.parse(j.start_at);
+        const je = Date.parse(j.end_at);
+        if (!Number.isFinite(js) || !Number.isFinite(je)) return true;
+        const overlaps = js < endMs && je > startMs;
+        return !overlaps;
+      })
+      .map((j) => j.id);
+    if (toExpire.length) {
+      await admin
+        .from("rivieracam_clip_jobs")
+        .update({
+          status: "expired",
+          error_code: "superseded_scrub",
+          error_message: "Reemplazado por otra búsqueda más reciente",
+          updated_at: new Date().toISOString(),
+        })
+        .in("id", toExpire);
+    }
   } catch (err) {
     safeLogError("playback_supersede", err);
   }
@@ -360,7 +393,7 @@ module.exports = async function handler(req, res) {
         status: "preparing",
         jobId: scrubMatch.job.id,
         jobStatus: scrubMatch.job.status,
-        message: "Preparando grabación…",
+        message: "Preparando tramo de 15 min…",
         windowSec: CLIP_WINDOW_SEC,
       });
       return;

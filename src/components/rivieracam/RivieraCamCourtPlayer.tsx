@@ -135,6 +135,11 @@ export function RivieraCamCourtPlayer({
   const [histWindowStartMs, setHistWindowStartMs] = useState<number | null>(
     null
   );
+  const [histWindowEndMs, setHistWindowEndMs] = useState<number | null>(null);
+  const histWindowStartRef = useRef<number | null>(null);
+  const histWindowEndRef = useRef<number | null>(null);
+  histWindowStartRef.current = histWindowStartMs;
+  histWindowEndRef.current = histWindowEndMs;
   const [prepMessage, setPrepMessage] = useState<string | null>(null);
   const [prepCanRetry, setPrepCanRetry] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<HistoricalPlaybackRate>(1);
@@ -526,6 +531,7 @@ export function RivieraCamCourtPlayer({
     setMode("live");
     setHistUrl(null);
     setHistWindowStartMs(null);
+    setHistWindowEndMs(null);
     setPrepMessage(null);
     setPrepCanRetry(false);
     setPlaybackRate(1);
@@ -555,6 +561,7 @@ export function RivieraCamCourtPlayer({
       setMode("history");
       setHistUrl(null);
       setHistWindowStartMs(null);
+      setHistWindowEndMs(null);
       setPrepMessage(null);
     }
     onDateChange(next);
@@ -662,6 +669,7 @@ export function RivieraCamCourtPlayer({
       playbackAbortRef.current = ac;
 
       const atIso = civilDateAndMinutesToUtcIso(date, targetMin, timeZone);
+      const atMs = Date.parse(atIso);
 
       // Prefer local HLS archive window when covering this instant.
       if (
@@ -671,12 +679,11 @@ export function RivieraCamCourtPlayer({
       ) {
         const earliest = Date.parse(liveUi.clipWindow.earliestUtc);
         const latest = Date.parse(liveUi.clipWindow.latestUtc);
-        const at = Date.parse(atIso);
         if (
           Number.isFinite(earliest) &&
           Number.isFinite(latest) &&
-          at >= earliest &&
-          at <= latest + 2000
+          atMs >= earliest &&
+          atMs <= latest + 2000
         ) {
           setMode("live");
           setHistUrl(null);
@@ -686,7 +693,7 @@ export function RivieraCamCourtPlayer({
             try {
               const edge = v.seekable.end(v.seekable.length - 1);
               const edgeUtc = latest;
-              const targetMedia = edge - (edgeUtc - at) / 1000;
+              const targetMedia = edge - (edgeUtc - atMs) / 1000;
               v.currentTime = Math.max(0, Math.min(edge, targetMedia));
               void v.play();
             } catch {
@@ -697,16 +704,48 @@ export function RivieraCamCourtPlayer({
         }
       }
 
+      // Ya tenemos ese slot de 15 min en el teléfono: seek local (instantáneo).
+      const winStart = histWindowStartRef.current;
+      const winEnd = histWindowEndRef.current;
+      if (
+        histUrl &&
+        winStart != null &&
+        winEnd != null &&
+        Number.isFinite(atMs) &&
+        atMs >= winStart &&
+        atMs < winEnd - 1500
+      ) {
+        setMode("history");
+        setPrepMessage(null);
+        setPrepProgress(0);
+        const v = histVideoRef.current;
+        if (v) {
+          const offsetSec = Math.max(0, (atMs - winStart) / 1000);
+          try {
+            v.currentTime = Math.min(
+              offsetSec,
+              Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.25) : offsetSec
+            );
+            void v.play();
+          } catch {
+            /* seek best-effort */
+          }
+        }
+        setPaused(false);
+        return;
+      }
+
       setMode("history");
-      setPrepMessage("Localizando tu jugada en el NVR…");
+      setPrepMessage("Preparando tu horario de partido (tramo de 15 min)…");
       setPrepProgress(8);
       setPrepCanRetry(false);
       setHistUrl(null);
+      setHistWindowEndMs(null);
 
       const scrubStageMessage = (tries: number): string => {
-        if (tries < 3) return "Localizando tu jugada en el NVR…";
-        if (tries < 8) return "Recortando el tramo de 90 s…";
-        if (tries < 16) return "Subiendo el video seguro…";
+        if (tries < 3) return "Localizando el turno en el NVR…";
+        if (tries < 10) return "Recortando el tramo de 15 min…";
+        if (tries < 20) return "Subiendo el video seguro…";
         return "Casi listo…";
       };
 
@@ -724,15 +763,30 @@ export function RivieraCamCourtPlayer({
         }
         if (result.status === "ready") {
           setPrepProgress(100);
+          const startMs = result.windowStartAt
+            ? Date.parse(result.windowStartAt)
+            : Date.parse(atIso);
+          const endMs = result.windowEndAt
+            ? Date.parse(result.windowEndAt)
+            : startMs + 15 * 60 * 1000;
           setHistUrl(result.playbackUrl);
-          setHistWindowStartMs(
-            result.windowStartAt
-              ? Date.parse(result.windowStartAt)
-              : Date.parse(atIso)
-          );
+          setHistWindowStartMs(startMs);
+          setHistWindowEndMs(endMs);
           setPrepMessage(null);
           setPrepCanRetry(false);
           setPaused(false);
+          // Si el usuario pidió un minuto dentro del slot, saltar ahí.
+          window.setTimeout(() => {
+            const v = histVideoRef.current;
+            if (!v || !Number.isFinite(atMs)) return;
+            const offsetSec = Math.max(0, (atMs - startMs) / 1000);
+            try {
+              v.currentTime = offsetSec;
+              void v.play();
+            } catch {
+              /* ignore */
+            }
+          }, 120);
           return;
         }
         // Poll más corto: el cuello de botella es NVR→MP4 (~15–40 s), no el
@@ -776,6 +830,7 @@ export function RivieraCamCourtPlayer({
       coverage,
       resolveMinutesForCoverage,
       onMinutesChange,
+      histUrl,
     ]
   );
 
@@ -1357,12 +1412,19 @@ export function RivieraCamCourtPlayer({
                     : statusLineText)}
               </p>
               {preparingHist ? (
-                <div className="rcam-stage-loader__track" aria-hidden="true">
-                  <span
-                    className="rcam-stage-loader__fill"
-                    style={{ width: `${Math.max(8, prepProgress)}%` }}
-                  />
-                </div>
+                <>
+                  <div className="rcam-stage-loader__track" aria-hidden="true">
+                    <span
+                      className="rcam-stage-loader__fill"
+                      style={{ width: `${Math.max(8, prepProgress)}%` }}
+                    />
+                  </div>
+                  <p className="rcam-player__pending-copy">
+                    Cargamos 15 min de tu turno. Después buscas la jugada al
+                    instante (±10 s). La primera vez del tramo ~20 s; luego es
+                    inmediato.
+                  </p>
+                </>
               ) : null}
               <div className="rcam-stage-loader__actions">
                 {prepCanRetry || coverageStatus === "error" ? (
@@ -1508,7 +1570,7 @@ export function RivieraCamCourtPlayer({
       <div className="rcam-timeblock">
         {quickTurns.length > 0 ? (
           <div className="rcam-turns">
-            <span className="rcam-turns__label">Turnos del día</span>
+            <span className="rcam-turns__label">Horario de tu partido</span>
             <div className="rcam-turns__strip" role="group" aria-label="Turnos rápidos del día">
               {quickTurns.map((turn) => {
                 const isActive = activeQuickTurn?.id === turn.id;
@@ -1519,8 +1581,8 @@ export function RivieraCamCourtPlayer({
                     className={`rcam-turn-pill rcam-tabular${isActive ? " is-active" : ""}`}
                     aria-pressed={isActive}
                     onClick={() => {
-                      const jumpMin =
-                        turn.endMin - turn.startMin > 2 ? turn.startMin + 1 : turn.startMin;
+                      // Inicio del turno (alineado a slots de 15 min en el API).
+                      const jumpMin = turn.startMin;
                       onMinutesChange(jumpMin);
                       void loadHistoryAt(selectedDate, jumpMin);
                     }}
