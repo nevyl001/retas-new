@@ -304,7 +304,7 @@ describe("AdminDashboard Control Center", () => {
     render(<AdminDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Clubes registrados")).toBeInTheDocument();
+      expect(screen.getByText("Cuentas organizadoras")).toBeInTheDocument();
     });
 
     expect(screen.getByText("Cuentas registradas")).toBeInTheDocument();
@@ -332,7 +332,7 @@ describe("AdminDashboard Control Center", () => {
     render(<AdminDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Clubes registrados")).toBeInTheDocument();
+      expect(screen.getByText("Cuentas organizadoras")).toBeInTheDocument();
     });
 
     fireEvent.click(
@@ -341,7 +341,9 @@ describe("AdminDashboard Control Center", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("table", { name: /Tabla de clubes/i })
+        screen.getByRole("table", {
+          name: /Tabla de cuentas organizadoras/i,
+        })
       ).toBeInTheDocument();
     });
 
@@ -364,7 +366,7 @@ describe("AdminDashboard Control Center", () => {
     render(<AdminDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Clubes registrados")).toBeInTheDocument();
+      expect(screen.getByText("Cuentas organizadoras")).toBeInTheDocument();
     });
 
     fireEvent.click(

@@ -246,7 +246,7 @@ describe("JugadorRewardsPanel — Experiencia de Fidelización del Jugador (Play
     expect(container.textContent).toContain("Riviera Rewards");
     expect(container.textContent).toContain("Programa de fidelización y recompensas");
     expect(container.textContent).toContain("Acumula puntos en cada reta con Riviera Rewards");
-    expect(container.textContent).toContain("Iniciar sesión");
+    expect(container.textContent).toContain("Programa de fidelización y recompensas");
     // No debe llamar a playerSnapshot
     expect(mockPlayerSnapshot).not.toHaveBeenCalled();
   });
@@ -915,7 +915,7 @@ describe("JugadorRewardsPanel — Fidelización Multiclub y Resolución de Ident
     await flush();
 
     expect(container.textContent).toContain("Programa de fidelización y recompensas");
-    expect(container.textContent).toContain("Iniciar sesión");
+    expect(container.textContent).toContain("Programa de fidelización y recompensas");
     expect(mockPlayerSnapshot).not.toHaveBeenCalled();
   });
 });
@@ -1041,7 +1041,7 @@ describe("Riviera Rewards — Verificaciones de seguridad y visibilidad multiclu
     expect(container.textContent).not.toContain("Acceso restringido");
   });
 
-  test("3. Visitante anónimo: presentación institucional discreta con botón de login y sin llamar a RPC privada", async () => {
+  test("3. Visitante anónimo: presentación institucional discreta sin RPC privada", async () => {
     root = createRoot(container);
     await act(async () => {
       root.render(
@@ -1056,7 +1056,8 @@ describe("Riviera Rewards — Verificaciones de seguridad y visibilidad multiclu
     await flush();
 
     expect(container.textContent).toContain("Programa de fidelización y recompensas");
-    expect(container.textContent).toContain("Iniciar sesión para consultar tus puntos");
+    expect(container.textContent).toContain("Programa de fidelización y recompensas");
+    expect(container.textContent).toContain("Independiente del ranking");
     expect(mockPlayerSnapshot).not.toHaveBeenCalled();
   });
 

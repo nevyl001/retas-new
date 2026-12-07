@@ -105,6 +105,9 @@ describe("LigaNotificacionesPanel", () => {
   let root: Root;
 
   beforeEach(() => {
+    // El historial por defecto es el mes actual; los fixtures del suite usan nov-2026.
+    jest.useFakeTimers({ advanceTimers: true });
+    jest.setSystemTime(new Date("2026-11-15T18:00:00.000Z"));
     localStorage.removeItem("ro-liga-plantillas:liga-1");
     window.matchMedia = jest.fn().mockImplementation((query: string) => ({
       matches: false,
@@ -161,6 +164,7 @@ describe("LigaNotificacionesPanel", () => {
       root.unmount();
     });
     container.remove();
+    jest.useRealTimers();
   });
 
   async function renderPanel() {
@@ -1434,6 +1438,8 @@ describe("LigaNotificacionesPanel", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    // Con reloj congelado, avanzar para que el segundo loteId (Date.now) sea distinto.
+    jest.setSystemTime(new Date("2026-11-15T18:00:01.000Z"));
     await abrirRedactar();
     await marcarEnSelector("Saúl Moreno de la Torre del Valle");
     await act(async () => {

@@ -27,6 +27,7 @@ jest.mock("./orphanProfileLink", () => ({
 
 jest.mock("./rivieraOfficialActivity", () => ({
   resolveOfficialGlobalPuntos: jest.fn(async () => null),
+  resolveOfficialPointsByClub: jest.fn(async () => []),
 }));
 
 jest.mock("./careerPointsByClub", () => {

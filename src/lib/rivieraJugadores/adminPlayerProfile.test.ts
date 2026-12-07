@@ -95,8 +95,12 @@ jest.mock("./rivieraIdDisplay", () => ({
 }));
 
 jest.mock("./playerPointsBreakdown", () => ({
-  resolvePlayerPointsBreakdown: jest.fn(async ({ jugador }: { jugador: unknown }) => ({
-    jugador,
+  resolvePlayerPointsBreakdown: jest.fn(async ({ jugador }: { jugador: any }) => ({
+    officialGlobalPoints: Number(jugador?.officialPuntosGlobal ?? 0),
+    officialByClub: [],
+    careerByClub: [],
+    displayTotal: Number(jugador?.officialPuntosGlobal ?? 0),
+    displayBreakdown: [],
   })),
 }));
 

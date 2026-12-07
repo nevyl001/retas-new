@@ -769,7 +769,7 @@ export async function getPublicPlayerProfileData(
     ...jugador,
     pointsBreakdown,
     ...(jugador.officialPuntosGlobal == null &&
-    pointsBreakdown.officialGlobalPoints != null
+    pointsBreakdown?.officialGlobalPoints != null
       ? { officialPuntosGlobal: pointsBreakdown.officialGlobalPoints }
       : {}),
   };
