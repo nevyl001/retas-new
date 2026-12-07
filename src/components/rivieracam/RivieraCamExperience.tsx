@@ -72,43 +72,101 @@ function runViewTransition(update: () => void): void {
   update();
 }
 
-/** Miniatura grafito para tarjetas de cancha. */
+/** Miniatura premium de cancha (sin ángulos de cámara). */
 function CourtGraphic() {
+  const uid = React.useId().replace(/:/g, "");
+  const floorId = `rcamCourtFloor-${uid}`;
+  const glowId = `rcamCourtGlow-${uid}`;
+  const lineId = `rcamCourtLine-${uid}`;
   return (
     <div className="rcam-court-ph" aria-hidden="true">
       <svg className="rcam-court-ph__svg" viewBox="0 0 320 180" fill="none">
-        <rect width="320" height="180" fill="#161618" />
+        <defs>
+          <radialGradient id={glowId} cx="50%" cy="42%" r="58%">
+            <stop offset="0%" stopColor="#2a3344" stopOpacity="0.9" />
+            <stop offset="55%" stopColor="#121820" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#0a0d12" stopOpacity="1" />
+          </radialGradient>
+          <linearGradient id={floorId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#1a2433" />
+            <stop offset="100%" stopColor="#10161f" />
+          </linearGradient>
+          <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f5f2eb" stopOpacity="0.55" />
+            <stop offset="50%" stopColor="#e9e4dc" stopOpacity="0.92" />
+            <stop offset="100%" stopColor="#f5f2eb" stopOpacity="0.5" />
+          </linearGradient>
+        </defs>
+        <rect width="320" height="180" fill={`url(#${glowId})`} />
         <rect
-          x="36"
-          y="22"
-          width="248"
-          height="136"
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth="2.5"
+          x="28"
+          y="18"
+          width="264"
+          height="144"
+          rx="4"
+          fill={`url(#${floorId})`}
+          stroke={`url(#${lineId})`}
+          strokeWidth="1.75"
+        />
+        {/* Cristal / muro perimetral suave */}
+        <rect
+          x="34"
+          y="24"
+          width="252"
+          height="132"
+          rx="2"
+          stroke="rgba(233,228,220,0.16)"
+          strokeWidth="1"
+        />
+        {/* Red */}
+        <line
+          x1="160"
+          y1="24"
+          x2="160"
+          y2="156"
+          stroke={`url(#${lineId})`}
+          strokeWidth="2.25"
+        />
+        {/* Cuadros de saque */}
+        <rect
+          x="64"
+          y="40"
+          width="192"
+          height="44"
+          stroke="rgba(233,228,220,0.28)"
+          strokeWidth="1.35"
+        />
+        <rect
+          x="64"
+          y="96"
+          width="192"
+          height="44"
+          stroke="rgba(233,228,220,0.28)"
+          strokeWidth="1.35"
         />
         <line
           x1="160"
-          y1="22"
+          y1="40"
           x2="160"
-          y2="158"
-          stroke="rgba(255,255,255,0.42)"
-          strokeWidth="3"
+          y2="84"
+          stroke="rgba(233,228,220,0.2)"
+          strokeWidth="1"
         />
-        <rect
-          x="70"
-          y="40"
-          width="180"
-          height="42"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
+        <line
+          x1="160"
+          y1="96"
+          x2="160"
+          y2="140"
+          stroke="rgba(233,228,220,0.2)"
+          strokeWidth="1"
         />
-        <rect
-          x="70"
-          y="98"
-          width="180"
-          height="42"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="2"
+        {/* Destello inferior */}
+        <ellipse
+          cx="160"
+          cy="158"
+          rx="88"
+          ry="10"
+          fill="rgba(233,228,220,0.06)"
         />
       </svg>
     </div>
@@ -779,17 +837,22 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 {club.courts.map((c) => {
                   const cameras = c.cameras || [];
                   const camCount = cameras.length;
-                  const angleNames = cameras
-                    .map((cam) => cam.angleLabel || cam.name)
-                    .filter(Boolean);
+                  const ready = camCount > 0;
                   return (
                     <button
                       key={c.id}
                       type="button"
-                      className="rcam-court-card"
+                      className={`rcam-court-card${
+                        ready ? "" : " rcam-court-card--soon"
+                      }`}
                       ref={(el) => {
                         courtCardRefs.current[c.id] = el;
                       }}
+                      aria-label={
+                        ready
+                          ? `${c.name}. Replay disponible`
+                          : `${c.name}. Próximamente`
+                      }
                       onClick={() => openCourt(c)}
                     >
                       <div
@@ -807,35 +870,27 @@ export const RivieraCamExperience: React.FC<Props> = ({
                         )}
                         <span
                           className={`rcam-court-card__status ${
-                            camCount > 0
+                            ready
                               ? "rcam-court-card__status--ready"
                               : "rcam-court-card__status--soon"
                           }`}
                         >
                           <span className="rcam-court-card__dot" aria-hidden="true" />
-                          {camCount > 0 ? "Disponible" : "Próximamente"}
+                          {ready ? "Disponible" : "Próximamente"}
                         </span>
+                        <div className="rcam-court-card__veil" aria-hidden="true" />
                       </div>
                       <div className="rcam-court-card__foot">
-                        <div className="rcam-court-card__head">
+                        <div className="rcam-court-card__copy">
                           <span className="rcam-court-card__name">{c.name}</span>
-                          <span className="rcam-court-card__cta" aria-hidden="true">
-                            Ver replay →
+                          <span className="rcam-court-card__meta">
+                            {ready ? "Replay disponible" : "Grabación en camino"}
                           </span>
                         </div>
-                        <div className="rcam-court-card__angles">
-                          {camCount === 0 ? (
-                            <span className="rcam-court-card__angle-pill rcam-court-card__angle-pill--muted">
-                              Sin cámaras activas
-                            </span>
-                          ) : (
-                            angleNames.map((label, idx) => (
-                              <span key={`${c.id}-ang-${idx}`} className="rcam-court-card__angle-pill">
-                                {label}
-                              </span>
-                            ))
-                          )}
-                        </div>
+                        <span className="rcam-court-card__cta" aria-hidden="true">
+                          Abrir
+                          <span className="rcam-court-card__cta-arrow">→</span>
+                        </span>
                       </div>
                     </button>
                   );

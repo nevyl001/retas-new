@@ -679,31 +679,50 @@
   display: flex;
   flex-direction: column;
   padding: 0;
-  border-radius: 16px;
-  border: 1px solid var(--rcam-border);
-  background: var(--rcam-surface);
+  border-radius: 18px;
+  border: 1px solid rgba(233, 228, 220, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 42%),
+    var(--rcam-surface);
   color: inherit;
   font: inherit;
   text-align: left;
   overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
-  transition: border-color 0.16s ease, transform 0.15s ease, background-color 0.16s ease;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 40px rgba(0, 0, 0, 0.38);
+  transition:
+    border-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
 }
 
 .rcam-court-card:hover {
-  border-color: rgba(233, 228, 220, 0.45);
-  background: var(--rcam-surface-2);
+  border-color: rgba(233, 228, 220, 0.34);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 22px 48px rgba(0, 0, 0, 0.46);
+  transform: translateY(-1px);
+}
+
+.rcam-court-card:hover .rcam-court-card__cta-arrow {
+  transform: translateX(3px);
 }
 
 .rcam-court-card:active {
   transform: scale(0.985);
 }
 
+.rcam-court-card--soon {
+  opacity: 0.88;
+}
+
 .rcam-court-card__media {
   position: relative;
-  aspect-ratio: 16 / 9;
-  background: #0d1118;
+  aspect-ratio: 16 / 10;
+  background: #0a0d12;
   overflow: hidden;
 }
 
@@ -712,6 +731,25 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  transform: scale(1.01);
+  transition: transform 0.35s ease;
+}
+
+.rcam-court-card:hover .rcam-court-card__media img {
+  transform: scale(1.04);
+}
+
+.rcam-court-card__veil {
+  position: absolute;
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(8, 10, 14, 0.55) 55%,
+    rgba(8, 10, 14, 0.82)
+  );
+  pointer-events: none;
 }
 
 .rcam-court-ph {
@@ -720,7 +758,7 @@
   height: 100%;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 35%, #172030, #0d1118 75%);
+  background: #0a0d12;
 }
 
 .rcam-court-ph__svg {
@@ -731,27 +769,34 @@
 
 .rcam-court-card__status {
   position: absolute;
-  top: 0.65rem;
-  left: 0.65rem;
+  top: 0.7rem;
+  left: 0.7rem;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.24rem 0.58rem;
+  padding: 0.28rem 0.62rem;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  backdrop-filter: blur(8px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
 }
 
 .rcam-court-card__status--ready {
-  background: rgba(8, 10, 14, 0.78);
-  border: 1px solid rgba(233, 228, 220, 0.45);
-  color: #34d399;
+  background: rgba(8, 10, 14, 0.72);
+  border: 1px solid rgba(233, 228, 220, 0.38);
+  color: #d8f3e4;
+}
+
+.rcam-court-card__status--ready .rcam-court-card__dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
 }
 
 .rcam-court-card__status--soon {
-  background: rgba(8, 10, 14, 0.78);
+  background: rgba(8, 10, 14, 0.72);
   border: 1px solid var(--rcam-border);
   color: var(--rcam-muted);
 }
@@ -765,51 +810,54 @@
 
 .rcam-court-card__foot {
   display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.85rem 0.95rem 0.95rem;
-}
-
-.rcam-court-card__head {
-  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  width: 100%;
+  gap: 0.85rem;
+  padding: 0.95rem 1.05rem 1.05rem;
+}
+
+.rcam-court-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
 }
 
 .rcam-court-card__name {
   font-family: var(--rcam-font-display);
-  font-size: 1rem;
+  font-size: 1.12rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: #fff;
+  line-height: 1.15;
+}
+
+.rcam-court-card__meta {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--rcam-muted);
+  letter-spacing: 0.01em;
 }
 
 .rcam-court-card__cta {
-  font-size: 0.76rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(233, 228, 220, 0.28);
+  background: rgba(233, 228, 220, 0.08);
+  font-size: 0.74rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--rcam-accent);
   white-space: nowrap;
 }
 
-.rcam-court-card__angles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.rcam-court-card__angle-pill {
-  padding: 0.2rem 0.52rem;
-  border-radius: 6px;
-  border: 1px solid var(--rcam-border);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #cbd5e1;
-}
-
-.rcam-court-card__angle-pill--muted {
-  color: var(--rcam-muted);
+.rcam-court-card__cta-arrow {
+  display: inline-block;
+  transition: transform 0.18s ease;
 }
 
 .rcam-empty,
