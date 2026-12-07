@@ -11,22 +11,23 @@
     --font-body,
     var(--ro-font-body, "Inter", system-ui, sans-serif)
   );
-  --rcam-bg: #080a0e;
-  --rcam-surface: #10141c;
-  --rcam-surface-2: #171d28;
-  --rcam-graphite: #10141c;
-  --rcam-border: rgba(255, 255, 255, 0.08);
-  --rcam-border-strong: rgba(255, 255, 255, 0.16);
+  --rcam-bg: #070b0e;
+  --rcam-surface: #0f161d;
+  --rcam-surface-2: #151f29;
+  --rcam-graphite: #0f161d;
+  --rcam-border: rgba(255, 255, 255, 0.1);
+  --rcam-border-strong: rgba(255, 255, 255, 0.18);
   --rcam-text: #f3f6fa;
   --rcam-muted: #8e9bae;
-  /* Identidad fija Riviera Open (servicio general — sin branding del club). */
-  --rcam-accent: #e9e4dc;
-  --rcam-lime: #f5f2eb;
-  --rcam-accent-ink: #15191f;
-  --rcam-content: min(1160px, calc(100% - clamp(1rem, 3.5vw, 2.5rem) * 2));
+  /* Acentos Broadcast verde neón sobre fondo oscuro Riviera Cam. */
+  --rcam-accent: #4ade80;
+  --rcam-lime: #7cff4e;
+  --rcam-accent-ink: #061309;
+  --rcam-px: 1rem;
+  --rcam-content: min(1440px, 100%);
   --rcam-gutter: max(
-    clamp(0.85rem, 3vw, 2rem),
-    calc((100% - 1160px) / 2 + clamp(0.85rem, 3vw, 2rem))
+    var(--rcam-px),
+    calc((100% - 1440px) / 2 + var(--rcam-px))
   );
 
   min-height: 100vh;
@@ -264,7 +265,7 @@
 .rcam__btn--primary {
   background: linear-gradient(135deg, var(--rcam-accent), var(--rcam-lime));
   color: var(--rcam-accent-ink);
-  box-shadow: 0 8px 24px rgba(233, 228, 220, 0.25);
+  box-shadow: 0 8px 24px rgba(124, 255, 78, 0.22);
 }
 
 .rcam__btn--primary:hover:not(:disabled) {
@@ -347,9 +348,9 @@
   align-items: center;
   padding: 0.16rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgba(233, 228, 220, 0.35);
-  background: rgba(233, 228, 220, 0.12);
-  color: #34d399;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.12);
+  color: #7cff4e;
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -425,9 +426,10 @@
 .rcam-main {
   position: relative;
   z-index: 1;
-  width: var(--rcam-content);
+  width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.15rem 0 2rem;
+  padding: 0.75rem var(--rcam-px) 6.75rem;
 }
 
 /* —— Directorio de clubes ("Revive tu partido") —— */
@@ -897,8 +899,9 @@
 .rcam-player--court {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.85rem;
-  max-width: 1120px;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -1397,35 +1400,44 @@
   border: 1px solid rgba(245, 242, 235, 0.3);
 }
 
-/* —— Selector Match-First Broadcast 2026 («¿A qué hora jugaste?») —— */
+/* —— Selector Studio Split-Layout («¿A qué hora jugaste?») —— */
 .rcam-match-schedule {
   width: 100%;
-  max-width: 36rem;
-  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
 }
 
 .rcam-match-schedule__card {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: 1.3rem 1.2rem 1.35rem;
-  border-radius: 20px;
+  gap: 0.85rem;
+  padding: 1.05rem;
+  border-radius: 18px;
   border: 1px solid var(--rcam-border);
   background:
-    radial-gradient(110% 75% at 0% 0%, rgba(233, 228, 220, 0.14), transparent 58%),
+    radial-gradient(110% 75% at 0% 0%, rgba(74, 222, 128, 0.09), transparent 55%),
     var(--rcam-surface);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
+  min-width: 0;
 }
 
 .rcam-match-schedule__head {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.65rem;
+}
+
+.rcam-match-schedule__head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
 }
 
 .rcam-match-schedule__eyebrow {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1434,7 +1446,7 @@
 
 .rcam-match-schedule__title {
   margin: 0;
-  font-size: clamp(1.38rem, 4.6vw, 1.8rem);
+  font-size: clamp(1.32rem, 4.2vw, 1.68rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   color: #fff;
@@ -1443,15 +1455,15 @@
 
 .rcam-match-schedule__lead {
   margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.42;
+  font-size: 0.86rem;
+  line-height: 1.38;
   color: var(--rcam-muted);
 }
 
 .rcam-match-schedule__context {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.5rem;
 }
 
 .rcam-match-schedule__angles {
@@ -1462,17 +1474,17 @@
 .rcam-wheel-box {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  padding: 0.9rem;
-  border-radius: 16px;
+  gap: 0.72rem;
+  padding: 0.8rem;
+  border-radius: 14px;
   border: 1px solid var(--rcam-border);
-  background: #0b0f16;
+  background: #070b0e;
 }
 
 .rcam-dayparts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .rcam-daypart-btn {
@@ -1480,15 +1492,15 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.12rem;
-  min-height: 46px;
-  padding: 0.4rem 0.35rem;
-  border-radius: 11px;
+  gap: 0.1rem;
+  min-height: 44px;
+  padding: 0.45rem 0.5rem;
+  border-radius: 10px;
   border: 1px solid var(--rcam-border);
   background: var(--rcam-surface-2);
   color: var(--rcam-text);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
@@ -1499,8 +1511,8 @@
 }
 
 .rcam-daypart-btn.is-active {
-  border-color: rgba(245, 242, 235, 0.55);
-  background: rgba(233, 228, 220, 0.16);
+  border-color: rgba(124, 255, 78, 0.58);
+  background: rgba(74, 222, 128, 0.14);
   color: #fff;
 }
 
@@ -1511,7 +1523,7 @@
 }
 
 .rcam-daypart-btn.is-active .rcam-daypart-btn__range {
-  color: #e9e4dc;
+  color: #7cff4e;
 }
 
 .rcam-wheel-readout {
@@ -1519,15 +1531,15 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.7rem 0.75rem;
-  border-radius: 14px;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
   border: 1px solid var(--rcam-border);
   background: var(--rcam-surface);
 }
 
 .rcam-wheel-step {
-  min-width: 3.4rem;
-  min-height: 42px;
+  min-width: 3.35rem;
+  min-height: 44px;
   padding: 0 0.7rem;
   border-radius: 10px;
   border: 1px solid var(--rcam-border-strong);
@@ -1542,8 +1554,8 @@
 }
 
 .rcam-wheel-step:hover:not(:disabled) {
-  border-color: rgba(245, 242, 235, 0.5);
-  background: #1f2736;
+  border-color: rgba(124, 255, 78, 0.55);
+  background: #1a2836;
 }
 
 .rcam-wheel-step:disabled {
@@ -1556,12 +1568,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.18rem;
   min-width: 0;
 }
 
 .rcam-wheel-time {
-  font-size: clamp(1.75rem, 6vw, 2.2rem);
+  font-size: clamp(1.85rem, 5.5vw, 2.25rem);
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -1578,23 +1590,23 @@
 }
 
 .rcam-wheel-state.is-cloud {
-  color: #e9e4dc;
+  color: #7cff4e;
 }
 
 .rcam-wheel-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.6rem;
 }
 
 .rcam-wheel-group {
   display: flex;
   flex-direction: column;
-  gap: 0.38rem;
+  gap: 0.32rem;
 }
 
 .rcam-wheel-group__label {
-  font-size: 0.69rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -1603,14 +1615,14 @@
 
 .rcam-wheel-hours {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(3.1rem, 1fr));
-  gap: 0.38rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
 }
 
 .rcam-wheel-mins {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.42rem;
+  gap: 0.45rem;
 }
 
 .rcam-wheel-pill {
@@ -1619,7 +1631,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.32rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 0.45rem;
   border-radius: 10px;
   border: 1px solid var(--rcam-border);
@@ -1637,30 +1649,30 @@
 }
 
 .rcam-wheel-pill.has-cloud:not(.is-active) {
-  border-color: rgba(233, 228, 220, 0.34);
-  color: #ecfdf5;
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #f0fdf4;
 }
 
 .rcam-wheel-pill.is-active {
-  border-color: #e9e4dc;
-  background: linear-gradient(135deg, rgba(233, 228, 220, 0.28), rgba(245, 242, 235, 0.2));
+  border-color: #7cff4e;
+  background: linear-gradient(135deg, rgba(74, 222, 128, 0.25), rgba(124, 255, 78, 0.18));
   color: #fff;
-  box-shadow: 0 0 0 1px rgba(245, 242, 235, 0.25);
+  box-shadow: 0 0 0 1px rgba(124, 255, 78, 0.28);
 }
 
 .rcam-wheel-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #e9e4dc;
-  box-shadow: 0 0 8px rgba(245, 242, 235, 0.7);
+  background: #7cff4e;
+  box-shadow: 0 0 8px rgba(124, 255, 78, 0.75);
   flex-shrink: 0;
 }
 
 .rcam-duration-row {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .rcam-duration-group {
@@ -1670,9 +1682,9 @@
 }
 
 .rcam-duration-btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.4rem 0.6rem;
-  border-radius: 11px;
+  border-radius: 10px;
   border: 1px solid var(--rcam-border);
   background: var(--rcam-surface-2);
   color: var(--rcam-muted);
@@ -1689,19 +1701,19 @@
 }
 
 .rcam-duration-btn.is-active {
-  border-color: rgba(245, 242, 235, 0.55);
-  background: rgba(233, 228, 220, 0.18);
-  color: #e9e4dc;
+  border-color: rgba(124, 255, 78, 0.6);
+  background: rgba(74, 222, 128, 0.16);
+  color: #7cff4e;
 }
 
 .rcam-match-summary {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.72rem 0.85rem;
-  border-radius: 12px;
+  padding: 0.62rem 0.8rem;
+  border-radius: 11px;
   border: 1px solid var(--rcam-border);
-  background: #0b0f16;
+  background: #070b0e;
 }
 
 .rcam-match-summary__dot {
@@ -1713,13 +1725,13 @@
 }
 
 .rcam-match-summary__dot.is-cloud {
-  background: #e9e4dc;
-  box-shadow: 0 0 10px rgba(245, 242, 235, 0.75);
+  background: #7cff4e;
+  box-shadow: 0 0 10px rgba(124, 255, 78, 0.75);
 }
 
 .rcam-match-summary__text {
-  font-size: 0.82rem;
-  line-height: 1.38;
+  font-size: 0.8rem;
+  line-height: 1.35;
   color: #cbd5e1;
 }
 
@@ -1729,17 +1741,238 @@
 
 .rcam-match-schedule__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.45rem;
 }
 
 .rcam-match-schedule__cta {
-  flex: 1 1 14rem;
-  min-height: 48px;
-  padding-inline: 1.35rem;
-  font-size: 1rem;
+  width: 100%;
+  min-height: 46px;
+  padding-inline: 1.25rem;
+  font-size: 0.96rem;
   font-weight: 800;
+}
+
+.rcam-cta__range {
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+/* —— Escenario de Vista Previa (columna derecha desktop >=1024px) —— */
+.rcam-studio-preview {
+  display: none;
+  min-width: 0;
+}
+
+.rcam-studio-preview__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  border: 1px solid var(--rcam-border);
+  background:
+    radial-gradient(85% 75% at 50% 35%, rgba(74, 222, 128, 0.1), transparent 68%),
+    linear-gradient(180deg, #0b1117 0%, #070b0e 100%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+}
+
+.rcam-studio-preview__grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.25;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.rcam-studio-preview__top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.rcam-studio-preview__venue {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.rcam-studio-preview__date {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--rcam-muted);
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--rcam-border);
+  background: rgba(15, 22, 29, 0.85);
+}
+
+.rcam-studio-preview__center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.55rem;
+  margin: auto 0;
+}
+
+.rcam-studio-preview__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--rcam-border);
+  background: rgba(15, 22, 29, 0.86);
+  color: var(--rcam-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.rcam-studio-preview__pill.is-cloud {
+  border-color: rgba(124, 255, 78, 0.45);
+  background: rgba(74, 222, 128, 0.14);
+  color: #7cff4e;
+}
+
+.rcam-studio-preview__pill.is-recorded {
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #4ade80;
+}
+
+.rcam-studio-preview__clock {
+  margin: 0;
+  font-size: clamp(2.1rem, 3.6vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: #fff;
+}
+
+.rcam-studio-preview__meta {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.rcam-studio-preview__bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.rcam-studio-preview__cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--rcam-border);
+  background: var(--rcam-surface);
+  color: var(--rcam-accent);
+}
+
+.rcam-studio-preview__cap div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+}
+
+.rcam-studio-preview__cap strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.rcam-studio-preview__cap span {
+  font-size: 0.72rem;
+  color: var(--rcam-muted);
+  line-height: 1.3;
+}
+
+/* —— Barra inferior fija en móvil (<1024px) —— */
+.rcam-mobile-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 1rem calc(0.72rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 16, 21, 0.95);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.rcam-mobile-bar__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.rcam-mobile-bar__label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rcam-mobile-bar__state {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--rcam-muted);
+}
+
+.rcam-mobile-bar__state.is-cloud {
+  color: #7cff4e;
+}
+
+.rcam-mobile-bar__cta {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0.55rem 1.05rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* —— Layout activo del reproductor (watch) —— */
+.rcam-watch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.rcam-watch-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .rcam-timeblock--watch,
@@ -1750,7 +1983,7 @@
 .rcam-timeblock__tag {
   font-size: 0.74rem;
   font-weight: 700;
-  color: #34d399;
+  color: #4ade80;
 }
 
 /* —— Módulo de Turnos Rápidos & Scrubber de Precisión —— */
@@ -2509,6 +2742,16 @@
 }
 
 /* —— Responsive —— */
+@media (min-width: 640px) {
+  .rcam {
+    --rcam-px: 1.5rem;
+  }
+
+  .rcam-wheel-hours {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 720px) {
   .rcam-club-grid[data-count="2"],
   .rcam-club-grid[data-count="3"] {
@@ -2517,33 +2760,140 @@
 }
 
 @media (min-width: 1024px) {
+  .rcam {
+    --rcam-px: 2.5rem;
+  }
+
+  .rcam--app {
+    padding-bottom: 0;
+  }
+
+  .rcam-main {
+    padding: 0.7rem var(--rcam-px) 0.9rem;
+  }
+
   .rcam-club-grid[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .rcam-player--court {
-    max-width: 1060px;
-    grid-template-columns: minmax(0, 1.35fr) minmax(330px, 1fr);
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .rcam-match-schedule {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.5rem;
+    align-items: stretch;
+  }
+
+  .rcam-match-schedule__card {
+    grid-column: span 5;
+    padding: 1.15rem 1.25rem;
+    gap: 0.65rem;
+  }
+
+  .rcam-match-schedule__head {
+    gap: 0.5rem;
+  }
+
+  .rcam-match-schedule__title {
+    font-size: 1.48rem;
+  }
+
+  .rcam-wheel-box {
+    padding: 0.68rem;
+    gap: 0.52rem;
+  }
+
+  .rcam-daypart-btn {
+    min-height: 40px;
+    padding: 0.36rem 0.5rem;
+  }
+
+  .rcam-wheel-readout {
+    padding: 0.52rem 0.72rem;
+  }
+
+  .rcam-wheel-step {
+    min-height: 38px;
+  }
+
+  .rcam-wheel-time {
+    font-size: clamp(1.85rem, 2.3vw, 2.25rem);
+  }
+
+  .rcam-wheel-hours {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .rcam-wheel-mins {
+    gap: 0.45rem;
+  }
+
+  .rcam-wheel-pill {
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
+
+  .rcam-duration-btn {
+    min-height: 38px;
+  }
+
+  .rcam-match-summary {
+    padding: 0.52rem 0.72rem;
+  }
+
+  .rcam-match-schedule__cta {
+    min-height: 44px;
+  }
+
+  .rcam-studio-preview {
+    grid-column: span 7;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.85rem;
+    height: 100%;
+  }
+
+  .rcam-mobile-bar {
+    display: none;
+  }
+
+  .rcam-watch-layout {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.5rem;
     align-items: start;
-    gap: 0.85rem 1rem;
   }
 
-  .rcam-player--court > .rcam-studio-topbar,
-  .rcam-player--court > .rcam-player__stage,
-  .rcam-player--court > .rcam-hud {
-    grid-column: 1 / -1;
+  .rcam-watch-primary {
+    grid-column: span 8;
   }
 
-  .rcam-player--court .rcam-player__frame {
-    max-height: 55vh;
+  .rcam-watch-primary .rcam-player__frame {
+    max-height: calc(100dvh - 20.5rem);
   }
 
-  .rcam-player--court > .rcam-timeblock {
-    grid-column: 1;
+  .rcam-watch-layout > .rcam-clip-panel {
+    grid-column: span 4;
+  }
+}
+
+@media (min-width: 1280px) {
+  .rcam-match-schedule {
+    gap: 2rem;
   }
 
-  .rcam-player--court > .rcam-clip-panel {
-    grid-column: 2;
+  .rcam-match-schedule__card {
+    padding: 1.3rem 1.45rem;
+    gap: 0.72rem;
+  }
+
+  .rcam-watch-layout {
+    gap: 2rem;
   }
 }
 
