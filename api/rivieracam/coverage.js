@@ -123,7 +123,11 @@ function mergeCloudIntoSegments(baseSegments, cloudSegs) {
  */
 async function resolveCloudFromR2(cons, date, channel, clubId) {
   if (!isR2Configured()) {
-    return { cloudSlots: [], cloudSegs: [] };
+    return {
+      cloudSlots: [],
+      cloudSegs: [],
+      r2Probe: { configured: false, slug: null, channel: Number(channel) || 0, probes: [] },
+    };
   }
   let slug = resolveClubSlug(clubId, null);
   for (const c of cons || []) {
@@ -133,6 +137,12 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
     }
   }
   let blocks = [];
+  let r2Probe = {
+    configured: isR2Configured(),
+    slug,
+    channel: Number(channel) || 0,
+    probes: [],
+  };
   try {
     const warmFallback = [];
     for (const c of cons || []) {
@@ -149,8 +159,16 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
       warmFallback.length ? warmFallback : [0]
     );
     blocks = listed.blocks;
-  } catch {
+    r2Probe = {
+      configured: isR2Configured(),
+      slug,
+      channel: listed.channel,
+      probes: listed.probes || [],
+    };
+  } catch (e) {
     blocks = [];
+    r2Probe.error =
+      e instanceof Error ? e.message.slice(0, 180) : "resolve_failed";
   }
   const cloudSlots = blocks.map((b) => ({
     startMin: b.startMin,
@@ -170,7 +188,7 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
     }
     return seg;
   });
-  return { cloudSlots, cloudSegs: keyedSegs };
+  return { cloudSlots, cloudSegs: keyedSegs, r2Probe };
 }
 
 function coverageFreshMs(date, today) {
@@ -390,7 +408,7 @@ module.exports = async function handler(req, res) {
 
     // ListObjectsV2: única fuente de verdad para kind=cloud (+ r2Key).
     const allCons = cons || [];
-    const { cloudSlots, cloudSegs } = await resolveCloudFromR2(
+    const { cloudSlots, cloudSegs, r2Probe } = await resolveCloudFromR2(
       onlineCons.length ? onlineCons : allCons,
       date,
       parsed.channel,
@@ -407,6 +425,7 @@ module.exports = async function handler(req, res) {
           recordedDates: null,
           segments: cloudSegs,
           cloudSlots,
+          r2Probe,
           source: "r2",
         });
         return;
@@ -444,6 +463,7 @@ module.exports = async function handler(req, res) {
           recordedDates,
           segments: cloudSegs,
           cloudSlots,
+          r2Probe,
           source: "r2",
         });
         return;
@@ -455,6 +475,7 @@ module.exports = async function handler(req, res) {
         recordedDates,
         segments: gapDaySegments(),
         cloudSlots: [],
+        r2Probe,
         message: "Sin grabación en horario de cancha",
       });
       return;
@@ -494,6 +515,7 @@ module.exports = async function handler(req, res) {
           recordedDates,
           segments: cloudSegs.length ? cloudSegs : pendingDaySegments(),
           cloudSlots,
+          r2Probe,
           coverageFetchedAt: coverageHit.vc.fetchedAt || null,
           hint: "Buscando grabaciones…",
         });
@@ -506,6 +528,7 @@ module.exports = async function handler(req, res) {
         recordedDates,
         segments: segments.length ? segments : gapDaySegments(),
         cloudSlots,
+        r2Probe,
         coverageFetchedAt: coverageHit.vc.fetchedAt || null,
         message: hasPlayable
           ? undefined
@@ -523,6 +546,7 @@ module.exports = async function handler(req, res) {
         recordedDates,
         segments: cloudSegs,
         cloudSlots,
+        r2Probe,
         source: "r2",
       });
       return;
@@ -540,6 +564,7 @@ module.exports = async function handler(req, res) {
       recordedDates,
       segments: pendingDaySegments(),
       cloudSlots: [],
+      r2Probe,
       hint: "Buscando grabaciones…",
     });
   } catch (err) {

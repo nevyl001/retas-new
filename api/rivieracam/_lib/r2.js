@@ -46,17 +46,28 @@ function normalizeS3Endpoint(raw, bucket) {
   return e;
 }
 
+function scrubEnv(raw) {
+  let v = String(raw || "").trim();
+  // Secretos pegados en Vercel a veces traen comillas o \\n literales.
+  if (
+    (v.startsWith('"') && v.endsWith('"')) ||
+    (v.startsWith("'") && v.endsWith("'"))
+  ) {
+    v = v.slice(1, -1).trim();
+  }
+  v = v.replace(/\\n/g, "").replace(/\r/g, "").trim();
+  return v;
+}
+
 function readConfig() {
-  const bucket = String(process.env.RIVIERACAM_S3_BUCKET || "").trim();
+  const bucket = scrubEnv(process.env.RIVIERACAM_S3_BUCKET);
   const endpoint = normalizeS3Endpoint(
-    process.env.RIVIERACAM_S3_ENDPOINT,
+    scrubEnv(process.env.RIVIERACAM_S3_ENDPOINT),
     bucket
   );
-  const accessKeyId = String(process.env.RIVIERACAM_S3_ACCESS_KEY_ID || "").trim();
-  const secretAccessKey = String(
-    process.env.RIVIERACAM_S3_SECRET_ACCESS_KEY || ""
-  ).trim();
-  const region = String(process.env.RIVIERACAM_S3_REGION || "auto").trim() || "auto";
+  const accessKeyId = scrubEnv(process.env.RIVIERACAM_S3_ACCESS_KEY_ID);
+  const secretAccessKey = scrubEnv(process.env.RIVIERACAM_S3_SECRET_ACCESS_KEY);
+  const region = scrubEnv(process.env.RIVIERACAM_S3_REGION) || "auto";
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
     return null;
   }
@@ -155,7 +166,7 @@ async function getR2SignedGetUrl(objectKey, expiresInSec = SIGNED_GET_TTL_SEC) {
 
 async function listR2Objects(prefix, maxKeys = 100) {
   const ctx = getClient();
-  if (!ctx) return [];
+  if (!ctx) return { objects: [], error: "not_configured" };
   try {
     const out = [];
     let token;
@@ -174,9 +185,12 @@ async function listR2Objects(prefix, maxKeys = 100) {
       token = res.IsTruncated ? res.NextContinuationToken : undefined;
       if (out.length >= maxKeys) break;
     } while (token);
-    return out.slice(0, maxKeys);
-  } catch {
-    return [];
+    return { objects: out.slice(0, maxKeys), error: null };
+  } catch (e) {
+    return {
+      objects: [],
+      error: e && e.name ? `${e.name}: ${e.message || ""}`.slice(0, 180) : "list_failed",
+    };
   }
 }
 
@@ -193,9 +207,21 @@ async function listCloudBlocksFromR2(clubSlug, channel, date) {
       .replace(/[^a-z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "club";
   const day = String(date || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    return {
+      blocks: [],
+      probe: {
+        configured: isR2Configured(),
+        prefix: "",
+        listed: 0,
+        kept: 0,
+        error: "invalid_date",
+      },
+    };
+  }
   const prefix = `${slug}/ch${Number(channel) || 0}/${day}/`;
-  const objs = await listR2Objects(prefix, 500);
+  const listed = await listR2Objects(prefix, 500);
+  const objs = listed.objects || [];
   const blocks = [];
   for (const o of objs) {
     if ((o.size || 0) < MIN_CLOUD_OBJECT_BYTES) continue;
@@ -210,12 +236,21 @@ async function listCloudBlocksFromR2(clubSlug, channel, date) {
     });
   }
   blocks.sort((a, b) => b.startMin - a.startMin);
-  return blocks;
+  return {
+    blocks,
+    probe: {
+      configured: isR2Configured(),
+      prefix,
+      listed: objs.length,
+      kept: blocks.length,
+      error: listed.error || null,
+    },
+  };
 }
 
 /** Slots cloud de un día vía ListObjectsV2 (fuente de verdad). */
 async function listCloudSlotsFromR2(clubSlug, channel, date) {
-  const blocks = await listCloudBlocksFromR2(clubSlug, channel, date);
+  const { blocks } = await listCloudBlocksFromR2(clubSlug, channel, date);
   return blocks.map((b) => b.startMin).sort((a, b) => a - b);
 }
 
@@ -231,14 +266,16 @@ async function listCloudBlocksWithChannelFallback(
   fallbackChannels = [0]
 ) {
   const tried = new Set();
+  const probes = [];
   const order = [Number(channel) || 0, ...fallbackChannels.map((n) => Number(n) || 0)];
   for (const ch of order) {
     if (tried.has(ch)) continue;
     tried.add(ch);
-    const blocks = await listCloudBlocksFromR2(clubSlug, ch, date);
-    if (blocks.length) return { channel: ch, blocks };
+    const { blocks, probe } = await listCloudBlocksFromR2(clubSlug, ch, date);
+    probes.push({ channel: ch, ...probe });
+    if (blocks.length) return { channel: ch, blocks, probes };
   }
-  return { channel: Number(channel) || 0, blocks: [] };
+  return { channel: Number(channel) || 0, blocks: [], probes };
 }
 
 /**
@@ -365,7 +402,8 @@ async function findLatestR2Block(clubSlug, channel) {
       .replace(/[^a-z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "club";
   const prefix = `${slug}/ch${Number(channel) || 0}/`;
-  const objs = await listR2Objects(prefix, 500);
+  const listed = await listR2Objects(prefix, 500);
+  const objs = listed.objects || [];
   const parsed = [];
   for (const o of objs) {
     const p = parseSlotKey(o.key, slug, channel);

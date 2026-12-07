@@ -550,6 +550,9 @@ module.exports = async function handler(req, res) {
             error: "cloud_not_ready",
             status: "gap",
             message: "Aún no hay tramo pre-cargado en la nube",
+            r2Configured: isR2Configured(),
+            cloudDate: civil || null,
+            cloudStartMin: startMin,
           });
           return;
         }
