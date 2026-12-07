@@ -14,6 +14,7 @@ const {
 } = require("./_lib/clipPolicy");
 const {
   isWithinAuthorizedHours,
+  isAuthorizedSlotStartMin,
   OUTSIDE_AUTHORIZED_HOURS_MESSAGE,
 } = require("./_lib/scheduleWindow");
 const {
@@ -249,7 +250,9 @@ module.exports = async function handler(req, res) {
       String(req.query?.at || "").trim().toLowerCase() === "latest";
     const r2KeyParam = String(req.query?.r2Key || req.query?.key || "").trim();
     const atRaw = String(req.query?.at || "").trim();
-    // Si viene r2Key, el reloj del bloque sale de la clave literal (no de Date.now).
+    const dateLitEarly = String(req.query?.date || "").trim();
+    const startMinLitEarly = Number(req.query?.startMin);
+    // Si viene r2Key / date+startMin, el reloj sale del tramo pedido (no Date.now).
     let atMs = NaN;
     if (r2KeyParam) {
       const m =
@@ -265,6 +268,18 @@ module.exports = async function handler(req, res) {
         );
         if (Number.isFinite(ms)) atMs = ms;
       }
+    }
+    if (
+      !Number.isFinite(atMs) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(dateLitEarly) &&
+      Number.isFinite(startMinLitEarly)
+    ) {
+      const ms = civilLocalToUtcMs(
+        dateLitEarly,
+        snapStartMin(startMinLitEarly),
+        "America/Mexico_City"
+      );
+      if (Number.isFinite(ms)) atMs = ms;
     }
     if (!Number.isFinite(atMs)) {
       atMs = wantLatest
@@ -486,6 +501,19 @@ module.exports = async function handler(req, res) {
                 warmFallback.push(Number(warmCh));
               }
             }
+          }
+
+          if (
+            startMin != null &&
+            !isAuthorizedSlotStartMin(snapStartMin(startMin))
+          ) {
+            json(res, 404, {
+              ok: false,
+              error: "outside_authorized_hours",
+              status: "gap",
+              message: OUTSIDE_AUTHORIZED_HOURS_MESSAGE,
+            });
+            return;
           }
 
           const resolved = await resolveR2KeyForSlot({
