@@ -60,6 +60,20 @@ const FULL_META_MAX_AGE_MS = 300_000;
 let lastMetaHash = "";
 let lastFullMetaSentAt = 0;
 
+/** Polling de cola de jobs independiente del heartbeat (15s → 30s → 60s). */
+const JOBS_POLL_MIN_MS = 15_000;
+const JOBS_POLL_MAX_MS = 60_000;
+let jobsPollIntervalMs = JOBS_POLL_MIN_MS;
+let nextHeartbeatAt = 0;
+let nextJobsAt = 0;
+let lastHadDemandJobs = false;
+
+function isDemandJobOrigin(origin: string): boolean {
+  return ["history_mark", "live_mark", "scrub_play", "dvr", "admin_test"].includes(
+    origin
+  );
+}
+
 /** Serialización estable (llaves ordenadas) para hash de meta. */
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") {
@@ -203,6 +217,30 @@ function withJobTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 
 export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   ensureDirs();
+  const now = Date.now();
+  const doHeartbeat = now >= nextHeartbeatAt;
+  const doJobs = now >= nextJobsAt;
+  if (!doHeartbeat && !doJobs) return;
+
+  // Una sola consulta de cola por ciclo de jobs (backoff 15→30→60s si vacía).
+  let jobs: Awaited<ReturnType<typeof listJobs>> = [];
+  if (doJobs) {
+    jobs = await listJobs(cfg);
+    lastHadDemandJobs = jobs.some((j) =>
+      isDemandJobOrigin(String(j.origin || "dvr"))
+    );
+    if (jobs.length === 0) {
+      jobsPollIntervalMs = Math.min(
+        JOBS_POLL_MAX_MS,
+        Math.max(JOBS_POLL_MIN_MS, jobsPollIntervalMs * 2)
+      );
+    } else {
+      jobsPollIntervalMs = JOBS_POLL_MIN_MS;
+    }
+    nextJobsAt = Date.now() + jobsPollIntervalMs;
+  }
+
+  if (doHeartbeat) {
   const live = getLiveState();
   if (live.running) persistLiveStateFile();
   const presence = resolveLivePresence();
@@ -235,13 +273,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     };
   }
 
-  // Jobs on-demand primero (para poder pausar warm-up si hay cola).
-  const pendingJobsPeek = await listJobs(cfg);
-  const hasDemandJobs = pendingJobsPeek.some((j) =>
-    ["history_mark", "live_mark", "scrub_play", "dvr", "admin_test"].includes(
-      String(j.origin || "dvr")
-    )
-  );
+  const hasDemandJobs = lastHadDemandJobs;
 
   // Pre-carga R2 (máx. 1 subida/ciclo). Se pausa si hay petición manual/scrub.
   let r2WarmMeta: Record<string, unknown> = { r2WarmEnabled: false };
@@ -344,7 +376,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     }
   }
 
-  const jobs = pendingJobsPeek.length ? pendingJobsPeek : await listJobs(cfg);
+  nextHeartbeatAt = Date.now() + heartbeatIntervalMs();
+  } // end doHeartbeat
+
   // Concurrencia = 1 trabajo pesado a la vez en la Mac; la API ya entrega clips
   // de descarga priorizados por encima de scrub_play.
   for (const job of jobs) {
@@ -676,6 +710,9 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
   } catch (e) {
     console.error("stale_recover_error", e instanceof Error ? e.message : e);
   }
+  nextHeartbeatAt = 0;
+  nextJobsAt = 0;
+  jobsPollIntervalMs = JOBS_POLL_MIN_MS;
   // eslint-disable-next-line no-constant-condition
   while (true) {
     try {
@@ -683,6 +720,11 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
     } catch (e) {
       console.error("loop_error", e instanceof Error ? e.message : e);
     }
-    await new Promise((r) => setTimeout(r, heartbeatIntervalMs()));
+    const wakeAt = Math.min(
+      nextHeartbeatAt || Date.now() + heartbeatIntervalMs(),
+      nextJobsAt || Date.now() + jobsPollIntervalMs
+    );
+    const waitMs = Math.max(500, wakeAt - Date.now());
+    await new Promise((r) => setTimeout(r, waitMs));
   }
 }
