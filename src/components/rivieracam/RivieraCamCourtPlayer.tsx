@@ -448,6 +448,17 @@ export function RivieraCamCourtPlayer({
     setPaused(false);
   };
 
+  const liveUnavailable = liveUi.phase === "blocked";
+  const showingLiveVideo = mode === "live" && liveUi.phase === "live";
+  const showingHistVideo = mode === "history" && Boolean(histUrl);
+  const preparingHist =
+    mode === "history" && !histUrl && Boolean(prepMessage);
+  /** Sin directo público: la pantalla principal es elegir fecha/hora y ver grabación. */
+  const showRevivePicker =
+    !showingLiveVideo &&
+    !showingHistVideo &&
+    (liveUnavailable || mode === "history");
+
   const pickDate = (next: string) => {
     if (!next) return;
     if (next > today) return;
@@ -455,10 +466,20 @@ export function RivieraCamCourtPlayer({
       setCoverageMessage("Solo se pueden consultar los últimos 30 días");
       return;
     }
-    if (next === today) {
+    // Solo volver al directo si realmente hay HLS público.
+    if (next === today && liveUi.phase === "live") {
       goLive();
+    } else if (next === today && liveUnavailable) {
+      setMode("history");
+      setHistUrl(null);
+      setHistWindowStartMs(null);
+      setPrepMessage(null);
     }
     onDateChange(next);
+  };
+
+  const watchRecording = () => {
+    void loadHistoryAt(selectedDate, selectedMin);
   };
 
   const resolveMinutesForCoverage = useCallback(
@@ -627,10 +648,21 @@ export function RivieraCamCourtPlayer({
     if (!coverage.length) return;
     if (autoHistoryDateRef.current === selectedDate) return;
 
-    // "Hoy": no forzar histórico al abrir — se mantiene el directo hasta que
-    // el jugador mueva hora/timeline (comportamiento ya validado).
-    if (selectedDate === civilDateInTimeZone(timeZone)) {
+    // "Hoy" con directo real: no forzar histórico. Sin directo: el jugador
+    // elige hora y pulsa «Ver grabación» (flujo tipo selector).
+    if (
+      selectedDate === civilDateInTimeZone(timeZone) &&
+      liveUi.phase !== "blocked"
+    ) {
       autoHistoryDateRef.current = selectedDate;
+      return;
+    }
+    if (
+      selectedDate === civilDateInTimeZone(timeZone) &&
+      liveUi.phase === "blocked"
+    ) {
+      autoHistoryDateRef.current = selectedDate;
+      setMode("history");
       return;
     }
 
@@ -660,6 +692,7 @@ export function RivieraCamCourtPlayer({
     coverageMessage,
     loadHistoryAt,
     timeZone,
+    liveUi.phase,
   ]);
 
   // Prefetch next 90s near end of history window
@@ -907,60 +940,116 @@ export function RivieraCamCourtPlayer({
       ) : null}
 
       <div className="rcam-player__stage" ref={stageRef}>
-        {mode === "live" && liveUi.phase === "live" ? (
+        {showingLiveVideo ? (
           <RivieraCamLivePlayer
             ref={liveVideoRef}
-            hlsUrl={liveUi.hlsUrl}
+            hlsUrl={liveUi.phase === "live" ? liveUi.hlsUrl : ""}
             onReceivingChange={setLiveReceiving}
           />
         ) : null}
         {mode === "live" && liveUi.phase === "loading" ? (
           <div className="rcam-player__frame">
-            <p className="rcam-player__pending-title">Conectando directo…</p>
+            <p className="rcam-player__pending-title">Conectando…</p>
           </div>
         ) : null}
-        {mode === "live" && liveUi.phase === "blocked" ? (
-          <div className="rcam-player__frame">
-            <p className="rcam-player__pending-title">Directo no disponible</p>
-            <p className="rcam-player__pending-copy">{liveUi.message}</p>
-            <p className="rcam-player__pending-copy">
-              Puedes usar la línea de tiempo si hay grabación.
-            </p>
-          </div>
-        ) : null}
-        {mode === "history" ? (
+        {showingHistVideo ? (
           <div className="rcam-player__frame rcam-player__frame--video">
-            {histUrl ? (
-              <video
-                ref={histVideoRef}
-                className="rcam-player__video"
-                aria-label="Grabación histórica"
-                playsInline
-                preload="auto"
-                controls={false}
-                onLoadedMetadata={(e) => {
-                  e.currentTarget.playbackRate = playbackRate;
-                }}
-                onPlay={(e) => {
-                  e.currentTarget.playbackRate = playbackRate;
-                }}
-              />
-            ) : (
-              <div>
-                <p className="rcam-player__pending-title" role="status">
-                  {prepMessage || "Cargando tramo…"}
-                </p>
+            <video
+              ref={histVideoRef}
+              className="rcam-player__video"
+              aria-label="Grabación histórica"
+              playsInline
+              preload="auto"
+              controls={false}
+              onLoadedMetadata={(e) => {
+                e.currentTarget.playbackRate = playbackRate;
+              }}
+              onPlay={(e) => {
+                e.currentTarget.playbackRate = playbackRate;
+              }}
+            />
+          </div>
+        ) : null}
+        {showRevivePicker ? (
+          <div className="rcam-player__frame rcam-revive">
+            <p className="rcam-revive__eyebrow">Riviera Cam</p>
+            <h2 className="rcam-revive__title">Revive tu jugada</h2>
+            <p className="rcam-revive__copy">
+              Elige fecha y hora de tu partido para ver la grabación y
+              descargar el clip.
+            </p>
+            <div className="rcam-revive__bar" role="group" aria-label="Buscar grabación">
+              <label className="rcam-revive__field">
+                <span className="rcam-revive__label">Fecha</span>
+                <input
+                  type="date"
+                  className="rcam-revive__input"
+                  value={selectedDate}
+                  min={oldestDate}
+                  max={today}
+                  onChange={(e) => {
+                    if (e.target.value) pickDate(e.target.value);
+                  }}
+                />
+              </label>
+              <label className="rcam-revive__field">
+                <span className="rcam-revive__label">Hora</span>
+                <input
+                  type="time"
+                  className="rcam-revive__input"
+                  value={timeValue}
+                  min="07:00"
+                  max="22:59"
+                  step={60}
+                  onChange={(e) => {
+                    const mins = labelToMinutes(e.target.value);
+                    if (mins == null) return;
+                    onMinutesChange(mins);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="rcam__btn rcam__btn--primary rcam-revive__cta"
+                disabled={
+                  preparingHist ||
+                  coverageStatus === "searching" ||
+                  coverageStatus === "pending" ||
+                  !camera?.offersDvr
+                }
+                onClick={watchRecording}
+              >
+                <TablerIcon name="player-play" size={18} />
+                {preparingHist ? "Preparando…" : "Ver grabación"}
+              </button>
+            </div>
+            {preparingHist ? (
+              <p className="rcam-revive__status" role="status">
+                {prepMessage}
                 {prepCanRetry ? (
-                  <button
-                    type="button"
-                    className="rcam__btn rcam__btn--ghost"
-                    onClick={() => void loadHistoryAt(selectedDate, selectedMin)}
-                  >
-                    Reintentar
-                  </button>
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="rcam__btn rcam__btn--ghost"
+                      onClick={watchRecording}
+                    >
+                      Reintentar
+                    </button>
+                  </>
                 ) : null}
-              </div>
+              </p>
+            ) : (
+              <p className="rcam-revive__status" role="status">
+                {formatLongCivilDate(selectedDate)} · {statusLineText}
+              </p>
             )}
+            {liveUnavailable ? (
+              <p className="rcam-revive__note">
+                El directo en vivo llega después; por ahora las grabaciones
+                están disponibles.
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -995,16 +1084,18 @@ export function RivieraCamCourtPlayer({
           <button type="button" className="rcam-ctrl" onClick={() => seekBy(10)}>
             +10 s
           </button>
-          <button
-            type="button"
-            className={`rcam-ctrl rcam-ctrl--live${
-              mode === "live" && liveReceiving ? " is-live" : ""
-            }`}
-            onClick={goLive}
-          >
-            <span className="rcam-ctrl__live-dot" aria-hidden="true" />
-            En vivo
-          </button>
+          {!liveUnavailable ? (
+            <button
+              type="button"
+              className={`rcam-ctrl rcam-ctrl--live${
+                mode === "live" && liveReceiving ? " is-live" : ""
+              }`}
+              onClick={goLive}
+            >
+              <span className="rcam-ctrl__live-dot" aria-hidden="true" />
+              En vivo
+            </button>
+          ) : null}
         </div>
         <button
           type="button"

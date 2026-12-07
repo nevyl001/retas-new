@@ -146,7 +146,7 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Directo no disponible")).toBeInTheDocument();
+      expect(screen.getByText("Revive tu jugada")).toBeInTheDocument();
     });
     expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
     expect(screen.getByText("Cancha 1")).toBeInTheDocument();

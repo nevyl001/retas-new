@@ -1893,6 +1893,136 @@
   }
 }
 
+/* —— Revive tu jugada (selector grabaciones, sin directo) —— */
+.rcam-revive {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 220px;
+  padding: 1.25rem 1rem;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.rcam-revive__eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(245, 244, 240, 0.55);
+}
+
+.rcam-revive__title {
+  margin: 0;
+  font-size: clamp(1.45rem, 4.5vw, 1.85rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #f5f4f0;
+}
+
+.rcam-revive__copy {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: rgba(245, 244, 240, 0.72);
+}
+
+.rcam-revive__bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+  width: 100%;
+}
+
+.rcam-revive__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.rcam-revive__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(245, 244, 240, 0.55);
+}
+
+.rcam-revive__input {
+  height: 44px;
+  min-height: 44px;
+  width: 100%;
+  padding: 0 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.96);
+  color: #111;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  box-sizing: border-box;
+  color-scheme: light;
+}
+
+.rcam-revive__cta {
+  height: 48px;
+  min-height: 48px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.rcam-revive__status {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: rgba(245, 244, 240, 0.7);
+}
+
+.rcam-revive__note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: rgba(245, 244, 240, 0.5);
+}
+
+@media (min-width: 720px) {
+  .rcam-revive {
+    min-height: 280px;
+    padding: 1.75rem 1.5rem;
+  }
+
+  .rcam-revive__bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .rcam-revive__field {
+    flex: 1 1 9rem;
+  }
+
+  .rcam-revive__cta {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 10.5rem;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rcam-live-badge__dot {
     animation: none;
