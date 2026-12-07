@@ -223,7 +223,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+      screen.getByRole("button", { name: /^Descargar MP4$/i })
     );
 
     await waitFor(() => {
@@ -238,7 +238,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
 
     const readyBtn = await screen.findByRole("button", {
-      name: /Listo · Descargar Jugada HD \(MP4\)/i,
+      name: /^Descargar MP4$/i,
     });
     expect(mockFetchClipDownloadUrl).not.toHaveBeenCalled();
 
@@ -314,7 +314,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+      screen.getByRole("button", { name: /^Descargar MP4$/i })
     );
 
     expect(
@@ -554,7 +554,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       fileName: "riviera-open-onetap.mp4",
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+      screen.getByRole("button", { name: /^Descargar MP4$/i })
     );
     await waitFor(() => {
       expect(mockCreatePlayerClip).toHaveBeenCalledWith(

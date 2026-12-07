@@ -16,6 +16,8 @@ export type HistoricalPlaybackRate = (typeof HISTORICAL_PLAYBACK_RATES)[number];
 export const CLIP_POLL_INTERVAL_MS = 2500;
 /** Timeout terminal del poll de exportación (10 minutos). */
 export const CLIP_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+/** Fallos de red consecutivos antes de salir de «Preparando». */
+export const CLIP_POLL_MAX_TRANSIENT_ERRORS = 4;
 
 export function clampUiMaxClipSec(rawMax?: number | null): number {
   const n = Number(rawMax);

@@ -106,10 +106,13 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 let lastStaleSweepMs = 0;
 
 function clipStreamChoice(): VodStream {
-  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "main")
+  // Default sub: main-stream NVR pulls for short player clips often take 5+ min
+  // (download alone ~5 min) while the UI looks stuck on «Preparando».
+  // Override with RIVIERACAM_CLIP_STREAM=main when full HD is required.
+  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "sub")
     .trim()
     .toLowerCase();
-  return env === "sub" ? "sub" : "main";
+  return env === "main" ? "main" : "sub";
 }
 
 function staleClaimMinutes(): number {
