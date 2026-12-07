@@ -955,7 +955,8 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
-  // Solo sugiere el reloj al bloque nube más reciente del día — nunca auto-carga video.
+  // Si la hora elegida (o deep-link) ya cae en un bloque nube, no la pises.
+  // Solo sugiere el más reciente cuando la selección actual no tiene cloud.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (replaySession !== "schedule") return;
@@ -963,6 +964,8 @@ export function RivieraCamCourtPlayer({
     if (!cloudSlots.length) return;
     if (suggestedCloudDateRef.current === selectedDate) return;
     suggestedCloudDateRef.current = selectedDate;
+    const snap = Math.floor(selectedMin / 15) * 15;
+    if (cloudSlots.some((s) => s.startMin === snap)) return;
     const newest = cloudSlots[0];
     if (newest && newest.startMin !== selectedMin) {
       onMinutesChange(newest.startMin);
