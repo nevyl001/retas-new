@@ -1799,12 +1799,6 @@ export function RivieraCamCourtPlayer({
             <span>{club.name}</span>
             <span aria-hidden="true"> · </span>
             <strong>{court.name}</strong>
-            {camera && (replaySession === "watch" || cams.length <= 1) ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span>{camera.angleLabel || camera.name}</span>
-              </>
-            ) : null}
             {replaySession === "watch" && mode === "history" ? (
               <>
                 <span aria-hidden="true"> · </span>
