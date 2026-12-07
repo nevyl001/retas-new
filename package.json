@@ -45,7 +45,7 @@
     "test:career-integrity-strict": "react-scripts test --watchAll=false --testPathPattern=careerIntegrity.strict.test.ts",
     "test:participaciones-mensual-sql": "RUN_SQL_INTEGRATION=1 NODE_OPTIONS=--experimental-vm-modules react-scripts test --watchAll=false --testPathPattern=participacionesMensualRpc.integration.test.ts",
     "test:rivieracam-local": "node scripts/rivieracam-stage1.suite.mjs",
-    "connector:build": "tsc -p tools/rivieracam-connector/tsconfig.json",
+    "connector:build": "npm install --prefix tools/rivieracam-connector --no-audit --no-fund && tsc -p tools/rivieracam-connector/tsconfig.json",
     "connector:test": "npm run connector:build && node --test tools/rivieracam-connector/dist/**/*.test.js",
     "connector:start": "node tools/rivieracam-connector/bin/rivieracam-connector.js start",
     "connector:doctor": "node tools/rivieracam-connector/bin/rivieracam-connector.js doctor",

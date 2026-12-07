@@ -1,0 +1,9 @@
+{
+  "name": "rivieracam-connector",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Tipos Node aislados del CRA root (@types/node@16) para tsc del conector.",
+  "devDependencies": {
+    "@types/node": "20.19.43"
+  }
+}

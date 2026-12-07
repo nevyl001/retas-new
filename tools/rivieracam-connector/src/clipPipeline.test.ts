@@ -134,11 +134,10 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
   const ffprobePath = process.env.FFPROBE_PATH || "/opt/homebrew/bin/ffprobe";
   const hasFfmpeg = fs.existsSync(ffmpegPath) && fs.existsSync(ffprobePath);
 
-  it("produce MP4 a duración real (±1 s) para ES 10 fps y aplica marca de agua", async (t) => {
-    if (!hasFfmpeg) {
-      t.skip("ffmpeg/ffprobe no disponibles en esta ruta");
-      return;
-    }
+  it(
+    "produce MP4 a duración real (±1 s) para ES 10 fps y aplica marca de agua",
+    { skip: !hasFfmpeg ? "ffmpeg/ffprobe no disponibles en esta ruta" : false },
+    async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rcam-fftest-"));
     try {
       // Generar 8 s de H.264 elemental a 10 fps (640x360) y envolverlo en chunks 00dc/01dc Reolink.
@@ -303,5 +302,6 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }
+  );
 });
