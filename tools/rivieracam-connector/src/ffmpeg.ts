@@ -352,6 +352,7 @@ export async function makeBrowserMp4FromElementary(input: {
   windowStartUtcMs?: number;
   windowEndUtcMs?: number;
   workDir: string;
+  /** Ancho máximo de salida (p. ej. 1280 ≈ 720p). Se aplica a H.264 y HEVC. */
   maxOutputWidth?: number;
 }): Promise<{
   ok: boolean;
@@ -392,6 +393,7 @@ export async function makeBrowserMp4FromElementary(input: {
 
   const containerHeader = inspectReolinkContainer(inputPath);
   let esPath: string | null = null;
+  let aacSidePath: string | null = null;
   let codec: ReolinkCodec = "h264";
   let realFps = 10;
   let trimStartSec = 0;
@@ -428,12 +430,17 @@ export async function makeBrowserMp4FromElementary(input: {
         workDir,
         `reolink-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${codec}`
       );
+      const aacPath = path.join(
+        workDir,
+        `reolink-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.aac`
+      );
       const extracted = extractReolinkWindowToElementary({
         blockPath: inputPath,
         header: containerHeader,
         targetStartEpochSec,
         targetEndEpochSec,
         outEsPath: esPath,
+        outAacPath: aacPath,
       });
 
       if (!extracted) {
@@ -446,6 +453,9 @@ export async function makeBrowserMp4FromElementary(input: {
       realFps = extracted.realFps;
       trimStartSec = extracted.trimStartSec;
       demuxMs = extracted.demuxMs;
+      if (extracted.aacPath && fs.existsSync(extracted.aacPath)) {
+        aacSidePath = extracted.aacPath;
+      }
     } else {
       // Fallback para ES crudo sin contenedor Reolink 00dc: medir FPS reales del bloque.
       const tDemux = Date.now();
@@ -493,9 +503,12 @@ export async function makeBrowserMp4FromElementary(input: {
 
     const tEnc = Date.now();
     const vfArgs =
-      codec === "hevc" && maxOutputWidth && maxOutputWidth > 0
+      maxOutputWidth && maxOutputWidth > 0
         ? ["-vf", `scale='min(${maxOutputWidth},iw)':-2`]
         : [];
+    const hasSideAudio = Boolean(
+      aacSidePath && fs.existsSync(aacSidePath) && fs.statSync(aacSidePath).size > 32
+    );
     const args = [
       "-y",
       "-fflags",
@@ -506,10 +519,14 @@ export async function makeBrowserMp4FromElementary(input: {
       String(realFps),
       "-i",
       esPath,
+      ...(hasSideAudio && aacSidePath ? ["-i", aacSidePath] : []),
       ...(trimStartSec > 0 ? ["-ss", String(trimStartSec)] : []),
       "-t",
       String(durationSec),
       ...vfArgs,
+      "-map",
+      "0:v:0",
+      ...(hasSideAudio ? ["-map", "1:a:0"] : []),
       "-c:v",
       "libx264",
       "-preset",
@@ -518,12 +535,23 @@ export async function makeBrowserMp4FromElementary(input: {
       "yuv420p",
       "-video_track_timescale",
       "90000",
-      "-an",
+      ...(hasSideAudio
+        ? ["-c:a", "aac", "-b:a", "96k", "-ac", "1", "-ar", "16000", "-shortest"]
+        : ["-an"]),
       "-movflags",
       "+faststart",
       outputPath,
     ];
     const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    // Limpieza temprana del AAC lateral si el encode ya terminó.
+    if (aacSidePath) {
+      try {
+        fs.rmSync(aacSidePath, { force: true });
+      } catch {
+        /* ignore */
+      }
+      aacSidePath = null;
+    }
     const encodeMs = Date.now() - tEnc;
     if (
       res.code !== 0 ||
@@ -567,6 +595,13 @@ export async function makeBrowserMp4FromElementary(input: {
     if (esPath) {
       try {
         fs.rmSync(esPath, { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+    if (aacSidePath) {
+      try {
+        fs.rmSync(aacSidePath, { force: true });
       } catch {
         /* ignore */
       }

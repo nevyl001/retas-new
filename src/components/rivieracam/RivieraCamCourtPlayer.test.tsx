@@ -396,10 +396,18 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       screen.getByRole("group", { name: /Duración del partido/i })
     ).toBeInTheDocument();
 
-    // Switch de ángulo de cámara en la tarjeta de horario
+    // Switch de ángulo de cámara en la tarjeta de horario (etiqueta interna, no en breadcrumb)
     const leftBtn = screen.getByRole("button", { name: "Fondo izquierdo" });
     fireEvent.click(leftBtn);
     expect(onAngleChange).toHaveBeenCalledWith("asg-2");
+    const crumb = document.querySelector(".rcam-breadcrumb");
+    expect(crumb?.textContent || "").toMatch(/Padelito Warehouse/);
+    expect(crumb?.textContent || "").toMatch(/Cancha 1/);
+    expect(crumb?.textContent || "").toMatch(/09:45–11:15/);
+    expect(crumb?.textContent || "").not.toMatch(/Fondo derecho/i);
+    const previewVenue = document.querySelector(".rcam-studio-preview__venue");
+    expect(previewVenue?.textContent || "").not.toMatch(/Fondo derecho/i);
+    expect(previewVenue?.textContent || "").toMatch(/09:45–11:15/);
 
     // Solo Hoy / Ayer (sin calendario)
     const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });

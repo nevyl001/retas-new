@@ -105,15 +105,18 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 
 let lastStaleSweepMs = 0;
 
-function clipStreamChoice(): VodStream {
-  // Default sub: main-stream NVR pulls for short player clips often take 5+ min
-  // (download alone ~5 min) while the UI looks stuck on «Preparando».
-  // Override with RIVIERACAM_CLIP_STREAM=main when full HD is required.
-  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "sub")
+function clipStreamChoice(opts?: { preferHd?: boolean }): VodStream {
+  // Descargas HD del jugador: main (recortado a ~720p) con audio del NVR.
+  // Scrub/replay interno sigue en sub salvo override explícito.
+  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "")
     .trim()
     .toLowerCase();
-  return env === "main" ? "main" : "sub";
+  if (env === "main" || env === "sub") return env;
+  return opts?.preferHd ? "main" : "sub";
 }
+
+/** Ancho objetivo ≈720p (sin upscale si la fuente es menor). */
+const CLIP_HD_MAX_WIDTH = 1280;
 
 function staleClaimMinutes(): number {
   const raw = Number(
@@ -362,10 +365,17 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
         (async () => {
           const baseTarget = requiresWatermark ? rawPath : outPath;
           let basePath: string | undefined;
-          let probe: { durationSec?: number } | null | undefined;
+          let probe: {
+            durationSec?: number;
+            audioCodec?: string | null;
+            width?: number;
+            height?: number;
+          } | null | undefined;
 
-          // Recientes: MP4 desde segmentos HLS ya recibidos. VOD solo fuera de ventana.
-          if (archiveCoversRange(startMs, endMs)) {
+          // HLS local es 360p sin audio (-an). No usarlo para descargas del jugador
+          // (requieren AAC audible + ~720p). Sí sirve para scrub interno reciente.
+          const preferHdExport = requiresWatermark;
+          if (!preferHdExport && archiveCoversRange(startMs, endMs)) {
             pinArchiveRange(job.id, startMs, endMs);
             const hls = await extractClipFromArchive({
               ffmpegPath: cfg.ffmpegPath,
@@ -394,7 +404,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             const scrub = origin === "scrub_play";
             const preferredStream: VodStream = scrub
               ? "sub"
-              : clipStreamChoice();
+              : clipStreamChoice({ preferHd: preferHdExport });
             const extracted = await extractClip({
               reolinkCli: cfg.reolinkCliPath,
               ffmpegPath: cfg.ffmpegPath,
@@ -408,6 +418,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
               outPath: baseTarget,
               stream: preferredStream,
               allowStreamFallback: !scrub && preferredStream === "main",
+              maxOutputWidth: preferHdExport ? CLIP_HD_MAX_WIDTH : undefined,
             });
             timings = extracted.timings;
             streamUsed = extracted.streamUsed || preferredStream;
@@ -428,6 +439,19 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             }
             basePath = extracted.clipPath;
             probe = extracted.probe;
+          }
+
+          if (
+            preferHdExport &&
+            probe &&
+            !probe.audioCodec
+          ) {
+            return {
+              ok: false as const,
+              errorCode: "audio_missing",
+              errorMessage:
+                "El MP4 quedó sin audio. El NVR puede tener la pista en el bloque original (05wb); reintenta o regenera el tramo desde la cámara.",
+            };
           }
 
           let finalPath = basePath;

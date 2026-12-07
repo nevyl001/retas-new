@@ -224,6 +224,10 @@ export function RivieraCamCourtPlayer({
   const [frameClock, setFrameClock] = useState("—");
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const mutedPrefRef = useRef(false);
+  const [needsUnmuteGesture, setNeedsUnmuteGesture] = useState(false);
+  const [audioTrackMissing, setAudioTrackMissing] = useState(false);
+  const [expandedPlayback, setExpandedPlayback] = useState(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<{
     side: "left" | "right";
     label: string;
@@ -1471,6 +1475,7 @@ export function RivieraCamCourtPlayer({
   ]);
 
   useEffect(() => {
+    mutedPrefRef.current = muted;
     if (histVideoRef.current) histVideoRef.current.muted = muted;
     if (liveVideoRef.current) liveVideoRef.current.muted = muted;
   }, [muted, histUrl, mode]);
@@ -1481,15 +1486,40 @@ export function RivieraCamCourtPlayer({
     if (!v) return;
     setHistVideoReady(false);
     setHistVideoError(null);
+    setAudioTrackMissing(false);
     // Sin crossOrigin: Safari usa Range nativo en URLs firmadas R2 sin preflight CORS.
     v.removeAttribute("crossorigin");
     v.src = histUrl;
-    v.muted = muted;
+    // Intentar con sonido; si el navegador bloquea autoplay, pedir un toque.
+    const wantMuted = mutedPrefRef.current;
+    v.muted = wantMuted;
     v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "");
     v.preload = "auto";
     v.playbackRate = playbackRateRef.current;
-    void Promise.resolve(v.play()).catch(() => setPaused(true));
-  }, [mode, histUrl, muted]);
+    void Promise.resolve(v.play())
+      .then(() => {
+        setPaused(false);
+        if (!wantMuted) setNeedsUnmuteGesture(false);
+      })
+      .catch(async () => {
+        if (!wantMuted) {
+          try {
+            v.muted = true;
+            setMuted(true);
+            mutedPrefRef.current = true;
+            await v.play();
+            setPaused(false);
+            setNeedsUnmuteGesture(true);
+            return;
+          } catch {
+            /* fall through */
+          }
+        }
+        setPaused(true);
+      });
+  }, [mode, histUrl]);
 
   useEffect(() => {
     if (mode !== "history") return;
@@ -1497,6 +1527,34 @@ export function RivieraCamCourtPlayer({
     if (!v) return;
     v.playbackRate = playbackRate;
   }, [mode, playbackRate, histUrl]);
+
+  useEffect(() => {
+    if (!expandedPlayback) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpandedPlayback(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expandedPlayback]);
+
+  const activeVideoEl = (): HTMLVideoElement | null =>
+    mode === "history" ? histVideoRef.current : liveVideoRef.current;
+
+  const detectMissingAudioTrack = (v: HTMLVideoElement | null) => {
+    if (!v) return;
+    const anyV = v as HTMLVideoElement & {
+      audioTracks?: { length: number };
+      mozHasAudio?: boolean;
+      webkitAudioDecodedByteCount?: number;
+    };
+    if (anyV.audioTracks && typeof anyV.audioTracks.length === "number") {
+      setAudioTrackMissing(anyV.audioTracks.length === 0);
+      return;
+    }
+    if (typeof anyV.mozHasAudio === "boolean") {
+      setAudioTrackMissing(!anyV.mozHasAudio);
+    }
+  };
 
   const seekBy = (delta: number) => {
     if (mode === "history") {
@@ -1520,8 +1578,7 @@ export function RivieraCamCourtPlayer({
   };
 
   const togglePlay = () => {
-    const v =
-      mode === "history" ? histVideoRef.current : liveVideoRef.current;
+    const v = activeVideoEl();
     if (!v) return;
     if (v.paused) {
       void v.play();
@@ -1533,15 +1590,79 @@ export function RivieraCamCourtPlayer({
   };
 
   const toggleMute = () => {
-    setMuted((m) => !m);
+    setMuted((m) => {
+      const next = !m;
+      mutedPrefRef.current = next;
+      if (!next) setNeedsUnmuteGesture(false);
+      return next;
+    });
+  };
+
+  const activateSound = () => {
+    const v = activeVideoEl();
+    mutedPrefRef.current = false;
+    setMuted(false);
+    setNeedsUnmuteGesture(false);
+    if (v) {
+      v.muted = false;
+      void v.play().catch(() => setPaused(true));
+    }
   };
 
   const requestFullscreen = () => {
-    const el = stageRef.current;
-    if (!el) return;
-    if (typeof el.requestFullscreen === "function") {
-      void el.requestFullscreen();
+    const video = activeVideoEl();
+    const stage = stageRef.current;
+    if (!video && !stage) return;
+
+    type VideoFs = HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+      webkitDisplayingFullscreen?: boolean;
+      webkitSupportsFullscreen?: boolean;
+    };
+    const iosVideo = video as VideoFs | null;
+
+    // iPhone/iPad: Fullscreen API del contenedor no existe; usar video nativo.
+    if (
+      iosVideo &&
+      typeof iosVideo.webkitEnterFullscreen === "function" &&
+      (iosVideo.webkitSupportsFullscreen !== false)
+    ) {
+      try {
+        iosVideo.webkitEnterFullscreen();
+        return;
+      } catch {
+        /* fallback abajo */
+      }
     }
+
+    const fsTarget: HTMLElement | null = video || stage;
+    const anyEl = fsTarget as HTMLElement & {
+      requestFullscreen?: () => Promise<void>;
+      webkitRequestFullscreen?: () => void;
+    };
+    if (anyEl && typeof anyEl.requestFullscreen === "function") {
+      void anyEl.requestFullscreen().catch(() => {
+        setExpandedPlayback(true);
+      });
+      return;
+    }
+    if (anyEl && typeof anyEl.webkitRequestFullscreen === "function") {
+      try {
+        anyEl.webkitRequestFullscreen();
+        return;
+      } catch {
+        /* fallback */
+      }
+    }
+    // Android/WebView sin API: expandir al viewport con salida explícita.
+    setExpandedPlayback((prev) => !prev);
+  };
+
+  const exitExpandedPlayback = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    setExpandedPlayback(false);
   };
 
   const triggerDoubleTap = (side: "left" | "right") => {
@@ -1822,6 +1943,7 @@ export function RivieraCamCourtPlayer({
 
   const requestClipExport = async () => {
     if (!assignmentId) return;
+    if (clipPhase === "preparing") return;
     const resolved = resolveExportMarks();
     if (!resolved) {
       setClipValidationMsg("Marca el fin de la jugada o elige Últimos 25s");
@@ -1966,15 +2088,12 @@ export function RivieraCamCourtPlayer({
             <span>{club.name}</span>
             <span aria-hidden="true"> · </span>
             <strong>{court.name}</strong>
-            {camera && (replaySession === "watch" || cams.length <= 1) ? (
+            {replaySession === "watch" || replaySession === "schedule" ? (
               <>
-                <span aria-hidden="true"> · </span>
-                <span>{camera.angleLabel || camera.name}</span>
-              </>
-            ) : null}
-            {replaySession === "watch" && mode === "history" ? (
-              <>
-                <span aria-hidden="true"> · </span>
+                <span className="rcam-breadcrumb__break" aria-hidden="true">
+                  {" "}
+                  ·{" "}
+                </span>
                 <span className="rcam-breadcrumb__slot rcam-tabular">
                   {minutesToLabel(activeMatchStartMin)}–{minutesToLabel(activeMatchEndMin)}
                 </span>
@@ -2021,7 +2140,6 @@ export function RivieraCamCourtPlayer({
           );
           const dateChipLabel =
             selectedDate === yesterday ? "Ayer" : "Hoy";
-          const cameraLabel = camera?.angleLabel || camera?.name || null;
           const dayHasNoRecordings =
             recordedDates != null && !recordedDates.includes(selectedDate);
 
@@ -2374,8 +2492,8 @@ export function RivieraCamCourtPlayer({
                   <div className="rcam-studio-preview__grid" aria-hidden="true" />
                   <div className="rcam-studio-preview__top">
                     <span className="rcam-studio-preview__venue">
-                      {club.name} · {court.name}
-                      {cameraLabel ? ` · ${cameraLabel}` : ""}
+                      {club.name} · {court.name} · {matchSummary.startLabel}–
+                      {matchSummary.endLabel}
                     </span>
                     <span className="rcam-studio-preview__date rcam-tabular">
                       {formatLongCivilDate(selectedDate)}
@@ -2481,7 +2599,9 @@ export function RivieraCamCourtPlayer({
         <div className="rcam-watch-layout">
           <div className="rcam-watch-primary">
           <div
-            className="rcam-player__stage"
+            className={`rcam-player__stage${
+              expandedPlayback ? " rcam-player__stage--expanded" : ""
+            }`}
             ref={stageRef}
             onClick={handleStageClick}
           >
@@ -2508,7 +2628,7 @@ export function RivieraCamCourtPlayer({
                       pendingAutoPlayRateRef.current ?? playbackRateRef.current;
                     pendingAutoPlayRateRef.current = null;
                     e.currentTarget.playbackRate = targetRate;
-                    e.currentTarget.muted = muted;
+                    e.currentTarget.muted = mutedPrefRef.current;
                     const applySeek = (offsetSec: number) => {
                       if (!Number.isFinite(offsetSec) || offsetSec < 0) return;
                       const dur = Number.isFinite(e.currentTarget.duration)
@@ -2548,15 +2668,17 @@ export function RivieraCamCourtPlayer({
                     setHistVideoReady(true);
                     setPrepMessage(null);
                   }}
-                  onPlaying={() => {
+                  onPlaying={(e) => {
                     setHistVideoReady(true);
                     setPrepMessage(null);
                     setPaused(false);
+                    detectMissingAudioTrack(e.currentTarget);
                   }}
                   onPlay={(e) => {
                     e.currentTarget.playbackRate = playbackRateRef.current;
-                    e.currentTarget.muted = muted;
+                    e.currentTarget.muted = mutedPrefRef.current;
                     setPaused(false);
+                    detectMissingAudioTrack(e.currentTarget);
                   }}
                   onPause={() => setPaused(true)}
                   onError={(e) => {
@@ -2662,7 +2784,40 @@ export function RivieraCamCourtPlayer({
                 {doubleTapFeedback.label}
               </div>
             ) : null}
+
+            {needsUnmuteGesture && showingHistVideo ? (
+              <button
+                type="button"
+                className="rcam-unmute-fab"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  activateSound();
+                }}
+              >
+                Activar sonido
+              </button>
+            ) : null}
+
+            {expandedPlayback ? (
+              <button
+                type="button"
+                className="rcam-expanded-exit"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  exitExpandedPlayback();
+                }}
+              >
+                Salir de pantalla completa
+              </button>
+            ) : null}
           </div>
+
+          {audioTrackMissing && showingHistVideo ? (
+            <p className="rcam-cta__msg" role="status">
+              Este archivo en nube no trae audio. Si el NVR sí grabó sonido en ese
+              tramo, regenera el bloque o descarga un clip nuevo desde la cámara.
+            </p>
+          ) : null}
 
           <div className="rcam-hud" aria-label="Controles de reproducción">
             <div className="rcam-hud__row rcam-hud__row--primary">
@@ -2760,17 +2915,28 @@ export function RivieraCamCourtPlayer({
                   className="rcam-ctrl rcam-ctrl--icon"
                   aria-label={muted ? "Activar sonido" : "Silenciar"}
                   aria-pressed={muted}
-                  onClick={toggleMute}
+                  onClick={() => {
+                    if (muted || needsUnmuteGesture) activateSound();
+                    else toggleMute();
+                  }}
                 >
                   <TablerIcon name={muted ? "volume-off" : "volume"} size={17} />
                 </button>
                 <button
                   type="button"
                   className="rcam-ctrl rcam-ctrl--icon rcam-ctrl--fullscreen"
-                  aria-label="Pantalla completa"
+                  aria-label={
+                    expandedPlayback
+                      ? "Salir de pantalla completa"
+                      : "Pantalla completa"
+                  }
+                  aria-pressed={expandedPlayback}
                   onClick={requestFullscreen}
                 >
-                  <TablerIcon name="maximize" size={17} />
+                  <TablerIcon
+                    name={expandedPlayback ? "arrows-minimize" : "maximize"}
+                    size={17}
+                  />
                 </button>
               </div>
             </div>

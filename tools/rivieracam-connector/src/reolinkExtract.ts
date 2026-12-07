@@ -381,6 +381,8 @@ export async function extractClip(input: {
   outPath: string;
   stream?: VodStream;
   allowStreamFallback?: boolean;
+  /** Ancho máximo de salida (1280 ≈ 720p). Aplica a main/HEVC sin upscale. */
+  maxOutputWidth?: number;
 }): Promise<ExtractResult> {
   ensureDirs();
   const work = fs.mkdtempSync(path.join(tempDir(), "extract-"));
@@ -397,6 +399,7 @@ export async function extractClip(input: {
         ...input,
         stream,
         work,
+        maxOutputWidth: input.maxOutputWidth,
       });
       if (result.ok) return result;
       lastError = result.error || lastError;
@@ -432,6 +435,7 @@ async function extractClipWithStream(input: {
   outPath: string;
   stream: VodStream;
   work: string;
+  maxOutputWidth?: number;
 }): Promise<ExtractResult> {
   const timings: ExtractTimings = {
     searchMs: 0,
@@ -678,7 +682,12 @@ async function extractClipWithStream(input: {
         windowEndUtcMs:
           utcOffsetMs != null ? seg.subEndMs + utcOffsetMs : undefined,
         workDir: input.work,
-        maxOutputWidth: input.stream === "main" ? 1920 : undefined,
+        maxOutputWidth:
+          input.maxOutputWidth && input.maxOutputWidth > 0
+            ? input.maxOutputWidth
+            : input.stream === "main"
+              ? 1280
+              : undefined,
       });
       timings.demuxMs += mp4Es.demuxMs || 0;
       timings.encodeMs += mp4Es.encodeMs || 0;

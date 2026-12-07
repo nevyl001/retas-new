@@ -13,6 +13,8 @@ export type ReolinkContainerHeaderInfo = {
 export type ReolinkExtractedWindow = {
   codec: ReolinkCodec;
   esPath: string;
+  /** ADTS AAC alineado a la ventana de video, si el bloque trae chunks 05wb. */
+  aacPath?: string;
   frameCount: number;
   firstFrameEpochSec: number;
   lastFrameEpochSec: number;
@@ -159,12 +161,64 @@ type ParsedFrame = {
   epochSec: number;
   ptsUs: number;
   payload: Buffer;
+  /** Offset absoluto en el bloque (para alinear audio 05wb). */
+  fileOffset: number;
 };
+
+/**
+ * Extrae frames ADTS AAC desde chunks Reolink `05wb` + meta fija `07020702`.
+ * Si se pasan límites de offset de archivo, solo incluye paquetes en ese rango.
+ */
+export function extractAdtsAacFromReolinkBuffer(
+  buf: Buffer,
+  opts?: { absBaseOffset?: number; minAbsOffset?: number; maxAbsOffset?: number }
+): Buffer {
+  const absBase = opts?.absBaseOffset || 0;
+  const minAbs = opts?.minAbsOffset ?? Number.NEGATIVE_INFINITY;
+  const maxAbs = opts?.maxAbsOffset ?? Number.POSITIVE_INFINITY;
+  const out = Buffer.allocUnsafe(Math.min(buf.length, 8 * 1024 * 1024));
+  let outLen = 0;
+  let pos = 0;
+  const tag = Buffer.from("05wb", "ascii");
+  while (pos < buf.length - 12) {
+    const i = buf.indexOf(tag, pos);
+    if (i < 0) break;
+    const abs = absBase + i;
+    if (abs < minAbs) {
+      pos = i + 4;
+      continue;
+    }
+    if (abs > maxAbs) break;
+    // 05wb + 4 bytes meta (07020702) + ADTS
+    const adtsStart = i + 8;
+    if (adtsStart + 7 > buf.length) break;
+    const b0 = buf[adtsStart];
+    const b1 = buf[adtsStart + 1];
+    if (b0 !== 0xff || (b1 & 0xf0) !== 0xf0) {
+      pos = i + 4;
+      continue;
+    }
+    const fl =
+      ((buf[adtsStart + 3] & 0x03) << 11) |
+      (buf[adtsStart + 4] << 3) |
+      ((buf[adtsStart + 5] & 0xe0) >> 5);
+    if (fl < 7 || fl > 4096 || adtsStart + fl > buf.length) {
+      pos = i + 4;
+      continue;
+    }
+    if (outLen + fl > out.length) break;
+    buf.copy(out, outLen, adtsStart, adtsStart + fl);
+    outLen += fl;
+    pos = adtsStart + fl;
+  }
+  return out.subarray(0, outLen);
+}
 
 function parseFramesInBuffer(
   buf: Buffer,
   codecTag: "H264" | "H265",
-  stopAfterEpochSec: number
+  stopAfterEpochSec: number,
+  absBaseOffset = 0
 ): ParsedFrame[] {
   const kfNeedle = Buffer.from(`00dc${codecTag}`, "ascii");
   const pfNeedle = Buffer.from(`01dc${codecTag}`, "ascii");
@@ -222,6 +276,7 @@ function parseFramesInBuffer(
         epochSec: frameEpoch,
         ptsUs,
         payload: buf.subarray(payloadStart, payloadEnd),
+        fileOffset: absBaseOffset + i,
       });
       if (frameEpoch > stopAfterEpochSec) {
         break;
@@ -245,6 +300,7 @@ export function extractReolinkWindowToElementary(input: {
   targetStartEpochSec: number;
   targetEndEpochSec: number;
   outEsPath: string;
+  outAacPath?: string;
 }): ReolinkExtractedWindow | null {
   const t0 = Date.now();
   const { blockPath, header, targetStartEpochSec, targetEndEpochSec, outEsPath } =
@@ -267,11 +323,15 @@ export function extractReolinkWindowToElementary(input: {
 
   const fd = fs.openSync(blockPath, "r");
   let frames: ParsedFrame[] = [];
+  let lastBuf: Buffer = Buffer.alloc(0);
+  let lastReadStart = readStart;
   try {
     // Ajuste adaptativo en caso de VBR fuerte: expandir hacia atrás/adelante si falta cobertura.
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const buf = readSlice(fd, readStart, readEnd - readStart);
-      frames = parseFramesInBuffer(buf, codecTag, targetEndEpochSec + 3);
+      lastBuf = buf;
+      lastReadStart = readStart;
+      frames = parseFramesInBuffer(buf, codecTag, targetEndEpochSec + 3, readStart);
 
       const firstKf = frames.find((f) => f.isKeyframe);
       const lastFrame = frames[frames.length - 1];
@@ -362,9 +422,26 @@ export function extractReolinkWindowToElementary(input: {
     fs.closeSync(outFd);
   }
 
+  let aacPath: string | undefined;
+  if (input.outAacPath) {
+    const minOff = Math.max(0, selected[0].fileOffset - 64 * 1024);
+    const maxOff =
+      selected[selected.length - 1].fileOffset + 256 * 1024;
+    const aac = extractAdtsAacFromReolinkBuffer(lastBuf, {
+      absBaseOffset: lastReadStart,
+      minAbsOffset: minOff,
+      maxAbsOffset: maxOff,
+    });
+    if (aac.length >= 64) {
+      fs.writeFileSync(input.outAacPath, aac);
+      aacPath = input.outAacPath;
+    }
+  }
+
   return {
     codec,
     esPath: outEsPath,
+    aacPath,
     frameCount: selected.length,
     firstFrameEpochSec,
     lastFrameEpochSec,
