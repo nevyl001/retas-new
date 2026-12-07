@@ -17,7 +17,12 @@ export type QuickTurnSlot = {
  */
 export function buildQuickTurnSlots(segments: CoverageSegment[]): QuickTurnSlot[] {
   const recorded = segments
-    .filter((s) => s.kind === "recorded" && Number.isFinite(s.startMin) && Number.isFinite(s.endMin))
+    .filter(
+      (s) =>
+        (s.kind === "recorded" || s.kind === "cloud") &&
+        Number.isFinite(s.startMin) &&
+        Number.isFinite(s.endMin)
+    )
     .map((s) => ({
       startMin: Math.max(0, Math.floor(s.startMin)),
       endMin: Math.min(1440, Math.ceil(s.endMin)),
@@ -112,7 +117,10 @@ export function resolveRecordedStartMinute(
   preferLatest = false
 ): number | null {
   const recorded = segments
-    .filter((s) => s.kind === "recorded" && s.endMin > s.startMin)
+    .filter(
+      (s) =>
+        (s.kind === "recorded" || s.kind === "cloud") && s.endMin > s.startMin
+    )
     .sort((a, b) => a.startMin - b.startMin);
 
   if (!recorded.length) return null;

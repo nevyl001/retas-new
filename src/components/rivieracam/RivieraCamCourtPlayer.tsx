@@ -217,7 +217,11 @@ export function RivieraCamCourtPlayer({
     if (coverageStatus === "connector_offline") {
       return "Puente del club desconectado";
     }
-    if (status.kind === "recorded") return "Tramo grabado";
+    if (status.kind === "recorded") {
+      return status.segment.kind === "cloud"
+        ? "Listo en nube · carga instantánea"
+        : "Tramo grabado";
+    }
     if (coverageStatus === "gap" || status.kind === "gap") {
       if (
         recordedDates &&
@@ -643,7 +647,12 @@ export function RivieraCamCourtPlayer({
 
       const activeSegs = segs || coverage;
       let targetMin = clampTimelineMin(minutes);
-      if (activeSegs.some((s) => s.kind === "recorded" || s.kind === "gap")) {
+      if (
+        activeSegs.some(
+          (s) =>
+            s.kind === "recorded" || s.kind === "cloud" || s.kind === "gap"
+        )
+      ) {
         const resolved = resolveMinutesForCoverage(targetMin, activeSegs);
         if (resolved == null) {
           setPrepMessage("Sin grabación en este horario");
@@ -1420,9 +1429,9 @@ export function RivieraCamCourtPlayer({
                     />
                   </div>
                   <p className="rcam-player__pending-copy">
-                    Cargamos 15 min de tu turno. Después buscas la jugada al
-                    instante (±10 s). La primera vez del tramo ~20 s; luego es
-                    inmediato.
+                    Preparando 15 min de tu turno. Si el bloque ya está en la
+                    nube, carga en 1–3 s; si no, el puente lo extrae del NVR.
+                    Después buscas la jugada al instante (±10 s).
                   </p>
                 </>
               ) : null}

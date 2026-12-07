@@ -44,3 +44,6 @@ playwright-report/
 
 .vercel
 .env*
+
+# Private local secrets (connector / ops)
+.secrets/

@@ -6,7 +6,7 @@
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
-const { utcToDeviceLocal } = require("./_lib/connectorAuth");
+const { utcToDeviceLocal, parseSourceRef } = require("./_lib/connectorAuth");
 const {
   buildClipDedupeKey,
   hasCurrentPipelineVersion,
@@ -18,6 +18,16 @@ const {
   validateCoverageDate,
 } = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
+const {
+  isR2Configured,
+  buildR2ObjectKey,
+  snapStartMin,
+  getR2SignedGetUrl,
+  headR2Object,
+  resolveClubSlug,
+  cloudSlotsFromMeta,
+  SIGNED_GET_TTL_SEC,
+} = require("./_lib/r2");
 
 /** 15 min: equilibrio entre 1 espera al NVR y seek libre en el teléfono. */
 const CLIP_WINDOW_SEC = 15 * 60;
@@ -355,6 +365,92 @@ module.exports = async function handler(req, res) {
               : "Sin grabación en este horario",
         });
         return;
+      }
+    }
+
+    // Prefijo R2: si el slot de 15 min ya está pre-cargado → URL firmada 15 min.
+    if (isR2Configured() && meta.sourceKind === "club_connector") {
+      try {
+        const parsed = parseSourceRef(meta.sourceRef);
+        const civil = civilDateInTimeZone(meta.timeZone, new Date(atIso));
+        const localParts = (() => {
+          const fmt = new Intl.DateTimeFormat("en-GB", {
+            timeZone: meta.timeZone || "America/Mexico_City",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          });
+          const parts = Object.fromEntries(
+            fmt.formatToParts(new Date(atIso)).map((p) => [p.type, p.value])
+          );
+          return Number(parts.hour) * 60 + Number(parts.minute);
+        })();
+        const startMin = snapStartMin(localParts);
+        let clubSlug = resolveClubSlug(meta.clubId, null);
+        let knownCloud = false;
+        if (meta.clubId) {
+          const { data: cons } = await admin
+            .from("rivieracam_connectors")
+            .select("meta")
+            .eq("club_id", meta.clubId)
+            .is("revoked_at", null);
+          for (const c of cons || []) {
+            if (c.meta?.clubSlug) {
+              clubSlug = resolveClubSlug(meta.clubId, c.meta);
+            }
+            const slots = cloudSlotsFromMeta(
+              c.meta,
+              civil,
+              parsed.channel
+            );
+            if (slots.includes(startMin)) {
+              knownCloud = true;
+              break;
+            }
+          }
+        }
+        const objectKey = buildR2ObjectKey({
+          clubSlug,
+          channel: parsed.channel,
+          date: civil,
+          startMin,
+        });
+        // Si meta dice cloud, firmar; si no, HeadObject por si subió y aún no hizo heartbeat.
+        const exists = knownCloud || (await headR2Object(objectKey));
+        if (exists) {
+          const signedUrl = await getR2SignedGetUrl(
+            objectKey,
+            SIGNED_GET_TTL_SEC
+          );
+          if (signedUrl) {
+            const slotStartAt = new Date(
+              Date.parse(atIso) - (localParts - startMin) * 60 * 1000
+            ).toISOString();
+            const slotEndAt = new Date(
+              Date.parse(slotStartAt) + SLOT_MS
+            ).toISOString();
+            json(res, 200, {
+              ok: true,
+              playbackUrl: signedUrl,
+              cameraName: meta.cameraName,
+              angleLabel: meta.angleLabel,
+              courtName: meta.courtName,
+              offersLive: meta.offersLive,
+              offersDvr: meta.offersDvr,
+              timeZone: meta.timeZone,
+              sourceKind: meta.sourceKind,
+              status: "ready",
+              source: "r2",
+              windowStartAt: slotStartAt,
+              windowEndAt: slotEndAt,
+              windowSec: CLIP_WINDOW_SEC,
+            });
+            return;
+          }
+        }
+      } catch (r2err) {
+        safeLogError("playback_r2", r2err);
+        // fallback NVR
       }
     }
 

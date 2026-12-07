@@ -55,14 +55,15 @@ export function statusAtMinute(
       },
     };
   }
-  if (seg.kind === "recorded") {
+  if (seg.kind === "recorded" || seg.kind === "cloud") {
     return { kind: "recorded", segment: seg };
   }
   if (seg.kind === "pending") {
     return { kind: "pending", segment: seg };
   }
   const next = segments.find(
-    (s) => s.kind === "recorded" && s.startMin >= seg.endMin
+    (s) =>
+      (s.kind === "recorded" || s.kind === "cloud") && s.startMin >= seg.endMin
   );
   return {
     kind: "gap",

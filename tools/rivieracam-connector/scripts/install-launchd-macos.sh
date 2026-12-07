@@ -31,7 +31,7 @@ HAS_CF_RTMPS=0
 HAS_CF_KEY=0
 HAS_CF_UID=0
 # Nunca embeber estos keys en el plist (quedarían world-readable o en cleartext XML).
-PLIST_DENY_KEYS='^(RIVIERACAM_CONNECTOR_TOKEN|CF_STREAM_KEY|RIVIERACAM_HLS_ORIGIN_KEY)$'
+PLIST_DENY_KEYS='^(RIVIERACAM_CONNECTOR_TOKEN|CF_STREAM_KEY|RIVIERACAM_HLS_ORIGIN_KEY|RIVIERACAM_S3_SECRET_ACCESS_KEY|RIVIERACAM_S3_ACCESS_KEY_ID)$'
 if [[ -f "$ENV_FILE" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -z "$line" || "$line" =~ ^# ]] && continue

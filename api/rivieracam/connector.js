@@ -89,6 +89,43 @@ function mergeConnectorMeta(existing, incoming) {
   }
   merged.vodCoverageRequests = kept;
   delete merged.vodCoverageAckDates;
+
+  // Pre-warm R2: fusionar slots por fecha (unión, no reemplazo destructivo).
+  const prevWarm =
+    prev.r2WarmByDate && typeof prev.r2WarmByDate === "object"
+      ? prev.r2WarmByDate
+      : {};
+  const nextWarm =
+    next.r2WarmByDate && typeof next.r2WarmByDate === "object"
+      ? next.r2WarmByDate
+      : {};
+  const warmDates = new Set([
+    ...Object.keys(prevWarm),
+    ...Object.keys(nextWarm),
+  ]);
+  if (warmDates.size) {
+    const mergedWarm = {};
+    for (const d of warmDates) {
+      const a = prevWarm[d] && typeof prevWarm[d] === "object" ? prevWarm[d] : {};
+      const b = nextWarm[d] && typeof nextWarm[d] === "object" ? nextWarm[d] : {};
+      const slotSet = new Set();
+      for (const src of [a.slots, b.slots]) {
+        if (!Array.isArray(src)) continue;
+        for (const s of src) slotSet.add(String(s));
+      }
+      mergedWarm[d] = {
+        channel: b.channel != null ? b.channel : a.channel != null ? a.channel : 0,
+        slots: Array.from(slotSet).sort(),
+        updatedAt:
+          b.updatedAt || a.updatedAt || new Date().toISOString(),
+      };
+    }
+    merged.r2WarmByDate = mergedWarm;
+  }
+  if (next.clubSlug) merged.clubSlug = String(next.clubSlug);
+  if (typeof next.r2WarmEnabled === "boolean") {
+    merged.r2WarmEnabled = next.r2WarmEnabled;
+  }
   return merged;
 }
 

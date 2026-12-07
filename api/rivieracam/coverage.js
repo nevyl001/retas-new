@@ -17,6 +17,10 @@ const {
   validateCoverageDate,
 } = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
+const {
+  cloudSlotsFromMeta,
+  cloudSegmentsFromSlots,
+} = require("./_lib/r2");
 
 /** Hoy: fresco 6 min. Días pasados: varias horas. */
 const COVERAGE_FRESH_TODAY_MS = 6 * 60 * 1000;
@@ -52,7 +56,14 @@ function normalizeSegments(raw) {
     .map((s) => ({
       startMin: Number(s.startMin),
       endMin: Number(s.endMin),
-      kind: s.kind === "gap" ? "gap" : "recorded",
+      kind:
+        s.kind === "gap"
+          ? "gap"
+          : s.kind === "cloud"
+            ? "cloud"
+            : s.kind === "pending"
+              ? "pending"
+              : "recorded",
     }))
     .filter(
       (s) =>
@@ -60,6 +71,55 @@ function normalizeSegments(raw) {
         Number.isFinite(s.endMin) &&
         s.endMin > s.startMin
     );
+}
+
+/**
+ * Overlay de tramos en nube (kind=cloud) sobre cobertura NVR.
+ * Los slots cloud ganan sobre recorded/gap en ese minuto.
+ */
+function mergeCloudIntoSegments(baseSegments, cloudSegs) {
+  if (!cloudSegs.length) return baseSegments;
+  if (!baseSegments.length) return cloudSegs;
+  // Raster 15-min: preferir cloud > recorded > pending > gap
+  const start = DAY_START_MIN;
+  const end = DAY_END_MIN;
+  const slot = 15;
+  const cells = [];
+  for (let m = start; m < end; m += slot) {
+    let kind = "gap";
+    for (const s of baseSegments) {
+      if (m >= s.startMin && m < s.endMin) {
+        kind = s.kind === "cloud" ? "cloud" : s.kind;
+        break;
+      }
+    }
+    for (const s of cloudSegs) {
+      if (m >= s.startMin && m < s.endMin) {
+        kind = "cloud";
+        break;
+      }
+    }
+    cells.push({ startMin: m, endMin: m + slot, kind });
+  }
+  // Compactar celdas contiguas del mismo kind
+  const out = [];
+  for (const c of cells) {
+    const last = out[out.length - 1];
+    if (last && last.kind === c.kind && last.endMin === c.startMin) {
+      last.endMin = c.endMin;
+    } else {
+      out.push({ ...c });
+    }
+  }
+  return out;
+}
+
+function pickCloudSegments(cons, date, channel) {
+  for (const c of cons || []) {
+    const slots = cloudSlotsFromMeta(c.meta, date, channel);
+    if (slots.length) return cloudSegmentsFromSlots(slots);
+  }
+  return [];
 }
 
 function coverageFreshMs(date, today) {
@@ -277,7 +337,27 @@ module.exports = async function handler(req, res) {
     );
     const connectorOnline = onlineCons.length > 0;
 
+    // Meta de cualquier conector (online u offline reciente) para R2 warm.
+    const allCons = cons || [];
+    const cloudSegs = pickCloudSegments(
+      onlineCons.length ? onlineCons : allCons,
+      date,
+      parsed.channel
+    );
+
     if (!connectorOnline) {
+      // Sin puente: si hay pre-carga en nube, servir cobertura cloud.
+      if (cloudSegs.length) {
+        json(res, 200, {
+          ok: true,
+          status: "ready",
+          connectorOnline: false,
+          recordedDates: null,
+          segments: cloudSegs,
+          source: "r2",
+        });
+        return;
+      }
       json(res, 200, {
         ok: true,
         status: "connector_offline",
@@ -328,8 +408,11 @@ module.exports = async function handler(req, res) {
     }
 
     if (coverageHit && coverageHit.vc) {
-      const segments = normalizeSegments(coverageHit.vc.segments);
-      const hasRecorded = segments.some((s) => s.kind === "recorded");
+      const base = normalizeSegments(coverageHit.vc.segments);
+      const segments = mergeCloudIntoSegments(base, cloudSegs);
+      const hasPlayable = segments.some(
+        (s) => s.kind === "recorded" || s.kind === "cloud"
+      );
       const hasError = Boolean(coverageHit.vc.error);
       // Inventario viejo o con error no se congela: re-encolar. Hueco fresco
       // sin error sí se publica como gap.
@@ -337,13 +420,13 @@ module.exports = async function handler(req, res) {
       if (needsRefresh && targetConnector) {
         await enqueueCoverageRequest(admin, targetConnector, date);
       }
-      if (!hasRecorded && needsRefresh) {
+      if (!hasPlayable && needsRefresh) {
         json(res, 200, {
           ok: true,
           status: "searching",
           connectorOnline: true,
           recordedDates,
-          segments: pendingDaySegments(),
+          segments: cloudSegs.length ? cloudSegs : pendingDaySegments(),
           coverageFetchedAt: coverageHit.vc.fetchedAt || null,
           hint: "Buscando grabaciones…",
         });
@@ -351,14 +434,27 @@ module.exports = async function handler(req, res) {
       }
       json(res, 200, {
         ok: true,
-        status: hasRecorded ? "ready" : "gap",
+        status: hasPlayable ? "ready" : "gap",
         connectorOnline: true,
         recordedDates,
         segments: segments.length ? segments : gapDaySegments(),
         coverageFetchedAt: coverageHit.vc.fetchedAt || null,
-        message: hasRecorded
+        message: hasPlayable
           ? undefined
           : "Sin grabación en horario de cancha",
+      });
+      return;
+    }
+
+    // Sin cobertura NVR: cloud-only o searching.
+    if (cloudSegs.length) {
+      json(res, 200, {
+        ok: true,
+        status: "ready",
+        connectorOnline: true,
+        recordedDates,
+        segments: cloudSegs,
+        source: "r2",
       });
       return;
     }

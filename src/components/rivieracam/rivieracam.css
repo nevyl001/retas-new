@@ -1670,6 +1670,14 @@
   bottom: 0;
 }
 
+.rcam-timeline__seg--cloud {
+  background: linear-gradient(
+    90deg,
+    rgba(16, 185, 129, 0.55),
+    rgba(163, 230, 53, 0.45)
+  );
+}
+
 .rcam-timeline__seg--recorded {
   background: linear-gradient(90deg, #059669, #10b981);
 }

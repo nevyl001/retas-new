@@ -48,7 +48,8 @@ export type RivieraCamCatalogResult =
 export type CoverageSegment = {
   startMin: number;
   endMin: number;
-  kind: "recorded" | "gap" | "pending";
+  /** recorded = NVR; cloud = pre-cargado en R2 (playback instantáneo). */
+  kind: "recorded" | "cloud" | "gap" | "pending";
   /** URL reproducible si el DVR (o un demo autorizado) la entrega. */
   videoUrl?: string | null;
   assignmentId?: string | null;

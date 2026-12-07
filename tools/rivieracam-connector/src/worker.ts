@@ -34,6 +34,12 @@ import {
 } from "./clipPolicy";
 import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
+import {
+  buildR2WarmMeta,
+  hydrateUploadedFromMeta,
+  processR2WarmupCycle,
+} from "./r2Warmup";
+import { isR2Configured } from "./r2Client";
 
 /** Fechas pedidas por la API en el heartbeat anterior (on-demand). */
 let pendingCoverageDates: string[] = [];
@@ -188,6 +194,16 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     };
   }
 
+  // Pre-carga R2 (máx. 1 subida/ciclo). Silencioso si no hay RIVIERACAM_S3_*.
+  let r2WarmMeta: Record<string, unknown> = { r2WarmEnabled: false };
+  try {
+    const warm = await processR2WarmupCycle(cfg);
+    r2WarmMeta = warm.uploadedMeta;
+  } catch (e) {
+    console.error("r2_warmup_error", e instanceof Error ? e.message : e);
+    r2WarmMeta = buildR2WarmMeta();
+  }
+
   // Meta base (siempre). Live presence: no marcar offline desde un worker de
   // jobs si el LaunchAgent aún emite — eso apagaba el directo en producción.
   const meta: Record<string, unknown> = {
@@ -219,6 +235,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
         ...(vodCoverage ? [vodCoverage.date] : []),
       ])
     ),
+    ...r2WarmMeta,
   };
 
   if (presence.running) {
@@ -546,7 +563,13 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
 }
 
 export async function runLoop(cfg: ConnectorConfig): Promise<void> {
-  console.log("rivieracam-connector started");
+  console.log(
+    JSON.stringify({
+      event: "connector_started",
+      ts: new Date().toISOString(),
+      r2Configured: isR2Configured(),
+    })
+  );
   ensureDirs();
   // Limpieza inicial de caché y recuperación de jobs colgados por reinicio previo.
   try {
