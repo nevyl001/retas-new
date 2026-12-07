@@ -7,6 +7,8 @@ describe("shouldKeepDocumentMotherBrand", () => {
     expect(shouldKeepDocumentMotherBrand("/public/abc")).toBe(true);
     expect(shouldKeepDocumentMotherBrand("/public/duelo-2v2/x")).toBe(true);
     expect(shouldKeepDocumentMotherBrand("/eventos/mi-evento")).toBe(true);
+    expect(shouldKeepDocumentMotherBrand("/rivieracam")).toBe(true);
+    expect(shouldKeepDocumentMotherBrand("/rivieracam/")).toBe(true);
   });
 
   it("no fuerza madre en home ni ranking con org (path org aplica)", () => {

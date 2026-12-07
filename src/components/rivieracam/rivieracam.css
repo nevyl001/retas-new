@@ -19,9 +19,10 @@
   --rcam-border-strong: rgba(255, 255, 255, 0.16);
   --rcam-text: #f3f6fa;
   --rcam-muted: #8e9bae;
-  --rcam-accent: #10b981;
-  --rcam-lime: #a3e635;
-  --rcam-accent-ink: #04120c;
+  /* Identidad fija Riviera Open (servicio general — sin branding del club). */
+  --rcam-accent: #e9e4dc;
+  --rcam-lime: #f5f2eb;
+  --rcam-accent-ink: #15191f;
   --rcam-content: min(1160px, calc(100% - clamp(1rem, 3.5vw, 2.5rem) * 2));
   --rcam-gutter: max(
     clamp(0.85rem, 3vw, 2rem),
@@ -34,7 +35,7 @@
   justify-content: center;
   padding: 1.25rem 1rem 2.5rem;
   background:
-    radial-gradient(120% 70% at 50% -15%, rgba(16, 185, 129, 0.08), transparent 58%),
+    radial-gradient(120% 70% at 50% -15%, rgba(233, 228, 220, 0.08), transparent 58%),
     var(--rcam-bg);
   color: var(--rcam-text);
   font-family: var(--rcam-font-body);
@@ -59,7 +60,7 @@
   max-width: none;
   overflow-x: clip;
   background:
-    radial-gradient(90% 55% at 50% -10%, rgba(16, 185, 129, 0.06), transparent 60%),
+    radial-gradient(90% 55% at 50% -10%, rgba(233, 228, 220, 0.06), transparent 60%),
     var(--rcam-bg);
 }
 
@@ -263,7 +264,7 @@
 .rcam__btn--primary {
   background: linear-gradient(135deg, var(--rcam-accent), var(--rcam-lime));
   color: var(--rcam-accent-ink);
-  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 8px 24px rgba(233, 228, 220, 0.25);
 }
 
 .rcam__btn--primary:hover:not(:disabled) {
@@ -346,8 +347,8 @@
   align-items: center;
   padding: 0.16rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(233, 228, 220, 0.35);
+  background: rgba(233, 228, 220, 0.12);
   color: #34d399;
   font-size: 0.65rem;
   font-weight: 800;
@@ -495,7 +496,7 @@
 }
 
 .rcam-club-card:hover {
-  border-color: rgba(16, 185, 129, 0.45);
+  border-color: rgba(233, 228, 220, 0.45);
   background: var(--rcam-surface-2);
 }
 
@@ -691,7 +692,7 @@
 }
 
 .rcam-court-card:hover {
-  border-color: rgba(16, 185, 129, 0.45);
+  border-color: rgba(233, 228, 220, 0.45);
   background: var(--rcam-surface-2);
 }
 
@@ -745,7 +746,7 @@
 
 .rcam-court-card__status--ready {
   background: rgba(8, 10, 14, 0.78);
-  border: 1px solid rgba(16, 185, 129, 0.45);
+  border: 1px solid rgba(233, 228, 220, 0.45);
   color: #34d399;
 }
 
@@ -886,7 +887,7 @@
 }
 
 .rcam-breadcrumb__slot {
-  color: #a3e635;
+  color: #e9e4dc;
   font-weight: 700;
 }
 
@@ -1039,7 +1040,7 @@
 .rcam-player__frame--status {
   padding: 1.5rem;
   background:
-    radial-gradient(85% 90% at 50% 25%, rgba(16, 185, 129, 0.1), transparent 70%),
+    radial-gradient(85% 90% at 50% 25%, rgba(233, 228, 220, 0.1), transparent 70%),
     #0b0f16;
 }
 
@@ -1058,8 +1059,8 @@
   gap: 0.45rem;
   padding: 0.26rem 0.7rem;
   border-radius: 999px;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(233, 228, 220, 0.35);
+  background: rgba(233, 228, 220, 0.12);
   color: #34d399;
   font-size: 0.72rem;
   font-weight: 800;
@@ -1114,7 +1115,7 @@
   padding: 0.55rem 0.95rem;
   border-radius: 999px;
   background: rgba(8, 10, 14, 0.84);
-  border: 1px solid rgba(16, 185, 129, 0.55);
+  border: 1px solid rgba(233, 228, 220, 0.55);
   color: #fff;
   font-size: 0.95rem;
   font-weight: 800;
@@ -1174,7 +1175,7 @@
   font-size: 0.54rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #a3e635;
+  color: #e9e4dc;
 }
 
 /* —— Barra HUD compacta de 2 filas bajo el video —— */
@@ -1233,8 +1234,8 @@
 }
 
 .rcam-hud__badge--rec {
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(233, 228, 220, 0.14);
+  border: 1px solid rgba(233, 228, 220, 0.35);
   color: #34d399;
 }
 
@@ -1345,7 +1346,7 @@
 .rcam-speed-btn.is-active {
   background: var(--rcam-surface-2);
   color: var(--rcam-lime);
-  border: 1px solid rgba(163, 230, 53, 0.3);
+  border: 1px solid rgba(245, 242, 235, 0.3);
 }
 
 /* —— Selector Match-First Broadcast 2026 («¿A qué hora jugaste?») —— */
@@ -1363,7 +1364,7 @@
   border-radius: 20px;
   border: 1px solid var(--rcam-border);
   background:
-    radial-gradient(110% 75% at 0% 0%, rgba(16, 185, 129, 0.14), transparent 58%),
+    radial-gradient(110% 75% at 0% 0%, rgba(233, 228, 220, 0.14), transparent 58%),
     var(--rcam-surface);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
 }
@@ -1450,8 +1451,8 @@
 }
 
 .rcam-daypart-btn.is-active {
-  border-color: rgba(163, 230, 53, 0.55);
-  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(245, 242, 235, 0.55);
+  background: rgba(233, 228, 220, 0.16);
   color: #fff;
 }
 
@@ -1462,7 +1463,7 @@
 }
 
 .rcam-daypart-btn.is-active .rcam-daypart-btn__range {
-  color: #a3e635;
+  color: #e9e4dc;
 }
 
 .rcam-wheel-readout {
@@ -1493,7 +1494,7 @@
 }
 
 .rcam-wheel-step:hover:not(:disabled) {
-  border-color: rgba(163, 230, 53, 0.5);
+  border-color: rgba(245, 242, 235, 0.5);
   background: #1f2736;
 }
 
@@ -1529,7 +1530,7 @@
 }
 
 .rcam-wheel-state.is-cloud {
-  color: #a3e635;
+  color: #e9e4dc;
 }
 
 .rcam-wheel-rows {
@@ -1588,23 +1589,23 @@
 }
 
 .rcam-wheel-pill.has-cloud:not(.is-active) {
-  border-color: rgba(16, 185, 129, 0.34);
+  border-color: rgba(233, 228, 220, 0.34);
   color: #ecfdf5;
 }
 
 .rcam-wheel-pill.is-active {
-  border-color: #a3e635;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(163, 230, 53, 0.2));
+  border-color: #e9e4dc;
+  background: linear-gradient(135deg, rgba(233, 228, 220, 0.28), rgba(245, 242, 235, 0.2));
   color: #fff;
-  box-shadow: 0 0 0 1px rgba(163, 230, 53, 0.25);
+  box-shadow: 0 0 0 1px rgba(245, 242, 235, 0.25);
 }
 
 .rcam-wheel-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #a3e635;
-  box-shadow: 0 0 8px rgba(163, 230, 53, 0.7);
+  background: #e9e4dc;
+  box-shadow: 0 0 8px rgba(245, 242, 235, 0.7);
   flex-shrink: 0;
 }
 
@@ -1640,9 +1641,9 @@
 }
 
 .rcam-duration-btn.is-active {
-  border-color: rgba(163, 230, 53, 0.55);
-  background: rgba(16, 185, 129, 0.18);
-  color: #a3e635;
+  border-color: rgba(245, 242, 235, 0.55);
+  background: rgba(233, 228, 220, 0.18);
+  color: #e9e4dc;
 }
 
 .rcam-match-summary {
@@ -1664,8 +1665,8 @@
 }
 
 .rcam-match-summary__dot.is-cloud {
-  background: #a3e635;
-  box-shadow: 0 0 10px rgba(163, 230, 53, 0.75);
+  background: #e9e4dc;
+  box-shadow: 0 0 10px rgba(245, 242, 235, 0.75);
 }
 
 .rcam-match-summary__text {
@@ -1756,11 +1757,11 @@
 }
 
 .rcam-turn-pill:hover:not(.is-active) {
-  border-color: rgba(16, 185, 129, 0.45);
+  border-color: rgba(233, 228, 220, 0.45);
 }
 
 .rcam-turn-pill.is-active {
-  background: rgba(16, 185, 129, 0.18);
+  background: rgba(233, 228, 220, 0.18);
   border-color: var(--rcam-accent);
   color: #34d399;
 }
@@ -1906,7 +1907,7 @@
 }
 
 .rcam-dp__day--today {
-  border-color: rgba(16, 185, 129, 0.4);
+  border-color: rgba(233, 228, 220, 0.4);
 }
 
 .rcam-dp__day--selected {
@@ -2082,7 +2083,7 @@
   z-index: 12;
   padding: 0.22rem 0.55rem;
   border-radius: 8px;
-  border: 1px solid rgba(16, 185, 129, 0.65);
+  border: 1px solid rgba(233, 228, 220, 0.65);
   background: #080a0e;
   color: #fff;
   font-size: 0.76rem;
@@ -2117,13 +2118,13 @@
 .rcam-timeline__seg--cloud {
   background: linear-gradient(
     90deg,
-    rgba(16, 185, 129, 0.55),
-    rgba(163, 230, 53, 0.45)
+    rgba(233, 228, 220, 0.55),
+    rgba(245, 242, 235, 0.45)
   );
 }
 
 .rcam-timeline__seg--recorded {
-  background: linear-gradient(90deg, #059669, #10b981);
+  background: linear-gradient(90deg, #cfc8be, #e9e4dc);
 }
 
 .rcam-timeline__seg--gap {
@@ -2148,7 +2149,7 @@
   transform: translateX(-50%);
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 0 0 2px #080a0e, 0 0 12px rgba(163, 230, 53, 0.8);
+  box-shadow: 0 0 0 2px #080a0e, 0 0 12px rgba(245, 242, 235, 0.8);
   pointer-events: none;
 }
 
@@ -2198,7 +2199,7 @@
 }
 
 .rcam-legend__swatch--recorded {
-  background: #10b981;
+  background: #e9e4dc;
 }
 
 .rcam-legend__swatch--gap {
@@ -2250,8 +2251,8 @@
   min-height: 36px;
   padding: 0.35rem 0.78rem;
   border-radius: 999px;
-  border: 1px solid rgba(163, 230, 53, 0.45);
-  background: rgba(163, 230, 53, 0.14);
+  border: 1px solid rgba(245, 242, 235, 0.45);
+  background: rgba(245, 242, 235, 0.14);
   color: var(--rcam-lime);
   font: inherit;
   font-size: 0.8rem;
@@ -2262,7 +2263,7 @@
 }
 
 .rcam-quick-clip-btn:hover {
-  background: rgba(163, 230, 53, 0.22);
+  background: rgba(245, 242, 235, 0.22);
 }
 
 .rcam-quick-clip-btn:active {
@@ -2292,12 +2293,12 @@
 
 .rcam-preset-btn:hover:not(.is-active) {
   color: #fff;
-  border-color: rgba(163, 230, 53, 0.4);
+  border-color: rgba(245, 242, 235, 0.4);
 }
 
 .rcam-preset-btn.is-active {
-  border-color: rgba(163, 230, 53, 0.65);
-  background: rgba(163, 230, 53, 0.16);
+  border-color: rgba(245, 242, 235, 0.65);
+  background: rgba(245, 242, 235, 0.16);
   color: var(--rcam-lime);
 }
 
@@ -2322,7 +2323,7 @@
 }
 
 .rcam-nudge-btn:hover {
-  border-color: rgba(163, 230, 53, 0.55);
+  border-color: rgba(245, 242, 235, 0.55);
   color: var(--rcam-lime);
 }
 
@@ -2357,7 +2358,7 @@
 
 .rcam-mark-pill.is-marked {
   border-color: var(--rcam-accent);
-  background: rgba(16, 185, 129, 0.14);
+  background: rgba(233, 228, 220, 0.14);
   color: #34d399;
 }
 
@@ -2421,8 +2422,8 @@
   flex-shrink: 0;
   padding: 0.16rem 0.52rem;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.18);
-  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(233, 228, 220, 0.18);
+  border: 1px solid rgba(233, 228, 220, 0.4);
   color: #34d399;
   font-size: 0.74rem;
   font-weight: 800;

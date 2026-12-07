@@ -19,6 +19,8 @@ export function shouldKeepDocumentMotherBrand(pathname: string): boolean {
   if (/^\/reta-abierta\/[^/]+/i.test(path)) return true;
   if (/^\/public\//i.test(path)) return true;
   if (/^\/eventos\/[^/]+/i.test(path)) return true;
+  // Riviera Cam es servicio madre (cámaras de clubes unidos), no branding del tenant.
+  if (path === "/rivieracam" || path.startsWith("/rivieracam/")) return true;
 
   if (
     path.startsWith("/torneo-express/") &&
