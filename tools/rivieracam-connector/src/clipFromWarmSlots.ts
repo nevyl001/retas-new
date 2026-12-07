@@ -1,0 +1,387 @@
+/**
+ * Recorta un clip de jugador desde slots warm de 15 min (disco local o R2)
+ * en lugar de bajar el bloque horario completo del NVR (main ~minutes).
+ */
+import fs from "fs";
+import path from "path";
+import {
+  buildWarmObjectKey,
+  downloadFileFromR2,
+  isR2Configured,
+} from "./r2Client";
+import { warmSlotsCacheDir, ensureDirs, tempDir } from "./paths";
+import {
+  makeBrowserMp4,
+  concatNormalizedMp4s,
+  probeFile,
+  type ProbeInfo,
+} from "./ffmpeg";
+
+const SLOT_MIN = 15;
+
+export type WarmSlotClipTimings = {
+  downloadMs: number;
+  encodeMs: number;
+  slotsRequested: number;
+  slotsFromCache: number;
+  slotsDownloaded: number;
+  bytesDownloaded: number;
+  concurrency: number;
+  effectiveMBps?: number;
+  source: "warm_local" | "warm_r2" | "warm_mixed";
+};
+
+export type WarmSlotClipResult = {
+  ok: boolean;
+  clipPath?: string;
+  probe?: ProbeInfo | null;
+  error?: string;
+  timings?: WarmSlotClipTimings;
+};
+
+function isWarmSlotsEnabled(): boolean {
+  const raw = String(process.env.RIVIERACAM_CLIP_USE_WARM_SLOTS ?? "true")
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0";
+}
+
+function slotConcurrency(): number {
+  const raw = Number(process.env.RIVIERACAM_CLIP_SEGMENT_CONCURRENCY || 6);
+  return Math.max(1, Math.min(6, Number.isFinite(raw) ? raw : 6));
+}
+
+function civilPartsInTz(utcMs: number, timeZone: string): {
+  date: string;
+  minuteOfDay: number;
+} | null {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const parts = fmt.formatToParts(new Date(utcMs));
+    const get = (t: string) =>
+      parts.find((p) => p.type === t)?.value || "";
+    const date = `${get("year")}-${get("month")}-${get("day")}`;
+    const hour = Number(get("hour") === "24" ? "0" : get("hour"));
+    const minute = Number(get("minute"));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(hour)) {
+      return null;
+    }
+    return { date, minuteOfDay: hour * 60 + minute };
+  } catch {
+    return null;
+  }
+}
+
+function localSlotPath(channel: number, date: string, startMin: number): string {
+  const h = Math.floor(startMin / 60);
+  const m = startMin % 60;
+  const slot = `${String(h).padStart(2, "0")}-${String(m).padStart(2, "0")}`;
+  return path.join(
+    warmSlotsCacheDir(),
+    `ch${channel}`,
+    date,
+    `${slot}.mp4`
+  );
+}
+
+/** Persiste una copia local tras el warm-up R2 (sin peticiones a Supabase). */
+export function persistWarmSlotLocally(
+  channel: number,
+  date: string,
+  startMin: number,
+  sourcePath: string
+): string | null {
+  if (!isWarmSlotsEnabled() || !fs.existsSync(sourcePath)) return null;
+  try {
+    ensureDirs();
+    const dest = localSlotPath(channel, date, startMin);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(sourcePath, dest);
+    return dest;
+  } catch {
+    return null;
+  }
+}
+
+function neededSlotStarts(startMin: number, endMin: number): number[] {
+  const first = Math.floor(startMin / SLOT_MIN) * SLOT_MIN;
+  const last = Math.floor(Math.max(startMin, endMin - 1) / SLOT_MIN) * SLOT_MIN;
+  const out: number[] = [];
+  for (let m = first; m <= last; m += SLOT_MIN) out.push(m);
+  return out;
+}
+
+async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  async function run(): Promise<void> {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await worker(items[i]);
+    }
+  }
+  const n = Math.max(1, Math.min(concurrency, items.length || 1));
+  await Promise.all(Array.from({ length: n }, () => run()));
+  return out;
+}
+
+/**
+ * Si hay slots warm locales o en R2 que cubren [startUtcMs, endUtcMs],
+ * descarga (si hace falta) y recorta a MP4.
+ */
+export async function extractClipFromWarmSlots(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  channel: number;
+  startUtcMs: number;
+  endUtcMs: number;
+  timeZone?: string;
+  outPath: string;
+}): Promise<WarmSlotClipResult> {
+  if (!isWarmSlotsEnabled()) {
+    return { ok: false, error: "warm_slots_disabled" };
+  }
+  const tz = input.timeZone || "America/Mexico_City";
+  const startCivil = civilPartsInTz(input.startUtcMs, tz);
+  const endCivil = civilPartsInTz(input.endUtcMs, tz);
+  if (!startCivil || !endCivil || startCivil.date !== endCivil.date) {
+    // Cruce de medianoche: dejar al path NVR.
+    return { ok: false, error: "warm_slots_cross_day" };
+  }
+  const date = startCivil.date;
+  const slotStarts = neededSlotStarts(
+    startCivil.minuteOfDay,
+    endCivil.minuteOfDay
+  );
+  if (!slotStarts.length) return { ok: false, error: "warm_slots_empty" };
+
+  ensureDirs();
+  const concurrency = slotConcurrency();
+  const t0 = Date.now();
+  type SlotReady = {
+    startMin: number;
+    path: string;
+    ok: boolean;
+    error?: string;
+    cacheHit?: boolean;
+    downloadedBytes?: number;
+  };
+
+  const prepared = await mapPool(
+    slotStarts,
+    concurrency,
+    async (startMin): Promise<SlotReady> => {
+      const local = localSlotPath(input.channel, date, startMin);
+      if (fs.existsSync(local) && fs.statSync(local).size > 1000) {
+        return { startMin, path: local, ok: true, cacheHit: true };
+      }
+      if (!isR2Configured()) {
+        return { startMin, path: local, ok: false, error: "missing_local_no_r2" };
+      }
+      const key = buildWarmObjectKey(input.channel, date, startMin);
+      const dl = await downloadFileFromR2(key, local);
+      if (!dl.ok) {
+        return { startMin, path: local, ok: false, error: dl.error };
+      }
+      return {
+        startMin,
+        path: local,
+        ok: true,
+        downloadedBytes: dl.byteSize,
+      };
+    }
+  );
+
+  const downloadMs = Date.now() - t0;
+  const slotsFromCache = prepared.filter((p) => p.ok && p.cacheHit).length;
+  const slotsDownloaded = prepared.filter(
+    (p) => p.ok && (p.downloadedBytes || 0) > 0
+  ).length;
+  const bytesDownloaded = prepared.reduce(
+    (sum, p) => sum + (p.downloadedBytes || 0),
+    0
+  );
+  const anyLocal = slotsFromCache > 0;
+  const anyR2 = slotsDownloaded > 0;
+  const failed = prepared.find((p) => !p.ok);
+  if (failed) {
+    return {
+      ok: false,
+      error: failed.error || "warm_slot_missing",
+      timings: {
+        downloadMs,
+        encodeMs: 0,
+        slotsRequested: slotStarts.length,
+        slotsFromCache,
+        slotsDownloaded,
+        bytesDownloaded,
+        concurrency,
+        source: anyLocal && anyR2 ? "warm_mixed" : anyR2 ? "warm_r2" : "warm_local",
+      },
+    };
+  }
+
+  const tEnc = Date.now();
+  const durationSec = Math.max(1, (input.endUtcMs - input.startUtcMs) / 1000);
+  // Inicio del primer slot en UTC (aprox. desde el offset civil del clip).
+  const firstSlotStartUtc =
+    input.startUtcMs - (startCivil.minuteOfDay - slotStarts[0]) * 60_000;
+  const sourceTag = (): WarmSlotClipTimings["source"] =>
+    anyLocal && anyR2 ? "warm_mixed" : anyR2 ? "warm_r2" : "warm_local";
+  const baseTimings = (): Omit<WarmSlotClipTimings, "encodeMs" | "source"> => ({
+    downloadMs,
+    slotsRequested: slotStarts.length,
+    slotsFromCache,
+    slotsDownloaded,
+    bytesDownloaded,
+    concurrency,
+    effectiveMBps:
+      downloadMs > 0
+        ? Number(((bytesDownloaded / 1e6) / (downloadMs / 1000)).toFixed(3))
+        : undefined,
+  });
+
+  fs.mkdirSync(path.dirname(input.outPath), { recursive: true });
+
+  if (prepared.length === 1) {
+    const ssFirst = Math.max(0, (input.startUtcMs - firstSlotStartUtc) / 1000);
+    const cut = await makeBrowserMp4({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      inputPath: prepared[0].path,
+      outputPath: input.outPath,
+      startOffsetSec: ssFirst,
+      durationSec,
+    });
+    const encodeMs = Date.now() - tEnc;
+    if (!cut.ok) {
+      return {
+        ok: false,
+        error: cut.error || "warm_trim_failed",
+        timings: { ...baseTimings(), encodeMs, source: sourceTag() },
+      };
+    }
+    return {
+      ok: true,
+      clipPath: input.outPath,
+      probe: cut.probe,
+      timings: {
+        ...baseTimings(),
+        encodeMs: cut.encodeMs || encodeMs,
+        source: sourceTag(),
+      },
+    };
+  }
+
+  // Varios slots: recortar cada uno a la sub-ventana y concatenar.
+  const parts: string[] = [];
+  let cursorUtc = input.startUtcMs;
+  for (let i = 0; i < prepared.length; i += 1) {
+    const startMin = prepared[i].startMin;
+    const slotStartUtc =
+      firstSlotStartUtc + (startMin - slotStarts[0]) * 60_000;
+    const slotEndUtc = slotStartUtc + SLOT_MIN * 60_000;
+    const segEnd = Math.min(input.endUtcMs, slotEndUtc);
+    const segStart = Math.max(cursorUtc, input.startUtcMs);
+    if (segEnd - segStart < 400) continue;
+    const ss = Math.max(0, (segStart - slotStartUtc) / 1000);
+    const dur = Math.max(1, (segEnd - segStart) / 1000);
+    const partPath = path.join(
+      tempDir(),
+      `warm-part-${startMin}-${Date.now()}-${i}.mp4`
+    );
+    const cut = await makeBrowserMp4({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      inputPath: prepared[i].path,
+      outputPath: partPath,
+      startOffsetSec: ss,
+      durationSec: dur,
+    });
+    if (!cut.ok) {
+      for (const p of parts) {
+        try {
+          fs.rmSync(p, { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+      return {
+        ok: false,
+        error: cut.error || "warm_part_trim_failed",
+        timings: {
+          ...baseTimings(),
+          encodeMs: Date.now() - tEnc,
+          source: sourceTag(),
+        },
+      };
+    }
+    parts.push(partPath);
+    cursorUtc = segEnd;
+  }
+
+  if (!parts.length) {
+    return { ok: false, error: "warm_no_parts" };
+  }
+
+  let finalOk = false;
+  let probe: ProbeInfo | null = null;
+  if (parts.length === 1) {
+    fs.renameSync(parts[0], input.outPath);
+    probe = await probeFile(input.ffprobePath, input.outPath);
+    finalOk = Boolean(probe);
+  } else {
+    const joined = await concatNormalizedMp4s({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      segmentPaths: parts,
+      outputPath: input.outPath,
+      workDir: tempDir(),
+      targetDurationSec: durationSec,
+    });
+    finalOk = joined.ok;
+    probe = joined.probe || null;
+    for (const p of parts) {
+      try {
+        fs.rmSync(p, { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  const encodeMs = Date.now() - tEnc;
+  if (!finalOk) {
+    return {
+      ok: false,
+      error: "warm_concat_failed",
+      timings: { ...baseTimings(), encodeMs, source: sourceTag() },
+    };
+  }
+
+  return {
+    ok: true,
+    clipPath: input.outPath,
+    probe,
+    timings: { ...baseTimings(), encodeMs, source: sourceTag() },
+  };
+}
+
+export const __test = {
+  neededSlotStarts,
+  localSlotPath,
+  isWarmSlotsEnabled,
+  SLOT_MIN,
+};
