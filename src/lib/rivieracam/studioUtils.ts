@@ -603,15 +603,19 @@ export function summarizeMatchWindow(params: {
 
 /**
  * Segmentos y etiquetas cada 15 min acotados exactamente al turno del partido [matchStartMin, matchEndMin].
+ * Recorta el tramo disponible exactamente hasta `loadedSlotEnd.actualEndMin` cuando el último chunk
+ * disponible en nube aún es parcial (p. ej. 12:00 → 12:05:46 dentro de un slot 12:00–12:15).
  */
 export function buildMatchTimelineData(params: {
   matchStartMin: number;
   matchEndMin: number;
   coverage: CoverageSegment[];
   cloudSlots: CloudSlot[];
+  loadedSlotEnd?: { slotStartMin: number; actualEndMin: number } | null;
 }): {
   segments: CoverageSegment[];
   ticks: Array<{ min: number; label: string; ratio: number }>;
+  maxCloudMin: number;
 } {
   const start = clampAuthorizedSlotStart(params.matchStartMin);
   const end = Math.min(
@@ -623,7 +627,11 @@ export function buildMatchTimelineData(params: {
     params.cloudSlots.map((c) => Math.floor(c.startMin / 15) * 15)
   );
 
-  const segments: CoverageSegment[] = [];
+  const rawSlots: Array<{
+    startMin: number;
+    endMin: number;
+    kind: CoverageSegment["kind"];
+  }> = [];
   for (let m = start; m < end; m += 15) {
     const slotEnd = Math.min(end, m + 15);
     let kind: CoverageSegment["kind"] = "gap";
@@ -643,11 +651,66 @@ export function buildMatchTimelineData(params: {
         }
       }
     }
+    rawSlots.push({ startMin: m, endMin: slotEnd, kind });
+  }
+
+  // Ajustar borde real si el slot actualmente cargado en <video> reporta duración exacta menor.
+  const expanded: typeof rawSlots = [];
+  const loaded = params.loadedSlotEnd;
+  for (let i = 0; i < rawSlots.length; i += 1) {
+    const cell = rawSlots[i];
+    const hasPlayableAfter = rawSlots
+      .slice(i + 1)
+      .some((s) => s.kind === "cloud" || s.kind === "recorded");
+    if (
+      loaded &&
+      cell.startMin === loaded.slotStartMin &&
+      (cell.kind === "cloud" || cell.kind === "recorded")
+    ) {
+      const clampedEnd = Math.max(
+        cell.startMin,
+        Math.min(cell.endMin, loaded.actualEndMin)
+      );
+      const shouldTrim = hasPlayableAfter
+        ? clampedEnd < cell.endMin - 0.1
+        : clampedEnd < cell.endMin - 1 / 600;
+      if (shouldTrim) {
+        if (clampedEnd > cell.startMin) {
+          expanded.push({
+            startMin: cell.startMin,
+            endMin: clampedEnd,
+            kind: cell.kind,
+          });
+        }
+        expanded.push({
+          startMin: clampedEnd,
+          endMin: cell.endMin,
+          kind: "gap",
+        });
+        continue;
+      }
+    }
+    expanded.push(cell);
+  }
+
+  const segments: CoverageSegment[] = [];
+  for (const c of expanded) {
     const prev = segments[segments.length - 1];
-    if (prev && prev.kind === kind && prev.endMin === m) {
-      prev.endMin = slotEnd;
+    if (prev && prev.kind === c.kind && Math.abs(prev.endMin - c.startMin) < 1e-6) {
+      prev.endMin = c.endMin;
     } else {
-      segments.push({ startMin: m, endMin: slotEnd, kind });
+      segments.push({ ...c });
+    }
+  }
+
+  let maxCloudMin = start;
+  let foundPlayable = false;
+  for (const seg of segments) {
+    if (seg.kind === "cloud" || seg.kind === "recorded") {
+      if (!foundPlayable || seg.endMin > maxCloudMin) {
+        maxCloudMin = seg.endMin;
+      }
+      foundPlayable = true;
     }
   }
 
@@ -663,5 +726,64 @@ export function buildMatchTimelineData(params: {
     ticks.push({ min: end, label: minutesToLabel(end), ratio: 1 });
   }
 
-  return { segments, ticks };
+  return { segments, ticks, maxCloudMin };
+}
+
+/**
+ * Lee el rango `seekable` y `duration` reales confirmados por el elemento <video>.
+ * Devuelve null cuando aún no hay metadatos finitos confirmados.
+ */
+export function readMediaSeekableBounds(
+  video: Pick<HTMLVideoElement, "seekable" | "duration"> | null
+): { minSec: number; maxSec: number } | null {
+  if (!video) return null;
+  let minSec = 0;
+  let maxSec: number | null = null;
+  try {
+    if (video.seekable && video.seekable.length > 0) {
+      const sStart = video.seekable.start(0);
+      const sEnd = video.seekable.end(video.seekable.length - 1);
+      if (Number.isFinite(sStart) && sStart >= 0) minSec = sStart;
+      if (Number.isFinite(sEnd) && sEnd >= minSec) maxSec = sEnd;
+    }
+  } catch {
+    /* ignore */
+  }
+  if (Number.isFinite(video.duration) && video.duration >= minSec) {
+    maxSec = maxSec != null ? Math.min(maxSec, video.duration) : video.duration;
+  }
+  if (maxSec == null) return null;
+  return { minSec, maxSec };
+}
+
+/** Clampa cualquier destino de seek al techo real confirmado en nube / seekable. */
+export function clampMediaSeekSeconds(params: {
+  targetSec: number;
+  minSec?: number;
+  maxCloudSec: number | null;
+  seekableMaxSec?: number | null;
+}): number {
+  const minBound = Number.isFinite(params.minSec) ? Math.max(0, params.minSec as number) : 0;
+  let ceiling: number | null = null;
+  if (params.maxCloudSec != null && Number.isFinite(params.maxCloudSec)) {
+    ceiling = Math.max(minBound, params.maxCloudSec);
+  }
+  if (params.seekableMaxSec != null && Number.isFinite(params.seekableMaxSec)) {
+    const sMax = Math.max(minBound, params.seekableMaxSec);
+    ceiling = ceiling != null ? Math.min(ceiling, sMax) : sMax;
+  }
+  const safeTarget = Number.isFinite(params.targetSec) ? params.targetSec : minBound;
+  return ceiling != null
+    ? Math.max(minBound, Math.min(ceiling, safeTarget))
+    : Math.max(minBound, safeTarget);
+}
+
+/** True cuando el cabezal ya está en el borde de la nube (margen 1s por defecto). */
+export function isForwardSeekBlockedAtEdge(
+  currentSec: number,
+  maxCloudSec: number | null,
+  safetyMarginSec = 1
+): boolean {
+  if (maxCloudSec == null || !Number.isFinite(maxCloudSec)) return false;
+  return currentSec >= Math.max(0, maxCloudSec - safetyMarginSec);
 }

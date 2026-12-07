@@ -4,12 +4,15 @@ import {
   buildMatchTimelineData,
   buildQuickTurnSlots,
   clampAuthorizedSlotStart,
+  clampMediaSeekSeconds,
   daypartForMinute,
   findActiveQuickTurn,
   findMostRecentRecordedDate,
   formatClipDurationLabel,
   formatDecimalMinuteToHms,
+  isForwardSeekBlockedAtEdge,
   pickPreferredCloudOrRecordedStart,
+  readMediaSeekableBounds,
   resolveRecordedStartMinute,
   summarizeMatchWindow,
 } from "./studioUtils";
@@ -181,5 +184,44 @@ describe("studioUtils", () => {
     expect(timeline.ticks[0].label).toBe("19:00");
     expect(timeline.ticks[timeline.ticks.length - 1].label).toBe("20:30");
     expect(timeline.segments[0]).toEqual({ startMin: 19 * 60, endMin: 19 * 60 + 15, kind: "cloud" });
+    expect(timeline.maxCloudMin).toBe(20 * 60 + 30);
+
+    // Recorte real hasta maxCloudTime dentro del último bloque parcial (12:00:00 → 12:05:46)
+    const actualEndMin = 12 * 60 + 346 / 60;
+    const partialCloudTimeline = buildMatchTimelineData({
+      matchStartMin: 12 * 60,
+      matchEndMin: 13 * 60,
+      coverage: [
+        { startMin: 12 * 60, endMin: 12 * 60 + 15, kind: "cloud", r2Key: "club/ch0/2026-12-07/12-00.mp4" },
+        { startMin: 12 * 60 + 15, endMin: 13 * 60, kind: "gap" },
+      ],
+      cloudSlots: [
+        { startMin: 12 * 60, endMin: 12 * 60 + 15, label: "12:00", r2Key: "club/ch0/2026-12-07/12-00.mp4", kind: "cloud" },
+      ],
+      loadedSlotEnd: { slotStartMin: 12 * 60, actualEndMin },
+    });
+    expect(partialCloudTimeline.maxCloudMin).toBeCloseTo(actualEndMin, 5);
+    expect(partialCloudTimeline.segments).toHaveLength(2);
+    expect(partialCloudTimeline.segments[0].kind).toBe("cloud");
+    expect(partialCloudTimeline.segments[0].endMin).toBeCloseTo(actualEndMin, 5);
+    expect(partialCloudTimeline.segments[1].kind).toBe("gap");
+    expect(partialCloudTimeline.segments[1].startMin).toBeCloseTo(actualEndMin, 5);
+    expect(partialCloudTimeline.segments[1].endMin).toBe(13 * 60);
+
+    // Helpers seekable / clamp / +10s edge
+    expect(clampMediaSeekSeconds({ targetSec: 352, minSec: 0, maxCloudSec: 346, seekableMaxSec: 346 })).toBe(346);
+    expect(clampMediaSeekSeconds({ targetSec: -5, minSec: 0, maxCloudSec: 346, seekableMaxSec: 346 })).toBe(0);
+    expect(isForwardSeekBlockedAtEdge(344.5, 346, 1)).toBe(false);
+    expect(isForwardSeekBlockedAtEdge(345.1, 346, 1)).toBe(true);
+    expect(
+      readMediaSeekableBounds({
+        duration: 346,
+        seekable: {
+          length: 1,
+          start: () => 0,
+          end: () => 400,
+        } as unknown as TimeRanges,
+      })
+    ).toEqual({ minSec: 0, maxSec: 346 });
   });
 });

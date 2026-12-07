@@ -9,7 +9,6 @@ import {
   type LiveClipWindow,
 } from "../../lib/rivieracam/catalog";
 import {
-  CLIP_POLL_INTERVAL_MS,
   CLIP_POLL_MAX_TRANSIENT_ERRORS,
   CLIP_POLL_TIMEOUT_MS,
   HISTORICAL_PLAYBACK_RATES,
@@ -50,13 +49,16 @@ import {
   MAX_AUTHORIZED_SLOT_START_MIN,
   buildMatchTimelineData,
   clampAuthorizedSlotStart,
+  clampMediaSeekSeconds,
   daypartForMinute,
   findMostRecentRecordedDate,
   formatBroadcastClock,
   formatClipDurationLabel,
   formatClockHms,
   formatDecimalMinuteToHms,
+  isForwardSeekBlockedAtEdge,
   pickPreferredCloudOrRecordedStart,
+  readMediaSeekableBounds,
   shareOrCopyClipUrl,
   summarizeMatchWindow,
   type MatchDaypartId,
@@ -184,6 +186,10 @@ export function RivieraCamCourtPlayer({
   const [liveReceiving, setLiveReceiving] = useState(false);
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [cloudSlots, setCloudSlots] = useState<CloudSlot[]>([]);
+  const coverageRef = useRef<CoverageSegment[]>([]);
+  coverageRef.current = coverage;
+  const cloudSlotsRef = useRef<CloudSlot[]>([]);
+  cloudSlotsRef.current = cloudSlots;
   const [coverageStatus, setCoverageStatus] =
     useState<PlaybackPrepStatus>("pending");
   const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
@@ -237,6 +243,15 @@ export function RivieraCamCourtPlayer({
   const [needsUnmuteGesture, setNeedsUnmuteGesture] = useState(false);
   const [audioTrackMissing, setAudioTrackMissing] = useState(false);
   const [expandedPlayback, setExpandedPlayback] = useState(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [loadedMediaMaxSec, setLoadedMediaMaxSec] = useState<number | null>(
+    null
+  );
+  const [liveMediaBoundsSec, setLiveMediaBoundsSec] = useState<{
+    minSec: number;
+    maxSec: number;
+  } | null>(null);
+  const [videoCurrentTimeSec, setVideoCurrentTimeSec] = useState(0);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<{
     side: "left" | "right";
     label: string;
@@ -249,9 +264,11 @@ export function RivieraCamCourtPlayer({
 
   const timelineTrackRef = useRef<HTMLDivElement | null>(null);
   const draggingTimelineRef = useRef(false);
+  const lastPointerCommitMsRef = useRef(0);
   const [hoverScrub, setHoverScrub] = useState<{
     ratio: number;
     decimalMin: number;
+    locked?: boolean;
   } | null>(null);
 
   const [markStartUtcMs, setMarkStartUtcMs] = useState<number | null>(null);
@@ -336,6 +353,23 @@ export function RivieraCamCourtPlayer({
     RIVIERACAM_TIMELINE_END_MIN,
     Math.max(activeMatchStartMin + 15, activeMatchStartMin + matchDurationMin)
   );
+  const histSlotStartMin =
+    histWindowStartMs != null
+      ? clampAuthorizedSlotStart(utcMsToCivilMinute(histWindowStartMs, timeZone))
+      : null;
+  const loadedSlotEnd = useMemo(() => {
+    if (
+      mode !== "history" ||
+      histSlotStartMin == null ||
+      loadedMediaMaxSec == null
+    ) {
+      return null;
+    }
+    return {
+      slotStartMin: histSlotStartMin,
+      actualEndMin: histSlotStartMin + loadedMediaMaxSec / 60,
+    };
+  }, [mode, histSlotStartMin, loadedMediaMaxSec]);
   const matchTimeline = useMemo(
     () =>
       buildMatchTimelineData({
@@ -343,10 +377,67 @@ export function RivieraCamCourtPlayer({
         matchEndMin: activeMatchEndMin,
         coverage,
         cloudSlots,
+        loadedSlotEnd,
       }),
-    [activeMatchStartMin, activeMatchEndMin, coverage, cloudSlots]
+    [activeMatchStartMin, activeMatchEndMin, coverage, cloudSlots, loadedSlotEnd]
   );
   const matchTimelineSpan = Math.max(15, activeMatchEndMin - activeMatchStartMin);
+  // Límite real en la nube / HLS confirmado dentro del partido (nunca reloj local ni fin nominal).
+  const maxCloudMin = useMemo(() => {
+    if (mode === "live" && liveUi.phase === "live" && liveUi.clipWindow?.latestUtc) {
+      const latestMs = Date.parse(liveUi.clipWindow.latestUtc);
+      if (Number.isFinite(latestMs)) {
+        const latestMin = Math.min(
+          activeMatchEndMin,
+          Math.max(activeMatchStartMin, utcMsToDecimalMinute(latestMs, timeZone))
+        );
+        return Math.max(matchTimeline.maxCloudMin, latestMin);
+      }
+    }
+    return matchTimeline.maxCloudMin;
+  }, [
+    mode,
+    liveUi,
+    activeMatchStartMin,
+    activeMatchEndMin,
+    timeZone,
+    matchTimeline.maxCloudMin,
+  ]);
+  const maxCloudRatio = Math.min(
+    1,
+    Math.max(0, (maxCloudMin - activeMatchStartMin) / matchTimelineSpan)
+  );
+  const isSlotPlayableInInventory = useCallback(
+    (
+      slotStartMin: number,
+      slotsList: CloudSlot[] = cloudSlotsRef.current,
+      segsList: CoverageSegment[] = coverageRef.current
+    ): boolean => {
+      const snapped = Math.floor(slotStartMin / 15) * 15;
+      if (slotsList.some((cs) => Math.floor(cs.startMin / 15) * 15 === snapped)) {
+        return true;
+      }
+      return segsList.some(
+        (s) =>
+          (s.kind === "cloud" || s.kind === "recorded") &&
+          snapped >= s.startMin &&
+          snapped < s.endMin
+      );
+    },
+    []
+  );
+  const isInstantPlayableInMatch = useCallback(
+    (decimalMin: number): boolean => {
+      if (decimalMin > maxCloudMin) return false;
+      return matchTimeline.segments.some(
+        (s) =>
+          (s.kind === "cloud" || s.kind === "recorded") &&
+          decimalMin >= s.startMin &&
+          decimalMin <= s.endMin
+      );
+    },
+    [maxCloudMin, matchTimeline.segments]
+  );
 
   const r2KeyForMinute = useCallback(
     (minute: number): string | null => {
@@ -587,13 +678,86 @@ export function RivieraCamCourtPlayer({
     coverageRetryKey,
   ]);
 
+  // Actualización reactiva en segundo plano mientras sigue en GRABACIÓN:
+  // detecta nuevos chunks subidos a R2 sin reiniciar ni pausar la reproducción.
+  useEffect(() => {
+    if (
+      replaySession !== "watch" ||
+      mode !== "history" ||
+      !assignmentId ||
+      !camera?.offersDvr ||
+      selectedDate !== today
+    ) {
+      return;
+    }
+    const LIVE_CLOUD_POLL_MS = 15_000;
+    const ac = new AbortController();
+    let cancelled = false;
+    const buildSig = (
+      segs: CoverageSegment[],
+      slots: CloudSlot[]
+    ): string => {
+      const segKey = segs
+        .map((s) => `${s.startMin}-${s.endMin}-${s.kind}`)
+        .join("|");
+      const slotKey = slots
+        .map((s) => `${s.startMin}:${s.r2Key}:${s.size ?? 0}`)
+        .join("|");
+      return `${segKey}#${slotKey}`;
+    };
+    let lastSig = buildSig(coverageRef.current, cloudSlotsRef.current);
+
+    const refresh = async () => {
+      try {
+        const detail = await loadCoverageDetail(
+          court.id,
+          assignmentId,
+          selectedDate,
+          { signal: ac.signal }
+        );
+        if (cancelled || ac.signal.aborted) return;
+        const nextSegs = detail.segments || [];
+        const nextSlots = Array.isArray(detail.cloudSlots)
+          ? detail.cloudSlots
+          : [];
+        const sig = buildSig(nextSegs, nextSlots);
+        if (sig !== lastSig) {
+          lastSig = sig;
+          setCoverage(nextSegs);
+          setCloudSlots(nextSlots);
+          if (detail.recordedDates !== undefined) {
+            setRecordedDates(detail.recordedDates);
+          }
+          if (detail.status === "ready" || detail.status === "gap") {
+            setCoverageStatus(detail.status);
+          }
+        }
+      } catch {
+        /* polling silencioso sin interrumpir reproducción */
+      }
+    };
+
+    const iv = window.setInterval(() => {
+      void refresh();
+    }, LIVE_CLOUD_POLL_MS);
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+      window.clearInterval(iv);
+    };
+  }, [replaySession, mode, assignmentId, camera?.offersDvr, selectedDate, today, court.id]);
+
   // Frame clock + match playhead ticker (estilo broadcast tabular)
   useEffect(() => {
     const tick = () => {
       const now = currentUtcMs();
       setLiveNowUtcMs(now);
       setFrameClock(formatBroadcastClock(now, timeZone));
-      if (histWindowStartRef.current != null || mode === "live") {
+      if (
+        !draggingTimelineRef.current &&
+        (histWindowStartRef.current != null || mode === "live")
+      ) {
         setLivePlayheadMin(utcMsToDecimalMinute(now, timeZone));
       }
     };
@@ -1470,6 +1634,7 @@ export function RivieraCamCourtPlayer({
     const onTime = () => {
       if (prefetchedForThisUrl) return;
       if (nextSlotMin >= RIVIERACAM_TIMELINE_END_MIN) return;
+      if (!isSlotPlayableInInventory(nextSlotMin)) return;
       if (!Number.isFinite(v.duration) || v.duration < 10) return;
       const prefetchLeadSec = Math.max(12, 12 * playbackRate);
       if (v.currentTime < v.duration - prefetchLeadSec) return;
@@ -1524,6 +1689,11 @@ export function RivieraCamCourtPlayer({
         setPaused(true);
         return;
       }
+      if (!next && !isSlotPlayableInInventory(nextMin)) {
+        // Sin siguiente chunk aún en la nube: pausar en el borde sin colgar "Cargando replay…".
+        setPaused(true);
+        return;
+      }
       pendingAutoPlayRateRef.current = playbackRateRef.current;
       pendingSeekSecRef.current = 0;
       if (next) {
@@ -1535,9 +1705,9 @@ export function RivieraCamCourtPlayer({
         setPaused(false);
         return;
       }
-      // Fallback directo si aún no terminaba el prefetch del siguiente bloque
+      // Fallback directo si ya existe el siguiente tramo en inventario
       onMinutesChange(nextMin);
-      void loadHistoryAt(selectedDate, nextMin, coverage, {
+      void loadHistoryAt(selectedDate, nextMin, coverageRef.current, {
         r2Key: r2KeyForMinute(nextMin),
         allowNvr: true,
       });
@@ -1561,7 +1731,7 @@ export function RivieraCamCourtPlayer({
     r2KeyForMinute,
     onMinutesChange,
     loadHistoryAt,
-    coverage,
+    isSlotPlayableInInventory,
   ]);
 
   useEffect(() => {
@@ -1571,6 +1741,9 @@ export function RivieraCamCourtPlayer({
   }, [muted, histUrl, mode]);
 
   useEffect(() => {
+    setLoadedMediaMaxSec(null);
+    setLiveMediaBoundsSec(null);
+    setVideoCurrentTimeSec(0);
     if (mode !== "history" || !histUrl) return;
     const v = histVideoRef.current;
     if (!v) return;
@@ -1619,12 +1792,33 @@ export function RivieraCamCourtPlayer({
   }, [mode, playbackRate, histUrl]);
 
   useEffect(() => {
+    const readFsEl = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const fsEl = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+      setIsNativeFullscreen(Boolean(fsEl));
+    };
+    document.addEventListener("fullscreenchange", readFsEl);
+    document.addEventListener("webkitfullscreenchange", readFsEl);
+    return () => {
+      document.removeEventListener("fullscreenchange", readFsEl);
+      document.removeEventListener("webkitfullscreenchange", readFsEl);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!expandedPlayback) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.body.classList.add("rcam-fs-open");
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setExpandedPlayback(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.classList.remove("rcam-fs-open");
+      window.removeEventListener("keydown", onKey);
+    };
   }, [expandedPlayback]);
 
   const activeVideoEl = (): HTMLVideoElement | null =>
@@ -1646,25 +1840,150 @@ export function RivieraCamCourtPlayer({
     }
   };
 
-  const seekBy = (delta: number) => {
-    if (mode === "history") {
-      const v = histVideoRef.current;
+  const syncVideoMediaMetrics = useCallback(
+    (v: HTMLVideoElement | null, targetMode: PlayMode) => {
       if (!v) return;
-      const max = Number.isFinite(v.duration) ? v.duration : v.currentTime + delta;
-      v.currentTime = Math.max(0, Math.min(max, v.currentTime + delta));
+      const bounds = readMediaSeekableBounds(v);
+      const t = Number.isFinite(v.currentTime) ? Math.max(0, v.currentTime) : 0;
+      setVideoCurrentTimeSec(t);
+      if (targetMode === "history") {
+        setLoadedMediaMaxSec(bounds ? bounds.maxSec : null);
+      } else {
+        setLiveMediaBoundsSec(bounds);
+      }
+    },
+    []
+  );
+
+  const histEffectiveSlotMin = histSlotStartMin ?? clampAuthorizedSlotStart(selectedMin);
+  const histNextSlotEndMin = Math.min(activeMatchEndMin, histEffectiveSlotMin + 15);
+  const hasContiguousNextCloudBlock =
+    histNextSlotEndMin < maxCloudMin &&
+    isSlotPlayableInInventory(histNextSlotEndMin) &&
+    (loadedMediaMaxSec == null ||
+      loadedMediaMaxSec >= (histNextSlotEndMin - histEffectiveSlotMin) * 60 - 6);
+
+  // Límite máximo real en segundos dentro del <video> actual (nunca más allá de maxCloudTime ni seekable).
+  const resolveActiveVideoMaxCloudSec = useCallback(
+    (targetMode: PlayMode, v: HTMLVideoElement | null): number | null => {
+      const bounds = readMediaSeekableBounds(v);
+      if (targetMode === "live") {
+        return bounds ? bounds.maxSec : liveMediaBoundsSec?.maxSec ?? null;
+      }
+      const mediaCeiling = bounds ? bounds.maxSec : loadedMediaMaxSec;
+      const slotCeilingSec = Math.max(
+        0,
+        Math.round((maxCloudMin - histEffectiveSlotMin) * 60 * 1000) / 1000
+      );
+      if (!hasContiguousNextCloudBlock) {
+        return mediaCeiling != null
+          ? Math.min(mediaCeiling, slotCeilingSec)
+          : slotCeilingSec;
+      }
+      return mediaCeiling;
+    },
+    [
+      liveMediaBoundsSec,
+      loadedMediaMaxSec,
+      maxCloudMin,
+      histEffectiveSlotMin,
+      hasContiguousNextCloudBlock,
+    ]
+  );
+
+  // Margen de 1s respecto al borde confirmado en la nube (habilita/deshabilita "+10s").
+  const isForwardDisabled = (() => {
+    if (mode === "live") {
+      if (!liveReceiving) return true;
+      const liveMax = liveMediaBoundsSec?.maxSec ?? null;
+      return isForwardSeekBlockedAtEdge(videoCurrentTimeSec, liveMax, 1);
+    }
+    if (!histUrl) return true;
+    if (hasContiguousNextCloudBlock) {
+      const globalRemainingCeiling = Math.max(
+        0,
+        Math.round((maxCloudMin - histEffectiveSlotMin) * 60 * 1000) / 1000
+      );
+      return isForwardSeekBlockedAtEdge(videoCurrentTimeSec, globalRemainingCeiling, 1);
+    }
+    const maxSec = resolveActiveVideoMaxCloudSec("history", histVideoRef.current);
+    return isForwardSeekBlockedAtEdge(videoCurrentTimeSec, maxSec, 1);
+  })();
+
+  const seekTo = useCallback(
+    (seconds: number): number | null => {
+      const v = mode === "history" ? histVideoRef.current : liveVideoRef.current;
+      if (!v) return null;
+      const bounds = readMediaSeekableBounds(v);
+      const minSec = bounds?.minSec ?? 0;
+      const maxCloudSec = resolveActiveVideoMaxCloudSec(mode, v);
+      const clamped = clampMediaSeekSeconds({
+        targetSec: seconds,
+        minSec,
+        maxCloudSec,
+        seekableMaxSec: bounds?.maxSec ?? null,
+      });
+      try {
+        v.currentTime = clamped;
+      } catch {
+        /* ignore read-only test mock */
+      }
+      setVideoCurrentTimeSec(clamped);
+      if (mode === "history") {
+        const baseStartMin = histSlotStartMin ?? clampAuthorizedSlotStart(selectedMin);
+        setLivePlayheadMin(Math.min(maxCloudMin, baseStartMin + clamped / 60));
+      }
+      return clamped;
+    },
+    [mode, resolveActiveVideoMaxCloudSec, histSlotStartMin, selectedMin, maxCloudMin]
+  );
+
+  const handleVideoSeekingGuard = (
+    e: React.SyntheticEvent<HTMLVideoElement>,
+    targetMode: PlayMode
+  ) => {
+    const v = e.currentTarget;
+    const bounds = readMediaSeekableBounds(v);
+    const maxCloudSec = resolveActiveVideoMaxCloudSec(targetMode, v);
+    const clamped = clampMediaSeekSeconds({
+      targetSec: v.currentTime,
+      minSec: bounds?.minSec ?? 0,
+      maxCloudSec,
+      seekableMaxSec: bounds?.maxSec ?? null,
+    });
+    if (v.currentTime > clamped + 0.05) {
+      try {
+        v.currentTime = clamped;
+      } catch {
+        /* ignore read-only test mock */
+      }
+    }
+    setVideoCurrentTimeSec(clamped);
+  };
+
+  const seekBy = (delta: number) => {
+    if (delta > 0 && isForwardDisabled) return;
+    const v = activeVideoEl();
+    if (!v) return;
+    const currentT = Number.isFinite(v.currentTime) ? v.currentTime : 0;
+    const targetSec = currentT + delta;
+    if (mode === "history") {
+      const bounds = readMediaSeekableBounds(v);
+      const mediaMax = bounds?.maxSec ?? loadedMediaMaxSec;
+      if (
+        delta > 0 &&
+        hasContiguousNextCloudBlock &&
+        mediaMax != null &&
+        targetSec > mediaMax
+      ) {
+        const nextMinute = histEffectiveSlotMin + targetSec / 60;
+        commitTimelineMinutes(Math.min(maxCloudMin, nextMinute));
+        return;
+      }
+      seekTo(targetSec);
       return;
     }
-    const v = liveVideoRef.current;
-    if (!v) return;
-    try {
-      const min = v.seekable.length ? v.seekable.start(0) : 0;
-      const max = v.seekable.length
-        ? v.seekable.end(v.seekable.length - 1)
-        : v.currentTime;
-      v.currentTime = Math.min(max, Math.max(min, v.currentTime + delta));
-    } catch {
-      /* ignore */
-    }
+    seekTo(targetSec);
   };
 
   const togglePlay = () => {
@@ -1699,63 +2018,68 @@ export function RivieraCamCourtPlayer({
     }
   };
 
-  const requestFullscreen = () => {
-    const video = activeVideoEl();
-    const stage = stageRef.current;
-    if (!video && !stage) return;
+  const isAnyFullscreen = expandedPlayback || isNativeFullscreen;
 
-    type VideoFs = HTMLVideoElement & {
-      webkitEnterFullscreen?: () => void;
-      webkitDisplayingFullscreen?: boolean;
-      webkitSupportsFullscreen?: boolean;
+  const exitExpandedPlayback = () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => void;
     };
-    const iosVideo = video as VideoFs | null;
-
-    // iPhone/iPad: Fullscreen API del contenedor no existe; usar video nativo.
-    if (
-      iosVideo &&
-      typeof iosVideo.webkitEnterFullscreen === "function" &&
-      (iosVideo.webkitSupportsFullscreen !== false)
+    if (doc.fullscreenElement && typeof doc.exitFullscreen === "function") {
+      void doc.exitFullscreen().catch(() => undefined);
+    } else if (
+      doc.webkitFullscreenElement &&
+      typeof doc.webkitExitFullscreen === "function"
     ) {
       try {
-        iosVideo.webkitEnterFullscreen();
-        return;
+        doc.webkitExitFullscreen();
       } catch {
-        /* fallback abajo */
+        /* ignore */
       }
     }
+    setExpandedPlayback(false);
+    setIsNativeFullscreen(false);
+  };
 
-    const fsTarget: HTMLElement | null = video || stage;
-    const anyEl = fsTarget as HTMLElement & {
-      requestFullscreen?: () => Promise<void>;
-      webkitRequestFullscreen?: () => void;
-    };
-    if (anyEl && typeof anyEl.requestFullscreen === "function") {
-      void anyEl.requestFullscreen().catch(() => {
+  const requestFullscreen = () => {
+    if (isAnyFullscreen) {
+      exitExpandedPlayback();
+      return;
+    }
+    const stage = stageRef.current;
+    const video = activeVideoEl();
+    if (!stage && !video) return;
+
+    // Priorizar el contenedor (.rcam-player__stage) para mantener SIEMPRE el logo
+    // Riviera Open superpuesto al video en escritorio, Android y Safari/iPadOS; en iPhone
+    // sin Fullscreen API en div, activar .rcam-player__stage--expanded en lugar de
+    // webkitEnterFullscreen nativo (que oculta los overlays HTML).
+    const fsTarget = stage as
+      | (HTMLDivElement & {
+          requestFullscreen?: () => Promise<void>;
+          webkitRequestFullscreen?: () => void;
+        })
+      | null;
+
+    if (fsTarget && typeof fsTarget.requestFullscreen === "function") {
+      void fsTarget.requestFullscreen().catch(() => {
         setExpandedPlayback(true);
       });
       return;
     }
-    if (anyEl && typeof anyEl.webkitRequestFullscreen === "function") {
+    if (fsTarget && typeof fsTarget.webkitRequestFullscreen === "function") {
       try {
-        anyEl.webkitRequestFullscreen();
+        fsTarget.webkitRequestFullscreen();
         return;
       } catch {
-        /* fallback */
+        /* fallback al modo expandido con sello visible */
       }
     }
-    // Android/WebView sin API: expandir al viewport con salida explícita.
-    setExpandedPlayback((prev) => !prev);
-  };
-
-  const exitExpandedPlayback = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => undefined);
-    }
-    setExpandedPlayback(false);
+    setExpandedPlayback(true);
   };
 
   const triggerDoubleTap = (side: "left" | "right") => {
+    if (side === "right" && isForwardDisabled) return;
     const delta = side === "left" ? -10 : 10;
     seekBy(delta);
     const key = Date.now();
@@ -1817,29 +2141,65 @@ export function RivieraCamCourtPlayer({
     if (!el) return null;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) {
-      return { ratio: 0, decimalMin: activeMatchStartMin };
+      return { ratio: 0, decimalMin: activeMatchStartMin, locked: false };
     }
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const decimalMin = activeMatchStartMin + ratio * matchTimelineSpan;
-    return { ratio, decimalMin };
+    const rawRatio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const rawDecimalMin = activeMatchStartMin + rawRatio * matchTimelineSpan;
+    const locked =
+      rawDecimalMin > maxCloudMin || !isInstantPlayableInMatch(rawDecimalMin);
+    // Clamp estricto a maxCloudTime: nunca permitir preseleccionar ni buscar en zona no subida.
+    const decimalMin = Math.min(rawDecimalMin, maxCloudMin);
+    const ratio = Math.min(rawRatio, maxCloudRatio);
+    return { ratio, decimalMin, locked };
   };
 
   const commitTimelineMinutes = (minsDecimal: number) => {
     const minBound = activeMatchStartMin;
-    const maxBound = Math.min(
-      RIVIERACAM_TIMELINE_END_MIN - 1,
-      activeMatchEndMin - 1
+    const maxBound = Math.max(
+      minBound,
+      Math.min(RIVIERACAM_TIMELINE_END_MIN, maxCloudMin)
     );
     const safeDecimal = Math.max(minBound, Math.min(maxBound, minsDecimal));
-    const wholeMin = clampTimelineMin(Math.floor(safeDecimal));
-    const extraSec = Math.max(0, Math.round((safeDecimal - wholeMin) * 60));
+    const safeWholeMinFor = (decMin: number) => {
+      const m = clampTimelineMin(Math.floor(decMin));
+      if (decMin > minBound && !isSlotPlayableInInventory(Math.floor(m / 15) * 15)) {
+        return clampTimelineMin(Math.max(minBound, Math.floor(decMin - 1 / 60)));
+      }
+      return m;
+    };
+    const wholeMin = safeWholeMinFor(safeDecimal);
+    const extraSec = Math.max(0, (safeDecimal - wholeMin) * 60);
+
+    // Respetar techo del bloque en reproducción antes de navegar fuera del video actual.
+    if (
+      replaySession === "watch" &&
+      mode === "history" &&
+      histUrl &&
+      histVideoRef.current &&
+      histWindowStartMs != null
+    ) {
+      const targetSlotMin = Math.floor(safeDecimal / 15) * 15;
+      const sameLoadedSlot =
+        targetSlotMin === histEffectiveSlotMin ||
+        (!hasContiguousNextCloudBlock && safeDecimal <= histEffectiveSlotMin + 15);
+      if (sameLoadedSlot) {
+        const offsetSec = Math.max(0, (safeDecimal - histEffectiveSlotMin) * 60);
+        const clampedSec = seekTo(offsetSec);
+        const alignedMin =
+          clampedSec != null
+            ? Math.min(maxBound, histEffectiveSlotMin + clampedSec / 60)
+            : safeDecimal;
+        onMinutesChange(safeWholeMinFor(alignedMin));
+        setLivePlayheadMin(alignedMin);
+        return;
+      }
+    }
 
     onMinutesChange(wholeMin);
     setLivePlayheadMin(safeDecimal);
 
     if (replaySession !== "watch") return;
 
-    // Si el instante ya cae dentro del bloque MP4 cargado, buscar directo sin red.
     if (
       mode === "history" &&
       histUrl &&
@@ -1849,18 +2209,18 @@ export function RivieraCamCourtPlayer({
     ) {
       const targetIso = civilDateAndMinutesToUtcIso(selectedDate, wholeMin, timeZone);
       const targetUtcMs = Date.parse(targetIso) + extraSec * 1000;
-      if (targetUtcMs >= histWindowStartMs && targetUtcMs < histWindowEndMs - 1000) {
+      if (targetUtcMs >= histWindowStartMs && targetUtcMs <= histWindowEndMs) {
         const offsetSec = Math.max(0, (targetUtcMs - histWindowStartMs) / 1000);
-        const dur = Number.isFinite(histVideoRef.current.duration)
-          ? histVideoRef.current.duration
-          : offsetSec + 1;
-        histVideoRef.current.currentTime = Math.min(Math.max(0, dur - 0.1), offsetSec);
+        seekTo(offsetSec);
         return;
       }
     }
 
     if (coverageStatus === "ready" || coverageStatus === "gap") {
       const slotMin = clampAuthorizedSlotStart(wholeMin);
+      if (!isSlotPlayableInInventory(slotMin)) {
+        return;
+      }
       const r2Key = r2KeyForMinute(slotMin);
       const st = statusAtMinute(coverage, wholeMin);
       const isCloud =
@@ -1881,14 +2241,22 @@ export function RivieraCamCourtPlayer({
       /* JSDOM / unsupported */
     }
     const pos = computeTimelinePosition(e.clientX);
-    if (pos) setHoverScrub(pos);
+    if (pos) {
+      setHoverScrub(pos);
+      setLivePlayheadMin(pos.decimalMin);
+    }
   };
 
   const onTimelinePointerMove = (
     e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>
   ) => {
     const pos = computeTimelinePosition(e.clientX);
-    if (pos) setHoverScrub(pos);
+    if (pos) {
+      setHoverScrub(pos);
+      if (draggingTimelineRef.current) {
+        setLivePlayheadMin(pos.decimalMin);
+      }
+    }
   };
 
   const onTimelinePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1900,9 +2268,44 @@ export function RivieraCamCourtPlayer({
       /* ignore */
     }
     if (!wasDragging) return;
+    lastPointerCommitMsRef.current = Date.now();
     const pos = computeTimelinePosition(e.clientX);
     const targetMin = pos ? pos.decimalMin : selectedMin;
     commitTimelineMinutes(targetMin);
+  };
+
+  const onTimelineMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (draggingTimelineRef.current) return;
+    const pos = computeTimelinePosition(e.clientX);
+    if (pos) setHoverScrub(pos);
+  };
+
+  const onTimelineTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const clientX = e.touches[0]?.clientX;
+    if (clientX == null) return;
+    const pos = computeTimelinePosition(clientX);
+    if (pos) {
+      setHoverScrub(pos);
+      setLivePlayheadMin(pos.decimalMin);
+    }
+  };
+
+  const onTimelineTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const clientX = e.touches[0]?.clientX;
+    if (clientX == null) return;
+    const pos = computeTimelinePosition(clientX);
+    if (pos) {
+      setHoverScrub(pos);
+      setLivePlayheadMin(pos.decimalMin);
+    }
+  };
+
+  const onTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() - lastPointerCommitMsRef.current < 120) return;
+    const pos = computeTimelinePosition(e.clientX);
+    if (!pos) return;
+    setHoverScrub(pos);
+    commitTimelineMinutes(pos.decimalMin);
   };
 
   const onTimelinePointerLeave = () => {
@@ -1917,7 +2320,7 @@ export function RivieraCamCourtPlayer({
       commitTimelineMinutes(livePlayheadMin - 5);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      commitTimelineMinutes(livePlayheadMin + 5);
+      commitTimelineMinutes(Math.min(maxCloudMin, livePlayheadMin + 5));
     }
   };
 
@@ -2205,7 +2608,7 @@ export function RivieraCamCourtPlayer({
 
   const matchPlayheadClamped = Math.max(
     activeMatchStartMin,
-    Math.min(activeMatchEndMin, livePlayheadMin)
+    Math.min(maxCloudMin, livePlayheadMin)
   );
   const playheadPercent =
     ((matchPlayheadClamped - activeMatchStartMin) / matchTimelineSpan) * 100;
@@ -2762,6 +3165,10 @@ export function RivieraCamCourtPlayer({
                 ref={liveVideoRef}
                 hlsUrl={liveUi.phase === "live" ? liveUi.hlsUrl : ""}
                 onReceivingChange={setLiveReceiving}
+                onSeekableUpdate={() =>
+                  syncVideoMediaMetrics(liveVideoRef.current, "live")
+                }
+                onSeeking={(e) => handleVideoSeekingGuard(e, "live")}
               />
             ) : null}
 
@@ -2776,6 +3183,7 @@ export function RivieraCamCourtPlayer({
                   preload="auto"
                   controls={false}
                   onLoadedMetadata={(e) => {
+                    syncVideoMediaMetrics(e.currentTarget, "history");
                     const targetRate =
                       pendingAutoPlayRateRef.current ?? playbackRateRef.current;
                     pendingAutoPlayRateRef.current = null;
@@ -2783,13 +3191,7 @@ export function RivieraCamCourtPlayer({
                     e.currentTarget.muted = mutedPrefRef.current;
                     const applySeek = (offsetSec: number) => {
                       if (!Number.isFinite(offsetSec) || offsetSec < 0) return;
-                      const dur = Number.isFinite(e.currentTarget.duration)
-                        ? e.currentTarget.duration
-                        : offsetSec + 1;
-                      e.currentTarget.currentTime = Math.max(
-                        0,
-                        Math.min(Math.max(0, dur - 0.1), offsetSec)
-                      );
+                      seekTo(offsetSec);
                     };
                     if (
                       pendingSwitchUtcRef.current != null &&
@@ -2810,7 +3212,21 @@ export function RivieraCamCourtPlayer({
                     }
                     void e.currentTarget.play().catch(() => setPaused(true));
                   }}
+                  onDurationChange={(e) =>
+                    syncVideoMediaMetrics(e.currentTarget, "history")
+                  }
+                  onProgress={(e) =>
+                    syncVideoMediaMetrics(e.currentTarget, "history")
+                  }
+                  onTimeUpdate={(e) =>
+                    syncVideoMediaMetrics(e.currentTarget, "history")
+                  }
+                  onSeeking={(e) => handleVideoSeekingGuard(e, "history")}
+                  onSeeked={(e) =>
+                    syncVideoMediaMetrics(e.currentTarget, "history")
+                  }
                   onLoadedData={(e) => {
+                    syncVideoMediaMetrics(e.currentTarget, "history");
                     if (e.currentTarget.readyState >= 2) {
                       setHistVideoReady(true);
                       setPrepMessage(null);
@@ -2950,7 +3366,7 @@ export function RivieraCamCourtPlayer({
               </button>
             ) : null}
 
-            {expandedPlayback ? (
+            {isAnyFullscreen ? (
               <button
                 type="button"
                 className="rcam-expanded-exit"
@@ -3002,7 +3418,13 @@ export function RivieraCamCourtPlayer({
                   type="button"
                   className="rcam-ctrl"
                   onClick={() => seekBy(10)}
+                  disabled={isForwardDisabled}
                   aria-label="Adelantar 10 segundos"
+                  title={
+                    isForwardDisabled
+                      ? "Ya estás al final del video disponible en la nube"
+                      : "Adelantar 10 segundos"
+                  }
                 >
                   +10s
                 </button>
@@ -3078,15 +3500,15 @@ export function RivieraCamCourtPlayer({
                   type="button"
                   className="rcam-ctrl rcam-ctrl--icon rcam-ctrl--fullscreen"
                   aria-label={
-                    expandedPlayback
+                    isAnyFullscreen
                       ? "Salir de pantalla completa"
                       : "Pantalla completa"
                   }
-                  aria-pressed={expandedPlayback}
+                  aria-pressed={isAnyFullscreen}
                   onClick={requestFullscreen}
                 >
                   <TablerIcon
-                    name={expandedPlayback ? "arrows-minimize" : "maximize"}
+                    name={isAnyFullscreen ? "arrows-minimize" : "maximize"}
                     size={17}
                   />
                 </button>
@@ -3115,17 +3537,23 @@ export function RivieraCamCourtPlayer({
 
             <div
               ref={timelineTrackRef}
-              className="rcam-timeline"
+              className={`rcam-timeline${
+                hoverScrub?.locked ? " rcam-timeline--locked" : ""
+              }`}
               role="slider"
               aria-valuemin={activeMatchStartMin}
-              aria-valuemax={activeMatchEndMin}
+              aria-valuemax={maxCloudMin}
               aria-valuenow={Math.round(matchPlayheadClamped)}
               aria-label="Línea de tiempo del partido"
               tabIndex={0}
+              onClick={onTimelineClick}
+              onMouseDown={onTimelineMouseDown}
               onPointerDown={onTimelinePointerDown}
               onPointerMove={onTimelinePointerMove}
               onMouseMove={onTimelinePointerMove}
               onPointerUp={onTimelinePointerUp}
+              onTouchStart={onTimelineTouchStart}
+              onTouchMove={onTimelineTouchMove}
               onPointerCancel={onTimelinePointerLeave}
               onPointerLeave={onTimelinePointerLeave}
               onKeyDown={onTimelineKeyDown}

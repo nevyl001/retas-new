@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -780,5 +781,196 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     await waitFor(() => {
       expect(onDateChange).toHaveBeenCalledWith(FIXED_TODAY);
     });
+  });
+
+  it("mantiene el sello Riviera Open en pantalla completa y bloquea adelantos fuera de maxCloudTime", async () => {
+    jest.useFakeTimers();
+    try {
+      const slot12Coverage = {
+        status: "ready" as const,
+        segments: [
+          { startMin: 7 * 60, endMin: 12 * 60, kind: "gap" as const },
+          {
+            startMin: 12 * 60,
+            endMin: 12 * 60 + 15,
+            kind: "cloud" as const,
+            r2Key: "padelito/ch0/2026-12-03/12-00.mp4",
+          },
+          { startMin: 12 * 60 + 15, endMin: 23 * 60, kind: "gap" as const },
+        ],
+        cloudSlots: [
+          {
+            startMin: 12 * 60,
+            endMin: 12 * 60 + 15,
+            label: "12:00",
+            r2Key: "padelito/ch0/2026-12-03/12-00.mp4",
+            size: 12000000,
+            kind: "cloud" as const,
+          },
+        ],
+        recordedDates: [FIXED_TODAY],
+      };
+
+      const slot12And15Coverage = {
+        status: "ready" as const,
+        segments: [
+          { startMin: 7 * 60, endMin: 12 * 60, kind: "gap" as const },
+          {
+            startMin: 12 * 60,
+            endMin: 12 * 60 + 30,
+            kind: "cloud" as const,
+          },
+          { startMin: 12 * 60 + 30, endMin: 23 * 60, kind: "gap" as const },
+        ],
+        cloudSlots: [
+          ...slot12Coverage.cloudSlots,
+          {
+            startMin: 12 * 60 + 15,
+            endMin: 12 * 60 + 30,
+            label: "12:15",
+            r2Key: "padelito/ch0/2026-12-03/12-15.mp4",
+            size: 18000000,
+            kind: "cloud" as const,
+          },
+        ],
+        recordedDates: [FIXED_TODAY],
+      };
+
+      mockLoadCoverageDetail.mockResolvedValue(slot12Coverage);
+      mockRequestPlaybackAt.mockResolvedValueOnce({
+        status: "ready",
+        playbackUrl: "https://example.test/hist/12-00.mp4",
+        windowStartAt: "2026-12-03T18:00:00.000Z",
+        windowEndAt: "2026-12-03T18:15:00.000Z",
+        windowSec: 900,
+      });
+
+      const noLiveCam: RivieraCamCamera = {
+        ...CAMERA,
+        offersLive: false,
+      };
+
+      render(
+        <RivieraCamCourtPlayer
+          club={CLUB}
+          court={{ ...COURT, cameras: [noLiveCam] }}
+          camera={noLiveCam}
+          assignmentId="asg-1"
+          timeZone="America/Mexico_City"
+          selectedDate={FIXED_TODAY}
+          selectedMin={12 * 60}
+          onBack={jest.fn()}
+          onDateChange={jest.fn()}
+          onMinutesChange={jest.fn()}
+        />
+      );
+
+      await unlockReplayStudio();
+
+      const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
+      let timeVal = 342;
+      Object.defineProperty(video, "duration", { value: 346, configurable: true });
+      Object.defineProperty(video, "seekable", {
+        value: {
+          length: 1,
+          start: () => 0,
+          end: () => 346,
+        },
+        configurable: true,
+      });
+      Object.defineProperty(video, "currentTime", {
+        get: () => timeVal,
+        set: (next: number) => {
+          timeVal = next;
+        },
+        configurable: true,
+      });
+      fireEvent.loadedMetadata(video);
+
+      // Pantalla completa conserva el sello Riviera Open (tanto expandido iOS como Fullscreen API del contenedor)
+      const fsBtn = screen.getByRole("button", { name: /^Pantalla completa$/i });
+      fireEvent.click(fsBtn);
+      expect(screen.getByText("by RIVIERA OPEN")).toBeInTheDocument();
+      expect(
+        screen.getAllByRole("button", { name: /^Salir de pantalla completa$/i })
+      ).toHaveLength(2);
+
+      // Clic/arrastre en zona bloqueada de la línea de tiempo se clampa en seco a 12:05:46
+      const slider = screen.getByRole("slider", {
+        name: /Línea de tiempo del partido/i,
+      });
+      jest.spyOn(slider, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+        width: 1000,
+        top: 0,
+        right: 1000,
+        bottom: 30,
+        height: 30,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(slider, { clientX: 800 });
+      expect(screen.getByText("12:05:46")).toBeInTheDocument();
+      expect(slider).toHaveClass("rcam-timeline--locked");
+      fireEvent.click(slider, { clientX: 800 });
+      expect(timeVal).toBeCloseTo(346, 2);
+      expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+
+      // Con 4s restantes (342 → +10s), avanza solo hasta maxCloudTime (346) y se deshabilita en el borde
+      timeVal = 342;
+      fireEvent.timeUpdate(video);
+      const plus10 = screen.getByRole("button", { name: /Adelantar 10 segundos/i });
+      expect(plus10).not.toBeDisabled();
+      fireEvent.click(plus10);
+      expect(timeVal).toBe(346);
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: /Adelantar 10 segundos/i })
+        ).toBeDisabled();
+      });
+
+      // Guardia onSeeking fuerza cualquier salto externo por encima de maxCloudTime de vuelta a 346
+      timeVal = 600;
+      fireEvent.seeking(video);
+      expect(timeVal).toBe(346);
+
+      // Polling reactivo en GRABACIÓN: al aparecer 12-15.mp4, +10s se re-habilita sin reiniciar playback
+      Object.defineProperty(video, "duration", { value: 900, configurable: true });
+      Object.defineProperty(video, "seekable", {
+        value: {
+          length: 1,
+          start: () => 0,
+          end: () => 900,
+        },
+        configurable: true,
+      });
+      fireEvent.durationChange(video);
+      mockLoadCoverageDetail.mockResolvedValue(slot12And15Coverage);
+      await act(async () => {
+        jest.advanceTimersByTime(15_100);
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: /Adelantar 10 segundos/i })
+        ).not.toBeDisabled();
+      });
+      expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+
+      const fsExitBtn = screen
+        .getAllByRole("button", { name: /^Salir de pantalla completa$/i })[0];
+      const stageEl = fsExitBtn.parentElement as HTMLDivElement;
+      fireEvent.click(fsExitBtn);
+      const stageFsSpy = jest.fn().mockResolvedValue(undefined);
+      Object.defineProperty(stageEl, "requestFullscreen", {
+        value: stageFsSpy,
+        configurable: true,
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Pantalla completa$/i }));
+      expect(stageFsSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

@@ -12,6 +12,8 @@ type Props = {
   onReceivingChange?: (receiving: boolean) => void;
   onSignalCut?: () => void;
   onFatal?: () => void;
+  onSeekableUpdate?: () => void;
+  onSeeking?: React.ReactEventHandler<HTMLVideoElement>;
 };
 
 type UiState = "connecting" | "needs_gesture" | "playing" | "error";
@@ -27,7 +29,7 @@ function canUseNativeHls(video: HTMLVideoElement): boolean {
  */
 export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   function RivieraCamLivePlayer(
-    { hlsUrl, onReceivingChange, onSignalCut, onFatal },
+    { hlsUrl, onReceivingChange, onSignalCut, onFatal, onSeekableUpdate, onSeeking },
     ref
   ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -213,6 +215,12 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         controls={false}
         playsInline
         preload="auto"
+        onLoadedMetadata={onSeekableUpdate}
+        onDurationChange={onSeekableUpdate}
+        onProgress={onSeekableUpdate}
+        onTimeUpdate={onSeekableUpdate}
+        onSeeked={onSeekableUpdate}
+        onSeeking={onSeeking}
       />
       {ui === "connecting" || ui === "error" || ui === "needs_gesture" ? (
         <div className="rcam-live-overlay" role="status">
