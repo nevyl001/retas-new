@@ -1,6 +1,7 @@
 /**
- * Señala al conector que hay demanda de clip: meta.fastPollUntil = now + window.
- * Una escritura por conector del club al crear el job (no por tick).
+ * Señal de fast-poll para el conector.
+ * Default: se DERIVA de los jobs ya leídos en op=jobs (sin escritura extra).
+ * Legacy: RIVIERACAM_CLIP_FAST_POLL_META=true vuelve a armar meta en conectores.
  */
 const FAST_POLL_WINDOW_MS = 120_000;
 
@@ -9,6 +10,13 @@ function isClipFastPollEnabled() {
     .trim()
     .toLowerCase();
   return raw !== "false" && raw !== "0";
+}
+
+function isLegacyMetaArmEnabled() {
+  const raw = String(process.env.RIVIERACAM_CLIP_FAST_POLL_META ?? "false")
+    .trim()
+    .toLowerCase();
+  return raw === "true" || raw === "1";
 }
 
 function readFastPollUntilIso(meta) {
@@ -21,12 +29,39 @@ function readFastPollUntilIso(meta) {
 }
 
 /**
- * Extiende fastPollUntil en todos los conectores del club.
- * No-op si el flag está off.
+ * A partir de filas de jobs ya cargadas (misma query de op=jobs):
+ * si hay cola, fastPollUntil = now + window (o created_at + window, el mayor).
+ */
+function fastPollFromJobs(jobs, { windowMs = FAST_POLL_WINDOW_MS } = {}) {
+  if (!isClipFastPollEnabled() || !Array.isArray(jobs) || jobs.length === 0) {
+    return { fastPollUntil: null, hasPendingJobs: false };
+  }
+  const pending = jobs.filter((j) =>
+    ["queued", "uploading", "claimed"].includes(String(j.status || ""))
+  );
+  if (!pending.length) {
+    return { fastPollUntil: null, hasPendingJobs: false };
+  }
+  let untilMs = Date.now() + windowMs;
+  for (const j of pending) {
+    const created = Date.parse(String(j.created_at || ""));
+    if (Number.isFinite(created)) {
+      untilMs = Math.max(untilMs, created + windowMs);
+    }
+  }
+  return {
+    fastPollUntil: new Date(untilMs).toISOString(),
+    hasPendingJobs: true,
+  };
+}
+
+/**
+ * Legacy: escribe meta.fastPollUntil en conectores (escrituras extra).
+ * Default off — el flag vive en la existencia del job + respuesta de op=jobs.
  */
 async function armFastPollUntil(admin, clubId, { windowMs = FAST_POLL_WINDOW_MS } = {}) {
-  if (!isClipFastPollEnabled() || !clubId) {
-    return { armed: false, reason: "disabled_or_no_club" };
+  if (!isClipFastPollEnabled() || !isLegacyMetaArmEnabled() || !clubId) {
+    return { armed: false, reason: "disabled_or_derive_only" };
   }
   const untilIso = new Date(Date.now() + windowMs).toISOString();
   const { data: rows, error } = await admin
@@ -41,7 +76,6 @@ async function armFastPollUntil(admin, clubId, { windowMs = FAST_POLL_WINDOW_MS 
     const prev =
       row.meta && typeof row.meta === "object" ? { ...row.meta } : {};
     const prevMs = Date.parse(String(prev.fastPollUntil || ""));
-    // No acortar una ventana ya más lejana.
     if (Number.isFinite(prevMs) && prevMs >= Date.parse(untilIso)) {
       continue;
     }
@@ -58,6 +92,8 @@ async function armFastPollUntil(admin, clubId, { windowMs = FAST_POLL_WINDOW_MS 
 module.exports = {
   FAST_POLL_WINDOW_MS,
   isClipFastPollEnabled,
+  isLegacyMetaArmEnabled,
   readFastPollUntilIso,
+  fastPollFromJobs,
   armFastPollUntil,
 };

@@ -19,7 +19,10 @@ const {
   validateCompleteWatermark,
 } = require("./_lib/clipPolicy");
 const { safeLogError } = require("./_lib/safeLog");
-const { readFastPollUntilIso } = require("./_lib/fastPoll");
+const {
+  readFastPollUntilIso,
+  fastPollFromJobs,
+} = require("./_lib/fastPoll");
 
 const CLIP_TTL_DAYS = 7;
 
@@ -371,10 +374,18 @@ async function handleJobs(admin, connector, req, res) {
       requiresWatermark: isWatermarkedOrigin(origin),
     });
   }
-  const fastPollUntil = readFastPollUntilIso(
+  // Misma lectura de jobs: sin query extra. Tiene prioridad sobre meta legacy.
+  const fromJobs = fastPollFromJobs(jobs || []);
+  const fromMeta = readFastPollUntilIso(
     connector.meta && typeof connector.meta === "object" ? connector.meta : null
   );
-  json(res, 200, { ok: true, jobs: out, fastPollUntil });
+  const fastPollUntil = fromJobs.fastPollUntil || fromMeta;
+  json(res, 200, {
+    ok: true,
+    jobs: out,
+    fastPollUntil,
+    hasPendingJobs: fromJobs.hasPendingJobs || out.length > 0,
+  });
 }
 
 async function handleRecoverStale(admin, connector, req, res) {

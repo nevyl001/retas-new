@@ -114,6 +114,7 @@ export type RemoteJob = {
 export type ListJobsResult = {
   jobs: RemoteJob[];
   fastPollUntil: string | null;
+  hasPendingJobs: boolean;
 };
 
 export async function listJobs(cfg: ConnectorConfig): Promise<ListJobsResult> {
@@ -123,7 +124,7 @@ export async function listJobs(cfg: ConnectorConfig): Promise<ListJobsResult> {
     `/api/rivieracam/connector?op=jobs&clubId=${encodeURIComponent(cfg.clubId)}`
   );
   if (status !== 200 || json.ok !== true) {
-    return { jobs: [], fastPollUntil: null };
+    return { jobs: [], fastPollUntil: null, hasPendingJobs: false };
   }
   const jobs = Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
   const fastPollUntil = json.fastPollUntil
@@ -142,6 +143,7 @@ export async function listJobs(cfg: ConnectorConfig): Promise<ListJobsResult> {
       };
     }),
     fastPollUntil,
+    hasPendingJobs: json.hasPendingJobs === true || jobs.length > 0,
   };
 }
 
