@@ -8,10 +8,14 @@ const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
 const { utcToDeviceLocal, parseSourceRef } = require("./_lib/connectorAuth");
 const {
-  buildClipDedupeKey,
   hasCurrentPipelineVersion,
   SIGNED_URL_TTL_SEC,
 } = require("./_lib/clipPolicy");
+const {
+  enqueueScrubJob,
+  isPermanentClipJobError,
+  permanentFailureMessage,
+} = require("./_lib/scrubJob");
 const {
   isWithinAuthorizedHours,
   isAuthorizedSlotStartMin,
@@ -97,91 +101,6 @@ async function findCurrentScrubJob(admin, assignmentId, atIso) {
     return { kind: "preparing", job };
   }
   return null;
-}
-
-async function enqueueScrubJob(admin, row, startAt, endAt) {
-  const dedupeKey = buildClipDedupeKey(
-    row.assignmentId,
-    startAt,
-    endAt,
-    "scrub_play"
-  );
-  const { data: existing } = await admin
-    .from("rivieracam_clip_jobs")
-    .select("id, status, start_at, end_at")
-    .eq("dedupe_key", dedupeKey)
-    .maybeSingle();
-  if (
-    existing &&
-    ["ready", "queued", "claimed", "uploading"].includes(existing.status)
-  ) {
-    return existing;
-  }
-
-  // Cancelar solo scrubs queued que NO se solapan con la nueva ventana.
-  // Así el prefetch del mismo slot (o del siguiente) no se mata al pulsar Ver.
-  try {
-    const { data: queued } = await admin
-      .from("rivieracam_clip_jobs")
-      .select("id, dedupe_key, start_at, end_at")
-      .eq("assignment_id", row.assignmentId)
-      .eq("origin", "scrub_play")
-      .eq("status", "queued")
-      .neq("dedupe_key", dedupeKey)
-      .limit(20);
-    const startMs = Date.parse(startAt);
-    const endMs = Date.parse(endAt);
-    const toExpire = (queued || [])
-      .filter((j) => {
-        const js = Date.parse(j.start_at);
-        const je = Date.parse(j.end_at);
-        if (!Number.isFinite(js) || !Number.isFinite(je)) return true;
-        const overlaps = js < endMs && je > startMs;
-        return !overlaps;
-      })
-      .map((j) => j.id);
-    if (toExpire.length) {
-      await admin
-        .from("rivieracam_clip_jobs")
-        .update({
-          status: "expired",
-          error_code: "superseded_scrub",
-          error_message: "Reemplazado por otra búsqueda más reciente",
-          updated_at: new Date().toISOString(),
-        })
-        .in("id", toExpire);
-    }
-  } catch (err) {
-    safeLogError("playback_supersede", err);
-  }
-
-  const { data, error } = await admin
-    .from("rivieracam_clip_jobs")
-    .upsert(
-      {
-        dedupe_key: dedupeKey,
-        assignment_id: row.assignmentId,
-        club_id: row.clubId,
-        court_id: row.courtId,
-        camera_id: row.cameraId,
-        start_at: startAt,
-        end_at: endAt,
-        status: "queued",
-        origin: "scrub_play",
-        connector_id: null,
-        claimed_at: null,
-        ready_at: null,
-        expires_at: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-        error_code: null,
-        error_message: null,
-      },
-      { onConflict: "dedupe_key" }
-    )
-    .select("id, status, start_at, end_at")
-    .maybeSingle();
-  if (error) throw error;
-  return data;
 }
 
 async function resolveAssignmentMeta(admin, assignmentId) {
@@ -672,6 +591,23 @@ module.exports = async function handler(req, res) {
     const { startAt, endAt } = windowAround(atIso);
     try {
       const job = await enqueueScrubJob(admin, meta, startAt, endAt);
+      if (job?.status === "failed") {
+        const code = String(job.error_code || "failed");
+        json(res, 422, {
+          ok: false,
+          error: code,
+          status: "failed",
+          permanent: isPermanentClipJobError(code),
+          jobId: job.id,
+          message:
+            job.error_message ||
+            permanentFailureMessage(code),
+          windowStartAt: startAt,
+          windowEndAt: endAt,
+          windowSec: CLIP_WINDOW_SEC,
+        });
+        return;
+      }
       json(res, 202, {
         ok: false,
         error: "searching",

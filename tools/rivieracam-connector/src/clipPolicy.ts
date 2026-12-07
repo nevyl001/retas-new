@@ -6,6 +6,8 @@ import path from "path";
  */
 export const MIN_CLIP_SEC = 2;
 export const MAX_CLIP_SEC = 300;
+/** scrub_play: ventana de slot 15 min (seek local en el MP4). */
+export const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 export const PIPELINE_VERSION = "pv2";
 export const WATERMARK_VERSION = "wm1";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
@@ -98,6 +100,12 @@ export function assertWatermarkLogoAvailable(logoPath?: string): {
   }
 }
 
+export function maxDurationSecForOrigin(origin?: string | null): number {
+  return String(origin || "").trim() === "scrub_play"
+    ? MAX_SCRUB_WINDOW_SEC
+    : MAX_CLIP_SEC;
+}
+
 export function validateConnectorDuration(
   startMs: number,
   endMs: number,
@@ -118,7 +126,8 @@ export function validateConnectorDuration(
       errorMessage: `La jugada debe durar al menos ${MIN_CLIP_SEC} s`,
     };
   }
-  const ceiling = Math.max(MIN_CLIP_SEC, Math.min(MAX_CLIP_SEC, maxSec));
+  const hardCap = Math.max(MAX_CLIP_SEC, MAX_SCRUB_WINDOW_SEC);
+  const ceiling = Math.max(MIN_CLIP_SEC, Math.min(hardCap, maxSec));
   if (durSec > ceiling + 0.5) {
     return {
       ok: false,

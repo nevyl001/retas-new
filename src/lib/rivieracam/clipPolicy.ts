@@ -4,11 +4,30 @@
  */
 export const MIN_CLIP_SEC = 2;
 export const MAX_CLIP_SEC = 300;
+/** scrub_play: slot 15 min (alineado con API/conector). */
+export const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 export const PIPELINE_VERSION = "pv2";
 export const WATERMARK_VERSION = "wm1";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 export const STALE_CLAIM_MINUTES = 10;
 export const CLIP_RETENTION_DAYS = 2;
+
+const PERMANENT_CLIP_ERROR_CODES = new Set([
+  "clip_too_long",
+  "clip_too_short",
+  "invalid_range",
+  "no_recordings_in_window",
+  "segment_missing",
+  "no_segment",
+  "outside_authorized_hours",
+  "date_in_future",
+  "channel_not_allowed",
+]);
+
+export function isPermanentClipJobError(code?: string | null): boolean {
+  const c = String(code || "").trim();
+  return Boolean(c) && PERMANENT_CLIP_ERROR_CODES.has(c);
+}
 
 export const HISTORICAL_PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 export type HistoricalPlaybackRate = (typeof HISTORICAL_PLAYBACK_RATES)[number];
@@ -76,6 +95,51 @@ export function validateUiClipMarks(
     };
   }
   return { ok: true, durationSec: durSec };
+}
+
+/**
+ * Recorta end al máximo permitido (conserva start).
+ * Usar antes de encolar exportación / scrub cuando el rango excede el tope.
+ */
+export function clampUiClipRange(
+  startUtcMs: number,
+  endUtcMs: number,
+  maxClipSec: number = MAX_CLIP_SEC
+): {
+  startMs: number;
+  endMs: number;
+  durationSec: number;
+  clamped: boolean;
+  message?: string;
+} {
+  const ceiling = clampUiMaxClipSec(maxClipSec);
+  const maxMs = ceiling * 1000;
+  if (!Number.isFinite(startUtcMs) || !Number.isFinite(endUtcMs) || endUtcMs <= startUtcMs) {
+    return {
+      startMs: startUtcMs,
+      endMs: endUtcMs,
+      durationSec: 0,
+      clamped: false,
+      message: "Rango de inicio/fin inválido",
+    };
+  }
+  const durMs = endUtcMs - startUtcMs;
+  if (durMs <= maxMs) {
+    return {
+      startMs: startUtcMs,
+      endMs: endUtcMs,
+      durationSec: durMs / 1000,
+      clamped: false,
+    };
+  }
+  const endMs = startUtcMs + maxMs;
+  return {
+    startMs: startUtcMs,
+    endMs,
+    durationSec: ceiling,
+    clamped: true,
+    message: `Recortamos a ${ceiling} s (máximo permitido)`,
+  };
 }
 
 export function formatClipStageMessage(jobStatus?: string | null): string {

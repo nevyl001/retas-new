@@ -7,6 +7,8 @@ const { validateCoverageDate, LOOKBACK_DAYS } = require("./civilDate");
 
 const MIN_CLIP_SEC = 2;
 const MAX_CLIP_SEC = 300;
+/** Ventana scrub_play alineada a slots de 15 min (seek libre en el MP4). */
+const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 const PIPELINE_VERSION = "pv2";
 const WATERMARK_VERSION = "wm1";
 const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
@@ -341,6 +343,7 @@ function validateCompleteWatermark(job, body) {
 module.exports = {
   MIN_CLIP_SEC,
   MAX_CLIP_SEC,
+  MAX_SCRUB_WINDOW_SEC,
   PIPELINE_VERSION,
   WATERMARK_VERSION,
   MAX_INFLIGHT_CLIPS_PER_PLAYER,

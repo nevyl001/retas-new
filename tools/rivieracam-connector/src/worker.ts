@@ -27,11 +27,13 @@ import { pruneBlockCache } from "./blockCache";
 import {
   assertWatermarkLogoAvailable,
   isWatermarkedOrigin,
+  maxDurationSecForOrigin,
   PIPELINE_VERSION,
   STALE_CLAIM_MINUTES,
   validateConnectorDuration,
   WATERMARK_VERSION,
 } from "./clipPolicy";
+import { noteJobProcessing } from "./jobLoopGuard";
 import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
 import {
@@ -442,6 +444,22 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     if (job.recorderAlias && job.recorderAlias !== cfg.recorderAlias) {
       continue;
     }
+
+    const loopGuard = noteJobProcessing(job.id);
+    if (loopGuard.blocked) {
+      if (loopGuard.shouldLog) {
+        logJobMetric({
+          event: "job_loop_guard",
+          jobId: job.id,
+          origin: String(job.origin || "dvr"),
+          status: "ignored",
+          count: loopGuard.count,
+          message: "mismo jobId procesado demasiado seguido; se ignora",
+        });
+      }
+      continue;
+    }
+
     const claimed = await claimJob(cfg, job.id);
     if (!claimed) continue;
 
@@ -468,7 +486,11 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     try {
       const startMs = Date.parse(job.startAt);
       const endMs = Date.parse(job.endAt);
-      const durCheck = validateConnectorDuration(startMs, endMs);
+      const durCheck = validateConnectorDuration(
+        startMs,
+        endMs,
+        maxDurationSecForOrigin(origin)
+      );
       if (!durCheck.ok) {
         await failJob(cfg, job.id, durCheck.errorCode, durCheck.errorMessage);
         logJobMetric({

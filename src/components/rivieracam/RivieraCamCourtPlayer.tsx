@@ -13,8 +13,10 @@ import {
   CLIP_POLL_TIMEOUT_MS,
   HISTORICAL_PLAYBACK_RATES,
   MAX_CLIP_SEC,
+  clampUiClipRange,
   clampUiMaxClipSec,
   formatClipStageMessage,
+  isPermanentClipJobError,
   nextClipPollIntervalMs,
   validateUiClipMarks,
   type HistoricalPlaybackRate,
@@ -1029,12 +1031,19 @@ export function RivieraCamCourtPlayer({
       if (st.status === "failed" || st.status === "expired") {
         pendingShareOnReadyRef.current = false;
         setClipPhase("error");
-        setClipStageMsg(st.message || "No se pudo exportar la jugada");
+        const permanent = isPermanentClipJobError(st.errorCode);
+        setClipStageMsg(
+          st.message ||
+            (permanent
+              ? "Ese tramo no se puede exportar. Recorta a máximo 5 min e inténtalo de nuevo."
+              : "No se pudo exportar la jugada")
+        );
         setSessionClips((prev) =>
           prev.map((c) =>
             c.id === primaryJobId ? { ...c, status: "error" } : c
           )
         );
+        // Permanent failed: no más poll (return sin scheduleNext).
         return;
       }
       if (st.status === "error") {
@@ -1371,6 +1380,15 @@ export function RivieraCamCourtPlayer({
         }
         if (result.status === "ready" && result.playbackUrl) {
           applyReady(result);
+          return;
+        }
+        if (result.status === "failed") {
+          setPrepMessage(
+            result.message ||
+              "No se pudo preparar el tramo. Prueba otro horario o recarga."
+          );
+          setPrepProgress(0);
+          setPrepCanRetry(!result.permanent);
           return;
         }
         // Nube falló: si se permite NVR, un solo camino de extracción (sin “Casi listo” eterno sobre MP4 existente).
@@ -2442,25 +2460,44 @@ export function RivieraCamCourtPlayer({
       setClipValidationMsg("Marca el fin de la jugada o elige Últimos 25s");
       return;
     }
-    const check = validateUiClipMarks(resolved.startMs, resolved.endMs, maxClipSec);
+    const clamped = clampUiClipRange(
+      resolved.startMs,
+      resolved.endMs,
+      maxClipSec
+    );
+    if (clamped.durationSec < 2) {
+      setClipValidationMsg(clamped.message || "Rango inválido");
+      return;
+    }
+    if (clamped.clamped) {
+      setMarkEndUtcMs(clamped.endMs);
+      setClipValidationMsg(
+        clamped.message ||
+          `Recortamos a ${maxClipSec} s (máximo permitido)`
+      );
+    } else {
+      setClipValidationMsg(null);
+    }
+    const exportStart = clamped.startMs;
+    const exportEnd = clamped.endMs;
+    const check = validateUiClipMarks(exportStart, exportEnd, maxClipSec);
     if (!check.ok) {
       setClipValidationMsg(check.message);
       return;
     }
-    setClipValidationMsg(null);
     setClipPhase("preparing");
     setClipStageMsg("Preparando…");
     clipFileNameRef.current = null;
     setClipFileName(null);
     setClipJobId(null);
     const origin = mode === "live" ? "live_mark" : "history_mark";
-    const rangeLabel = `${formatClockHms(resolved.startMs, timeZone)} → ${formatClockHms(
-      resolved.endMs,
+    const rangeLabel = `${formatClockHms(exportStart, timeZone)} → ${formatClockHms(
+      exportEnd,
       timeZone
     )}`;
     const durationSec = Math.max(
       1,
-      Math.round((resolved.endMs - resolved.startMs) / 1000)
+      Math.round((exportEnd - exportStart) / 1000)
     );
     const upsertSessionClip = (entry: SessionClipEntry) => {
       setSessionClips((prev) => {
@@ -2471,10 +2508,18 @@ export function RivieraCamCourtPlayer({
 
     const res = await createPlayerClip({
       assignmentId,
-      startAt: new Date(resolved.startMs).toISOString(),
-      endAt: new Date(resolved.endMs).toISOString(),
+      startAt: new Date(exportStart).toISOString(),
+      endAt: new Date(exportEnd).toISOString(),
       origin,
     });
+    if (res.status === "failed" && isPermanentClipJobError(res.errorCode)) {
+      setClipPhase("error");
+      setClipStageMsg(
+        res.message ||
+          "Ese tramo no se puede exportar. Recorta el rango e inténtalo de nuevo."
+      );
+      return;
+    }
     if (res.fileName) {
       clipFileNameRef.current = res.fileName;
       setClipFileName(res.fileName);

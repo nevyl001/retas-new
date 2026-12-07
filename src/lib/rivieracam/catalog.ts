@@ -310,8 +310,16 @@ export type PlaybackRequestResult =
       cloudStartMin?: number | null;
     }
   | {
-      status: "searching" | "preparing" | "connector_offline" | "gap" | "error";
+      status:
+        | "searching"
+        | "preparing"
+        | "connector_offline"
+        | "gap"
+        | "error"
+        | "failed";
       message: string;
+      errorCode?: string;
+      permanent?: boolean;
       windowStartAt?: string | null;
       windowEndAt?: string | null;
       windowSec?: number;
@@ -364,6 +372,7 @@ export async function requestPlaybackAt(
       status?: string;
       message?: string;
       error?: string;
+      permanent?: boolean;
       source?: string;
       r2Key?: string;
       cloudDate?: string;
@@ -386,6 +395,24 @@ export async function requestPlaybackAt(
       };
     }
     const st = String(data.status || data.error || "");
+    if (
+      st === "failed" ||
+      data.error === "clip_too_long" ||
+      data.error === "invalid_range" ||
+      res.status === 422
+    ) {
+      return {
+        status: "failed",
+        errorCode: data.error || st,
+        permanent: data.permanent === true,
+        message:
+          data.message ||
+          "No se pudo preparar el tramo. Acorta el rango e inténtalo de nuevo.",
+        windowStartAt: data.windowStartAt || null,
+        windowEndAt: data.windowEndAt || null,
+        windowSec: data.windowSec,
+      };
+    }
     if (st === "searching" || (res.status === 202 && data.error === "searching")) {
       return {
         status: "searching",

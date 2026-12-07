@@ -17,6 +17,8 @@ import type {
 import {
   MAX_CLIP_SEC,
   MIN_CLIP_SEC,
+  clampUiClipRange,
+  isPermanentClipJobError,
   validateUiClipMarks,
 } from "../../lib/rivieracam/clipPolicy";
 import * as coverageUtils from "../../lib/rivieracam/coverageUtils";
@@ -108,6 +110,16 @@ describe("clipPolicy UI helpers", () => {
     expect(validateUiClipMarks(t0, t0 + (MAX_CLIP_SEC + 1) * 1000).ok).toBe(
       false
     );
+  });
+
+  it("clampUiClipRange recorta al máximo y marca permanentes", () => {
+    const t0 = Date.parse("2026-12-03T15:45:00.000Z");
+    const over = clampUiClipRange(t0, t0 + (MAX_CLIP_SEC + 30) * 1000, MAX_CLIP_SEC);
+    expect(over.clamped).toBe(true);
+    expect(over.durationSec).toBe(MAX_CLIP_SEC);
+    expect(over.message).toMatch(/Recortamos/);
+    expect(isPermanentClipJobError("clip_too_long")).toBe(true);
+    expect(isPermanentClipJobError("nvr_unreachable")).toBe(false);
   });
 });
 
