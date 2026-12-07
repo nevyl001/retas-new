@@ -9,9 +9,9 @@ import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../publicTournament/publicPo
 import { TE_PUBLIC_POLL_INTERVAL_MS } from "../torneoExpress/publicPoll";
 
 describe("public poll intervals (egress phase 1)", () => {
-  it("PublicAmericanoView ya no usa 4 s", () => {
-    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBe(15_000);
-    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBeGreaterThan(4_000);
+  it("PublicAmericanoView usa respaldo lento 45 s", () => {
+    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBe(45_000);
+    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBeGreaterThanOrEqual(30_000);
   });
 
   it("PublicAmericanoResultsBoard ya no usa 8 s", () => {

@@ -287,15 +287,24 @@ export const PublicAmericanoView: React.FC<PublicAmericanoViewProps> = ({
     }
   }, [tournamentId]);
 
+  // Evita doble fetch si Realtime y el poll lento coinciden en el mismo instante.
+  const lastLoadAtRef = useRef(0);
+  const loadLiveDeduped = useCallback(() => {
+    const now = Date.now();
+    if (now - lastLoadAtRef.current < 2_000) return;
+    lastLoadAtRef.current = now;
+    void loadLive();
+  }, [loadLive]);
+
+  // Realtime es primario; el poll a 45s (visible) es solo respaldo lento.
   useVisiblePolling({
-    callback: loadLive,
+    callback: loadLiveDeduped,
     intervalMs: AMERICANO_PUBLIC_POLL_INTERVAL_MS,
   });
 
-  // Realtime como actualización principal; el polling de arriba queda como respaldo.
   useAmericanoLiveRealtime({
     tournamentId,
-    onUpdate: loadLive,
+    onUpdate: loadLiveDeduped,
     enabled: true,
   });
 

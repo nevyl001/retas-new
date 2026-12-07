@@ -60,7 +60,10 @@ export function useLivePlayerProfiles(
     };
 
     load();
-    const timer = window.setInterval(load, FICHA_LIVE_REFRESH_MS);
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      load();
+    }, FICHA_LIVE_REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") load();
     };

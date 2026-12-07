@@ -1,7 +1,7 @@
 import type { AmericanoPlayer, AmericanoRound } from "../db/types";
 
 /** Mientras la reta está abierta, la ficha se vuelve a leer a este ritmo. */
-export const FICHA_LIVE_REFRESH_MS = 4_000;
+export const FICHA_LIVE_REFRESH_MS = 30_000;
 
 export function livePlayerLabel(
   namesById: Record<string, string | null | undefined> | undefined,
