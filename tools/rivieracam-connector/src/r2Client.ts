@@ -9,6 +9,7 @@ import {
   DeleteObjectCommand,
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Readable } from "stream";
 
 export type R2Config = {
@@ -179,6 +180,28 @@ async function streamToFile(body: Readable, filePath: string): Promise<number> {
   return st.size;
 }
 
+/** URL firmada GET (HTTP Range / -ss antes de -i en ffmpeg). */
+export async function presignR2GetUrl(
+  objectKey: string,
+  expiresSec = 300
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, error: "r2_not_configured" };
+  try {
+    const url = await getSignedUrl(
+      ctx.client,
+      new GetObjectCommand({ Bucket: ctx.cfg.bucket, Key: objectKey }),
+      { expiresIn: Math.max(60, Math.min(3600, expiresSec)) }
+    );
+    return { ok: true, url };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
 /** Descarga un objeto R2 a disco (reusa el cliente S3 en proceso). */
 export async function downloadFileFromR2(
   objectKey: string,
@@ -215,6 +238,7 @@ export async function uploadFileToR2(
         Key: objectKey,
         Body: body,
         ContentType: "video/mp4",
+        CacheControl: "public, max-age=86400, immutable",
       })
     );
     // Confirmar visibilidad con Head (evita falsos positivos).

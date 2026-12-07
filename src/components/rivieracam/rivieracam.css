@@ -20,9 +20,12 @@
   --rcam-text: #f3f6fa;
   --rcam-muted: #8e9bae;
   /* Acentos Broadcast verde neón sobre fondo oscuro Riviera Cam. */
-  --rcam-accent: #4ade80;
-  --rcam-lime: #7cff4e;
-  --rcam-accent-ink: #061309;
+  /* Identidad Riviera Open en superficie oscura: crema editorial (no verde neón). */
+  --rcam-accent: var(--ro-cream, #f1ebe6);
+  --rcam-lime: #ffffff;
+  --rcam-accent-ink: var(--ro-chrome-bg, #12161b);
+  --rcam-accent-soft: color-mix(in srgb, var(--rcam-accent) 22%, transparent);
+  --rcam-ok: var(--ro-success, #2f7d53);
   --rcam-px: 0.875rem;
   --rcam-content: min(1440px, 100%);
   --rcam-gutter: max(
@@ -348,9 +351,9 @@
   align-items: center;
   padding: 0.16rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  background: rgba(74, 222, 128, 0.12);
-  color: #7cff4e;
+  border: 1px solid color-mix(in srgb, var(--rcam-accent) 40%, transparent);
+  background: var(--rcam-accent-soft);
+  color: var(--rcam-lime);
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -805,7 +808,7 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-court-card__status--ready .rcam-court-card__dot {
-  background: #34d399;
+  background: var(--rcam-ok);
   box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
 }
 
@@ -1281,7 +1284,7 @@ body.rcam-fs-open .rcam-top,
   border-radius: 999px;
   border: 1px solid rgba(233, 228, 220, 0.35);
   background: rgba(233, 228, 220, 0.12);
-  color: #34d399;
+  color: var(--rcam-ok);
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -1395,7 +1398,7 @@ body.rcam-fs-open .rcam-top,
   font-size: 0.54rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #7cff4e;
+  color: var(--rcam-lime);
 }
 
 /* —— Barra HUD compacta de 2 filas bajo el video —— */
@@ -1454,9 +1457,9 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-hud__badge--rec {
-  background: rgba(74, 222, 128, 0.14);
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  color: #4ade80;
+  background: var(--rcam-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--rcam-accent) 40%, transparent);
+  color: var(--rcam-accent);
 }
 
 .rcam-hud__badge--live {
@@ -1587,7 +1590,7 @@ body.rcam-fs-open .rcam-top,
   border-radius: 16px;
   border: 1px solid var(--rcam-border);
   background:
-    radial-gradient(110% 75% at 0% 0%, rgba(74, 222, 128, 0.09), transparent 55%),
+    radial-gradient(110% 75% at 0% 0%, var(--rcam-accent-soft), transparent 55%),
     var(--rcam-surface);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
   min-width: 0;
@@ -1682,7 +1685,7 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-daypart-btn.is-active {
   border-color: rgba(124, 255, 78, 0.58);
-  background: rgba(74, 222, 128, 0.14);
+  background: var(--rcam-accent-soft);
   color: #fff;
 }
 
@@ -1693,7 +1696,7 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-daypart-btn.is-active .rcam-daypart-btn__range {
-  color: #7cff4e;
+  color: var(--rcam-lime);
 }
 
 .rcam-wheel-readout {
@@ -1760,7 +1763,7 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-wheel-state.is-cloud {
-  color: #7cff4e;
+  color: var(--rcam-lime);
 }
 
 .rcam-wheel-rows {
@@ -1819,14 +1822,14 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-wheel-pill.has-cloud:not(.is-active) {
-  border-color: rgba(74, 222, 128, 0.35);
+  border-color: color-mix(in srgb, var(--rcam-accent) 40%, transparent);
   color: #f0fdf4;
 }
 
 .rcam-wheel-pill.is-active {
   border-color: rgba(124, 255, 78, 0.7);
   background: rgba(124, 255, 78, 0.12);
-  color: #7cff4e;
+  color: var(--rcam-lime);
   box-shadow: 0 0 0 1px rgba(124, 255, 78, 0.2);
 }
 
@@ -1834,7 +1837,7 @@ body.rcam-fs-open .rcam-top,
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #7cff4e;
+  background: var(--rcam-lime);
   box-shadow: 0 0 8px rgba(124, 255, 78, 0.75);
   flex-shrink: 0;
 }
@@ -1872,8 +1875,8 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-duration-btn.is-active {
   border-color: rgba(124, 255, 78, 0.6);
-  background: rgba(74, 222, 128, 0.16);
-  color: #7cff4e;
+  background: var(--rcam-accent-soft);
+  color: var(--rcam-lime);
 }
 
 .rcam-match-summary {
@@ -1895,7 +1898,7 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-match-summary__dot.is-cloud {
-  background: #7cff4e;
+  background: var(--rcam-lime);
   box-shadow: 0 0 10px rgba(124, 255, 78, 0.75);
 }
 
@@ -1963,7 +1966,7 @@ body.rcam-fs-open .rcam-top,
   border-radius: 18px;
   border: 1px solid var(--rcam-border);
   background:
-    radial-gradient(85% 75% at 50% 35%, rgba(74, 222, 128, 0.1), transparent 68%),
+    radial-gradient(85% 75% at 50% 35%, var(--rcam-accent-soft), transparent 68%),
     linear-gradient(180deg, #0b1117 0%, #070b0e 100%);
   overflow: hidden;
   display: flex;
@@ -2039,13 +2042,13 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-studio-preview__pill.is-cloud {
   border-color: rgba(124, 255, 78, 0.45);
-  background: rgba(74, 222, 128, 0.14);
-  color: #7cff4e;
+  background: var(--rcam-accent-soft);
+  color: var(--rcam-lime);
 }
 
 .rcam-studio-preview__pill.is-recorded {
-  border-color: rgba(74, 222, 128, 0.35);
-  color: #4ade80;
+  border-color: color-mix(in srgb, var(--rcam-accent) 40%, transparent);
+  color: var(--rcam-accent);
 }
 
 .rcam-studio-preview__clock {
@@ -2146,7 +2149,7 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-mobile-bar__state.is-cloud,
 .rcam-mobile-bar__state.is-recorded {
-  color: #4ade80;
+  color: var(--rcam-accent);
 }
 
 .rcam-mobile-bar__cta {
@@ -2154,7 +2157,7 @@ body.rcam-fs-open .rcam-top,
   min-height: 44px;
   padding: 0.55rem 1rem;
   border-radius: 12px;
-  background: #7cff4e;
+  background: var(--rcam-lime);
   color: #061109;
   font-size: 0.88rem;
   font-weight: 800;
@@ -2285,7 +2288,7 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-session-clips__sub {
   font-size: 0.72rem;
-  color: #4ade80;
+  color: var(--rcam-accent);
 }
 
 .rcam-session-clips__btn {
@@ -2296,8 +2299,8 @@ body.rcam-fs-open .rcam-top,
   padding: 0 0.65rem;
   border-radius: 9px;
   border: 1px solid rgba(124, 255, 78, 0.4);
-  background: rgba(74, 222, 128, 0.14);
-  color: #7cff4e;
+  background: var(--rcam-accent-soft);
+  color: var(--rcam-lime);
   font: inherit;
   font-size: 0.76rem;
   font-weight: 800;
@@ -2322,7 +2325,7 @@ body.rcam-fs-open .rcam-top,
 .rcam-timeblock__tag {
   font-size: 0.74rem;
   font-weight: 700;
-  color: #4ade80;
+  color: var(--rcam-accent);
 }
 
 /* —— Módulo de Turnos Rápidos & Scrubber de Precisión —— */
@@ -2383,7 +2386,7 @@ body.rcam-fs-open .rcam-top,
 .rcam-turn-pill.is-active {
   background: rgba(233, 228, 220, 0.18);
   border-color: var(--rcam-accent);
-  color: #34d399;
+  color: var(--rcam-ok);
 }
 
 .rcam-timeblock__head {
@@ -2747,7 +2750,7 @@ body.rcam-fs-open .rcam-top,
 .rcam-mark-pill.is-marked {
   border-color: var(--rcam-accent);
   background: rgba(233, 228, 220, 0.14);
-  color: #34d399;
+  color: var(--rcam-ok);
 }
 
 /* Barra visual de rango seleccionado */
@@ -2810,9 +2813,9 @@ body.rcam-fs-open .rcam-top,
   flex-shrink: 0;
   padding: 0.16rem 0.52rem;
   border-radius: 999px;
-  background: rgba(74, 222, 128, 0.14);
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  color: #4ade80;
+  background: var(--rcam-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--rcam-accent) 40%, transparent);
+  color: var(--rcam-accent);
   font-size: 0.74rem;
   font-weight: 800;
 }
@@ -2825,11 +2828,33 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-cta__msg--warn {
-  color: #fbbf24;
+  color: var(--ro-warning, #b5883f);
 }
 
 .rcam-cta__msg--ok {
-  color: #34d399;
+  color: var(--rcam-ok);
+}
+
+.rcam-clip-progress {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rcam-surface-2);
+  overflow: hidden;
+}
+
+.rcam-clip-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rcam-accent), var(--rcam-lime));
+  transition: width 0.35s ease;
+}
+
+.rcam-clip-live-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
 }
 
 .rcam-clip-panel__actions {

@@ -15,7 +15,9 @@ import {
   MAX_CLIP_SEC,
   clampUiClipRange,
   clampUiMaxClipSec,
-  formatClipStageMessage,
+  clipProgressPercent,
+  formatClipElapsedLabel,
+  formatClipProgressMessage,
   isPermanentClipJobError,
   nextClipPollIntervalMs,
   validateUiClipMarks,
@@ -77,6 +79,9 @@ type SessionClipEntry = {
   durationSec: number;
   fileName: string | null;
   status: "preparing" | "ready" | "downloaded" | "error";
+  startedAtMs?: number;
+  readyInSec?: number;
+  jobStatus?: string | null;
 };
 
 type Props = {
@@ -280,6 +285,10 @@ export function RivieraCamCourtPlayer({
     "idle" | "preparing" | "ready" | "error"
   >("idle");
   const [clipStageMsg, setClipStageMsg] = useState<string | null>(null);
+  const [clipJobStatus, setClipJobStatus] = useState<string | null>(null);
+  const [clipStartedAtMs, setClipStartedAtMs] = useState<number | null>(null);
+  const [clipElapsedSec, setClipElapsedSec] = useState(0);
+  const [clipReadyInSec, setClipReadyInSec] = useState<number | null>(null);
   const [clipFileName, setClipFileName] = useState<string | null>(null);
   const [clipDownloading, setClipDownloading] = useState(false);
   const [clipSharing, setClipSharing] = useState(false);
@@ -941,6 +950,29 @@ export function RivieraCamCourtPlayer({
 
   executeShareForJobRef.current = executeShareForJob;
 
+  // Cronómetro en vivo 1 Hz mientras prepara (feedback constante, sin Supabase).
+  useEffect(() => {
+    if (clipPhase !== "preparing" || clipStartedAtMs == null) {
+      return;
+    }
+    const tick = () => {
+      setClipElapsedSec(
+        Math.max(0, Math.floor((Date.now() - clipStartedAtMs) / 1000))
+      );
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [clipPhase, clipStartedAtMs]);
+
+  // Mensaje + barra progresivos según elapsed y etapa real del job.
+  useEffect(() => {
+    if (clipPhase !== "preparing") return;
+    setClipStageMsg(
+      formatClipProgressMessage(clipElapsedSec, clipJobStatus)
+    );
+  }, [clipPhase, clipElapsedSec, clipJobStatus]);
+
   // Clip job poll estable: un solo timer por sesión (job activo + otros preparing).
   useEffect(() => {
     if (!clipJobId || clipPhase !== "preparing") return;
@@ -961,6 +993,10 @@ export function RivieraCamCourtPlayer({
     };
 
     const applyReady = (jobId: string, name: string | null | undefined) => {
+      const tookSec = Math.max(
+        1,
+        Math.round((Date.now() - startedAt) / 1000)
+      );
       setSessionClips((prev) =>
         prev.map((c) =>
           c.id === jobId
@@ -968,6 +1004,8 @@ export function RivieraCamCourtPlayer({
                 ...c,
                 status: c.status === "downloaded" ? "downloaded" : "ready",
                 fileName: name || c.fileName,
+                readyInSec: tookSec,
+                jobStatus: "ready",
               }
             : c
         )
@@ -978,7 +1016,8 @@ export function RivieraCamCourtPlayer({
         setClipFileName(name);
       }
       setClipPhase("ready");
-      setClipStageMsg("Listo");
+      setClipReadyInSec(tookSec);
+      setClipStageMsg(`Listo en ${tookSec}s`);
       if (pendingShareOnReadyRef.current) {
         pendingShareOnReadyRef.current = false;
         void executeShareForJobRef.current?.(jobId);
@@ -1063,7 +1102,14 @@ export function RivieraCamCourtPlayer({
         return;
       }
       transientErrors = 0;
-      setClipStageMsg(formatClipStageMessage(st.jobStatus));
+      if (st.jobStatus) setClipJobStatus(st.jobStatus);
+      setSessionClips((prev) =>
+        prev.map((c) =>
+          c.id === primaryJobId
+            ? { ...c, jobStatus: st.jobStatus || c.jobStatus }
+            : c
+        )
+      );
       scheduleNext();
     };
 
@@ -2486,8 +2532,13 @@ export function RivieraCamCourtPlayer({
       setClipValidationMsg(check.message);
       return;
     }
+    const exportStartedAt = Date.now();
     setClipPhase("preparing");
-    setClipStageMsg("Preparando…");
+    setClipStartedAtMs(exportStartedAt);
+    setClipElapsedSec(0);
+    setClipReadyInSec(null);
+    setClipJobStatus("queued");
+    setClipStageMsg(formatClipProgressMessage(0, "queued"));
     clipFileNameRef.current = null;
     setClipFileName(null);
     setClipJobId(null);
@@ -2526,15 +2577,22 @@ export function RivieraCamCourtPlayer({
       setClipFileName(res.fileName);
     }
     if (res.status === "ready" && res.jobId) {
+      const took = Math.max(
+        1,
+        Math.round((Date.now() - exportStartedAt) / 1000)
+      );
       setClipJobId(res.jobId);
       setClipPhase("ready");
-      setClipStageMsg("Listo para descargar");
+      setClipReadyInSec(took);
+      setClipStageMsg(`Listo en ${took}s`);
       upsertSessionClip({
         id: res.jobId,
         rangeLabel,
         durationSec,
         fileName: res.fileName || null,
         status: "ready",
+        readyInSec: took,
+        startedAtMs: exportStartedAt,
       });
       if (pendingShareOnReadyRef.current) {
         pendingShareOnReadyRef.current = false;
@@ -2554,13 +2612,15 @@ export function RivieraCamCourtPlayer({
       return;
     }
     setClipJobId(res.jobId);
-    setClipStageMsg(formatClipStageMessage(res.jobStatus));
+    setClipJobStatus(res.jobStatus || "queued");
     upsertSessionClip({
       id: res.jobId,
       rangeLabel,
       durationSec,
       fileName: res.fileName || null,
       status: "preparing",
+      startedAtMs: exportStartedAt,
+      jobStatus: res.jobStatus || "queued",
     });
   };
 
@@ -3769,9 +3829,35 @@ export function RivieraCamCourtPlayer({
                 {clipValidationMsg}
               </p>
             ) : clipPhase !== "idle" && clipStageMsg ? (
-              <p className="rcam-cta__msg" role="status">
+              <p
+                className={`rcam-cta__msg${
+                  clipPhase === "ready" ? " rcam-cta__msg--ok" : ""
+                }`}
+                role="status"
+              >
                 {clipStageMsg}
               </p>
+            ) : null}
+
+            {clipPhase === "preparing" ? (
+              <div
+                className="rcam-clip-progress"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={clipProgressPercent(clipElapsedSec, clipJobStatus)}
+                aria-label="Progreso del clip"
+              >
+                <span
+                  className="rcam-clip-progress__fill"
+                  style={{
+                    width: `${clipProgressPercent(
+                      clipElapsedSec,
+                      clipJobStatus
+                    )}%`,
+                  }}
+                />
+              </div>
             ) : null}
 
             {shareFeedback ? (
@@ -3789,7 +3875,11 @@ export function RivieraCamCourtPlayer({
                   onClick={() => void handleSaveSignedClip()}
                 >
                   <TablerIcon name="download" size={16} />
-                  {clipDownloading ? "Generando enlace…" : "Descargar MP4"}
+                  {clipDownloading
+                    ? "Generando enlace…"
+                    : clipReadyInSec != null
+                      ? `Descargar MP4 · ${clipReadyInSec}s`
+                      : "Descargar MP4"}
                 </button>
               ) : clipPhase === "error" ? (
                 <button
@@ -3807,9 +3897,16 @@ export function RivieraCamCourtPlayer({
                   onClick={() => void requestClipExport()}
                 >
                   <TablerIcon name="download" size={16} />
-                  {clipPhase === "preparing"
-                    ? clipStageMsg || "En cola"
-                    : "Descargar MP4"}
+                  {clipPhase === "preparing" ? (
+                    <span className="rcam-clip-live-label">
+                      <span>Procesando</span>
+                      <span className="rcam-tabular">
+                        {formatClipElapsedLabel(clipElapsedSec)}
+                      </span>
+                    </span>
+                  ) : (
+                    "Descargar MP4"
+                  )}
                 </button>
               )}
 
@@ -3858,10 +3955,24 @@ export function RivieraCamCourtPlayer({
                       </strong>
                       <span className="rcam-session-clips__sub rcam-tabular">
                         {formatClipDurationLabel(item.durationSec)} ·{" "}
-                        {item.status === "downloaded"
+                        {item.status === "preparing"
+                          ? formatClipProgressMessage(
+                              item.startedAtMs
+                                ? Math.max(
+                                    0,
+                                    Math.floor(
+                                      (Date.now() - item.startedAtMs) / 1000
+                                    )
+                                  )
+                                : clipElapsedSec,
+                              item.jobStatus
+                            )
+                          : item.status === "downloaded"
                           ? "Descargado"
                           : item.status === "ready"
-                            ? "Listo en HD"
+                            ? item.readyInSec != null
+                              ? `Listo en ${item.readyInSec}s`
+                              : "Listo en HD"
                             : item.status === "error"
                               ? "Error al exportar"
                               : "Preparando…"}

@@ -18,6 +18,8 @@ import {
   MAX_CLIP_SEC,
   MIN_CLIP_SEC,
   clampUiClipRange,
+  formatClipElapsedLabel,
+  formatClipProgressMessage,
   isPermanentClipJobError,
   validateUiClipMarks,
 } from "../../lib/rivieracam/clipPolicy";
@@ -120,6 +122,14 @@ describe("clipPolicy UI helpers", () => {
     expect(over.message).toMatch(/Recortamos/);
     expect(isPermanentClipJobError("clip_too_long")).toBe(true);
     expect(isPermanentClipJobError("nvr_unreachable")).toBe(false);
+  });
+
+  it("mensajes de progreso premium y cronómetro tabular", () => {
+    expect(formatClipElapsedLabel(6)).toBe("00:06s");
+    expect(formatClipProgressMessage(2, "queued")).toMatch(/Conectando/);
+    expect(formatClipProgressMessage(6, "claimed")).toMatch(/procesando/i);
+    expect(formatClipProgressMessage(14, "claimed")).toMatch(/Riviera Open/);
+    expect(formatClipProgressMessage(22, "uploading")).toMatch(/optimizando/i);
   });
 });
 

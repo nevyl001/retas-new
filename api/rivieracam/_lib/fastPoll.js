@@ -13,10 +13,11 @@ function isClipFastPollEnabled() {
 }
 
 function isLegacyMetaArmEnabled() {
-  const raw = String(process.env.RIVIERACAM_CLIP_FAST_POLL_META ?? "false")
+  // Default true (wake de cola). false/0/off → solo derive-from-jobs.
+  const raw = String(process.env.RIVIERACAM_CLIP_FAST_POLL_META ?? "true")
     .trim()
     .toLowerCase();
-  return raw === "true" || raw === "1";
+  return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
 function readFastPollUntilIso(meta) {
@@ -56,11 +57,18 @@ function fastPollFromJobs(jobs, { windowMs = FAST_POLL_WINDOW_MS } = {}) {
 }
 
 /**
- * Legacy: escribe meta.fastPollUntil en conectores (escrituras extra).
- * Default off — el flag vive en la existencia del job + respuesta de op=jobs.
+ * Escribe meta.fastPollUntil en conectores (1 update por clip).
+ * Default ON para acortar la espera en cola sin Realtime ni poll agresivo en idle.
+ * Desactivar: RIVIERACAM_CLIP_FAST_POLL_META=false
+ * (antes el default era off; el conector solo enteraba en el siguiente op=jobs).
  */
 async function armFastPollUntil(admin, clubId, { windowMs = FAST_POLL_WINDOW_MS } = {}) {
-  if (!isClipFastPollEnabled() || !isLegacyMetaArmEnabled() || !clubId) {
+  // Compat: true|1|unset → armar; solo "false"/"0" desactiva.
+  const raw = String(process.env.RIVIERACAM_CLIP_FAST_POLL_META ?? "true")
+    .trim()
+    .toLowerCase();
+  const metaArm = raw !== "false" && raw !== "0" && raw !== "off";
+  if (!isClipFastPollEnabled() || !metaArm || !clubId) {
     return { armed: false, reason: "disabled_or_derive_only" };
   }
   const untilIso = new Date(Date.now() + windowMs).toISOString();

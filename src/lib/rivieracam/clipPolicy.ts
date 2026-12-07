@@ -156,3 +156,57 @@ export function formatClipStageMessage(jobStatus?: string | null): string {
       return "En cola";
   }
 }
+
+/** Cronómetro tabular `00:12s`. */
+export function formatClipElapsedLabel(elapsedSec: number): string {
+  const s = Math.max(0, Math.floor(elapsedSec));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}s`;
+}
+
+/**
+ * Mensajes progresivos premium según segundos reales y etapa del job.
+ * No inventa etapas: combina jobStatus + elapsed.
+ */
+export function formatClipProgressMessage(
+  elapsedSec: number,
+  jobStatus?: string | null
+): string {
+  const clock = formatClipElapsedLabel(elapsedSec);
+  const st = String(jobStatus || "").trim();
+  if (st === "uploading") {
+    return `Ya casi está listo, optimizando video HD... ${clock}`;
+  }
+  if (st === "claimed") {
+    if (elapsedSec < 10) {
+      return `Estamos procesando tu clip, danos unos segundos... ${clock}`;
+    }
+    if (elapsedSec < 20) {
+      return `Aplicando sello Riviera Open y preparando descarga... ${clock}`;
+    }
+    return `Ya casi está listo, optimizando video HD... ${clock}`;
+  }
+  // queued / unknown
+  if (elapsedSec < 3) {
+    return `Conectando con la cámara... ${clock}`;
+  }
+  if (elapsedSec < 10) {
+    return `Estamos procesando tu clip, danos unos segundos... ${clock}`;
+  }
+  if (elapsedSec < 20) {
+    return `Aplicando sello Riviera Open y preparando descarga... ${clock}`;
+  }
+  return `Ya casi está listo, optimizando video HD... ${clock}`;
+}
+
+/** Progreso visual 8–92% según elapsed (fluido, sin fingir 100% hasta ready). */
+export function clipProgressPercent(
+  elapsedSec: number,
+  jobStatus?: string | null
+): number {
+  const st = String(jobStatus || "").trim();
+  if (st === "uploading") return Math.min(92, 70 + elapsedSec);
+  if (st === "claimed") return Math.min(85, 35 + elapsedSec * 2);
+  return Math.min(55, 8 + elapsedSec * 4);
+}

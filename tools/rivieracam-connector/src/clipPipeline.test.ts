@@ -239,9 +239,13 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
       });
       assert.equal(wm.ok, true, wm.error);
       assert.equal(wm.layout?.logoWidth, 96);
-      assert.ok(wm.ffmpegArgs?.includes("-crf"));
-      assert.ok(wm.ffmpegArgs?.includes("28"));
-      assert.ok(wm.ffmpegArgs?.includes("ultrafast"));
+      const usedVt = Boolean(wm.ffmpegArgs?.includes("h264_videotoolbox"));
+      if (usedVt) {
+        assert.ok(wm.ffmpegArgs?.includes("-b:v"));
+      } else {
+        assert.ok(wm.ffmpegArgs?.includes("-crf"));
+        assert.ok(wm.ffmpegArgs?.includes("28") || wm.ffmpegArgs?.includes("23"));
+      }
       assert.ok(wm.ffmpegArgs?.includes("+faststart"));
       assert.ok(
         wm.ffmpegArgs?.some((a) => a.includes("overlay=W-w-24:H-h-24")),
@@ -282,7 +286,9 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         outputPath: wmAvMp4,
       });
       assert.equal(wmAv.ok, true, wmAv.error);
-      assert.ok(wmAv.ffmpegArgs?.includes("96k"));
+      assert.ok(
+        wmAv.ffmpegArgs?.includes("128k") || wmAv.ffmpegArgs?.includes("96k")
+      );
       const avProbe = await probeFile(ffprobePath, wmAvMp4);
       assert.equal(avProbe?.videoCodec, "h264");
       assert.equal(avProbe?.audioCodec, "aac");

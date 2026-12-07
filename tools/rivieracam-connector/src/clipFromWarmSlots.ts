@@ -8,6 +8,7 @@ import {
   buildWarmObjectKey,
   downloadFileFromR2,
   isR2Configured,
+  presignR2GetUrl,
 } from "./r2Client";
 import { warmSlotsCacheDir, ensureDirs, tempDir } from "./paths";
 import {
@@ -49,6 +50,13 @@ function isWarmSlotsEnabled(): boolean {
 function slotConcurrency(): number {
   const raw = Number(process.env.RIVIERACAM_CLIP_SEGMENT_CONCURRENCY || 6);
   return Math.max(1, Math.min(6, Number.isFinite(raw) ? raw : 6));
+}
+
+function isR2RangeSeekEnabled(): boolean {
+  const raw = String(process.env.RIVIERACAM_CLIP_R2_RANGE_SEEK ?? "true")
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
 function civilPartsInTz(utcMs: number, timeZone: string): {
@@ -177,6 +185,7 @@ export async function extractClipFromWarmSlots(input: {
     error?: string;
     cacheHit?: boolean;
     downloadedBytes?: number;
+    rangeSeek?: boolean;
   };
 
   const prepared = await mapPool(
@@ -191,6 +200,19 @@ export async function extractClipFromWarmSlots(input: {
         return { startMin, path: local, ok: false, error: "missing_local_no_r2" };
       }
       const key = buildWarmObjectKey(input.channel, date, startMin);
+      // Preferir URL firmada + HTTP Range (-ss antes de -i) sin bajar 60+ MB.
+      if (isR2RangeSeekEnabled()) {
+        const signed = await presignR2GetUrl(key, 600);
+        if (signed.ok) {
+          return {
+            startMin,
+            path: signed.url,
+            ok: true,
+            rangeSeek: true,
+            downloadedBytes: 0,
+          };
+        }
+      }
       const dl = await downloadFileFromR2(key, local);
       if (!dl.ok) {
         return { startMin, path: local, ok: false, error: dl.error };
@@ -215,6 +237,7 @@ export async function extractClipFromWarmSlots(input: {
   );
   const anyLocal = slotsFromCache > 0;
   const anyR2 = slotsDownloaded > 0;
+  const anyRange = prepared.some((p) => p.ok && p.rangeSeek);
   const failed = prepared.find((p) => !p.ok);
   if (failed) {
     return {
@@ -239,7 +262,13 @@ export async function extractClipFromWarmSlots(input: {
   const firstSlotStartUtc =
     input.startUtcMs - (startCivil.minuteOfDay - slotStarts[0]) * 60_000;
   const sourceTag = (): WarmSlotClipTimings["source"] =>
-    anyLocal && anyR2 ? "warm_mixed" : anyR2 ? "warm_r2" : "warm_local";
+    anyRange && !anyLocal
+      ? "warm_r2"
+      : anyLocal && (anyR2 || anyRange)
+        ? "warm_mixed"
+        : anyR2
+          ? "warm_r2"
+          : "warm_local";
   const baseTimings = (): Omit<WarmSlotClipTimings, "encodeMs" | "source"> => ({
     downloadMs,
     slotsRequested: slotStarts.length,

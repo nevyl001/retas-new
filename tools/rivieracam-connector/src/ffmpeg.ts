@@ -12,6 +12,7 @@ import {
   inspectReolinkContainer,
   type ReolinkCodec,
 } from "./reolinkContainer";
+import { tempDir } from "./paths";
 
 export type ProbeInfo = {
   format?: string;
@@ -40,7 +41,53 @@ export function resolveClipQuality(): ClipQuality {
   return "fast";
 }
 
+function preferVideoToolbox(): boolean {
+  if (process.platform !== "darwin") return false;
+  const raw = String(process.env.RIVIERACAM_CLIP_VIDEOTOOLBOX ?? "true")
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0" && raw !== "off";
+}
+
+/** Args de encode: VideoToolbox en macOS; libx264 en resto / fallback. */
 export function x264EncodeArgs(quality: ClipQuality = resolveClipQuality()): string[] {
+  if (preferVideoToolbox()) {
+    // bitrate ~2.5 Mbps para clips cortos HD; realtime = baja latencia.
+    return [
+      "-c:v",
+      "h264_videotoolbox",
+      "-b:v",
+      quality === "balanced" ? "3500k" : "2500k",
+      "-realtime",
+      "1",
+      "-pix_fmt",
+      "yuv420p",
+    ];
+  }
+  if (quality === "balanced") {
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
+  }
+  return [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-tune",
+    "zerolatency",
+    "-crf",
+    "28",
+    "-maxrate",
+    "2M",
+    "-bufsize",
+    "4M",
+    "-pix_fmt",
+    "yuv420p",
+  ];
+}
+
+export function libx264FallbackArgs(
+  quality: ClipQuality = resolveClipQuality()
+): string[] {
   if (quality === "balanced") {
     return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
   }
@@ -291,6 +338,10 @@ export async function makeSafariFaststartMp4(input: {
 /**
  * Remux/transcode de archivo con contenedor estándar a MP4 H.264 yuv420p + faststart.
  */
+function isRemoteMediaPath(p: string): boolean {
+  return /^https?:\/\//i.test(String(p || "").trim());
+}
+
 export async function makeBrowserMp4(input: {
   ffmpegPath: string;
   ffprobePath: string;
@@ -301,12 +352,13 @@ export async function makeBrowserMp4(input: {
 }): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string; encodeMs?: number }> {
   const t0 = Date.now();
   const { ffmpegPath, ffprobePath, inputPath, outputPath } = input;
-  if (!fs.existsSync(inputPath)) {
+  const remote = isRemoteMediaPath(inputPath);
+  if (!remote && !fs.existsSync(inputPath)) {
     return { ok: false, probe: null, error: "input_missing" };
   }
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
-  const pre = await probeFile(ffprobePath, inputPath);
+  const pre = remote ? null : await probeFile(ffprobePath, inputPath);
   const ss =
     input.startOffsetSec != null && input.startOffsetSec > 0
       ? ["-ss", String(input.startOffsetSec)]
@@ -323,16 +375,19 @@ export async function makeBrowserMp4(input: {
     (!pre.pixFmt || pre.pixFmt === "yuv420p");
   // Intento 1: -c copy (también con -ss/-t; precisión ±2–3 s aceptable en modo fast).
   const quality = resolveClipQuality();
-  const tryCopy = Boolean(videoOk);
+  const tryCopy = Boolean(videoOk) && !remote;
   const hasAudio = Boolean(pre?.audioCodec);
   const dropAudio = quality === "fast" && !hasAudio;
   const audioArgs = hasAudio && !dropAudio
-    ? (["-c:a", "aac", "-b:a", "64k"] as string[])
-    : (["-an"] as string[]);
+    ? (["-c:a", "aac", "-b:a", "128k"] as string[])
+    : remote
+      ? (["-c:a", "aac", "-b:a", "128k"] as string[])
+      : (["-an"] as string[]);
 
   const runEncode = async (args: string[]) =>
     runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
 
+  // -ss ANTES de -i = fast seek / HTTP range en R2 firmado.
   const copyArgs = [
     "-y",
     ...ss,
@@ -368,6 +423,24 @@ export async function makeBrowserMp4(input: {
     outputPath,
   ];
 
+  const softFallbackArgs = [
+    "-y",
+    ...ss,
+    "-i",
+    inputPath,
+    ...t,
+    ...scaleArgs,
+    "-r",
+    "25",
+    ...libx264FallbackArgs(quality),
+    ...audioArgs,
+    "-movflags",
+    "+faststart",
+    "-threads",
+    "0",
+    outputPath,
+  ];
+
   let res = tryCopy
     ? await runEncode(copyArgs)
     : await runEncode(reencodeArgs);
@@ -390,6 +463,14 @@ export async function makeBrowserMp4(input: {
         res = await runEncode(reencodeArgs);
       }
     }
+  }
+
+  // VideoToolbox a veces falla en filtros; fallback libx264.
+  if (
+    preferVideoToolbox() &&
+    (res.code !== 0 || !fs.existsSync(outputPath) || fs.statSync(outputPath).size < 1000)
+  ) {
+    res = await runEncode(softFallbackArgs);
   }
 
   if (res.code !== 0 || !fs.existsSync(outputPath)) {
@@ -811,6 +892,48 @@ export async function concatNormalizedMp4s(input: {
   }
 }
 
+const scaledLogoCache = new Map<string, string>();
+
+/** Pre-escala el PNG del sello al ancho de salida (cache en disco/tmp). */
+async function ensureScaledWatermarkPng(
+  ffmpegPath: string,
+  logoPath: string,
+  logoWidth: number
+): Promise<string | null> {
+  const w = Math.max(24, Math.round(logoWidth / 2) * 2);
+  const key = `${logoPath}|${w}`;
+  const hit = scaledLogoCache.get(key);
+  if (hit && fs.existsSync(hit)) return hit;
+  try {
+    const dir = path.join(tempDir(), "wm-logo");
+    fs.mkdirSync(dir, { recursive: true });
+    const out = path.join(dir, `ro-${w}.png`);
+    if (fs.existsSync(out) && fs.statSync(out).size > 200) {
+      scaledLogoCache.set(key, out);
+      return out;
+    }
+    const res = await runCmd(
+      ffmpegPath,
+      [
+        "-y",
+        "-i",
+        logoPath,
+        "-vf",
+        `scale=${w}:-1`,
+        "-frames:v",
+        "1",
+        out,
+      ],
+      { timeoutMs: 30_000 }
+    );
+    if (res.code !== 0 || !fs.existsSync(out)) return null;
+    scaledLogoCache.set(key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Aplica marca de agua obligatoria (logo Riviera Open):
  * - Abajo a la izquierda, margen 2%, ancho = 15% del ancho REAL medido por ffprobe (par),
@@ -870,25 +993,36 @@ export async function applyWatermarkToMp4(input: {
   const layout = computeWatermarkLayout(pre.width, pre.height);
   const padPx = pre.width >= 480 ? 24 : 12;
   const quality = resolveClipQuality();
+  const logoSized = await ensureScaledWatermarkPng(
+    ffmpegPath,
+    logoCheck.logoPath,
+    layout.logoWidth
+  );
+  const logoInput = logoSized || logoCheck.logoPath;
+  // Logo ya al ancho exacto → evita scale del PNG en cada clip.
   const scaleCap =
     pre.height != null && pre.height > 720
-      ? `[0:v]scale=-2:720[base];[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
-      : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
+      ? logoSized
+        ? `[0:v]scale=-2:720[base];[1:v]format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
+        : `[0:v]scale=-2:720[base];[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
+      : logoSized
+        ? `[1:v]format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
+        : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  const args = [
+  const buildArgs = (encodeArgs: string[]) => [
     "-y",
     "-i",
     inputPath,
     "-i",
-    logoCheck.logoPath,
+    logoInput,
     "-filter_complex",
     scaleCap,
     "-map",
     "[vout]",
-    ...x264EncodeArgs(quality),
+    ...encodeArgs,
     ...(pre.audioCodec
-      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k"]
+      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "128k"]
       : ["-an"]),
     "-movflags",
     "+faststart",
@@ -897,7 +1031,17 @@ export async function applyWatermarkToMp4(input: {
     outputPath,
   ];
 
-  const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  let args = buildArgs(x264EncodeArgs(quality));
+  let res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  if (
+    preferVideoToolbox() &&
+    (res.code !== 0 ||
+      !fs.existsSync(outputPath) ||
+      fs.statSync(outputPath).size < 1000)
+  ) {
+    args = buildArgs(libx264FallbackArgs(quality));
+    res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  }
   const watermarkMs = Date.now() - t0;
   if (
     res.code !== 0 ||

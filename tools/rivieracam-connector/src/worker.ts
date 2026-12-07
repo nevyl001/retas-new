@@ -64,11 +64,21 @@ const FULL_META_MAX_AGE_MS = 300_000;
 let lastMetaHash = "";
 let lastFullMetaSentAt = 0;
 
-/** Polling de cola de jobs independiente del heartbeat (15s → 30s → 60s). */
+/** Polling de cola de jobs independiente del heartbeat (15s → … → max). */
 const JOBS_POLL_MIN_MS = 15_000;
-const JOBS_POLL_MAX_MS = 60_000;
+/** Cap idle bajo (default 20s): evita esperas de 60s en cola sin subir a poll 5s. */
+const JOBS_POLL_MAX_MS = (() => {
+  const raw = Number(process.env.RIVIERACAM_JOBS_POLL_MAX_MS || 20_000);
+  return Math.max(
+    JOBS_POLL_MIN_MS,
+    Math.min(60_000, Number.isFinite(raw) ? raw : 20_000)
+  );
+})();
 /** Mientras meta.fastPollUntil esté activo (clip recién creado). */
-const JOBS_FAST_POLL_MS = 2_000;
+const JOBS_FAST_POLL_MS = (() => {
+  const raw = Number(process.env.RIVIERACAM_JOBS_FAST_POLL_MS || 1_000);
+  return Math.max(500, Math.min(5_000, Number.isFinite(raw) ? raw : 1_000));
+})();
 let jobsPollIntervalMs = JOBS_POLL_MIN_MS;
 let nextHeartbeatAt = 0;
 let nextJobsAt = 0;
@@ -698,6 +708,14 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           const finalProbe =
             probe || (await probeFile(cfg.ffprobePath, finalPath));
           const byteSize = fs.statSync(finalPath).size;
+          const queueWaitMs = Number.isFinite(tCreatedMs)
+            ? Math.max(0, tPickedMs - tCreatedMs)
+            : undefined;
+          const fetchMs = timings?.downloadMs;
+          const ffmpegSum =
+            (Number(timings?.encodeMs) || 0) + (Number(watermarkMs) || 0);
+          const ffmpegMs = ffmpegSum > 0 ? ffmpegSum : undefined;
+          const totalMs = Date.now() - jobStartTs;
           const stageTimings = {
             t_created: Number.isFinite(tCreatedMs) ? tCreatedMs : undefined,
             t_picked: tPickedMs,
@@ -705,13 +723,15 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             t_ffmpeg_done: tFfmpegDoneMs || undefined,
             t_uploaded: tUploadedMs || undefined,
             t_client_ready: Date.now(),
-            pickLagMs: Number.isFinite(tCreatedMs)
-              ? tPickedMs - tCreatedMs
-              : undefined,
-            downloadMs: timings?.downloadMs,
+            pickLagMs: queueWaitMs,
+            queueWaitMs,
+            fetchMs,
+            downloadMs: fetchMs,
             encodeMs: timings?.encodeMs,
+            ffmpegMs,
             watermarkMs,
             uploadMs,
+            totalMs,
           };
           console.log(
             JSON.stringify({
@@ -783,11 +803,11 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           ...(timings || {}),
           outDurationSec: workResult.durationSec,
           byteSize: workResult.byteSize,
-          totalMs: Date.now() - jobStartTs,
           ...(workResult.stageTimings || {
             watermarkMs,
             uploadMs,
           }),
+          totalMs: Date.now() - jobStartTs,
         });
       }
     } catch (e) {
