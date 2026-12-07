@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  DeleteObjectCommand,
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
 
@@ -134,6 +135,21 @@ export async function listR2Keys(prefix: string, maxKeys = 100): Promise<string[
       .map((o) => String(o.Key));
   } catch {
     return [];
+  }
+}
+
+export async function deleteR2Object(
+  objectKey: string
+): Promise<{ ok: boolean; error?: string }> {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, error: "r2_not_configured" };
+  try {
+    await ctx.client.send(
+      new DeleteObjectCommand({ Bucket: ctx.cfg.bucket, Key: objectKey })
+    );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 

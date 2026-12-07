@@ -22,7 +22,7 @@ import {
   DAY_START_MIN,
   DAY_END_MIN,
 } from "./vodCoverage";
-import { runCmd } from "./runCmd";
+import { makeSafariFaststartMp4 } from "./ffmpeg";
 
 const SLOT_MIN = 15;
 const TZ = "America/Mexico_City";
@@ -247,22 +247,41 @@ function enqueueClosedSlots(cfg: ConnectorConfig): void {
   });
 }
 
-async function remuxCopy(
+async function remuxSafari(
   cfg: ConnectorConfig,
   inputPath: string,
   outputPath: string
 ): Promise<boolean> {
-  const res = await runCmd(cfg.ffmpegPath, [
-    "-y",
-    "-i",
+  const out = await makeSafariFaststartMp4({
+    ffmpegPath: cfg.ffmpegPath,
+    ffprobePath: cfg.ffprobePath,
     inputPath,
-    "-c",
-    "copy",
-    "-movflags",
-    "+faststart",
     outputPath,
-  ]);
-  return res.code === 0 && fs.existsSync(outputPath);
+  });
+  return out.ok;
+}
+
+/** Quita slots del estado local para forzar re-subida (p. ej. +faststart). */
+export function forgetUploadedSlots(
+  entries: Array<{ date: string; startMin: number }>
+): void {
+  for (const e of entries) {
+    const set = uploadedByDate.get(e.date);
+    if (!set) continue;
+    set.delete(snap(e.startMin));
+    if (set.size === 0) uploadedByDate.delete(e.date);
+  }
+  // Quitar de cola pendientes iguales
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const q = queue[i];
+    if (
+      entries.some(
+        (e) => e.date === q.date && snap(e.startMin) === q.startMin
+      )
+    ) {
+      queue.splice(i, 1);
+    }
+  }
 }
 
 function civilLocalToUtcIso(date: string, startMin: number): string {
@@ -364,11 +383,19 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
       return;
     }
 
-    let uploadPath = extracted.clipPath;
-    if (extracted.clipPath !== outPath) {
-      const okCopy = await remuxCopy(cfg, extracted.clipPath, outPath);
-      if (okCopy) uploadPath = outPath;
+    // Siempre pasar por Safari faststart (AAC + moov al inicio) antes de R2.
+    const safari = await remuxSafari(cfg, extracted.clipPath, outPath);
+    if (!safari) {
+      slot.attempts += 1;
+      slot.nextAt = Date.now() + RETRY_BASE_MS * Math.min(8, 2 ** slot.attempts);
+      if (slot.attempts < MAX_ATTEMPTS) queue.push(slot);
+      log({
+        status: "safari_remux_failed",
+        attempts: slot.attempts,
+      });
+      return;
     }
+    const uploadPath = outPath;
 
     const up = await uploadFileToR2(objectKey, uploadPath);
     if (!up.ok) {

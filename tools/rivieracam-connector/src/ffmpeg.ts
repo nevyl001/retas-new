@@ -162,13 +162,83 @@ export async function decodeSmoke(
   return res.code === 0 && !/error/i.test(res.stderr);
 }
 
+/** Audio que Safari iOS/macOS reproduce sin bloqueo. */
+export function isSafariSafeAudio(codec: string | null | undefined): boolean {
+  const a = String(codec || "").toLowerCase();
+  if (!a) return true; // sin pista de audio
+  return a === "aac" || a === "mp4a" || a === "mp3";
+}
+
 export function isBrowserCompatible(probe: ProbeInfo): boolean {
   const fmt = String(probe.format || "");
   const okContainer = fmt.includes("mp4") || fmt.includes("mov");
   const okVideo =
     probe.videoCodec === "h264" &&
     (!probe.pixFmt || probe.pixFmt === "yuv420p");
-  return Boolean(okContainer && okVideo);
+  // pcm_alaw / pcm_mulaw de Reolink bloquean Safari aunque el H.264 esté bien.
+  return Boolean(okContainer && okVideo && isSafariSafeAudio(probe.audioCodec));
+}
+
+/**
+ * Remux Safari-safe: video copy + AAC 64k (o -an) + moov al inicio (+faststart).
+ * Usado por warm-up R2 y como paso final de clips browser.
+ */
+export async function makeSafariFaststartMp4(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  inputPath: string;
+  outputPath: string;
+}): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string }> {
+  const { ffmpegPath, ffprobePath, inputPath, outputPath } = input;
+  if (!fs.existsSync(inputPath)) {
+    return { ok: false, probe: null, error: "input_missing" };
+  }
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  const pre = await probeFile(ffprobePath, inputPath);
+  const hasAudio = Boolean(pre?.audioCodec);
+  const args = [
+    "-y",
+    "-i",
+    inputPath,
+    "-c:v",
+    "copy",
+    ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
+    "-movflags",
+    "+faststart",
+    outputPath,
+  ];
+  const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  if (res.code !== 0 || !fs.existsSync(outputPath)) {
+    // Fallback: si copy de video falla (bitstream raro), re-encode video.
+    const args2 = [
+      "-y",
+      "-i",
+      inputPath,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-pix_fmt",
+      "yuv420p",
+      ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ];
+    const res2 = await runCmd(ffmpegPath, args2, { timeoutMs: 600_000 });
+    if (res2.code !== 0 || !fs.existsSync(outputPath)) {
+      return {
+        ok: false,
+        probe: pre,
+        error: `safari_faststart_failed:${(res2.stderr || res.stderr).slice(0, 400)}`,
+      };
+    }
+  }
+  const probe = await probeFile(ffprobePath, outputPath);
+  if (!probe || !isBrowserCompatible(probe)) {
+    return { ok: false, probe, error: "probe_not_safari_compatible" };
+  }
+  return { ok: true, probe };
 }
 
 /**
@@ -200,7 +270,15 @@ export async function makeBrowserMp4(input: {
       : [];
 
   const needsTrim = ss.length > 0 || t.length > 0;
-  const canCopy = Boolean(pre && isBrowserCompatible(pre) && !needsTrim);
+  const videoOk =
+    pre &&
+    pre.videoCodec === "h264" &&
+    (!pre.pixFmt || pre.pixFmt === "yuv420p");
+  const canCopyVideo = Boolean(videoOk && !needsTrim);
+  const hasAudio = Boolean(pre?.audioCodec);
+  const audioArgs = hasAudio
+    ? (["-c:a", "aac", "-b:a", "64k"] as string[])
+    : (["-an"] as string[]);
 
   const args = [
     "-y",
@@ -208,8 +286,8 @@ export async function makeBrowserMp4(input: {
     "-i",
     inputPath,
     ...t,
-    ...(canCopy
-      ? ["-c", "copy"]
+    ...(canCopyVideo
+      ? ["-c:v", "copy", ...audioArgs]
       : [
           "-c:v",
           "libx264",
@@ -217,7 +295,7 @@ export async function makeBrowserMp4(input: {
           "veryfast",
           "-pix_fmt",
           "yuv420p",
-          ...(pre?.audioCodec ? ["-c:a", "aac"] : ["-an"]),
+          ...audioArgs,
         ]),
     "-movflags",
     "+faststart",
@@ -566,7 +644,7 @@ export async function concatNormalizedMp4s(input: {
       "yuv420p",
       "-video_track_timescale",
       "90000",
-      ...(hasAudio ? ["-c:a", "aac"] : ["-an"]),
+      ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
       "-movflags",
       "+faststart",
       outputPath,
@@ -678,7 +756,9 @@ export async function applyWatermarkToMp4(input: {
     filterComplex,
     "-map",
     "[vout]",
-    ...(pre.audioCodec ? ["-map", "0:a:0?", "-c:a", "aac"] : ["-an"]),
+    ...(pre.audioCodec
+      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "64k"]
+      : ["-an"]),
     "-c:v",
     "libx264",
     "-preset",

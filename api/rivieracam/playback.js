@@ -505,6 +505,8 @@ module.exports = async function handler(req, res) {
             json(res, 200, {
               ok: true,
               playbackUrl: signedUrl,
+              url: signedUrl,
+              mode: "cloud",
               cameraName: meta.cameraName,
               angleLabel: meta.angleLabel,
               courtName: meta.courtName,

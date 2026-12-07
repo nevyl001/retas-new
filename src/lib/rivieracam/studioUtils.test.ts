@@ -24,15 +24,18 @@ describe("studioUtils", () => {
     expect(findActiveQuickTurn(slots, 1100)?.rangeLabel).toBe("18:00–19:30");
   });
 
-  test("resolveRecordedStartMinute elige tramo actual si está grabado o el último tramo si no", () => {
+  test("resolveRecordedStartMinute alinea a inicio de slot 15 min; cloud gana en preferLatest", () => {
     const segs = [
       { startMin: 540, endMin: 600, kind: "recorded" as const },
       { startMin: 600, endMin: 1080, kind: "gap" as const },
       { startMin: 1080, endMin: 1200, kind: "recorded" as const },
+      { startMin: 1200, endMin: 1260, kind: "cloud" as const },
     ];
-    expect(resolveRecordedStartMinute(segs, 560, false)).toBe(560);
-    expect(resolveRecordedStartMinute(segs, 700, false)).toBe(1198);
-    expect(resolveRecordedStartMinute(segs, 560, true)).toBe(1198);
+    // 560 → slot 09:15 (555)
+    expect(resolveRecordedStartMinute(segs, 560, false)).toBe(555);
+    // fuera de tramo → último bloque (cloud 21:00 = 1260 → start 1245? end 1260 → floor(1259/15)*15=1245)
+    expect(resolveRecordedStartMinute(segs, 700, false)).toBe(1245);
+    expect(resolveRecordedStartMinute(segs, 560, true)).toBe(1245);
     expect(resolveRecordedStartMinute([{ startMin: 420, endMin: 1380, kind: "gap" }], 700)).toBeNull();
   });
 

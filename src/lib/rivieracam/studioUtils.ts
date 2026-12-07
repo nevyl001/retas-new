@@ -107,15 +107,33 @@ export function findActiveQuickTurn(slots: QuickTurnSlot[], minute: number): Qui
 }
 
 /**
+ * Inicio exacto del último bloque de 15 min ya en nube (kind=cloud).
+ * Ej. segmento 17:00–21:15 → 21:00 (nunca “ahora”).
+ */
+export function resolveLatestCloudBlockStart(
+  segments: CoverageSegment[]
+): number | null {
+  const cloud = segments
+    .filter((s) => s.kind === "cloud" && s.endMin > s.startMin)
+    .sort((a, b) => b.endMin - a.endMin);
+  if (!cloud.length) return null;
+  const latest = cloud[0];
+  return Math.floor((latest.endMin - 1) / 15) * 15;
+}
+
+/**
  * Dada una lista de segmentos del día y un minuto inicial, elige el mejor minuto con grabación real:
- * - Si `preferredMin` ya cae en un tramo `recorded`, lo respeta.
- * - Si no, elige el tramo `recorded` más reciente del día (ej. ~2 min antes del cierre del último bloque).
+ * - Si `preferredMin` ya cae en un tramo `recorded`/`cloud`, lo respeta (alineado a slot 15).
+ * - Si no, elige el inicio del último bloque disponible.
  */
 export function resolveRecordedStartMinute(
   segments: CoverageSegment[],
   preferredMin: number,
   preferLatest = false
 ): number | null {
+  const cloudStart = resolveLatestCloudBlockStart(segments);
+  if (preferLatest && cloudStart != null) return cloudStart;
+
   const recorded = segments
     .filter(
       (s) =>
@@ -125,14 +143,18 @@ export function resolveRecordedStartMinute(
 
   if (!recorded.length) return null;
 
-  if (!preferLatest && recorded.some((r) => preferredMin >= r.startMin && preferredMin < r.endMin)) {
-    return preferredMin;
+  if (
+    !preferLatest &&
+    recorded.some((r) => preferredMin >= r.startMin && preferredMin < r.endMin)
+  ) {
+    // Alinear a inicio de slot de 15 min (nunca “minuto actual” dentro del bloque).
+    return Math.floor(preferredMin / 15) * 15;
   }
 
+  if (cloudStart != null) return cloudStart;
+
   const latest = recorded[recorded.length - 1];
-  const span = latest.endMin - latest.startMin;
-  if (span <= 3) return latest.startMin;
-  return Math.max(latest.startMin, latest.endMin - 2);
+  return Math.floor((latest.endMin - 1) / 15) * 15;
 }
 
 /**

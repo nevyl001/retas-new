@@ -46,6 +46,7 @@ import {
   formatClipDurationLabel,
   formatClockHms,
   formatDecimalMinuteToHms,
+  resolveLatestCloudBlockStart,
   resolveRecordedStartMinute,
   shareOrCopyClipUrl,
 } from "../../lib/rivieracam/studioUtils";
@@ -132,6 +133,8 @@ export function RivieraCamCourtPlayer({
   const [coverageRetryKey, setCoverageRetryKey] = useState(0);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
   const [histUrl, setHistUrl] = useState<string | null>(null);
+  const [histVideoReady, setHistVideoReady] = useState(false);
+  const [histVideoError, setHistVideoError] = useState<string | null>(null);
   const [histWindowStartMs, setHistWindowStartMs] = useState<number | null>(
     null
   );
@@ -547,7 +550,9 @@ export function RivieraCamCourtPlayer({
   const showingLiveVideo = mode === "live" && liveUi.phase === "live";
   const showingHistVideo = mode === "history" && Boolean(histUrl);
   const preparingHist =
-    mode === "history" && !histUrl && Boolean(prepMessage);
+    mode === "history" &&
+    Boolean(prepMessage) &&
+    (!histUrl || !histVideoReady);
 
   const pickDate = (next: string, fromUser = true) => {
     if (!next) return;
@@ -756,21 +761,18 @@ export function RivieraCamCourtPlayer({
       }
 
       setMode("history");
-      setPrepMessage(
-        cloudOnly || isCloudSeg
-          ? "Cargando replay desde la nube…"
-          : "Preparando tu horario de partido (tramo de 15 min)…"
-      );
+      setPrepMessage("Cargando replay…");
       setPrepProgress(8);
       setPrepCanRetry(false);
       setHistUrl(null);
+      setHistVideoReady(false);
+      setHistVideoError(null);
       setHistWindowEndMs(null);
 
       const scrubStageMessage = (tries: number): string => {
-        // Solo en extracción NVR manual (bloque aún no en R2).
-        if (tries < 3) return "Localizando el turno en el NVR…";
-        if (tries < 10) return "Recortando el tramo de 15 min…";
-        if (tries < 20) return "Subiendo el video seguro…";
+        if (cloudOnly || isCloudSeg) return "Cargando replay…";
+        if (tries < 8) return "Cargando replay…";
+        if (tries < 25) return "Preparando tramo…";
         return "Casi listo…";
       };
 
@@ -885,8 +887,8 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
-  // Al entrar / cambiar día: NO auto-reproduce. El usuario elige el rango
-  // (turnos rápidos, timeline o «Ver grabación»). Solo reanuda al cambiar de ángulo.
+  // Al entrar / cambiar día o cámara: último bloque R2 (inicio exacto del slot).
+  // Nunca pide “now” ni encola NVR automáticamente.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (coverageStatus !== "ready" && coverageStatus !== "gap") {
@@ -912,7 +914,6 @@ export function RivieraCamCourtPlayer({
 
     if (autoHistoryDateRef.current === selectedDate) return;
 
-    // Esperar HLS antes de decidir idle vs directo.
     if (selectedDate === today && liveUi.phase === "loading") {
       return;
     }
@@ -927,20 +928,22 @@ export function RivieraCamCourtPlayer({
     }
 
     autoHistoryDateRef.current = selectedDate;
-    // Posicionar la aguja en el último tramo disponible (nube o NVR) sin cargar video.
-    const hintMin = resolveRecordedStartMinute(coverage, selectedMin, true);
-    if (hintMin != null && hintMin !== selectedMin) {
-      onMinutesChange(hintMin);
+    const cloudStart = resolveLatestCloudBlockStart(coverage);
+    if (cloudStart != null) {
+      if (cloudStart !== selectedMin) onMinutesChange(cloudStart);
+      void loadHistoryAt(selectedDate, cloudStart, coverage, {
+        cloudOnly: true,
+        allowNvr: false,
+      });
+      return;
     }
-    scrubGenRef.current += 1;
-    playbackAbortRef.current?.abort();
-    setMode("history");
-    setHistUrl(null);
-    setHistWindowStartMs(null);
-    setHistWindowEndMs(null);
-    setPrepMessage(null);
-    setPrepProgress(0);
-    setPrepCanRetry(false);
+
+    // Sin cloud en el día: pedir el último bloque global en R2 (inicio de slot).
+    void loadHistoryAt(selectedDate, selectedMin, coverage, {
+      latestCloud: true,
+      cloudOnly: true,
+      allowNvr: false,
+    });
   }, [
     assignmentId,
     camera?.offersDvr,
@@ -1010,8 +1013,14 @@ export function RivieraCamCourtPlayer({
     if (mode !== "history" || !histUrl) return;
     const v = histVideoRef.current;
     if (!v) return;
+    setHistVideoReady(false);
+    setHistVideoError(null);
+    // Sin crossOrigin: Safari usa Range nativo en URLs firmadas R2 sin preflight CORS.
+    v.removeAttribute("crossorigin");
     v.src = histUrl;
     v.muted = muted;
+    v.playsInline = true;
+    v.preload = "auto";
     v.playbackRate = playbackRateRef.current;
     void v.play().catch(() => setPaused(true));
   }, [mode, histUrl, muted]);
@@ -1402,6 +1411,10 @@ export function RivieraCamCourtPlayer({
               onLoadedMetadata={(e) => {
                 e.currentTarget.playbackRate = playbackRate;
                 e.currentTarget.muted = muted;
+                if (e.currentTarget.readyState >= 2) {
+                  setHistVideoReady(true);
+                  setPrepMessage(null);
+                }
                 if (pendingSwitchUtcRef.current != null && histWindowStartMs != null) {
                   const offsetSec =
                     (pendingSwitchUtcRef.current - histWindowStartMs) / 1000;
@@ -1417,13 +1430,55 @@ export function RivieraCamCourtPlayer({
                   }
                 }
               }}
+              onLoadedData={(e) => {
+                if (e.currentTarget.readyState >= 2) {
+                  setHistVideoReady(true);
+                  setPrepMessage(null);
+                }
+              }}
+              onCanPlay={() => {
+                setHistVideoReady(true);
+                setPrepMessage(null);
+              }}
+              onPlaying={() => {
+                setHistVideoReady(true);
+                setPrepMessage(null);
+                setPaused(false);
+              }}
               onPlay={(e) => {
                 e.currentTarget.playbackRate = playbackRate;
                 e.currentTarget.muted = muted;
                 setPaused(false);
               }}
               onPause={() => setPaused(true)}
+              onError={(e) => {
+                const code = e.currentTarget.error?.code;
+                setHistVideoError(
+                  code != null
+                    ? `No se pudo reproducir (error ${code})`
+                    : "No se pudo reproducir el video"
+                );
+                setPrepMessage(null);
+                setPrepCanRetry(true);
+              }}
             />
+            {!histVideoReady && !histVideoError ? (
+              <div className="rcam-player__video-loading" aria-live="polite">
+                Cargando replay…
+              </div>
+            ) : null}
+            {histVideoError ? (
+              <div className="rcam-player__video-error" role="alert">
+                <p>{histVideoError}</p>
+                <button
+                  type="button"
+                  className="rcam__btn rcam__btn--primary"
+                  onClick={watchRecording}
+                >
+                  Reintentar
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -1433,7 +1488,7 @@ export function RivieraCamCourtPlayer({
               <div className="rcam-stage-loader__badge">
                 <span className="rcam-status-dot" aria-hidden="true" />
                 {preparingHist
-                  ? "Cargando replay HD"
+                  ? "Cargando replay"
                   : liveUi.phase === "loading" || coverageStatus === "searching"
                     ? "Sincronizando grabaciones"
                     : "Replay Studio"}
@@ -1442,40 +1497,17 @@ export function RivieraCamCourtPlayer({
                 {prepMessage ||
                   (coverageStatus === "searching" || coverageStatus === "pending"
                     ? "Buscando bloques grabados de la cancha…"
-                    : coverageStatus === "ready" || coverageStatus === "gap"
-                      ? "Elige el horario de tu partido"
-                      : statusLineText)}
+                    : statusLineText)}
               </p>
               {preparingHist ? (
-                <>
-                  <div className="rcam-stage-loader__track" aria-hidden="true">
-                    <span
-                      className="rcam-stage-loader__fill"
-                      style={{ width: `${Math.max(8, prepProgress)}%` }}
-                    />
-                  </div>
-                  <p className="rcam-player__pending-copy">
-                    Preparando 15 min de tu turno. Si el bloque ya está en la
-                    nube, carga en 1–3 s; si no, el puente lo extrae del NVR.
-                  </p>
-                </>
-              ) : coverageStatus === "ready" || coverageStatus === "gap" ? (
-                <p className="rcam-player__pending-copy">
-                  Usa los turnos rápidos o la línea de tiempo y pulsa Ver
-                  grabación. Nada se carga hasta que tú elijas el rango.
-                </p>
+                <div className="rcam-stage-loader__track" aria-hidden="true">
+                  <span
+                    className="rcam-stage-loader__fill"
+                    style={{ width: `${Math.max(8, prepProgress)}%` }}
+                  />
+                </div>
               ) : null}
               <div className="rcam-stage-loader__actions">
-                {(coverageStatus === "ready" || coverageStatus === "gap") &&
-                !preparingHist ? (
-                  <button
-                    type="button"
-                    className="rcam__btn rcam__btn--primary"
-                    onClick={watchRecording}
-                  >
-                    Ver grabación
-                  </button>
-                ) : null}
                 {prepCanRetry || coverageStatus === "error" ? (
                   <button
                     type="button"
