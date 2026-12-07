@@ -139,7 +139,7 @@ export function parseRivieraCamSearch(search: string): RivieraCamRequest {
   if (!clubId) return { ...base, view: "clubs" };
   if (!courtId) return { ...base, view: "courts" };
   if (!vista) return { ...base, view: "court" };
-  if (vista === "live") return { ...base, view: "live" };
+  // live/directo también conserva fecha/hora (horario del partido / deep-link).
   return {
     ...base,
     view: vista,

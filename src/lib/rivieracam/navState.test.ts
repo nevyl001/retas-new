@@ -57,6 +57,21 @@ describe("rivieracam navState", () => {
     expect(hasRivieraCamNavParams("")).toBe(false);
   });
 
+  it("conserva fecha/hora en vista=directo (deep-link de partido)", () => {
+    const req = parseRivieraCamSearch(
+      "?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=directo&fecha=2026-12-06&hora=14%3A01"
+    );
+    expect(req.view).toBe("live");
+    expect(req.date).toBe("2026-12-06");
+    expect(req.minutes).toBe(14 * 60 + 1);
+    const resolved = resolveRivieraCamNav(req, CLUBS);
+    expect(resolved.nav.date).toBe("2026-12-06");
+    expect(resolved.nav.minutes).toBe(14 * 60 + 1);
+    expect(buildRivieraCamUrl(resolved.nav)).toBe(
+      "/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=directo&fecha=2026-12-06&hora=14%3A01"
+    );
+  });
+
   it("conserva fecha y hora en grabaciones y degrada a nivel autorizado más cercano", () => {
     const rec = resolveRivieraCamNav(
       parseRivieraCamSearch(
