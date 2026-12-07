@@ -460,7 +460,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(screen.getByText("10:30:00")).toBeInTheDocument();
 
     // Sello HUD sobre el reproductor y Clip rápido Últimos 25s
-    expect(screen.getByText("RIVIERA CAM")).toBeInTheDocument();
+    expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
+    expect(screen.getByText("en Riviera Open")).toBeInTheDocument();
     const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
     Object.defineProperty(video, "currentTime", { value: 45, configurable: true });
     fireEvent.click(screen.getByRole("button", { name: /Últimos 25s/i }));
@@ -912,7 +913,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       // Pantalla completa conserva el sello Riviera Open (tanto expandido iOS como Fullscreen API del contenedor)
       const fsBtn = screen.getByRole("button", { name: /^Pantalla completa$/i });
       fireEvent.click(fsBtn);
-      expect(screen.getByText("by RIVIERA OPEN")).toBeInTheDocument();
+      expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
+      expect(screen.getByText("en Riviera Open")).toBeInTheDocument();
       expect(
         screen.getAllByRole("button", { name: /^Salir de pantalla completa$/i })
       ).toHaveLength(2);
