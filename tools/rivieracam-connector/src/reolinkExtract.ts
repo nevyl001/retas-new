@@ -164,41 +164,74 @@ export function parseLocalDateTime(s: string): Date | null {
 }
 
 /**
- * Devuelve TODOS los bloques VOD que solapan [fromLocal, toLocal],
- * ordenados cronológicamente por inicio (para soportar clips que cruzan 2+ bloques).
+ * Devuelve los bloques VOD que solapan [fromLocal, toLocal],
+ * ordenados cronológicamente, más `margin` vecinos a cada lado
+ * (default 1) para margen de corte.
  */
 export function pickOverlappingFiles(
   files: VodFile[],
   fromLocal: string,
-  toLocal: string
+  toLocal: string,
+  margin: number = 0
 ): VodFile[] {
   if (!files.length) return [];
   const a = parseLocalDateTime(fromLocal)?.getTime();
   const b = parseLocalDateTime(toLocal)?.getTime();
   if (a == null || b == null || b <= a) return [files[0]];
 
-  const hits = files.filter((f) => {
-    const fs0 = f.start ? parseLocalDateTime(f.start)?.getTime() : null;
-    const fe0 = f.end ? parseLocalDateTime(f.end)?.getTime() : null;
-    if (fs0 == null || fe0 == null) return false;
-    return fs0 < b && fe0 > a;
-  });
-
-  if (!hits.length) return [];
-
-  hits.sort((x, y) => {
+  const sorted = [...files].sort((x, y) => {
     const xs = x.start ? parseLocalDateTime(x.start)?.getTime() ?? 0 : 0;
     const ys = y.start ? parseLocalDateTime(y.start)?.getTime() ?? 0 : 0;
     return xs - ys;
   });
 
-  // Deduplicar por nombre si el NVR devolviera duplicados.
+  // Deduplicar por nombre preservando orden.
+  const unique: VodFile[] = [];
   const seen = new Set<string>();
-  return hits.filter((f) => {
-    if (seen.has(f.name)) return false;
+  for (const f of sorted) {
+    if (!f.name || seen.has(f.name)) continue;
     seen.add(f.name);
-    return true;
+    unique.push(f);
+  }
+
+  const hitIdx: number[] = [];
+  unique.forEach((f, i) => {
+    const fs0 = f.start ? parseLocalDateTime(f.start)?.getTime() : null;
+    const fe0 = f.end ? parseLocalDateTime(f.end)?.getTime() : null;
+    if (fs0 == null || fe0 == null) return;
+    if (fs0 < b && fe0 > a) hitIdx.push(i);
   });
+
+  if (!hitIdx.length) return [];
+
+  const safeMargin = Math.max(0, Math.floor(margin));
+  const from = Math.max(0, hitIdx[0] - safeMargin);
+  const to = Math.min(unique.length - 1, hitIdx[hitIdx.length - 1] + safeMargin);
+  return unique.slice(from, to + 1);
+}
+
+/** Descarga en paralelo con concurrencia acotada. */
+export async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const n = Math.max(1, Math.min(concurrency, items.length || 1));
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  async function run(): Promise<void> {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await worker(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, () => run()));
+  return out;
+}
+
+function segmentDownloadConcurrency(): number {
+  const raw = Number(process.env.RIVIERACAM_CLIP_SEGMENT_CONCURRENCY || 5);
+  return Math.max(1, Math.min(6, Number.isFinite(raw) ? raw : 5));
 }
 
 /** Mantiene compatibilidad con callers existentes que esperan un solo bloque. */
@@ -522,10 +555,12 @@ async function extractClipWithStream(input: {
     };
   }
 
+  // Ventana + 1 bloque de margen a cada lado (si existe).
   const overlapping = pickOverlappingFiles(
     search.files,
     input.fromLocal,
-    input.toLocal
+    input.toLocal,
+    1
   );
   if (!overlapping.length) {
     return {
@@ -555,9 +590,7 @@ async function extractClipWithStream(input: {
   const windowEndMs = windowEnd.getTime();
   const totalWantSec = Math.max(1, (windowEndMs - windowStartMs) / 1000);
   const protectedCachePaths: string[] = [];
-  const blockFiles: Array<{ file: VodFile; cachePath: string }> = [];
-
-  for (const file of overlapping) {
+  const planned = overlapping.map((file) => {
     const cacheKey = blockCacheKey(
       input.alias,
       input.channel,
@@ -566,12 +599,28 @@ async function extractClipWithStream(input: {
     );
     const cachePath = path.join(blocksCacheDir(), cacheKey);
     protectedCachePaths.push(cachePath);
+    return { file, cachePath };
+  });
 
-    if (isValidCachedBlock(cachePath, file.size)) {
-      touchCachedBlock(cachePath);
-      timings.cacheHits += 1;
-    } else {
-      const tDl = Date.now();
+  type BlockReady = {
+    file: VodFile;
+    cachePath: string;
+    ok: boolean;
+    unreachable?: boolean;
+    error?: string;
+    cacheHit?: boolean;
+    downloaded?: boolean;
+  };
+
+  const tDlAll = Date.now();
+  const prepared = await mapPool(
+    planned,
+    segmentDownloadConcurrency(),
+    async ({ file, cachePath }): Promise<BlockReady> => {
+      if (isValidCachedBlock(cachePath, file.size)) {
+        touchCachedBlock(cachePath);
+        return { file, cachePath, ok: true, cacheHit: true };
+      }
       const dl = await downloadByNameAtomic({
         reolinkCli: input.reolinkCli,
         alias: input.alias,
@@ -581,23 +630,45 @@ async function extractClipWithStream(input: {
         expectedBytes: file.size,
         stream: input.stream,
       });
-      timings.downloadMs += Date.now() - tDl;
       if (!dl.ok) {
         return {
+          file,
+          cachePath,
           ok: false,
-          mode: "failed",
-          error: dl.unreachable ? "nvr_unreachable" : dl.error || "block_download_failed",
-          manualReferenceRequired: true,
-          detail: `download_by_name_failed_${input.stream}_${file.name}`,
-          streamUsed: input.stream,
-          timings,
+          unreachable: dl.unreachable,
+          error: dl.error || "block_download_failed",
         };
       }
-      timings.blocksDownloaded += 1;
-      pruneBlockCache(blocksCacheDir(), { protectPaths: protectedCachePaths });
+      return { file, cachePath, ok: true, downloaded: true };
     }
-    blockFiles.push({ file, cachePath });
+  );
+  timings.downloadMs += Date.now() - tDlAll;
+
+  const failed = prepared.find((p) => !p.ok);
+  if (failed) {
+    return {
+      ok: false,
+      mode: "failed",
+      error: failed.unreachable
+        ? "nvr_unreachable"
+        : failed.error || "block_download_failed",
+      manualReferenceRequired: true,
+      detail: `download_by_name_failed_${input.stream}_${failed.file.name}`,
+      streamUsed: input.stream,
+      timings,
+    };
   }
+
+  for (const p of prepared) {
+    if (p.cacheHit) timings.cacheHits += 1;
+    if (p.downloaded) timings.blocksDownloaded += 1;
+  }
+  pruneBlockCache(blocksCacheDir(), { protectPaths: protectedCachePaths });
+
+  const blockFiles = prepared.map((p) => ({
+    file: p.file,
+    cachePath: p.cachePath,
+  }));
 
   timings.blocksUsed = blockFiles.length;
 
