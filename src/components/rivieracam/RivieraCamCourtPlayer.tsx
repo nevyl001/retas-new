@@ -458,33 +458,41 @@ export function RivieraCamCourtPlayer({
         });
       }
     })();
+    const applyLive = (live: Awaited<ReturnType<typeof loadLiveSession>>) => {
+      if (cancelled) return;
+      if (live.status === "live") {
+        setLiveUi({
+          phase: "live",
+          hlsUrl: live.hlsUrl,
+          latencyMs: live.latencyMs,
+          maxClipSec: live.maxClipSec,
+          clipWindow: live.clipWindow || null,
+        });
+      } else {
+        setLiveUi((prev) =>
+          prev.phase === "live"
+            ? prev
+            : {
+                phase: "blocked",
+                message: live.message,
+                maxClipSec: live.maxClipSec,
+              }
+        );
+      }
+    };
     const iv = window.setInterval(() => {
-      void loadLiveSession(assignmentId).then((live) => {
-        if (cancelled) return;
-        if (live.status === "live") {
-          setLiveUi({
-            phase: "live",
-            hlsUrl: live.hlsUrl,
-            latencyMs: live.latencyMs,
-            maxClipSec: live.maxClipSec,
-            clipWindow: live.clipWindow || null,
-          });
-        } else if (!cancelled) {
-          setLiveUi((prev) =>
-            prev.phase === "live"
-              ? prev
-              : {
-                  phase: "blocked",
-                  message: live.message,
-                  maxClipSec: live.maxClipSec,
-                }
-          );
-        }
-      });
-    }, 12000);
+      if (typeof document !== "undefined" && document.hidden) return;
+      void loadLiveSession(assignmentId).then(applyLive);
+    }, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void loadLiveSession(assignmentId).then(applyLive);
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [replaySession, assignmentId, camera?.offersLive]);
 

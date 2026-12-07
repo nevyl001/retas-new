@@ -163,10 +163,21 @@ export function useTorneoExpress(
     if (!torneoId || pollIntervalMs <= 0) return;
 
     const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void reloadRef.current({ silent: true });
     }, pollIntervalMs);
 
-    return () => window.clearInterval(id);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void reloadRef.current({ silent: true });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [torneoId, pollIntervalMs]);
 
   const standingsByGrupo = useMemo(() => {

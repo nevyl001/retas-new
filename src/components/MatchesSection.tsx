@@ -33,6 +33,7 @@ import {
 } from "../lib/reta/roundTimers";
 import { fetchRoundTimers } from "../lib/reta/roundTimersApi";
 import { RoundTimerControl } from "./reta/RoundTimerControl";
+import { useVisiblePolling } from "../hooks/useVisiblePolling";
 
 interface MatchesSectionProps {
   tournament: Tournament;
@@ -206,21 +207,16 @@ export const MatchesSection: React.FC<MatchesSectionProps> = ({
     });
   }, [tournament.id]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const reloadRoundTimers = useCallback(() => {
     void fetchRoundTimers(tournament.id).then((state) => {
-      if (!cancelled) setRoundTimers(state);
+      setRoundTimers(state);
     });
-    const poll = window.setInterval(() => {
-      void fetchRoundTimers(tournament.id).then((state) => {
-        if (!cancelled) setRoundTimers(state);
-      });
-    }, 15_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(poll);
-    };
   }, [tournament.id, forceRefresh]);
+
+  useVisiblePolling({
+    callback: reloadRoundTimers,
+    intervalMs: 45_000,
+  });
 
   useEffect(() => {
     const cfg = loadChampionshipConfig(tournament.id);
