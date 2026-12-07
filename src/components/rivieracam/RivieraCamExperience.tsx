@@ -768,6 +768,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
             timeZone={timeZone}
             selectedDate={selectedDate}
             selectedMin={selectedMin}
+            initialLive={view === "live"}
             onBack={goBackToCourts}
             onDateChange={selectFindDate}
             onMinutesChange={selectFindMinutes}

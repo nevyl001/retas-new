@@ -78,7 +78,7 @@ const COURT: RivieraCamCourt = {
 
 
 async function unlockReplayStudio() {
-  const btn = await screen.findByRole("button", { name: /Ver Replay/i });
+  const btn = await screen.findByRole("button", { name: /Ver mi partido/i });
   fireEvent.click(btn);
   await screen.findByRole("button", { name: "1x" });
 }
@@ -222,7 +222,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       downloadUrl: "https://signed.example/clip.mp4?download=riviera-open_cancha-1_2026-12-03_0945-0945.mp4",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Descargar Clip \(MP4\)/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+    );
 
     await waitFor(() => {
       expect(mockCreatePlayerClip).toHaveBeenCalledWith(
@@ -236,7 +238,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
 
     const readyBtn = await screen.findByRole("button", {
-      name: /Listo · Descargar Clip \(MP4\)/i,
+      name: /Listo · Descargar Jugada HD \(MP4\)/i,
     });
     expect(mockFetchClipDownloadUrl).not.toHaveBeenCalled();
 
@@ -266,7 +268,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
     expect(
-      screen.getByRole("heading", { name: /Horario de tu partido/i })
+      screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
 
@@ -311,7 +313,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       message: "Ya tienes 3 clips en proceso.",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Descargar Clip \(MP4\)/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+    );
 
     expect(
       await screen.findByText(/Ya tienes 3 clips en proceso/i)
@@ -321,7 +325,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     ).toBeInTheDocument();
   });
 
-  it("ofrece Turnos Rápidos, pickers oscuros sin inputs nativos, tooltip al scrub y Clip últimos 25s + Compartir", async () => {
+  it("ofrece Selector Wheel de partido, pickers oscuros sin inputs nativos, timeline del partido, preset Últimos 25s y Compartir", async () => {
     const dualCourt: RivieraCamCourt = {
       id: "court-1",
       name: "Cancha 1",
@@ -358,7 +362,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     // Pantalla inicial = horario (sin video)
     expect(
-      screen.getByRole("heading", { name: /Horario de tu partido/i })
+      screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
 
@@ -366,9 +370,18 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(screen.queryByDisplayValue("2026-12-03")).toBeNull();
     expect(screen.queryByDisplayValue("09:45")).toBeNull();
 
-    // Turnos del día (chips horarios a partir del coverage)
+    // Franja, hora, minutos y duración estilo Broadcast
     expect(
-      await screen.findByRole("group", { name: /Turnos disponibles del día/i })
+      await screen.findByRole("group", { name: /Franja horaria/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: /Hora de inicio/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: /Minutos de inicio/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: /Duración del partido/i })
     ).toBeInTheDocument();
 
     // Switch de ángulo de cámara en la tarjeta de horario
@@ -376,16 +389,14 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     fireEvent.click(leftBtn);
     expect(onAngleChange).toHaveBeenCalledWith("asg-2");
 
-    // Pickers oscuros custom
+    // Calendario oscuro custom (selector de hora va inline en el wheel)
     fireEvent.click(screen.getByRole("button", { name: /Elegir fecha en calendario/i }));
     expect(screen.getByRole("dialog", { name: /Calendario de grabaciones/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Elegir hora exacta/i }));
-    expect(screen.getByRole("dialog", { name: /Selector de hora exacta/i })).toBeInTheDocument();
 
     await unlockReplayStudio();
 
-    // Tooltip flotante sobre la línea de tiempo
-    const slider = screen.getByRole("slider", { name: /Línea de tiempo/i });
+    // Tooltip flotante sobre la línea de tiempo del partido (09:45–11:15 -> punto medio 10:30:00)
+    const slider = screen.getByRole("slider", { name: /Línea de tiempo del partido/i });
     jest.spyOn(slider, "getBoundingClientRect").mockReturnValue({
       left: 0,
       width: 1000,
@@ -398,13 +409,14 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       toJSON: () => ({}),
     });
     fireEvent.mouseMove(slider, { clientX: 500 });
-    expect(screen.getByText("15:00:00")).toBeInTheDocument();
+    expect(screen.getByText("10:30:00")).toBeInTheDocument();
 
-    // Clip rápido últimos 25s
+    // Sello HUD sobre el reproductor y Clip rápido Últimos 25s
+    expect(screen.getByText("RIVIERA CAM")).toBeInTheDocument();
     const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
     Object.defineProperty(video, "currentTime", { value: 45, configurable: true });
-    fireEvent.click(screen.getByRole("button", { name: /Clip últimos 25s/i }));
-    expect(screen.getByText("25s")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Últimos 25s/i }));
+    expect(screen.getByText(/· 25s$/)).toBeInTheDocument();
 
     // Botón Compartir usando Web Share API cuando existe
     const shareMock = jest.fn().mockResolvedValue(undefined);
@@ -431,6 +443,124 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       expect(shareMock).toHaveBeenCalledWith(
         expect.objectContaining({
           url: "https://signed.example/clip-share.mp4",
+        })
+      );
+    });
+  });
+
+  it("preselecciona último bloque R2, ajusta duración/nudge y continúa al siguiente bloque en 2x al terminar", async () => {
+    const onMinutesChange = jest.fn();
+    mockLoadCoverageDetail.mockResolvedValueOnce({
+      status: "ready",
+      segments: [
+        {
+          startMin: 19 * 60,
+          endMin: 19 * 60 + 30,
+          kind: "cloud",
+          r2Key: "padelito/ch0/2026-12-03/19-00.mp4",
+        },
+      ],
+      cloudSlots: [
+        {
+          startMin: 19 * 60,
+          endMin: 19 * 60 + 15,
+          label: "19:00",
+          r2Key: "padelito/ch0/2026-12-03/19-00.mp4",
+          kind: "cloud",
+        },
+        {
+          startMin: 19 * 60 + 15,
+          endMin: 19 * 60 + 30,
+          label: "19:15",
+          r2Key: "padelito/ch0/2026-12-03/19-15.mp4",
+          kind: "cloud",
+        },
+      ],
+      recordedDates: ["2026-12-03"],
+    });
+
+    mockRequestPlaybackAt
+      .mockResolvedValueOnce({
+        status: "ready",
+        playbackUrl: "https://example.test/hist/19-00.mp4",
+        windowStartAt: "2026-12-04T01:00:00.000Z",
+        windowEndAt: "2026-12-04T01:15:00.000Z",
+        windowSec: 900,
+      })
+      .mockResolvedValueOnce({
+        status: "ready",
+        playbackUrl: "https://example.test/hist/19-15.mp4",
+        windowStartAt: "2026-12-04T01:15:00.000Z",
+        windowEndAt: "2026-12-04T01:30:00.000Z",
+        windowSec: 900,
+      });
+
+    function ControlledCourtPlayer() {
+      const [min, setMin] = React.useState(7 * 60);
+      return (
+        <RivieraCamCourtPlayer
+          club={CLUB}
+          court={COURT}
+          camera={CAMERA}
+          assignmentId="asg-1"
+          timeZone="America/Mexico_City"
+          selectedDate="2026-12-03"
+          selectedMin={min}
+          onBack={jest.fn()}
+          onDateChange={jest.fn()}
+          onMinutesChange={(next) => {
+            onMinutesChange(next);
+            setMin(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledCourtPlayer />);
+
+    // Preselecciona 19:15 (último bloque en nube) y permite cambiar duración a 60 min
+    await waitFor(() => {
+      expect(onMinutesChange).toHaveBeenCalledWith(19 * 60 + 15);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "60 min" }));
+    expect(screen.getByText(/19:15 → 20:15/i)).toBeInTheDocument();
+
+    // Regresa a 19:00 con -15m y abre el partido
+    fireEvent.click(screen.getByRole("button", { name: /Restar 15 minutos/i }));
+    await unlockReplayStudio();
+
+    // Selecciona velocidad 2x y dispara fin de bloque (auto-advance a 19:15)
+    fireEvent.click(screen.getByRole("button", { name: "2x" }));
+    const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
+    expect(video.playbackRate).toBe(2);
+
+    fireEvent.ended(video);
+    await waitFor(() => {
+      expect(onMinutesChange).toHaveBeenCalledWith(19 * 60 + 15);
+    });
+    expect(video.playbackRate).toBe(2);
+
+    // Clip 1-tap con preset 15s + +5s nudge -> descarga directo (20s)
+    Object.defineProperty(video, "currentTime", { value: 60, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: /Últimos 15s/i }));
+    expect(screen.getByText(/· 15s$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Ampliar 5 segundos/i }));
+    expect(screen.getByText(/· 20s$/)).toBeInTheDocument();
+
+    mockCreatePlayerClip.mockResolvedValueOnce({
+      status: "ready",
+      jobStatus: "ready",
+      jobId: "job-onetap",
+      fileName: "riviera-open-onetap.mp4",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Descargar Jugada HD \(MP4\)/i })
+    );
+    await waitFor(() => {
+      expect(mockCreatePlayerClip).toHaveBeenCalledWith(
+        expect.objectContaining({
+          assignmentId: "asg-1",
+          origin: "history_mark",
         })
       );
     });

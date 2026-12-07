@@ -56,7 +56,11 @@ export function computeWatermarkLayout(
 export function resolveWatermarkLogoPath(): string {
   const override = String(process.env.RIVIERACAM_WATERMARK_LOGO_PATH || "").trim();
   if (override) return path.resolve(override);
-  return path.resolve(__dirname, "..", "assets", "riviera-open-logo.png");
+  const connectorAsset = path.resolve(__dirname, "..", "assets", "riviera-open-logo.png");
+  if (fs.existsSync(connectorAsset)) return connectorAsset;
+  const publicLogo = path.resolve(__dirname, "..", "..", "..", "public", "logo-riviera.png");
+  if (fs.existsSync(publicLogo)) return publicLogo;
+  return connectorAsset;
 }
 
 export function assertWatermarkLogoAvailable(logoPath?: string): {

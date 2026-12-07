@@ -743,7 +743,8 @@ export async function applyWatermarkToMp4(input: {
   }
 
   const layout = computeWatermarkLayout(pre.width, pre.height);
-  const filterComplex = `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=x=${layout.marginX}:y=H-h-${layout.marginY}[vout]`;
+  const padPx = pre.width >= 480 ? 24 : 12;
+  const filterComplex = `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const args = [
@@ -756,15 +757,17 @@ export async function applyWatermarkToMp4(input: {
     filterComplex,
     "-map",
     "[vout]",
-    ...(pre.audioCodec
-      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "64k"]
-      : ["-an"]),
     "-c:v",
     "libx264",
     "-preset",
-    "veryfast",
+    "fast",
+    "-crf",
+    "22",
     "-pix_fmt",
     "yuv420p",
+    ...(pre.audioCodec
+      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k"]
+      : ["-an"]),
     "-movflags",
     "+faststart",
     outputPath,

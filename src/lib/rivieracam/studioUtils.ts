@@ -1,4 +1,5 @@
 import type { CloudSlot, CoverageSegment } from "./types";
+import { RIVIERACAM_TIMELINE_END_MIN, RIVIERACAM_TIMELINE_START_MIN } from "./types";
 import { minutesToLabel } from "./coverageUtils";
 
 export type QuickTurnSlot = {
@@ -434,4 +435,213 @@ export async function shareOrCopyClipUrl(params: {
   }
 
   return "unavailable";
+}
+
+export const MATCH_DURATIONS = [60, 90, 120] as const;
+export type MatchDurationMin = (typeof MATCH_DURATIONS)[number];
+
+export type MatchDaypartId = "morning" | "afternoon" | "night";
+
+export const MATCH_DAYPARTS: ReadonlyArray<{
+  id: MatchDaypartId;
+  label: string;
+  rangeLabel: string;
+  hours: readonly number[];
+}> = [
+  { id: "morning", label: "Mañana", rangeLabel: "07–12", hours: [7, 8, 9, 10, 11] },
+  { id: "afternoon", label: "Tarde", rangeLabel: "12–18", hours: [12, 13, 14, 15, 16, 17] },
+  { id: "night", label: "Noche", rangeLabel: "18–23", hours: [18, 19, 20, 21, 22] },
+];
+
+export const MATCH_QUARTER_MINUTES = [0, 15, 30, 45] as const;
+export const MAX_AUTHORIZED_SLOT_START_MIN = RIVIERACAM_TIMELINE_END_MIN - 15; // 22:45
+
+/** Alinea a bloque de 15 min dentro de [07:00, 22:45]. */
+export function clampAuthorizedSlotStart(minutes: number): number {
+  const safe = Number.isFinite(minutes) ? minutes : RIVIERACAM_TIMELINE_START_MIN;
+  const clamped = Math.max(
+    RIVIERACAM_TIMELINE_START_MIN,
+    Math.min(MAX_AUTHORIZED_SLOT_START_MIN, Math.floor(safe))
+  );
+  return Math.floor(clamped / 15) * 15;
+}
+
+export function daypartForMinute(minutes: number): MatchDaypartId {
+  const h = Math.floor(clampAuthorizedSlotStart(minutes) / 60);
+  if (h < 12) return "morning";
+  if (h < 18) return "afternoon";
+  return "night";
+}
+
+/**
+ * Elige automáticamente el último bloque/turno real listo en nube (o en NVR si no hay cloud aún),
+ * siempre dentro de [07:00, 22:45]. Nunca devuelve 07:00 vacío si hay bloques posteriores.
+ */
+export function pickPreferredCloudOrRecordedStart(
+  cloudSlots: CloudSlot[],
+  coverage: CoverageSegment[]
+): number | null {
+  const authorizedCloud = cloudSlots
+    .filter(
+      (s) =>
+        Number.isFinite(s.startMin) &&
+        s.startMin >= RIVIERACAM_TIMELINE_START_MIN &&
+        s.startMin <= MAX_AUTHORIZED_SLOT_START_MIN
+    )
+    .sort((a, b) => b.startMin - a.startMin);
+
+  if (authorizedCloud.length > 0) {
+    return clampAuthorizedSlotStart(authorizedCloud[0].startMin);
+  }
+
+  return resolveLatestCloudBlockStart(coverage) ?? resolveRecordedStartMinute(coverage, RIVIERACAM_TIMELINE_START_MIN, true);
+}
+
+export type MatchBlockSummary = {
+  startMin: number;
+  endMin: number;
+  label: string;
+  cloudReady: boolean;
+  recorded: boolean;
+  r2Key: string | null;
+};
+
+export type MatchWindowSummary = {
+  startMin: number;
+  endMin: number;
+  startLabel: string;
+  endLabel: string;
+  actualDurationMin: number;
+  totalBlocks: number;
+  cloudReadyCount: number;
+  recordedCount: number;
+  allCloudReady: boolean;
+  blocks: MatchBlockSummary[];
+};
+
+/**
+ * Resume un turno de partido [startMin, min(23:00, startMin + durationMin)) en bloques de 15 min.
+ */
+export function summarizeMatchWindow(params: {
+  startMin: number;
+  durationMin: MatchDurationMin;
+  cloudSlots: CloudSlot[];
+  coverage: CoverageSegment[];
+}): MatchWindowSummary {
+  const startMin = clampAuthorizedSlotStart(params.startMin);
+  const endMin = Math.min(RIVIERACAM_TIMELINE_END_MIN, startMin + params.durationMin);
+  const cloudBySlot = new Map<number, CloudSlot>();
+  for (const cs of params.cloudSlots) {
+    cloudBySlot.set(Math.floor(cs.startMin / 15) * 15, cs);
+  }
+
+  const blocks: MatchBlockSummary[] = [];
+  for (let m = startMin; m < endMin; m += 15) {
+    const slotEnd = Math.min(endMin, m + 15);
+    const cloudHit = cloudBySlot.get(m);
+    let hasCloudSeg = Boolean(cloudHit?.r2Key);
+    let hasRecSeg = hasCloudSeg;
+    let segKey: string | null = cloudHit?.r2Key || null;
+
+    for (const seg of params.coverage) {
+      if (seg.endMin <= m || seg.startMin >= slotEnd) continue;
+      if (seg.kind === "cloud") {
+        hasCloudSeg = true;
+        hasRecSeg = true;
+        if (!segKey && seg.r2Key) segKey = seg.r2Key;
+      } else if (seg.kind === "recorded") {
+        hasRecSeg = true;
+      }
+    }
+
+    blocks.push({
+      startMin: m,
+      endMin: slotEnd,
+      label: minutesToLabel(m),
+      cloudReady: hasCloudSeg,
+      recorded: hasRecSeg,
+      r2Key: segKey,
+    });
+  }
+
+  const cloudReadyCount = blocks.filter((b) => b.cloudReady).length;
+  const recordedCount = blocks.filter((b) => b.recorded).length;
+
+  return {
+    startMin,
+    endMin,
+    startLabel: minutesToLabel(startMin),
+    endLabel: minutesToLabel(endMin),
+    actualDurationMin: Math.max(15, endMin - startMin),
+    totalBlocks: blocks.length,
+    cloudReadyCount,
+    recordedCount,
+    allCloudReady: blocks.length > 0 && cloudReadyCount === blocks.length,
+    blocks,
+  };
+}
+
+/**
+ * Segmentos y etiquetas cada 15 min acotados exactamente al turno del partido [matchStartMin, matchEndMin].
+ */
+export function buildMatchTimelineData(params: {
+  matchStartMin: number;
+  matchEndMin: number;
+  coverage: CoverageSegment[];
+  cloudSlots: CloudSlot[];
+}): {
+  segments: CoverageSegment[];
+  ticks: Array<{ min: number; label: string; ratio: number }>;
+} {
+  const start = clampAuthorizedSlotStart(params.matchStartMin);
+  const end = Math.min(
+    RIVIERACAM_TIMELINE_END_MIN,
+    Math.max(start + 15, params.matchEndMin)
+  );
+  const span = Math.max(15, end - start);
+  const cloudSet = new Set(
+    params.cloudSlots.map((c) => Math.floor(c.startMin / 15) * 15)
+  );
+
+  const segments: CoverageSegment[] = [];
+  for (let m = start; m < end; m += 15) {
+    const slotEnd = Math.min(end, m + 15);
+    let kind: CoverageSegment["kind"] = "gap";
+    if (cloudSet.has(m)) {
+      kind = "cloud";
+    } else {
+      for (const seg of params.coverage) {
+        if (seg.endMin <= m || seg.startMin >= slotEnd) continue;
+        if (seg.kind === "cloud") {
+          kind = "cloud";
+          break;
+        }
+        if (seg.kind === "recorded") {
+          kind = "recorded";
+        } else if (seg.kind === "pending" && kind === "gap") {
+          kind = "pending";
+        }
+      }
+    }
+    const prev = segments[segments.length - 1];
+    if (prev && prev.kind === kind && prev.endMin === m) {
+      prev.endMin = slotEnd;
+    } else {
+      segments.push({ startMin: m, endMin: slotEnd, kind });
+    }
+  }
+
+  const ticks: Array<{ min: number; label: string; ratio: number }> = [];
+  for (let m = start; m <= end; m += 15) {
+    ticks.push({
+      min: m,
+      label: minutesToLabel(m),
+      ratio: (m - start) / span,
+    });
+  }
+  if (ticks[ticks.length - 1]?.min !== end) {
+    ticks.push({ min: end, label: minutesToLabel(end), ratio: 1 });
+  }
+
+  return { segments, ticks };
 }

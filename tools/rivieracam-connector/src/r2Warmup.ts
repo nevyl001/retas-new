@@ -150,7 +150,9 @@ export async function hydrateUploadedFromR2(channel = 0): Promise<number> {
   for (const key of keys) {
     const m = /\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/.exec(key);
     if (!m) continue;
-    markUploaded(m[1], Number(m[2]) * 60 + Number(m[3]));
+    const min = Number(m[2]) * 60 + Number(m[3]);
+    if (!isAuthorizedSlotStartMin(min)) continue;
+    markUploaded(m[1], min);
     n += 1;
   }
   return n;

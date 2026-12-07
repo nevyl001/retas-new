@@ -106,10 +106,10 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 let lastStaleSweepMs = 0;
 
 function clipStreamChoice(): VodStream {
-  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "sub")
+  const env = String(process.env.RIVIERACAM_CLIP_STREAM || "main")
     .trim()
     .toLowerCase();
-  return env === "main" ? "main" : "sub";
+  return env === "sub" ? "sub" : "main";
 }
 
 function staleClaimMinutes(): number {

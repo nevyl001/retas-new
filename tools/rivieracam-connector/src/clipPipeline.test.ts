@@ -230,7 +230,7 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         `realFps inesperado: ${ext.realFps}`
       );
 
-      // Aplicar marca de agua con logo real
+      // Aplicar marca de agua con logo real (esquina inferior derecha + faststart)
       const wmMp4 = path.join(dir, "watermarked.mp4");
       const wm = await applyWatermarkToMp4({
         ffmpegPath,
@@ -240,9 +240,54 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
       });
       assert.equal(wm.ok, true, wm.error);
       assert.equal(wm.layout?.logoWidth, 96);
+      assert.ok(wm.ffmpegArgs?.includes("-crf"));
+      assert.ok(wm.ffmpegArgs?.includes("22"));
+      assert.ok(wm.ffmpegArgs?.includes("fast"));
+      assert.ok(wm.ffmpegArgs?.includes("+faststart"));
+      assert.ok(
+        wm.ffmpegArgs?.some((a) => a.includes("overlay=W-w-24:H-h-24")),
+        `filtro esperado W-w-24:H-h-24, got ${wm.ffmpegArgs?.join(" ")}`
+      );
       const wmProbe = await probeFile(ffprobePath, wmMp4);
       assert.equal(wmProbe?.videoCodec, "h264");
+      assert.equal(wmProbe?.pixFmt, "yuv420p");
       assert.ok(Math.abs((wmProbe?.durationSec ?? 0) - 5.0) <= 1.0);
+
+      // Clip sintético con pista de audio (anullsrc) -> h264 + aac 96k + faststart
+      const audioSrcMp4 = path.join(dir, "src_av.mp4");
+      const genAv = await runCmd(ffmpegPath, [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=3:size=1280x720:rate=15",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=44100:cl=mono",
+        "-shortest",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        audioSrcMp4,
+      ]);
+      assert.equal(genAv.code, 0, genAv.stderr);
+      const wmAvMp4 = path.join(dir, "watermarked_av.mp4");
+      const wmAv = await applyWatermarkToMp4({
+        ffmpegPath,
+        ffprobePath,
+        inputPath: audioSrcMp4,
+        outputPath: wmAvMp4,
+      });
+      assert.equal(wmAv.ok, true, wmAv.error);
+      assert.ok(wmAv.ffmpegArgs?.includes("96k"));
+      const avProbe = await probeFile(ffprobePath, wmAvMp4);
+      assert.equal(avProbe?.videoCodec, "h264");
+      assert.equal(avProbe?.audioCodec, "aac");
+      assert.equal(avProbe?.pixFmt, "yuv420p");
 
       // Con logo ausente: debe fallar con watermark_logo_missing (sin fallback)
       const wmFail = await applyWatermarkToMp4({

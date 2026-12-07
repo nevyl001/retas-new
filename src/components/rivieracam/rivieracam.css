@@ -885,6 +885,11 @@
   font-weight: 700;
 }
 
+.rcam-breadcrumb__slot {
+  color: #a3e635;
+  font-weight: 700;
+}
+
 .rcam-angle-switch {
   display: inline-flex;
   align-items: center;
@@ -1126,19 +1131,73 @@
   right: 12%;
 }
 
-/* —— Barra HUD unificada bajo el video —— */
+/* Sello discreto sobre el video (también visible en fullscreen) */
+.rcam-stage-watermark {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.78rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.62rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 10, 14, 0.58);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.9;
+}
+
+.rcam-stage-watermark__logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.rcam-stage-watermark__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.rcam-stage-watermark__brand {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+}
+
+.rcam-stage-watermark__sub {
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #a3e635;
+}
+
+/* —— Barra HUD compacta de 2 filas bajo el video —— */
 .rcam-hud {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.65rem 0.85rem;
-  padding: 0.65rem 0.85rem;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.68rem 0.85rem;
   border-radius: 14px;
   border: 1px solid var(--rcam-border);
   background: var(--rcam-surface);
 }
 
+.rcam-hud__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.rcam-hud__transport,
 .rcam-hud__left,
 .rcam-hud__right {
   display: flex;
@@ -1289,22 +1348,30 @@
   border: 1px solid rgba(163, 230, 53, 0.3);
 }
 
-/* —— Selector «Horario de tu partido» (antes del video) —— */
+/* —— Selector Match-First Broadcast 2026 («¿A qué hora jugaste?») —— */
 .rcam-match-schedule {
   width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
 }
 
 .rcam-match-schedule__card {
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
-  padding: 1.25rem 1.15rem 1.35rem;
-  border-radius: 18px;
+  gap: 1rem;
+  padding: 1.3rem 1.2rem 1.35rem;
+  border-radius: 20px;
   border: 1px solid var(--rcam-border);
   background:
-    radial-gradient(120% 80% at 0% 0%, rgba(16, 185, 129, 0.12), transparent 55%),
+    radial-gradient(110% 75% at 0% 0%, rgba(16, 185, 129, 0.14), transparent 58%),
     var(--rcam-surface);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
+}
+
+.rcam-match-schedule__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .rcam-match-schedule__eyebrow {
@@ -1313,23 +1380,29 @@
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--rcam-muted);
+  color: var(--rcam-accent);
 }
 
 .rcam-match-schedule__title {
   margin: 0;
-  font-size: clamp(1.35rem, 4.5vw, 1.75rem);
+  font-size: clamp(1.38rem, 4.6vw, 1.8rem);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: #fff;
-  line-height: 1.15;
+  line-height: 1.12;
 }
 
 .rcam-match-schedule__lead {
   margin: 0;
-  font-size: 0.92rem;
-  line-height: 1.45;
+  font-size: 0.9rem;
+  line-height: 1.42;
   color: var(--rcam-muted);
+}
+
+.rcam-match-schedule__context {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
 .rcam-match-schedule__angles {
@@ -1337,96 +1410,272 @@
   max-width: 100%;
 }
 
-.rcam-match-schedule__hours-head {
+.rcam-wheel-box {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  border: 1px solid var(--rcam-border);
+  background: #0b0f16;
 }
 
-.rcam-match-schedule__hours-label {
-  font-size: 0.72rem;
+.rcam-dayparts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.rcam-daypart-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  min-height: 46px;
+  padding: 0.4rem 0.35rem;
+  border-radius: 11px;
+  border: 1px solid var(--rcam-border);
+  background: var(--rcam-surface-2);
+  color: var(--rcam-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.rcam-daypart-btn:hover:not(.is-active) {
+  border-color: var(--rcam-border-strong);
+}
+
+.rcam-daypart-btn.is-active {
+  border-color: rgba(163, 230, 53, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #fff;
+}
+
+.rcam-daypart-btn__range {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--rcam-muted);
+}
+
+.rcam-daypart-btn.is-active .rcam-daypart-btn__range {
+  color: #a3e635;
+}
+
+.rcam-wheel-readout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--rcam-border);
+  background: var(--rcam-surface);
+}
+
+.rcam-wheel-step {
+  min-width: 3.4rem;
+  min-height: 42px;
+  padding: 0 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--rcam-border-strong);
+  background: var(--rcam-surface-2);
+  color: var(--rcam-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.rcam-wheel-step:hover:not(:disabled) {
+  border-color: rgba(163, 230, 53, 0.5);
+  background: #1f2736;
+}
+
+.rcam-wheel-step:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.rcam-wheel-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.rcam-wheel-time {
+  font-size: clamp(1.75rem, 6vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #fff;
+}
+
+.rcam-wheel-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--rcam-muted);
+}
+
+.rcam-wheel-state.is-cloud {
+  color: #a3e635;
+}
+
+.rcam-wheel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.rcam-wheel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.rcam-wheel-group__label {
+  font-size: 0.69rem;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--rcam-muted);
 }
 
-.rcam-match-schedule__hours-meta {
-  font-size: 0.78rem;
-  color: var(--rcam-muted);
+.rcam-wheel-hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.1rem, 1fr));
+  gap: 0.38rem;
 }
 
-.rcam-match-hours {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.rcam-wheel-mins {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.42rem;
 }
 
-.rcam-match-hour {
+.rcam-wheel-pill {
+  position: relative;
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.18rem;
-  min-width: 4.6rem;
-  min-height: 3.35rem;
-  padding: 0.45rem 0.7rem;
-  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-height: 40px;
+  padding: 0 0.45rem;
+  border-radius: 10px;
   border: 1px solid var(--rcam-border);
   background: var(--rcam-surface-2);
   color: var(--rcam-text);
   font: inherit;
-  font-size: 1rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.rcam-match-hour:hover:not(.is-active) {
-  border-color: rgba(16, 185, 129, 0.45);
-}
-
-.rcam-match-hour.is-active {
-  border-color: var(--rcam-accent);
-  background: rgba(16, 185, 129, 0.18);
-  color: #34d399;
-}
-
-.rcam-match-hour.is-cloud:not(.is-active) {
-  border-color: rgba(52, 211, 153, 0.35);
-}
-
-.rcam-match-hour__tag {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #34d399;
-}
-
-.rcam-match-hour__tag--nvr {
-  color: var(--rcam-muted);
-}
-
-.rcam-match-schedule__empty {
-  margin: 0;
   font-size: 0.88rem;
-  color: var(--rcam-muted);
-  line-height: 1.4;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
-.rcam-match-schedule__exact {
+.rcam-wheel-pill:hover:not(.is-active) {
+  border-color: var(--rcam-border-strong);
+}
+
+.rcam-wheel-pill.has-cloud:not(.is-active) {
+  border-color: rgba(16, 185, 129, 0.34);
+  color: #ecfdf5;
+}
+
+.rcam-wheel-pill.is-active {
+  border-color: #a3e635;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(163, 230, 53, 0.2));
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(163, 230, 53, 0.25);
+}
+
+.rcam-wheel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a3e635;
+  box-shadow: 0 0 8px rgba(163, 230, 53, 0.7);
+  flex-shrink: 0;
+}
+
+.rcam-duration-row {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
-.rcam-match-schedule__exact-hint {
-  margin: 0;
-  font-size: 0.8rem;
+.rcam-duration-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.rcam-duration-btn {
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border-radius: 11px;
+  border: 1px solid var(--rcam-border);
+  background: var(--rcam-surface-2);
   color: var(--rcam-muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.rcam-duration-btn:hover:not(.is-active) {
+  color: var(--rcam-text);
+  border-color: var(--rcam-border-strong);
+}
+
+.rcam-duration-btn.is-active {
+  border-color: rgba(163, 230, 53, 0.55);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a3e635;
+}
+
+.rcam-match-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.72rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--rcam-border);
+  background: #0b0f16;
+}
+
+.rcam-match-summary__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rcam-muted);
+  flex-shrink: 0;
+}
+
+.rcam-match-summary__dot.is-cloud {
+  background: #a3e635;
+  box-shadow: 0 0 10px rgba(163, 230, 53, 0.75);
+}
+
+.rcam-match-summary__text {
+  font-size: 0.82rem;
+  line-height: 1.38;
+  color: #cbd5e1;
+}
+
+.rcam-match-summary__text strong {
+  color: #fff;
 }
 
 .rcam-match-schedule__actions {
@@ -1434,36 +1683,25 @@
   flex-wrap: wrap;
   gap: 0.55rem;
   align-items: center;
-  margin-top: 0.15rem;
 }
 
 .rcam-match-schedule__cta {
+  flex: 1 1 14rem;
   min-height: 48px;
   padding-inline: 1.35rem;
   font-size: 1rem;
   font-weight: 800;
 }
 
-.rcam-watch-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.rcam-watch-toolbar__change {
-  min-height: 40px;
-}
-
-.rcam-watch-toolbar__status {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--rcam-muted);
-}
-
-.rcam-timeblock--watch {
+.rcam-timeblock--watch,
+.rcam-timeblock--match {
   margin-top: 0;
+}
+
+.rcam-timeblock__tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #34d399;
 }
 
 /* —— Módulo de Turnos Rápidos & Scrubber de Precisión —— */
@@ -2031,20 +2269,93 @@
   transform: scale(0.98);
 }
 
-.rcam-clip-panel__marks {
+.rcam-clip-presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rcam-preset-btn {
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--rcam-border-strong);
+  background: var(--rcam-surface-2);
+  color: var(--rcam-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.rcam-preset-btn:hover:not(.is-active) {
+  color: #fff;
+  border-color: rgba(163, 230, 53, 0.4);
+}
+
+.rcam-preset-btn.is-active {
+  border-color: rgba(163, 230, 53, 0.65);
+  background: rgba(163, 230, 53, 0.16);
+  color: var(--rcam-lime);
+}
+
+.rcam-clip-nudge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-shrink: 0;
+}
+
+.rcam-nudge-btn {
+  min-height: 28px;
+  padding: 0 0.52rem;
+  border-radius: 8px;
+  border: 1px solid var(--rcam-border-strong);
+  background: var(--rcam-surface-2);
+  color: var(--rcam-text);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rcam-nudge-btn:hover {
+  border-color: rgba(163, 230, 53, 0.55);
+  color: var(--rcam-lime);
+}
+
+.rcam-clip-panel__fine-marks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.45rem;
 }
 
-.rcam-mark-btn {
-  min-height: 44px;
-  font-size: 0.86rem;
+.rcam-mark-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--rcam-border);
+  background: #0b0e14;
+  color: var(--rcam-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.rcam-mark-pill:hover:not(.is-marked) {
+  color: #fff;
   border-color: var(--rcam-border-strong);
-  background: var(--rcam-surface-2);
 }
 
-.rcam-mark-btn.is-marked {
+.rcam-mark-pill.is-marked {
   border-color: var(--rcam-accent);
   background: rgba(16, 185, 129, 0.14);
   color: #34d399;
@@ -2206,10 +2517,40 @@
     padding: 0.6rem 0.7rem;
   }
 
+  .rcam-hud__row--primary {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .rcam-hud__center {
     order: -1;
     width: 100%;
     justify-content: space-between;
+  }
+
+  .rcam-stage-watermark {
+    right: 0.55rem;
+    bottom: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    gap: 0.35rem;
+  }
+
+  .rcam-stage-watermark__logo {
+    width: 18px;
+    height: 18px;
+  }
+
+  .rcam-match-schedule__card {
+    padding: 1rem 0.9rem 1.1rem;
+  }
+
+  .rcam-wheel-box {
+    padding: 0.72rem;
+  }
+
+  .rcam-wheel-step {
+    min-width: 3rem;
+    padding: 0 0.52rem;
   }
 
   .rcam-clip-panel__actions {

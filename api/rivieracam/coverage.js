@@ -10,6 +10,7 @@ const { parseSourceRef } = require("./_lib/connectorAuth");
 const {
   DAY_START_MIN,
   DAY_END_MIN,
+  clampRangeToAuthorizedHours,
 } = require("./_lib/scheduleWindow");
 const {
   LOOKBACK_DAYS,
@@ -56,24 +57,23 @@ function gapDaySegments() {
 function normalizeSegments(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
-    .map((s) => ({
-      startMin: Number(s.startMin),
-      endMin: Number(s.endMin),
-      kind:
-        s.kind === "gap"
-          ? "gap"
-          : s.kind === "cloud"
-            ? "cloud"
-            : s.kind === "pending"
-              ? "pending"
-              : "recorded",
-    }))
-    .filter(
-      (s) =>
-        Number.isFinite(s.startMin) &&
-        Number.isFinite(s.endMin) &&
-        s.endMin > s.startMin
-    );
+    .map((s) => {
+      const clamped = clampRangeToAuthorizedHours(s.startMin, s.endMin);
+      if (!clamped) return null;
+      return {
+        startMin: clamped.startMin,
+        endMin: clamped.endMin,
+        kind:
+          s.kind === "gap"
+            ? "gap"
+            : s.kind === "cloud"
+              ? "cloud"
+              : s.kind === "pending"
+                ? "pending"
+                : "recorded",
+      };
+    })
+    .filter(Boolean);
 }
 
 /**

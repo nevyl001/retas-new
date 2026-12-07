@@ -187,7 +187,8 @@ type DarkTimePickerProps = {
 };
 
 const START_HOUR = Math.floor(RIVIERACAM_TIMELINE_START_MIN / 60); // 7
-const END_HOUR = Math.floor(RIVIERACAM_TIMELINE_END_MIN / 60); // 23
+const END_HOUR = Math.floor((RIVIERACAM_TIMELINE_END_MIN - 1) / 60); // 22 (último bloque 22:45–23:00)
+const MAX_START_MIN = RIVIERACAM_TIMELINE_END_MIN - 1; // 22:59
 const HOURS = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
 const MINUTE_PRESETS = [0, 10, 15, 20, 30, 40, 45, 50];
 
@@ -197,7 +198,7 @@ export function DarkTimePicker({ selectedMin, onSelectMinutes }: DarkTimePickerP
 
   const clamped = Math.max(
     RIVIERACAM_TIMELINE_START_MIN,
-    Math.min(RIVIERACAM_TIMELINE_END_MIN, Math.round(selectedMin))
+    Math.min(MAX_START_MIN, Math.round(selectedMin))
   );
   const currentHour = Math.floor(clamped / 60);
   const currentMinute = clamped % 60;
@@ -234,7 +235,7 @@ export function DarkTimePicker({ selectedMin, onSelectMinutes }: DarkTimePickerP
 
   const draftTotalMin = Math.max(
     RIVIERACAM_TIMELINE_START_MIN,
-    Math.min(RIVIERACAM_TIMELINE_END_MIN, draftHour * 60 + draftMinute)
+    Math.min(MAX_START_MIN, draftHour * 60 + draftMinute)
   );
   const formattedTrigger = `${String(currentHour).padStart(2, "0")}:${String(currentMinute).padStart(2, "0")}`;
   const formattedDraft = `${String(Math.floor(draftTotalMin / 60)).padStart(2, "0")}:${String(
@@ -244,7 +245,7 @@ export function DarkTimePicker({ selectedMin, onSelectMinutes }: DarkTimePickerP
   const adjustMinute = (delta: number) => {
     const next = Math.max(
       RIVIERACAM_TIMELINE_START_MIN,
-      Math.min(RIVIERACAM_TIMELINE_END_MIN, draftHour * 60 + draftMinute + delta)
+      Math.min(MAX_START_MIN, draftHour * 60 + draftMinute + delta)
     );
     setDraftHour(Math.floor(next / 60));
     setDraftMinute(next % 60);

@@ -2,12 +2,17 @@ import {
   buildCloudTurnSlots,
   buildDarkCalendarMonth,
   buildMatchHourSlots,
+  buildMatchTimelineData,
   buildQuickTurnSlots,
+  clampAuthorizedSlotStart,
+  daypartForMinute,
   findActiveQuickTurn,
   findMostRecentRecordedDate,
   formatClipDurationLabel,
   formatDecimalMinuteToHms,
+  pickPreferredCloudOrRecordedStart,
   resolveRecordedStartMinute,
+  summarizeMatchWindow,
 } from "./studioUtils";
 
 describe("studioUtils", () => {
@@ -103,5 +108,76 @@ describe("studioUtils", () => {
     expect(dec5?.isSelected).toBe(true);
     expect(dec5?.hasRecording).toBe(true);
     expect(dec10?.disabled).toBe(true);
+  });
+
+  test("clampAuthorizedSlotStart y daypartForMinute respetan ventana estricta 07:00-23:00", () => {
+    expect(clampAuthorizedSlotStart(300)).toBe(420); // 05:00 -> 07:00
+    expect(clampAuthorizedSlotStart(1380)).toBe(22 * 60 + 45); // 23:00 -> 22:45
+    expect(clampAuthorizedSlotStart(19 * 60 + 22)).toBe(19 * 60 + 15);
+    expect(daypartForMinute(7 * 60)).toBe("morning");
+    expect(daypartForMinute(15 * 60)).toBe("afternoon");
+    expect(daypartForMinute(22 * 60 + 45)).toBe("night");
+  });
+
+  test("pickPreferredCloudOrRecordedStart elige el bloque R2 más reciente nunca 07:00 vacío", () => {
+    const picked = pickPreferredCloudOrRecordedStart(
+      [
+        {
+          startMin: 8 * 60,
+          endMin: 8 * 60 + 15,
+          label: "08:00",
+          r2Key: "club/ch0/2026-12-07/08-00.mp4",
+          kind: "cloud",
+        },
+        {
+          startMin: 9 * 60 + 15,
+          endMin: 9 * 60 + 30,
+          label: "09:15",
+          r2Key: "club/ch0/2026-12-07/09-15.mp4",
+          kind: "cloud",
+        },
+      ],
+      [{ startMin: 420, endMin: 1380, kind: "gap" }]
+    );
+    expect(picked).toBe(9 * 60 + 15);
+    expect(pickPreferredCloudOrRecordedStart([], [{ startMin: 420, endMin: 1380, kind: "gap" }])).toBeNull();
+  });
+
+  test("summarizeMatchWindow y buildMatchTimelineData calculan turnos de 90 min y cierran en 23:00", () => {
+    const summary = summarizeMatchWindow({
+      startMin: 19 * 60,
+      durationMin: 90,
+      cloudSlots: [
+        { startMin: 19 * 60, endMin: 19 * 60 + 15, label: "19:00", r2Key: "k1", kind: "cloud" },
+        { startMin: 19 * 60 + 15, endMin: 19 * 60 + 30, label: "19:15", r2Key: "k2", kind: "cloud" },
+      ],
+      coverage: [
+        { startMin: 19 * 60, endMin: 20 * 60 + 30, kind: "recorded" },
+      ],
+    });
+    expect(summary.startLabel).toBe("19:00");
+    expect(summary.endLabel).toBe("20:30");
+    expect(summary.totalBlocks).toBe(6);
+    expect(summary.cloudReadyCount).toBe(2);
+    expect(summary.recordedCount).toBe(6);
+
+    const lateSummary = summarizeMatchWindow({
+      startMin: 22 * 60,
+      durationMin: 90,
+      cloudSlots: [],
+      coverage: [],
+    });
+    expect(lateSummary.endLabel).toBe("23:00");
+    expect(lateSummary.actualDurationMin).toBe(60);
+
+    const timeline = buildMatchTimelineData({
+      matchStartMin: 19 * 60,
+      matchEndMin: 20 * 60 + 30,
+      coverage: [{ startMin: 19 * 60, endMin: 20 * 60 + 30, kind: "recorded" }],
+      cloudSlots: [{ startMin: 19 * 60, endMin: 19 * 60 + 15, label: "19:00", r2Key: "k1", kind: "cloud" }],
+    });
+    expect(timeline.ticks[0].label).toBe("19:00");
+    expect(timeline.ticks[timeline.ticks.length - 1].label).toBe("20:30");
+    expect(timeline.segments[0]).toEqual({ startMin: 19 * 60, endMin: 19 * 60 + 15, kind: "cloud" });
   });
 });
