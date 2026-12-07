@@ -3191,8 +3191,12 @@ export function RivieraCamCourtPlayer({
                       className="rcam-stage-watermark__logo"
                     />
                     <div className="rcam-stage-watermark__text">
-                      <span className="rcam-stage-watermark__brand">RIVIERA CAM</span>
-                      <span className="rcam-stage-watermark__sub">by RIVIERA OPEN</span>
+                      <span className="rcam-stage-watermark__brand">
+                        Vive los mejores puntos
+                      </span>
+                      <span className="rcam-stage-watermark__sub">
+                        en Riviera Open
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -3441,9 +3445,11 @@ export function RivieraCamCourtPlayer({
                   className="rcam-stage-watermark__logo"
                 />
                 <div className="rcam-stage-watermark__text">
-                  <span className="rcam-stage-watermark__brand">RIVIERA CAM</span>
+                  <span className="rcam-stage-watermark__brand">
+                    Vive los mejores puntos
+                  </span>
                   <span className="rcam-stage-watermark__sub">
-                    by RIVIERA OPEN
+                    en Riviera Open
                   </span>
                 </div>
               </div>

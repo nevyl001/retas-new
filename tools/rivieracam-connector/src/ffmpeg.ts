@@ -935,10 +935,10 @@ async function ensureScaledWatermarkPng(
 }
 
 /**
- * Aplica marca de agua obligatoria (logo Riviera Open):
- * - Abajo a la izquierda, margen 2%, ancho = 15% del ancho REAL medido por ffprobe (par),
- *   opacidad 0.8, sin deformar (scale=W:-1).
- * - Si falta el logo, falla con watermark_logo_missing (sin fallback).
+ * Marca de agua Riviera Open (wm2):
+ * - Sello PNG compuesto (logo + frase) centrado, ya con fondo transparente.
+ * - Sin drawtext: el ffmpeg de Homebrew no incluye freetype.
+ * - Si falta el asset, falla con watermark_logo_missing (sin fallback).
  */
 export async function applyWatermarkToMp4(input: {
   ffmpegPath: string;
@@ -991,7 +991,6 @@ export async function applyWatermarkToMp4(input: {
   }
 
   const layout = computeWatermarkLayout(pre.width, pre.height);
-  const padPx = pre.width >= 480 ? 24 : 12;
   const quality = resolveClipQuality();
   const logoSized = await ensureScaledWatermarkPng(
     ffmpegPath,
@@ -999,15 +998,15 @@ export async function applyWatermarkToMp4(input: {
     layout.logoWidth
   );
   const logoInput = logoSized || logoCheck.logoPath;
-  // Logo ya al ancho exacto → evita scale del PNG en cada clip.
-  const scaleCap =
+  // PNG wm2 ya es RGBA transparente; colorkey solo como red de seguridad
+  // por si alguien apunta al logo legacy con fondo negro.
+  const logoChain = logoSized
+    ? `[1:v]format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`
+    : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`;
+  const filterComplex =
     pre.height != null && pre.height > 720
-      ? logoSized
-        ? `[0:v]scale=-2:720[base];[1:v]format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
-        : `[0:v]scale=-2:720[base];[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
-      : logoSized
-        ? `[1:v]format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
-        : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
+      ? `[0:v]scale=-2:720[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`
+      : `${logoChain};[0:v][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const buildArgs = (encodeArgs: string[]) => [
@@ -1017,7 +1016,7 @@ export async function applyWatermarkToMp4(input: {
     "-i",
     logoInput,
     "-filter_complex",
-    scaleCap,
+    filterComplex,
     "-map",
     "[vout]",
     ...encodeArgs,

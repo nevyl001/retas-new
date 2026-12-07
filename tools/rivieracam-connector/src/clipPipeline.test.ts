@@ -26,21 +26,22 @@ import {
 import { runCmd } from "./runCmd";
 
 describe("watermark layout y validación de logo", () => {
-  it("calcula ancho par = 15% del ancho real del video y margen 2%", () => {
+  it("calcula sello centrado ~48% + tagline Riviera Open", () => {
     const l640 = computeWatermarkLayout(640, 360);
-    assert.equal(l640.logoWidth, 96);
+    assert.equal(l640.logoWidth, 308);
     assert.equal(l640.logoWidth % 2, 0);
     assert.equal(l640.marginX, 13);
     assert.equal(l640.marginY, 7);
-    assert.equal(l640.opacity, 0.8);
+    assert.equal(l640.opacity, 0.82);
+    assert.match(l640.tagline, /Riviera Open/i);
 
     const l1920 = computeWatermarkLayout(1920, 1080);
-    assert.equal(l1920.logoWidth, 288);
+    assert.equal(l1920.logoWidth, 922);
     assert.equal(l1920.marginX, 38);
     assert.equal(l1920.marginY, 22);
 
     const l854 = computeWatermarkLayout(854, 480);
-    assert.equal(l854.logoWidth, 128);
+    assert.equal(l854.logoWidth, 410);
     assert.equal(l854.logoWidth % 2, 0);
   });
 
@@ -229,7 +230,7 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         `realFps inesperado: ${ext.realFps}`
       );
 
-      // Aplicar marca de agua con logo real (esquina inferior derecha + faststart)
+      // Marca de agua centrada + tagline (wm2)
       const wmMp4 = path.join(dir, "watermarked.mp4");
       const wm = await applyWatermarkToMp4({
         ffmpegPath,
@@ -238,7 +239,8 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         outputPath: wmMp4,
       });
       assert.equal(wm.ok, true, wm.error);
-      assert.equal(wm.layout?.logoWidth, 96);
+      assert.equal(wm.layout?.logoWidth, 308);
+      assert.match(wm.layout?.tagline || "", /Riviera Open/i);
       const usedVt = Boolean(wm.ffmpegArgs?.includes("h264_videotoolbox"));
       if (usedVt) {
         assert.ok(wm.ffmpegArgs?.includes("-b:v"));
@@ -247,10 +249,13 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         assert.ok(wm.ffmpegArgs?.includes("28") || wm.ffmpegArgs?.includes("23"));
       }
       assert.ok(wm.ffmpegArgs?.includes("+faststart"));
+      const fc = wm.ffmpegArgs?.join(" ") || "";
       assert.ok(
-        wm.ffmpegArgs?.some((a) => a.includes("overlay=W-w-24:H-h-24")),
-        `filtro esperado W-w-24:H-h-24, got ${wm.ffmpegArgs?.join(" ")}`
+        fc.includes("overlay=(W-w)/2:(H-h)/2"),
+        `overlay centrado esperado, got ${fc}`
       );
+      assert.ok(fc.includes("colorkey="), `colorkey de fondo negro esperado`);
+      assert.equal(fc.includes("drawtext="), false, "drawtext no disponible en ffmpeg Homebrew");
       const wmProbe = await probeFile(ffprobePath, wmMp4);
       assert.equal(wmProbe?.videoCodec, "h264");
       assert.equal(wmProbe?.pixFmt, "yuv420p");

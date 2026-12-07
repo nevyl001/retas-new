@@ -1,5 +1,5 @@
 /**
- * Tests automatizados de política de clips, validación, dedupe pv2/wm1,
+ * Tests automatizados de política de clips, validación, dedupe pv2/wm2,
  * rate limit (máx 3 en proceso), upsert sin reseteo, descarga firmada y stale claims.
  * Ejecutar con: node --test api/rivieracam/_lib/clipPolicy.test.js
  */
@@ -113,7 +113,7 @@ describe("clipPolicy — validación de rangos y constantes", () => {
   });
 });
 
-describe("clipPolicy — dedupe pv2/wm1, nombre sanitizado, prioridad y stale claims", () => {
+describe("clipPolicy — dedupe pv2/wm2, nombre sanitizado, prioridad y stale claims", () => {
   it("versiona dedupe_key y rechaza clips viejos sin marca/pv2", () => {
     const scrub = policy.buildClipDedupeKey(
       "asg-1",
@@ -128,12 +128,12 @@ describe("clipPolicy — dedupe pv2/wm1, nombre sanitizado, prioridad y stale cl
       "history_mark"
     );
     assert.ok(scrub.endsWith("|pv2"));
-    assert.ok(dl.endsWith("|pv2|wm1"));
+    assert.ok(dl.endsWith("|pv2|wm2"));
     assert.notEqual(scrub, dl);
 
     assert.equal(policy.hasCurrentPipelineVersion(scrub, "scrub_play"), true);
     assert.equal(policy.hasCurrentPipelineVersion(dl, "history_mark"), true);
-    // Clip antiguo sin pv2 ni wm1 nunca pasa
+    // Clip antiguo sin pv2 ni wm2 nunca pasa
     assert.equal(
       policy.hasCurrentPipelineVersion(
         "asg-1|2026-12-03T15:45:00.000Z|2026-12-03T15:46:30.000Z",
@@ -204,10 +204,10 @@ describe("clipPolicy — dedupe pv2/wm1, nombre sanitizado, prioridad y stale cl
     assert.deepEqual(periodic, ["old"]);
   });
 
-  it("impide entregar jobs pv2/wm1 a conectores antiguos y rechaza complete sin watermarkVersion", () => {
+  it("impide entregar jobs pv2/wm2 a conectores antiguos y rechaza complete sin watermarkVersion", () => {
     const wmJob = {
       origin: "history_mark",
-      dedupe_key: "asg-1|2026-12-03T15:45:00.000Z|2026-12-03T15:45:10.000Z|pv2|wm1",
+      dedupe_key: "asg-1|2026-12-03T15:45:00.000Z|2026-12-03T15:45:10.000Z|pv2|wm2",
     };
     const scrubJob = {
       origin: "scrub_play",
@@ -222,13 +222,13 @@ describe("clipPolicy — dedupe pv2/wm1, nombre sanitizado, prioridad y stale cl
     assert.equal(policy.connectorCanProcessJob(scrubJob, onlyPv2), true);
     assert.equal(policy.connectorCanProcessJob(wmJob, onlyPv2), false);
 
-    const fullCaps = policy.parseConnectorCapabilities("pv2,wm1", {});
+    const fullCaps = policy.parseConnectorCapabilities("pv2,wm2", {});
     assert.equal(policy.connectorCanProcessJob(scrubJob, fullCaps), true);
     assert.equal(policy.connectorCanProcessJob(wmJob, fullCaps), true);
 
     assert.equal(policy.validateCompleteWatermark(wmJob, {}).ok, false);
     assert.equal(
-      policy.validateCompleteWatermark(wmJob, { watermarkVersion: "wm1" }).ok,
+      policy.validateCompleteWatermark(wmJob, { watermarkVersion: "wm2" }).ok,
       true
     );
     assert.equal(policy.validateCompleteWatermark(scrubJob, {}).ok, true);
@@ -379,7 +379,7 @@ describe("handleClipsRequest — dedupe ready, rate limit 3, no servir sin marca
     rivieracam_courts: { name: "Cancha 1", time_zone: "America/Mexico_City" },
   };
 
-  it("reutiliza job ready con pv2|wm1 sin resetear a queued y firma solo con download=1", async () => {
+  it("reutiliza job ready con pv2|wm2 sin resetear a queued y firma solo con download=1", async () => {
     const dk = policy.buildClipDedupeKey(
       "asg-1",
       "2026-12-03T15:45:00.000Z",
@@ -459,7 +459,7 @@ describe("handleClipsRequest — dedupe ready, rate limit 3, no servir sin marca
     assert.ok(resDl.json().downloadUrl.includes("riviera-open_cancha-1"));
   });
 
-  it("nunca sirve un clip antiguo sin marca de agua (dedupe sin wm1)", async () => {
+  it("nunca sirve un clip antiguo sin marca de agua (dedupe sin wm2)", async () => {
     const state = {
       assignments: [baseAssignment],
       jobs: [{

@@ -9,14 +9,21 @@ export const MAX_CLIP_SEC = 300;
 /** scrub_play: ventana de slot 15 min (seek local en el MP4). */
 export const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 export const PIPELINE_VERSION = "pv2";
-export const WATERMARK_VERSION = "wm1";
+/** wm2: logo centrado + tagline (sin bloque negro opaco). */
+export const WATERMARK_VERSION = "wm2";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 export const STALE_CLAIM_MINUTES = 10;
 export const CLIP_RETENTION_DAYS = 2;
 
-export const WATERMARK_WIDTH_RATIO = 0.15;
+/**
+ * Ancho del sello compuesto (logo + frase). ~48% del video para tipografía legible.
+ * ffmpeg Homebrew no trae drawtext → la frase va baked en el PNG wm2.
+ */
+export const WATERMARK_WIDTH_RATIO = 0.48;
 export const WATERMARK_MARGIN_RATIO = 0.02;
-export const WATERMARK_OPACITY = 0.8;
+export const WATERMARK_OPACITY = 0.82;
+export const WATERMARK_TAGLINE =
+  "Vive los mejores puntos en Riviera Open";
 
 export function isWatermarkedOrigin(origin: string | null | undefined): boolean {
   return String(origin || "").trim() !== "scrub_play";
@@ -27,11 +34,11 @@ export type WatermarkLayout = {
   marginX: number;
   marginY: number;
   opacity: number;
+  tagline: string;
 };
 
 /**
- * Calcula ancho par del logo (15% del ancho real del video) y márgenes (2%),
- * sin deformar (height = -1 en scale).
+ * Layout centrado: sello PNG (logo + tagline) al centro del frame.
  */
 export function computeWatermarkLayout(
   videoWidth: number,
@@ -44,7 +51,7 @@ export function computeWatermarkLayout(
     throw new Error(`invalid_video_height:${videoHeight}`);
   }
   const rawW = videoWidth * WATERMARK_WIDTH_RATIO;
-  const evenW = Math.max(24, Math.round(rawW / 2) * 2);
+  const evenW = Math.max(96, Math.round(rawW / 2) * 2);
   const marginX = Math.max(4, Math.round(videoWidth * WATERMARK_MARGIN_RATIO));
   const marginY = Math.max(4, Math.round(videoHeight * WATERMARK_MARGIN_RATIO));
   return {
@@ -52,17 +59,25 @@ export function computeWatermarkLayout(
     marginX,
     marginY,
     opacity: WATERMARK_OPACITY,
+    tagline: WATERMARK_TAGLINE,
   };
 }
 
 export function resolveWatermarkLogoPath(): string {
   const override = String(process.env.RIVIERACAM_WATERMARK_LOGO_PATH || "").trim();
   if (override) return path.resolve(override);
+  const wm2 = path.resolve(
+    __dirname,
+    "..",
+    "assets",
+    "riviera-open-watermark-wm2.png"
+  );
+  if (fs.existsSync(wm2)) return wm2;
   const connectorAsset = path.resolve(__dirname, "..", "assets", "riviera-open-logo.png");
   if (fs.existsSync(connectorAsset)) return connectorAsset;
   const publicLogo = path.resolve(__dirname, "..", "..", "..", "public", "logo-riviera.png");
   if (fs.existsSync(publicLogo)) return publicLogo;
-  return connectorAsset;
+  return wm2;
 }
 
 export function assertWatermarkLogoAvailable(logoPath?: string): {

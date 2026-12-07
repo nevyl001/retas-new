@@ -1122,18 +1122,14 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-player__stage--expanded .rcam-stage-watermark,
-.rcam-player__stage:fullscreen .rcam-stage-watermark {
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(0.95rem, env(safe-area-inset-bottom));
-  z-index: 14;
-  opacity: 0.96;
-}
-
+.rcam-player__stage:fullscreen .rcam-stage-watermark,
 .rcam-player__stage:-webkit-full-screen .rcam-stage-watermark {
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(0.95rem, env(safe-area-inset-bottom));
+  left: 50%;
+  right: auto;
+  bottom: max(10%, env(safe-area-inset-bottom));
   z-index: 14;
-  opacity: 0.96;
+  opacity: 0.88;
+  transform: translateX(-50%);
 }
 
 .rcam-unmute-fab,
@@ -1358,47 +1354,51 @@ body.rcam-fs-open .rcam-top,
 /* Sello discreto sobre el video (también visible en fullscreen) */
 .rcam-stage-watermark {
   position: absolute;
-  right: 0.85rem;
-  bottom: 0.78rem;
+  left: 50%;
+  bottom: 12%;
   z-index: 4;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.34rem 0.62rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(8, 10, 14, 0.58);
-  backdrop-filter: blur(6px);
+  gap: 0.35rem;
+  padding: 0;
+  border: none;
+  background: transparent;
   pointer-events: none;
   user-select: none;
-  opacity: 0.9;
+  opacity: 0.82;
+  transform: translateX(-50%);
 }
 
 .rcam-stage-watermark__logo {
-  width: 22px;
-  height: 22px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   flex-shrink: 0;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
 }
 
 .rcam-stage-watermark__text {
   display: flex;
   flex-direction: column;
-  line-height: 1.05;
+  align-items: center;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
 .rcam-stage-watermark__brand {
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   color: #f8fafc;
 }
 
 .rcam-stage-watermark__sub {
-  font-size: 0.54rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--rcam-lime);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ro-cream, #f5f0e6);
 }
 
 /* —— Barra HUD compacta de 2 filas bajo el video —— */
@@ -3077,15 +3077,25 @@ body.rcam-fs-open .rcam-top,
   }
 
   .rcam-stage-watermark {
-    right: 0.55rem;
-    bottom: 0.5rem;
-    padding: 0.25rem 0.5rem;
-    gap: 0.35rem;
+    left: 50%;
+    right: auto;
+    bottom: 10%;
+    padding: 0;
+    gap: 0.28rem;
+    transform: translateX(-50%);
   }
 
   .rcam-stage-watermark__logo {
-    width: 18px;
-    height: 18px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .rcam-stage-watermark__brand {
+    font-size: 0.62rem;
+  }
+
+  .rcam-stage-watermark__sub {
+    font-size: 0.54rem;
   }
 
   .rcam-match-schedule__card {

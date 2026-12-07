@@ -7,7 +7,10 @@ export const MAX_CLIP_SEC = 300;
 /** scrub_play: slot 15 min (alineado con API/conector). */
 export const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 export const PIPELINE_VERSION = "pv2";
-export const WATERMARK_VERSION = "wm1";
+/** wm2: logo centrado + tagline (alineado con conector/API). */
+export const WATERMARK_VERSION = "wm2";
+export const WATERMARK_TAGLINE =
+  "Vive los mejores puntos en Riviera Open";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 export const STALE_CLAIM_MINUTES = 10;
 export const CLIP_RETENTION_DAYS = 2;

@@ -55,7 +55,7 @@ function buildSourceRef({ connectorId, alias, channel }) {
   return `connector:${connectorId}|alias:${alias}|ch:${Number(channel) || 0}`;
 }
 
-/** dedupe_key estable versionado assignment|startISO|endISO|pv2[|wm1] */
+/** dedupe_key estable versionado assignment|startISO|endISO|pv2[|wm2] */
 function clipDedupeKey(assignmentId, startAt, endAt, origin = "history_mark") {
   return buildClipDedupeKey(assignmentId, startAt, endAt, origin);
 }

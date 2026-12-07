@@ -10,7 +10,8 @@ const MAX_CLIP_SEC = 300;
 /** Ventana scrub_play alineada a slots de 15 min (seek libre en el MP4). */
 const MAX_SCRUB_WINDOW_SEC = 15 * 60;
 const PIPELINE_VERSION = "pv2";
-const WATERMARK_VERSION = "wm1";
+/** wm2: logo centrado + tagline (alineado con conector). */
+const WATERMARK_VERSION = "wm2";
 const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 const STALE_CLAIM_MINUTES = 10;
 /** Misma ventana civil que replay (48 h ≈ 2 días). No borra clips ya guardados. */
@@ -32,7 +33,7 @@ function normalizeIsoTimestamp(raw) {
 /**
  * dedupe_key versionado:
  * - scrub_play:       assignment|startISO|endISO|pv2
- * - clips descarga:   assignment|startISO|endISO|pv2|wm1
+ * - clips descarga:   assignment|startISO|endISO|pv2|wm2
  */
 function buildClipDedupeKey(assignmentId, startAt, endAt, origin = "history_mark") {
   const asg = String(assignmentId || "").trim();
@@ -304,7 +305,7 @@ function parseConnectorCapabilities(headerVal, meta) {
 }
 
 /**
- * Impide entregar jobs pv2/wm1 a un conector antiguo que no declare soporte.
+ * Impide entregar jobs pv2/wm2 a un conector antiguo que no declare soporte.
  */
 function connectorCanProcessJob(job, capsSet) {
   const origin = String(job?.origin || "dvr");
@@ -322,7 +323,7 @@ function connectorCanProcessJob(job, capsSet) {
 }
 
 /**
- * Impide cerrar como ready un clip de descarga sin confirmación explícita de marca de agua wm1.
+ * Impide cerrar como ready un clip de descarga sin confirmación explícita de marca de agua wm2.
  */
 function validateCompleteWatermark(job, body) {
   const origin = String(job?.origin || "dvr");
