@@ -18,6 +18,7 @@ import {
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
 import { RivieraCamCourtPlayer } from "./RivieraCamCourtPlayer";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
+import { TablerIcon } from "../ui/TablerIcon";
 
 type View = RivieraCamView;
 type CatalogUi =
@@ -475,6 +476,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
             height={44}
           />
           <span className="rcam-top__product">Riviera Cam</span>
+          <span className="rcam-top__badge">Replay Studio</span>
         </div>
         <div className="rcam-top__player" ref={menuRef}>
           <button
@@ -484,7 +486,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
           >
-            {playerName}
+            <TablerIcon name="user-circle" size={16} />
+            <span>{playerName}</span>
+            <TablerIcon name="chevron-down" size={14} />
           </button>
           {menuOpen ? (
             <div className="rcam-top__menu" role="menu">
@@ -544,7 +548,13 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
         {catalogUi.phase === "ready" && view === "clubs" ? (
           <section className="rcam-dir" aria-label="Directorio de clubes">
-            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <div className="rcam-dir__head">
+              <span className="rcam-dir__eyebrow">Revive tu partido</span>
+              <h1 className="rcam-dir__title">Elige tu club</h1>
+              <p className="rcam-dir__sub">
+                Accede a tus grabaciones en HD y guarda tus mejores jugadas en segundos.
+              </p>
+            </div>
             <div
               className="rcam-club-grid"
               data-count={String(Math.min(clubs.length, 3))}
@@ -651,7 +661,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 data-count={String(Math.min(courtCount, 4))}
               >
                 {club.courts.map((c) => {
-                  const camCount = c.cameras?.length || 0;
+                  const cameras = c.cameras || [];
+                  const camCount = cameras.length;
+                  const angleNames = cameras
+                    .map((cam) => cam.angleLabel || cam.name)
+                    .filter(Boolean);
                   return (
                     <button
                       key={c.id}
@@ -675,16 +689,37 @@ export const RivieraCamExperience: React.FC<Props> = ({
                         ) : (
                           <CourtGraphic />
                         )}
+                        <span
+                          className={`rcam-court-card__status ${
+                            camCount > 0
+                              ? "rcam-court-card__status--ready"
+                              : "rcam-court-card__status--soon"
+                          }`}
+                        >
+                          <span className="rcam-court-card__dot" aria-hidden="true" />
+                          {camCount > 0 ? "Disponible" : "Próximamente"}
+                        </span>
                       </div>
                       <div className="rcam-court-card__foot">
-                        <span className="rcam-court-card__name">{c.name}</span>
-                        <span className="rcam-court-card__cams">
-                          {camCount === 0
-                            ? "Próximamente"
-                            : camCount === 1
-                              ? "1 ángulo"
-                              : `${camCount} ángulos`}
-                        </span>
+                        <div className="rcam-court-card__head">
+                          <span className="rcam-court-card__name">{c.name}</span>
+                          <span className="rcam-court-card__cta" aria-hidden="true">
+                            Ver replay →
+                          </span>
+                        </div>
+                        <div className="rcam-court-card__angles">
+                          {camCount === 0 ? (
+                            <span className="rcam-court-card__angle-pill rcam-court-card__angle-pill--muted">
+                              Sin cámaras activas
+                            </span>
+                          ) : (
+                            angleNames.map((label, idx) => (
+                              <span key={`${c.id}-ang-${idx}`} className="rcam-court-card__angle-pill">
+                                {label}
+                              </span>
+                            ))
+                          )}
+                        </div>
                       </div>
                     </button>
                   );

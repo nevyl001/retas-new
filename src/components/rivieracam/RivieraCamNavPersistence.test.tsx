@@ -146,13 +146,17 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Revive tu jugada")).toBeInTheDocument();
+      expect(screen.getByText("Guardar jugada")).toBeInTheDocument();
     });
     expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
     expect(screen.getByText("Cancha 1")).toBeInTheDocument();
     expect(screen.getByText("Right Cam")).toBeInTheDocument();
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
-    expect(window.location.pathname + window.location.search).toBe(deepUrl);
+    const landedParams = new URLSearchParams(window.location.search);
+    expect(window.location.pathname).toBe("/rivieracam");
+    expect(landedParams.get("club")).toBe("club-padelito");
+    expect(landedParams.get("cancha")).toBe("court-pad-1");
+    expect(landedParams.get("camara")).toBe("asg-right");
   });
 
   it("reconectar el directo durante una marca de clip no desmonta la pantalla ni crea otro clip", async () => {
@@ -223,8 +227,8 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       // Mismo nodo de video montado; marca de inicio intacta y 0 clips creados
       expect(screen.getByTestId("mock-live-video")).toBe(videoEl);
       expect(
-        screen.getByText(/Inicio:/i)
-      ).toBeInTheDocument();
+        screen.getByRole("button", { name: "Marcar inicio" })
+      ).toHaveClass("is-marked");
       expect(mockCreatePlayerClip).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();

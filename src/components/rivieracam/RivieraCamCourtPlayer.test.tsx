@@ -171,7 +171,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     fireEvent.click(screen.getByRole("button", { name: /Marcar fin/i }));
 
-    expect(screen.getByText(/· 10 s/)).toBeInTheDocument();
+    expect(screen.getByText("10s")).toBeInTheDocument();
 
     // Exportar clip -> primero preparing, luego ready -> firma URL SOLO al pulsar "Listo, descargar"
     mockCreatePlayerClip.mockResolvedValueOnce({
@@ -194,7 +194,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       downloadUrl: "https://signed.example/clip.mp4?download=riviera-open_cancha-1_2026-12-03_0945-0945.mp4",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Descargar jugada/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Descargar Clip \(MP4\)/i }));
 
     await waitFor(() => {
       expect(mockCreatePlayerClip).toHaveBeenCalledWith(
@@ -208,7 +208,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
 
     const readyBtn = await screen.findByRole("button", {
-      name: /Listo, descargar/i,
+      name: /Listo · Descargar Clip \(MP4\)/i,
     });
     expect(mockFetchClipDownloadUrl).not.toHaveBeenCalled();
 
@@ -238,7 +238,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
     expect(
-      screen.getByText(/Marca inicio y fin sobre el video/i)
+      screen.getByText(/Clip últimos 25s.*marca inicio y fin/i)
     ).toBeInTheDocument();
 
     // Esperar a que el histórico del nuevo día cargue y volver al directo
@@ -282,7 +282,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       message: "Ya tienes 3 clips en proceso.",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Descargar jugada/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Descargar Clip \(MP4\)/i }));
 
     expect(
       await screen.findByText(/Ya tienes 3 clips en proceso/i)
@@ -290,5 +290,114 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(
       screen.getByRole("button", { name: /Reintentar/i })
     ).toBeInTheDocument();
+  });
+
+  it("ofrece Turnos Rápidos, pickers oscuros sin inputs nativos, tooltip al scrub y Clip últimos 25s + Compartir", async () => {
+    const dualCourt: RivieraCamCourt = {
+      id: "court-1",
+      name: "Cancha 1",
+      photoUrl: null,
+      cameras: [
+        CAMERA,
+        {
+          id: "cam-2",
+          assignmentId: "asg-2",
+          name: "Cam Left",
+          angleLabel: "Fondo izquierdo",
+          isPrimary: false,
+          offersLive: false,
+          offersDvr: true,
+        },
+      ],
+    };
+    const onAngleChange = jest.fn();
+    render(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={dualCourt}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate="2026-12-03"
+        selectedMin={9 * 60 + 45}
+        onBack={jest.fn()}
+        onDateChange={jest.fn()}
+        onMinutesChange={jest.fn()}
+        onAngleChange={onAngleChange}
+      />
+    );
+
+    await screen.findByRole("button", { name: "1x" });
+
+    // Cero inputs nativos blancos de fecha/hora (se usan botones y diálogos custom)
+    expect(screen.queryByDisplayValue("2026-12-03")).toBeNull();
+    expect(screen.queryByDisplayValue("09:45")).toBeNull();
+
+    // Turnos rápidos del día (09:00–10:30, 10:30–12:00 a partir de 09:00–12:00)
+    expect(
+      screen.getByRole("group", { name: /Turnos rápidos del día/i })
+    ).toBeInTheDocument();
+
+    // Switch de ángulo de cámara
+    const leftBtn = screen.getByRole("button", { name: "Fondo izquierdo" });
+    fireEvent.click(leftBtn);
+    expect(onAngleChange).toHaveBeenCalledWith("asg-2");
+
+    // Pickers oscuros custom
+    fireEvent.click(screen.getByRole("button", { name: /Elegir fecha en calendario/i }));
+    expect(screen.getByRole("dialog", { name: /Calendario de grabaciones/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Elegir hora exacta/i }));
+    expect(screen.getByRole("dialog", { name: /Selector de hora exacta/i })).toBeInTheDocument();
+
+    // Tooltip flotante sobre la línea de tiempo
+    const slider = screen.getByRole("slider", { name: /Línea de tiempo/i });
+    jest.spyOn(slider, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      width: 1000,
+      top: 0,
+      right: 1000,
+      bottom: 30,
+      height: 30,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.mouseMove(slider, { clientX: 500 });
+    expect(screen.getByText("15:00:00")).toBeInTheDocument();
+
+    // Clip rápido últimos 25s
+    const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
+    Object.defineProperty(video, "currentTime", { value: 45, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: /Clip últimos 25s/i }));
+    expect(screen.getByText("25s")).toBeInTheDocument();
+
+    // Botón Compartir usando Web Share API cuando existe
+    const shareMock = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", {
+      value: shareMock,
+      configurable: true,
+    });
+    mockCreatePlayerClip.mockResolvedValueOnce({
+      status: "ready",
+      jobStatus: "ready",
+      jobId: "job-share",
+      fileName: "riviera-open-jugada.mp4",
+    });
+    mockFetchClipDownloadUrl.mockResolvedValueOnce({
+      status: "ready",
+      jobStatus: "ready",
+      jobId: "job-share",
+      fileName: "riviera-open-jugada.mp4",
+      downloadUrl: "https://signed.example/clip-share.mp4",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Compartir/i }));
+    await waitFor(() => {
+      expect(shareMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: "https://signed.example/clip-share.mp4",
+        })
+      );
+    });
   });
 });
