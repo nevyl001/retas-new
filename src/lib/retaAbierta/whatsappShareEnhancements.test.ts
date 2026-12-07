@@ -171,5 +171,21 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
     expect(pairsMeta.description).toBe(
       "Padelito Warehouse · 3/8 parejas inscritas · 5 parejas disponibles"
     );
+
+    // spots_left stale no debe contradecir confirmed_count (bug WhatsApp 2 vs 3).
+    const staleSpots = shareOg.buildConvocatoriaOgMeta({
+      ok: true,
+      ...baseRetaDominguera,
+      confirmed_count: 3,
+      spots_left: 6,
+      entries: [
+        { status: "confirmed" },
+        { status: "confirmed" },
+        { status: "confirmed" },
+      ],
+    });
+    expect(staleSpots.description).toBe(
+      "Padelito Warehouse · 3/8 jugadores inscritos · 5 lugares disponibles"
+    );
   });
 });

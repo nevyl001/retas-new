@@ -108,4 +108,21 @@ describe("share-reta-og HTML + URL", () => {
     expect(url).not.toMatch(/\/share\/reta/);
     process.env.REACT_APP_SHARE_OG_BASE_URL = prev;
   });
+
+  it("añade revision n= para bustear preview de WhatsApp al cambiar inscritos", () => {
+    const prev = process.env.REACT_APP_SHARE_OG_BASE_URL;
+    delete process.env.REACT_APP_SHARE_OG_BASE_URL;
+    expect(buildShareRetaOgUrl("ra-c09d3480e5", { revision: 3 })).toMatch(
+      /\/s\/ra-c09d3480e5\?n=3$/
+    );
+    expect(buildShareRetaOgUrl("ra-c09d3480e5", { revision: 2 })).toMatch(
+      /\/s\/ra-c09d3480e5\?n=2$/
+    );
+    process.env.REACT_APP_SHARE_OG_BASE_URL =
+      "https://proj.supabase.co/functions/v1/share-reta-og";
+    expect(buildShareRetaOgUrl("ra-x", { revision: 5 })).toBe(
+      "https://proj.supabase.co/functions/v1/share-reta-og?slug=ra-x&n=5"
+    );
+    process.env.REACT_APP_SHARE_OG_BASE_URL = prev;
+  });
 });

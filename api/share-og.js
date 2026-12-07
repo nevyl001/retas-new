@@ -54,11 +54,22 @@ function buildConvocatoriaOgMeta(dto) {
     confirmedFromEntries,
     Math.floor(Number(dto.confirmed_count) || 0)
   );
+  // Cupo abierto = capacity − confirmados (no confiar en spots_left stale).
   const spotsLeft =
-    dto.spots_left != null
-      ? Math.max(0, Math.floor(Number(dto.spots_left) || 0))
-      : Math.max(capacity - confirmed, 0);
-  const waitlistCount = Math.max(0, Math.floor(Number(dto.waitlist_count) || 0));
+    capacity > 0
+      ? Math.max(capacity - confirmed, 0)
+      : dto.spots_left != null
+        ? Math.max(0, Math.floor(Number(dto.spots_left) || 0))
+        : 0;
+  const waitlistFromEntries = Array.isArray(dto.entries)
+    ? dto.entries.filter(
+        (e) => String(e && e.status).toLowerCase() === "waitlist"
+      ).length
+    : 0;
+  const waitlistCount = Math.max(
+    waitlistFromEntries,
+    Math.floor(Number(dto.waitlist_count) || 0)
+  );
 
   const isPairs = isPairsConvocatoria(dto);
   const unitPlural = isPairs ? "parejas" : "jugadores";
@@ -146,7 +157,12 @@ async function shareOg(req, res) {
 
   const origin = resolveOrigin(req);
   const playUrl = `${origin}/jugar/${encodeURIComponent(slug)}`;
-  const canonical = `${origin}/s/${encodeURIComponent(slug)}`;
+  // `n` = revisión de cupo (cache-bust WhatsApp). No afecta el redirect humano.
+  const revisionRaw = String(req.query?.n || "").trim();
+  const revision = /^\d{1,6}$/.test(revisionRaw) ? revisionRaw : "";
+  const canonical = revision
+    ? `${origin}/s/${encodeURIComponent(slug)}?n=${revision}`
+    : `${origin}/s/${encodeURIComponent(slug)}`;
 
   const dto = await fetchPublicConvocatoriaForOg(slug);
   const { title, description } = buildConvocatoriaOgMeta(dto);
@@ -174,7 +190,12 @@ async function shareOg(req, res) {
 
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=30, must-revalidate");
+  // CDN corto; WhatsApp igual cachea por URL — por eso el query `n` en el share.
+  res.setHeader(
+    "Cache-Control",
+    "public, max-age=0, s-maxage=15, must-revalidate"
+  );
+  res.setHeader("CDN-Cache-Control", "max-age=15");
   res.end(html);
 }
 

@@ -18,8 +18,37 @@ export type SharePublicOgTarget =
   | { kind: "slug"; slug: string }
   | { kind: "dest"; pathname: string };
 
+/** Bustea la caché de preview de WhatsApp cuando cambia el cupo. */
+export type ShareOgUrlOptions = {
+  /**
+   * Revisión del roster (p. ej. confirmed_count).
+   * Misma URL sin `n` → WhatsApp reusa el preview viejo (2/8 vs 3/8).
+   */
+  revision?: number | string | null;
+};
+
 function configuredShareOgBase(): string {
   return (process.env.REACT_APP_SHARE_OG_BASE_URL || "").replace(/\/$/, "");
+}
+
+/** Solo dígitos / corto: no filtrar PII; solo versionar el scrape. */
+function normalizeShareRevision(
+  revision: number | string | null | undefined
+): string | null {
+  if (revision == null || revision === "") return null;
+  const n = String(revision).trim();
+  if (!/^\d{1,6}$/.test(n)) return null;
+  return n;
+}
+
+function appendShareRevision(
+  url: string,
+  revision?: number | string | null
+): string {
+  const n = normalizeShareRevision(revision);
+  if (!url || !n) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}n=${n}`;
 }
 
 function appOrigin(): string {
@@ -76,25 +105,40 @@ export function buildSharePublicOgUrl(target: SharePublicOgTarget): string {
 }
 
 /** Compat convocatoria: slug → OG compacto (Edge o /s/:slug). */
-export function buildShareRetaOgUrl(slug: string): string {
-  return buildSharePublicOgUrl({ kind: "slug", slug });
+export function buildShareRetaOgUrl(
+  slug: string,
+  opts?: ShareOgUrlOptions
+): string {
+  return appendShareRevision(
+    buildSharePublicOgUrl({ kind: "slug", slug }),
+    opts?.revision
+  );
 }
 
 /**
  * A partir de la URL SPA, genera la URL a copiar para WhatsApp.
  * Con Edge configurada → share-reta-og; si no → /s/:slug (compacto).
  */
-export function buildSharePublicOgUrlFromPlayUrl(playUrl: string): string {
+export function buildSharePublicOgUrlFromPlayUrl(
+  playUrl: string,
+  opts?: ShareOgUrlOptions
+): string {
   const dest = normalizePublicDestPath(playUrl);
   if (!dest) return "";
   const jugar = dest.match(/^\/(?:jugar|reta-abierta|s)\/([^/?#]+)/i);
   if (jugar?.[1]) {
-    return buildSharePublicOgUrl({
-      kind: "slug",
-      slug: decodeURIComponent(jugar[1]),
-    });
+    return appendShareRevision(
+      buildSharePublicOgUrl({
+        kind: "slug",
+        slug: decodeURIComponent(jugar[1]),
+      }),
+      opts?.revision
+    );
   }
-  return buildSharePublicOgUrl({ kind: "dest", pathname: dest });
+  return appendShareRevision(
+    buildSharePublicOgUrl({ kind: "dest", pathname: dest }),
+    opts?.revision
+  );
 }
 
 export function buildShareRetaOgUrlForTests(

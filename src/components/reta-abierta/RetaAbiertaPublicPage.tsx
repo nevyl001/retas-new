@@ -725,9 +725,15 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
     // Refresca el DTO para no copiar un roster viejo (sin lista de espera).
     const fresh = await refresh().catch(() => null);
     const shareDto = fresh ?? dto;
+    const confirmedNow = Math.max(
+      Number(shareDto.confirmed_count) || 0,
+      (shareDto.entries || []).filter(
+        (e) => String(e.status).toLowerCase() === "confirmed"
+      ).length
+    );
     const message = buildRetaAbiertaWhatsAppMessage({
       dto: shareDto,
-      publicUrl: buildShareRetaOgUrl(slug),
+      publicUrl: buildShareRetaOgUrl(slug, { revision: confirmedNow }),
       clubName: organizerName?.trim() || "",
       includeCosto: Boolean(shareDto.costo?.trim()),
       costo: shareDto.costo,

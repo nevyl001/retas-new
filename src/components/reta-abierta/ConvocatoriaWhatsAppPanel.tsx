@@ -388,15 +388,20 @@ export const ConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     () => (cfg?.public_slug ? buildRetaAbiertaPublicUrl(cfg.public_slug) : ""),
     [cfg?.public_slug]
   );
-  /** URL para WhatsApp / crawlers (OG dinámico). */
-  const shareOgUrl = useMemo(
-    () => (cfg?.public_slug ? buildShareRetaOgUrl(cfg.public_slug) : ""),
-    [cfg?.public_slug]
-  );
-
   const confirmed = entries.filter((e) => e.status === "confirmed");
   const waitlist = entries.filter((e) => e.status === "waitlist");
   const pending = entries.filter((e) => e.status === "pending_approval");
+
+  /** URL para WhatsApp / crawlers (OG dinámico + `n` para bustear preview). */
+  const shareOgUrl = useMemo(
+    () =>
+      cfg?.public_slug
+        ? buildShareRetaOgUrl(cfg.public_slug, {
+            revision: confirmed.length,
+          })
+        : "",
+    [cfg?.public_slug, confirmed.length]
+  );
 
   const hasShareLink = Boolean(cfg?.public_slug);
   /** Live real = enlace o registro abierto. shareOnly es solo modo UI (duelo), no implica live. */
@@ -949,8 +954,11 @@ export const ConvocatoriaWhatsAppPanel: React.FC<Props> = ({
       if (launchCategory.trim()) {
         setCategoryLabel(launchCategory);
       }
-      const url = buildShareRetaOgUrl(row.public_slug);
       const roster = await refreshRosterForShare(id);
+      const confirmedNow = roster.filter((e) => e.status === "confirmed").length;
+      const url = buildShareRetaOgUrl(row.public_slug, {
+        revision: confirmedNow,
+      });
       const text = buildLocalShareText(
         row,
         url,
@@ -1043,9 +1051,13 @@ export const ConvocatoriaWhatsAppPanel: React.FC<Props> = ({
       const roster = entityId
         ? await refreshRosterForShare(entityId)
         : entries;
+      const confirmedNow = roster.filter((e) => e.status === "confirmed").length;
+      const freshShareUrl = cfg.public_slug
+        ? buildShareRetaOgUrl(cfg.public_slug, { revision: confirmedNow })
+        : shareOgUrl;
       const text = buildLocalShareText(
         cfg,
-        shareOgUrl,
+        freshShareUrl,
         {
           scheduledAtIso: scheduledIso,
           durationMinutes: dur,
