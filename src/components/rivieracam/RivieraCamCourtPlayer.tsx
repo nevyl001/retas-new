@@ -740,6 +740,7 @@ export function RivieraCamCourtPlayer({
     };
 
     const iv = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void refresh();
     }, LIVE_CLOUD_POLL_MS);
 
