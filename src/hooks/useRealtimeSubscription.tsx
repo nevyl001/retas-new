@@ -3,6 +3,12 @@ import { supabase } from "../lib/supabaseClient";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { debugLog } from "../lib/debug/debugLog";
 import { useVisiblePolling } from "./useVisiblePolling";
+import {
+  GAMES_FILTER_CHUNK_SIZE,
+  buildGamesInFilter,
+  chunkIds,
+  normalizeMatchIdsKey,
+} from "./realtimeGamesFilter";
 
 interface UseRealtimeSubscriptionOptions {
   tournamentId: string;
@@ -21,8 +27,6 @@ interface UseRealtimeSubscriptionOptions {
   backupPollIntervalMs?: number;
 }
 
-/** Docs: max 100 valores en `in`; UUIDs prácticos ~69 antes del digest fix. Chunks de 50. */
-const GAMES_FILTER_CHUNK_SIZE = 50;
 const RESUBSCRIBE_DEBOUNCE_MS = 750;
 const BACKOFF_BASE_MS = 1_500;
 const BACKOFF_MAX_MS = 30_000;
@@ -39,25 +43,6 @@ export function isGamesServerFilterEnabled(): boolean {
     .trim()
     .toLowerCase();
   return raw !== "false" && raw !== "0";
-}
-
-function normalizeMatchIdsKey(ids: string[] | undefined): string {
-  if (!ids?.length) return "";
-  return Array.from(new Set(ids.map((id) => String(id || "").trim()).filter(Boolean)))
-    .sort()
-    .join(",");
-}
-
-function chunkIds(ids: string[], size: number): string[][] {
-  const out: string[][] = [];
-  for (let i = 0; i < ids.length; i += size) {
-    out.push(ids.slice(i, i + size));
-  }
-  return out;
-}
-
-function buildInFilter(ids: string[]): string {
-  return `match_id=in.(${ids.join(",")})`;
 }
 
 /**
@@ -224,7 +209,7 @@ export const useRealtimeSubscription = ({
         } else if (ids.length > 0) {
           const chunks = chunkIds(ids, GAMES_FILTER_CHUNK_SIZE);
           chunks.forEach((chunk, index) => {
-            const filter = buildInFilter(chunk);
+            const filter = buildGamesInFilter(chunk);
             const channel = supabase
               .channel(`games:${tournamentId}:${index}:${chunk[0]}`)
               .on(
