@@ -411,7 +411,8 @@ module.exports = async function handler(req, res) {
       .select("id, last_seen_at, revoked_at, meta")
       .eq("club_id", asg.club_id)
       .is("revoked_at", null);
-    const cutoff = Date.now() - 2 * 60 * 1000;
+    // Heartbeat cada ~30s: 120s tolera 2–3 ciclos perdidos por microcortes.
+    const cutoff = Date.now() - 120_000;
     const onlineCons = (cons || []).filter(
       (c) => c.last_seen_at && Date.parse(c.last_seen_at) >= cutoff
     );

@@ -135,7 +135,48 @@ async function handleHeartbeat(admin, connector, req, res) {
     json(res, 403, { ok: false, error: "club_mismatch" });
     return;
   }
-  const incoming = body.meta && typeof body.meta === "object" ? body.meta : {};
+
+  const presenceOnly = body.presenceOnly === true;
+  const hasIncomingMeta = body.meta && typeof body.meta === "object";
+
+  // Presence ligera: solo last_seen_at (sin reescribir meta ni cámaras).
+  if (presenceOnly || !hasIncomingMeta) {
+    const nowIso = new Date().toISOString();
+    const { data: freshPresence, error: touchErr } = await admin
+      .from("rivieracam_connectors")
+      .update({
+        last_seen_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", connector.id)
+      .select("meta")
+      .maybeSingle();
+    if (touchErr) {
+      safeLogError("connector/heartbeat_presence", touchErr);
+      json(res, 503, { ok: false, error: "service_unavailable" });
+      return;
+    }
+    const existingMeta =
+      (freshPresence &&
+        freshPresence.meta &&
+        typeof freshPresence.meta === "object"
+        ? freshPresence.meta
+        : connector.meta && typeof connector.meta === "object"
+          ? connector.meta
+          : {}) || {};
+    json(res, 200, {
+      ok: true,
+      connectorId: connector.id,
+      clubId: connector.clubId,
+      presenceOnly: true,
+      vodCoverageRequests: normalizeCoverageDateList(
+        existingMeta.vodCoverageRequests
+      ),
+    });
+    return;
+  }
+
+  const incoming = body.meta;
   // Releer meta: la API puede haber encolado vodCoverageRequests desde el
   // load inicial del Bearer.
   const { data: freshRow } = await admin

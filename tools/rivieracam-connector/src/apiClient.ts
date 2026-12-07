@@ -33,19 +33,49 @@ export type HeartbeatResult = {
   vodCoverageRequests: string[];
 };
 
+export type HeartbeatPayload =
+  | { presenceOnly: true }
+  | { presenceOnly?: false; meta: Record<string, unknown> };
+
 export async function heartbeat(
   cfg: ConnectorConfig,
-  meta: Record<string, unknown>
+  payload: HeartbeatPayload | Record<string, unknown>
 ): Promise<HeartbeatResult> {
+  const presenceOnly =
+    payload &&
+    typeof payload === "object" &&
+    (payload as HeartbeatPayload).presenceOnly === true;
+  const meta =
+    !presenceOnly &&
+    payload &&
+    typeof payload === "object" &&
+    "meta" in payload &&
+    (payload as { meta?: Record<string, unknown> }).meta &&
+    typeof (payload as { meta: unknown }).meta === "object"
+      ? (payload as { meta: Record<string, unknown> }).meta
+      : !presenceOnly &&
+          payload &&
+          typeof payload === "object" &&
+          !("presenceOnly" in payload) &&
+          !("meta" in payload)
+        ? (payload as Record<string, unknown>)
+        : undefined;
+
+  const body: Record<string, unknown> = {
+    connectorId: cfg.connectorId,
+    clubId: cfg.clubId,
+  };
+  if (presenceOnly) {
+    body.presenceOnly = true;
+  } else if (meta) {
+    body.meta = meta;
+  }
+
   const { status, json } = await req(
     cfg,
     "POST",
     "/api/rivieracam/connector?op=heartbeat",
-    {
-      connectorId: cfg.connectorId,
-      clubId: cfg.clubId,
-      meta,
-    }
+    body
   );
   const raw = Array.isArray(json.vodCoverageRequests)
     ? json.vodCoverageRequests

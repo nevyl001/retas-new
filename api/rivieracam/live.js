@@ -41,7 +41,9 @@ function isHttpsUrl(s) {
   return /^https:\/\//i.test(String(s || "").trim());
 }
 
-const LIVE_FRESH_MS = 3 * 60 * 1000;
+// live_last_at solo se refresca en heartbeat con meta completo (máx. cada 5 min).
+// 7 min = 5 min de meta + margen de 2 ciclos de presence (~30s) perdidos.
+const LIVE_FRESH_MS = 7 * 60 * 1000;
 
 /**
  * Presencia del puente. No exigir live_status==="live" a rajatabla: un worker

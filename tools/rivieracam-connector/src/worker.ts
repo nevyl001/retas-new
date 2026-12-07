@@ -45,6 +45,40 @@ import { isR2Configured } from "./r2Client";
 /** Fechas pedidas por la API en el heartbeat anterior (on-demand). */
 let pendingCoverageDates: string[] = [];
 
+/** Intervalo del loop de heartbeat / presence (default 30 s). */
+function heartbeatIntervalMs(): number {
+  const raw = Number(process.env.RIVIERACAM_HEARTBEAT_INTERVAL_MS || 30_000);
+  return Math.max(
+    5_000,
+    Math.min(120_000, Number.isFinite(raw) ? raw : 30_000)
+  );
+}
+
+/** Forzar meta completo al menos cada 5 min aunque el hash no cambie. */
+const FULL_META_MAX_AGE_MS = 300_000;
+
+let lastMetaHash = "";
+let lastFullMetaSentAt = 0;
+
+/** Serialización estable (llaves ordenadas) para hash de meta. */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => stableStringify(v)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`)
+    .join(",")}}`;
+}
+
+function hashMeta(meta: Record<string, unknown>): string {
+  return crypto.createHash("sha256").update(stableStringify(meta)).digest("hex");
+}
+
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
   const body = fs.readFileSync(filePath);
   const res = await fetch(url, {
@@ -275,7 +309,18 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     meta.hlsWindow = null;
   }
 
-  const hb = await heartbeat(cfg, meta);
+  const metaHash = hashMeta(meta);
+  const needFullMeta =
+    !lastMetaHash ||
+    metaHash !== lastMetaHash ||
+    Date.now() - lastFullMetaSentAt >= FULL_META_MAX_AGE_MS;
+  const hb = needFullMeta
+    ? await heartbeat(cfg, { meta })
+    : await heartbeat(cfg, { presenceOnly: true });
+  if (hb.ok && needFullMeta) {
+    lastMetaHash = metaHash;
+    lastFullMetaSentAt = Date.now();
+  }
   pendingCoverageDates = Array.isArray(hb.vodCoverageRequests)
     ? hb.vodCoverageRequests.filter((d) => typeof d === "string")
     : [];
@@ -638,6 +683,6 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
     } catch (e) {
       console.error("loop_error", e instanceof Error ? e.message : e);
     }
-    await new Promise((r) => setTimeout(r, 5000));
+    await new Promise((r) => setTimeout(r, heartbeatIntervalMs()));
   }
 }
