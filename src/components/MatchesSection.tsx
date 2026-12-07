@@ -211,12 +211,16 @@ export const MatchesSection: React.FC<MatchesSectionProps> = ({
     void fetchRoundTimers(tournament.id).then((state) => {
       setRoundTimers(state);
     });
-  }, [tournament.id, forceRefresh]);
+  }, [tournament.id]);
 
   useVisiblePolling({
     callback: reloadRoundTimers,
     intervalMs: 45_000,
   });
+
+  useEffect(() => {
+    reloadRoundTimers();
+  }, [forceRefresh, reloadRoundTimers]);
 
   useEffect(() => {
     const cfg = loadChampionshipConfig(tournament.id);
