@@ -885,15 +885,14 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
-  // Cuando el inventario del día queda listo: auto-carga inmediata de la última grabación
-  // (o reanuda exactamente en el timestamp guardado al cambiar de ángulo de cámara).
+  // Al entrar / cambiar día: NO auto-reproduce. El usuario elige el rango
+  // (turnos rápidos, timeline o «Ver grabación»). Solo reanuda al cambiar de ángulo.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (coverageStatus !== "ready" && coverageStatus !== "gap") {
       return;
     }
     if (!coverage.length) return;
-    if (autoHistoryDateRef.current === selectedDate) return;
 
     const pendingSwitchUtc = pendingSwitchUtcRef.current;
     if (pendingSwitchUtc != null) {
@@ -902,7 +901,6 @@ export function RivieraCamCourtPlayer({
       if (resolved != null) {
         autoHistoryDateRef.current = selectedDate;
         if (resolved !== selectedMin) onMinutesChange(resolved);
-        // Cambio de ángulo: conservar timestamp; preferir nube sin NVR.
         void loadHistoryAt(selectedDate, resolved, coverage, {
           cloudOnly: true,
           allowNvr: false,
@@ -912,12 +910,13 @@ export function RivieraCamCourtPlayer({
       pendingSwitchUtcRef.current = null;
     }
 
-    // Esperar a que termine la comprobación de HLS para no interrumpir un directo real.
+    if (autoHistoryDateRef.current === selectedDate) return;
+
+    // Esperar HLS antes de decidir idle vs directo.
     if (selectedDate === today && liveUi.phase === "loading") {
       return;
     }
 
-    // Si hay directo real activo hoy y estamos en modo directo, no forzar histórico.
     if (
       selectedDate === today &&
       liveUi.phase === "live" &&
@@ -927,27 +926,21 @@ export function RivieraCamCourtPlayer({
       return;
     }
 
-    // Entrada a cancha: último bloque YA en R2 (nunca extracción NVR automática).
     autoHistoryDateRef.current = selectedDate;
-    const cloudSeg = [...coverage]
-      .filter((s) => s.kind === "cloud")
-      .sort((a, b) => b.endMin - a.endMin)[0];
-    if (cloudSeg) {
-      const jump = Math.max(cloudSeg.startMin, cloudSeg.endMin - 2);
-      if (jump !== selectedMin) onMinutesChange(jump);
-      void loadHistoryAt(selectedDate, jump, coverage, {
-        cloudOnly: true,
-        allowNvr: false,
-      });
-      return;
+    // Posicionar la aguja en el último tramo disponible (nube o NVR) sin cargar video.
+    const hintMin = resolveRecordedStartMinute(coverage, selectedMin, true);
+    if (hintMin != null && hintMin !== selectedMin) {
+      onMinutesChange(hintMin);
     }
-
-    // Sin cloud en el día visible: pedir latest global en R2 (hoy u otro día).
-    void loadHistoryAt(selectedDate, selectedMin, coverage, {
-      latestCloud: true,
-      cloudOnly: true,
-      allowNvr: false,
-    });
+    scrubGenRef.current += 1;
+    playbackAbortRef.current?.abort();
+    setMode("history");
+    setHistUrl(null);
+    setHistWindowStartMs(null);
+    setHistWindowEndMs(null);
+    setPrepMessage(null);
+    setPrepProgress(0);
+    setPrepCanRetry(false);
   }, [
     assignmentId,
     camera?.offersDvr,
@@ -955,15 +948,12 @@ export function RivieraCamCourtPlayer({
     selectedDate,
     selectedMin,
     coverage,
-    coverageMessage,
-    recordedDates,
     loadHistoryAt,
     timeZone,
     today,
     mode,
     liveUi.phase,
     onMinutesChange,
-    onDateChange,
   ]);
 
   // Prefetch next 90s near end of history window
@@ -1452,7 +1442,9 @@ export function RivieraCamCourtPlayer({
                 {prepMessage ||
                   (coverageStatus === "searching" || coverageStatus === "pending"
                     ? "Buscando bloques grabados de la cancha…"
-                    : statusLineText)}
+                    : coverageStatus === "ready" || coverageStatus === "gap"
+                      ? "Elige el horario de tu partido"
+                      : statusLineText)}
               </p>
               {preparingHist ? (
                 <>
@@ -1465,11 +1457,25 @@ export function RivieraCamCourtPlayer({
                   <p className="rcam-player__pending-copy">
                     Preparando 15 min de tu turno. Si el bloque ya está en la
                     nube, carga en 1–3 s; si no, el puente lo extrae del NVR.
-                    Después buscas la jugada al instante (±10 s).
                   </p>
                 </>
+              ) : coverageStatus === "ready" || coverageStatus === "gap" ? (
+                <p className="rcam-player__pending-copy">
+                  Usa los turnos rápidos o la línea de tiempo y pulsa Ver
+                  grabación. Nada se carga hasta que tú elijas el rango.
+                </p>
               ) : null}
               <div className="rcam-stage-loader__actions">
+                {(coverageStatus === "ready" || coverageStatus === "gap") &&
+                !preparingHist ? (
+                  <button
+                    type="button"
+                    className="rcam__btn rcam__btn--primary"
+                    onClick={watchRecording}
+                  >
+                    Ver grabación
+                  </button>
+                ) : null}
                 {prepCanRetry || coverageStatus === "error" ? (
                   <button
                     type="button"
