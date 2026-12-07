@@ -219,6 +219,90 @@ async function listCloudSlotsFromR2(clubSlug, channel, date) {
   return blocks.map((b) => b.startMin).sort((a, b) => a - b);
 }
 
+/**
+ * Lista bloques cloud probando el canal de la cámara y, si vacío, el canal
+ * de warm del conector (suele ser ch0). Evita timeout NVR cuando el MP4 ya
+ * está en R2 bajo otro ch* del mismo club.
+ */
+async function listCloudBlocksWithChannelFallback(
+  clubSlug,
+  channel,
+  date,
+  fallbackChannels = [0]
+) {
+  const tried = new Set();
+  const order = [Number(channel) || 0, ...fallbackChannels.map((n) => Number(n) || 0)];
+  for (const ch of order) {
+    if (tried.has(ch)) continue;
+    tried.add(ch);
+    const blocks = await listCloudBlocksFromR2(clubSlug, ch, date);
+    if (blocks.length) return { channel: ch, blocks };
+  }
+  return { channel: Number(channel) || 0, blocks: [] };
+}
+
+/**
+ * Resuelve la clave R2 de un slot civil (date + startMin literales).
+ * Prueba canal pedido y fallbacks; no usa Date/toISOString para el nombre.
+ */
+async function resolveR2KeyForSlot({
+  clubSlug,
+  channel,
+  date,
+  startMin,
+  r2Key,
+  fallbackChannels = [0],
+}) {
+  const day = String(date || "").trim();
+  const slot = snapStartMin(startMin);
+  if (r2Key && (await headR2Object(r2Key))) {
+    const parsed = parseSlotKey(
+      r2Key,
+      String(clubSlug || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "club",
+      channel
+    );
+    if (parsed) {
+      return {
+        objectKey: r2Key,
+        startMin: parsed.startMin,
+        date: parsed.date,
+        channel: Number(channel) || 0,
+      };
+    }
+    // r2Key canónico de otro canal: aún así servir si Head OK.
+    const m = /\/ch(\d+)\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/i.exec(r2Key);
+    if (m) {
+      return {
+        objectKey: r2Key,
+        startMin: Number(m[3]) * 60 + Number(m[4]),
+        date: m[2],
+        channel: Number(m[1]) || 0,
+      };
+    }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const tried = new Set();
+  const order = [Number(channel) || 0, ...fallbackChannels.map((n) => Number(n) || 0)];
+  for (const ch of order) {
+    if (tried.has(ch)) continue;
+    tried.add(ch);
+    const objectKey = buildR2ObjectKey({
+      clubSlug,
+      channel: ch,
+      date: day,
+      startMin: slot,
+    });
+    if (await headR2Object(objectKey)) {
+      return { objectKey, startMin: slot, date: day, channel: ch };
+    }
+  }
+  return null;
+}
+
 /** Valida que r2Key pertenece al club/canal y tiene forma canónica. */
 function isCanonicalR2Key(r2Key, clubSlug, channel) {
   const parsed = parseSlotKey(
@@ -430,6 +514,8 @@ module.exports = {
   listR2Objects,
   listCloudBlocksFromR2,
   listCloudSlotsFromR2,
+  listCloudBlocksWithChannelFallback,
+  resolveR2KeyForSlot,
   isCanonicalR2Key,
   civilLocalToUtcMs,
   findLatestR2Block,

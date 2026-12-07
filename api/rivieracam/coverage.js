@@ -20,7 +20,7 @@ const { safeLogError } = require("./_lib/safeLog");
 const {
   cloudSegmentsFromSlots,
   isR2Configured,
-  listCloudBlocksFromR2,
+  listCloudBlocksWithChannelFallback,
   resolveClubSlug,
 } = require("./_lib/r2");
 
@@ -134,7 +134,21 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
   }
   let blocks = [];
   try {
-    blocks = await listCloudBlocksFromR2(slug, channel, date);
+    const warmFallback = [];
+    for (const c of cons || []) {
+      const warmCh = c.meta?.liveChannel ?? c.meta?.r2WarmChannel;
+      if (warmCh != null && Number.isFinite(Number(warmCh))) {
+        warmFallback.push(Number(warmCh));
+      }
+      warmFallback.push(0);
+    }
+    const listed = await listCloudBlocksWithChannelFallback(
+      slug,
+      channel,
+      date,
+      warmFallback.length ? warmFallback : [0]
+    );
+    blocks = listed.blocks;
   } catch {
     blocks = [];
   }

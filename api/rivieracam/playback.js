@@ -20,14 +20,10 @@ const {
 const { safeLogError } = require("./_lib/safeLog");
 const {
   isR2Configured,
-  buildR2ObjectKey,
   snapStartMin,
   getR2SignedGetUrl,
-  headR2Object,
-  listCloudBlocksFromR2,
-  isCanonicalR2Key,
+  resolveR2KeyForSlot,
   civilLocalToUtcMs,
-  parseSlotKey,
   resolveClubSlug,
   findLatestR2Block,
   SIGNED_GET_TTL_SEC,
@@ -426,18 +422,8 @@ module.exports = async function handler(req, res) {
         let startMin = null;
         let civil = null;
 
-        // Camino preferido: r2Key exacto del coverage (cero conversión Date→clave).
-        if (r2KeyParam && isCanonicalR2Key(r2KeyParam, clubSlug, parsed.channel)) {
-          const keyInfo = parseSlotKey(r2KeyParam, clubSlug, parsed.channel);
-          if (keyInfo && (await headR2Object(r2KeyParam))) {
-            objectKey = r2KeyParam;
-            startMin = keyInfo.startMin;
-            civil = keyInfo.date;
-          }
-        }
-
         // Solo `latest=1` pide el último bloque global.
-        if (!objectKey && wantLatest) {
+        if (wantLatest && !r2KeyParam) {
           const latest = await findLatestR2Block(clubSlug, parsed.channel);
           if (latest) {
             objectKey = latest.objectKey;
@@ -446,9 +432,8 @@ module.exports = async function handler(req, res) {
           }
         }
 
-        // Fallback: date + startMin literales (civilDate/HH-MM), nunca toISOString→key.
         if (!objectKey) {
-          // Prefer query literales si vienen del cliente.
+          // Literales del cliente (date + startMin) o derivados del at local.
           const dateLit = String(req.query?.date || "").trim();
           const startMinLit = Number(req.query?.startMin);
           if (
@@ -457,8 +442,15 @@ module.exports = async function handler(req, res) {
           ) {
             civil = dateLit;
             startMin = snapStartMin(startMinLit);
-          } else {
-            // Derivar literales locales desde atIso solo como último recurso.
+          } else if (r2KeyParam) {
+            const m =
+              /\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/i.exec(r2KeyParam);
+            if (m) {
+              civil = m[1];
+              startMin = Number(m[2]) * 60 + Number(m[3]);
+            }
+          }
+          if (civil == null || startMin == null) {
             civil = civilDateInTimeZone(
               meta.timeZone || "America/Mexico_City",
               new Date(atIso)
@@ -477,26 +469,36 @@ module.exports = async function handler(req, res) {
               Number(parts.hour) * 60 + Number(parts.minute)
             );
           }
-          objectKey = buildR2ObjectKey({
+
+          const warmFallback = [0];
+          if (meta.clubId) {
+            const { data: cons } = await admin
+              .from("rivieracam_connectors")
+              .select("meta")
+              .eq("club_id", meta.clubId)
+              .is("revoked_at", null);
+            for (const c of cons || []) {
+              const warmCh = c.meta?.liveChannel ?? c.meta?.r2WarmChannel;
+              if (warmCh != null && Number.isFinite(Number(warmCh))) {
+                warmFallback.push(Number(warmCh));
+              }
+            }
+          }
+
+          const resolved = await resolveR2KeyForSlot({
             clubSlug,
             channel: parsed.channel,
             date: civil,
             startMin,
+            r2Key: r2KeyParam || null,
+            fallbackChannels: warmFallback,
           });
-          const exists = await headR2Object(objectKey);
-          if (!exists) {
-            if (cloudOnly) {
-              // Confirmar con list del día (misma fecha literal).
-              const dayBlocks = await listCloudBlocksFromR2(
-                clubSlug,
-                parsed.channel,
-                civil
-              );
-              const hit = dayBlocks.find((b) => b.startMin === startMin);
-              objectKey = hit ? hit.r2Key : null;
-            } else {
-              objectKey = null;
-            }
+          if (resolved) {
+            objectKey = resolved.objectKey;
+            startMin = resolved.startMin;
+            civil = resolved.date;
+          } else {
+            objectKey = null;
           }
         }
 

@@ -256,10 +256,22 @@ export function RivieraCamCourtPlayer({
     return "Buscando grabaciones…";
   })();
 
+  const pendingSeekSecRef = useRef<number | null>(null);
+
   const currentUtcMs = useCallback((): number => {
     if (mode === "history" && histWindowStartMs != null) {
       const t = histVideoRef.current?.currentTime ?? 0;
       return histWindowStartMs + t * 1000;
+    }
+    // Mientras prepara el histórico, el HUD sigue la hora elegida (no Date.now).
+    if (mode === "history" && replaySession === "watch") {
+      const iso = civilDateAndMinutesToUtcIso(
+        selectedDate,
+        clampedMin,
+        timeZone
+      );
+      const ms = Date.parse(iso);
+      if (Number.isFinite(ms)) return ms;
     }
     if (mode === "live" && liveUi.phase === "live") {
       const v = liveVideoRef.current;
@@ -277,7 +289,15 @@ export function RivieraCamCourtPlayer({
       return Date.now() - liveUi.latencyMs;
     }
     return Date.now();
-  }, [mode, histWindowStartMs, liveUi]);
+  }, [
+    mode,
+    histWindowStartMs,
+    liveUi,
+    replaySession,
+    selectedDate,
+    clampedMin,
+    timeZone,
+  ]);
 
   // Live session
   useEffect(() => {
@@ -669,34 +689,48 @@ export function RivieraCamCourtPlayer({
 
       const activeSegs = segs || coverage;
       let targetMin = clampTimelineMin(minutes);
+      // Slot R2 = inicio de bloque 15 min (14:01 → 14:00). Seek = segundo dentro del MP4.
+      const slotMin = Math.floor(targetMin / 15) * 15;
+      const seekSecIntoSlot = Math.max(0, (targetMin - slotMin) * 60);
       const resolvedKey =
         opts?.r2Key ||
-        r2KeyForMinute(targetMin) ||
+        r2KeyForMinute(slotMin) ||
         statusAtMinute(activeSegs, targetMin).segment?.r2Key ||
         null;
-      const cloudOnly =
+      const isCloudSeg =
+        Boolean(resolvedKey) ||
+        statusAtMinute(activeSegs, targetMin).segment?.kind === "cloud";
+      // Siempre intentar nube primero si hay r2Key o coverage cloud; si no, aún
+      // mandamos date+slotMin para que el API haga Head del MP4 warm.
+      const preferCloud =
         opts?.cloudOnly === true ||
         opts?.latestCloud === true ||
-        Boolean(resolvedKey);
-      const allowNvr = opts?.allowNvr !== false && !cloudOnly;
+        Boolean(resolvedKey) ||
+        isCloudSeg ||
+        opts?.allowNvr === false;
+      const allowNvr = opts?.allowNvr !== false && !preferCloud;
       if (
         !opts?.latestCloud &&
         !resolvedKey &&
+        !isCloudSeg &&
         activeSegs.some(
           (s) =>
             s.kind === "recorded" || s.kind === "cloud" || s.kind === "gap"
         )
       ) {
         const resolved = resolveMinutesForCoverage(targetMin, activeSegs);
-        if (resolved == null) {
+        if (resolved == null && !preferCloud) {
           setPrepMessage("Sin grabación en este horario");
           setMode("history");
           setHistUrl(null);
           return;
         }
-        if (resolved !== targetMin) {
-          targetMin = resolved;
-          onMinutesChange(resolved);
+        if (resolved != null && resolved !== targetMin && !resolvedKey) {
+          // No saltar de 14:01 a otro hueco si vamos a pedir el slot R2 14:00.
+          if (!isCloudSeg) {
+            targetMin = resolved;
+            onMinutesChange(resolved);
+          }
         } else {
           setGapNotice(null);
         }
@@ -713,8 +747,8 @@ export function RivieraCamCourtPlayer({
 
       const atIso = civilDateAndMinutesToUtcIso(date, targetMin, timeZone);
       const atMs = Date.parse(atIso);
-      const isCloudSeg = Boolean(resolvedKey) ||
-        statusAtMinute(activeSegs, targetMin).segment?.kind === "cloud";
+      const slotIso = civilDateAndMinutesToUtcIso(date, slotMin, timeZone);
+      pendingSeekSecRef.current = seekSecIntoSlot;
 
       // Prefer local HLS archive window when covering this instant.
       if (
@@ -790,22 +824,53 @@ export function RivieraCamCourtPlayer({
       setHistWindowEndMs(null);
 
       const scrubStageMessage = (tries: number): string => {
-        if (cloudOnly || isCloudSeg) return "Cargando replay…";
+        if (preferCloud || isCloudSeg) return "Cargando replay…";
         if (tries < 8) return "Cargando replay…";
         if (tries < 25) return "Preparando tramo…";
         return "Casi listo…";
       };
 
-      const attempt = async (tries: number) => {
+      const applyReady = (result: {
+        playbackUrl: string;
+        windowStartAt?: string | null;
+        windowEndAt?: string | null;
+        cloudDate?: string | null;
+        cloudStartMin?: number | null;
+      }) => {
+        setPrepProgress(100);
+        // No pisar 14:01 con 14:00: el HUD usa windowStart + currentTime.
+        if (result.cloudDate && result.cloudDate !== date) {
+          onDateChange(result.cloudDate);
+        }
+        const startMs = result.windowStartAt
+          ? Date.parse(result.windowStartAt)
+          : Date.parse(slotIso);
+        const endMs = result.windowEndAt
+          ? Date.parse(result.windowEndAt)
+          : startMs + 15 * 60 * 1000;
+        const offsetSec = Number.isFinite(atMs)
+          ? Math.max(0, (atMs - startMs) / 1000)
+          : seekSecIntoSlot;
+        pendingSeekSecRef.current = offsetSec;
+        setHistUrl(result.playbackUrl);
+        setHistWindowStartMs(startMs);
+        setHistWindowEndMs(endMs);
+        setPrepMessage(null);
+        setPrepCanRetry(false);
+        setPaused(false);
+      };
+
+      const attempt = async (tries: number, forceNvr = false) => {
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         setPrepProgress(Math.min(92, 8 + tries * 4));
+        const tryCloud = !forceNvr;
         const result = await requestPlaybackAt(assignmentId, atIso, {
           signal: ac.signal,
-          cloudOnly: cloudOnly || (!allowNvr && isCloudSeg),
+          cloudOnly: tryCloud,
           latest: opts?.latestCloud === true,
           r2Key: resolvedKey,
           date,
-          startMin: targetMin,
+          startMin: slotMin,
         });
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         if (!result) {
@@ -813,65 +878,43 @@ export function RivieraCamCourtPlayer({
           setPrepCanRetry(false);
           return;
         }
-        if (result.status === "ready") {
-          setPrepProgress(100);
-          if (
-            typeof result.cloudStartMin === "number" &&
-            Number.isFinite(result.cloudStartMin)
-          ) {
-            onMinutesChange(result.cloudStartMin);
-          }
-          if (result.cloudDate && result.cloudDate !== date) {
-            onDateChange(result.cloudDate);
-          }
-          const startMs = result.windowStartAt
-            ? Date.parse(result.windowStartAt)
-            : Date.parse(atIso);
-          const endMs = result.windowEndAt
-            ? Date.parse(result.windowEndAt)
-            : startMs + 15 * 60 * 1000;
-          setHistUrl(result.playbackUrl);
-          setHistWindowStartMs(startMs);
-          setHistWindowEndMs(endMs);
-          setPrepMessage(null);
-          setPrepCanRetry(false);
-          setPaused(false);
-          // Si el usuario pidió un minuto dentro del slot, saltar ahí.
-          window.setTimeout(() => {
-            const v = histVideoRef.current;
-            if (!v || !Number.isFinite(atMs)) return;
-            const offsetSec = Math.max(0, (atMs - startMs) / 1000);
-            try {
-              v.currentTime = offsetSec;
-              void v.play();
-            } catch {
-              /* ignore */
-            }
-          }, 120);
+        if (result.status === "ready" && result.playbackUrl) {
+          applyReady(result);
           return;
         }
-        // cloudOnly: no hay cola NVR — gap inmediato sin "Subiendo…".
+        // Nube falló: si se permite NVR, un solo camino de extracción (sin “Casi listo” eterno sobre MP4 existente).
         if (
-          cloudOnly &&
+          tryCloud &&
+          allowNvr &&
+          (result.status === "gap" || result.status === "error")
+        ) {
+          setPrepMessage("Preparando tramo…");
+          void attempt(0, true);
+          return;
+        }
+        if (
+          tryCloud &&
+          !allowNvr &&
           (result.status === "gap" || result.status === "error")
         ) {
           setPrepMessage(
-            result.message || "Aún no hay tramo pre-cargado en la nube"
+            ("message" in result && result.message) ||
+              "Aún no hay tramo pre-cargado en la nube"
           );
           setPrepProgress(0);
           setPrepCanRetry(true);
           return;
         }
-        // Poll solo cuando hay extracción NVR bajo demanda (clic manual).
         if (
           allowNvr &&
+          forceNvr &&
           (result.status === "searching" || result.status === "preparing") &&
           tries < 50
         ) {
           setPrepMessage(scrubStageMessage(tries));
           setPrepCanRetry(false);
           prepPollRef.current = window.setTimeout(() => {
-            void attempt(tries + 1);
+            void attempt(tries + 1, true);
           }, 1200);
           return;
         }
@@ -886,7 +929,7 @@ export function RivieraCamCourtPlayer({
           return;
         }
         setPrepMessage(
-          result.message ||
+          ("message" in result && result.message) ||
             (result.status === "error"
               ? "Error al cargar la grabación"
               : "Sin grabación en este horario")
@@ -895,7 +938,8 @@ export function RivieraCamCourtPlayer({
           result.status === "error" || result.status === "connector_offline"
         );
       };
-      void attempt(0);
+      // Siempre Head/sign R2 del slot (14:00 para 14:01) antes de encolar NVR.
+      void attempt(0, false);
     },
     [
       assignmentId,
@@ -979,14 +1023,16 @@ export function RivieraCamCourtPlayer({
       if (target !== selectedMin) onMinutesChange(target);
       setReplaySession("watch");
       setHistVideoError(null);
-      const key = r2Key || r2KeyForMinute(target);
+      const slot = Math.floor(target / 15) * 15;
+      const key = r2Key || r2KeyForMinute(slot);
       const st = statusAtMinute(coverage, target);
       const isCloud =
         Boolean(key) ||
         (st.kind === "recorded" && st.segment?.kind === "cloud");
+      // Siempre permite fallback NVR, pero loadHistoryAt prueba R2 del slot primero.
       void loadHistoryAt(selectedDate, target, coverage, {
         cloudOnly: isCloud,
-        allowNvr: !isCloud,
+        allowNvr: true,
         r2Key: key,
       });
     },
@@ -1682,10 +1728,16 @@ export function RivieraCamCourtPlayer({
                   onLoadedMetadata={(e) => {
                     e.currentTarget.playbackRate = playbackRate;
                     e.currentTarget.muted = muted;
-                    if (e.currentTarget.readyState >= 2) {
-                      setHistVideoReady(true);
-                      setPrepMessage(null);
-                    }
+                    const applySeek = (offsetSec: number) => {
+                      if (!Number.isFinite(offsetSec) || offsetSec < 0) return;
+                      const dur = Number.isFinite(e.currentTarget.duration)
+                        ? e.currentTarget.duration
+                        : offsetSec + 1;
+                      e.currentTarget.currentTime = Math.max(
+                        0,
+                        Math.min(Math.max(0, dur - 0.1), offsetSec)
+                      );
+                    };
                     if (
                       pendingSwitchUtcRef.current != null &&
                       histWindowStartMs != null
@@ -1694,16 +1746,16 @@ export function RivieraCamCourtPlayer({
                         (pendingSwitchUtcRef.current - histWindowStartMs) /
                         1000;
                       pendingSwitchUtcRef.current = null;
-                      if (Number.isFinite(offsetSec) && offsetSec >= 0) {
-                        const dur = Number.isFinite(e.currentTarget.duration)
-                          ? e.currentTarget.duration
-                          : offsetSec + 1;
-                        e.currentTarget.currentTime = Math.max(
-                          0,
-                          Math.min(Math.max(0, dur - 0.1), offsetSec)
-                        );
-                      }
+                      applySeek(offsetSec);
+                    } else if (pendingSeekSecRef.current != null) {
+                      applySeek(pendingSeekSecRef.current);
+                      pendingSeekSecRef.current = null;
                     }
+                    if (e.currentTarget.readyState >= 2) {
+                      setHistVideoReady(true);
+                      setPrepMessage(null);
+                    }
+                    void e.currentTarget.play().catch(() => setPaused(true));
                   }}
                   onLoadedData={(e) => {
                     if (e.currentTarget.readyState >= 2) {
