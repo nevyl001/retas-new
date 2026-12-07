@@ -15,6 +15,8 @@ export const DAY_END_MIN = 23 * 60;
 
 const TODAY_REFRESH_MS = 3 * 60 * 1000;
 const PAST_REFRESH_MS = 6 * 60 * 60 * 1000;
+/** Fallos de vod search no deben congelar un día como hueco por horas. */
+const ERROR_REFRESH_MS = 60 * 1000;
 const RECORDED_DATES_REFRESH_MS = 6 * 60 * 60 * 1000;
 const LOOKBACK_DAYS = 30;
 const CIVIL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,7 +92,8 @@ function cacheKey(alias: string, channel: number, date: string): string {
   return `${alias}|${channel}|${date}`;
 }
 
-function ttlForDate(date: string, today: string): number {
+function ttlForDate(date: string, today: string, entry?: CoverageDay | null): number {
+  if (entry?.error) return ERROR_REFRESH_MS;
   return date === today ? TODAY_REFRESH_MS : PAST_REFRESH_MS;
 }
 
@@ -203,7 +206,7 @@ export async function refreshVodCoverageForDate(
   if (
     !opts?.force &&
     cached &&
-    now - cached.fetchedAt < ttlForDate(date, today)
+    now - cached.fetchedAt < ttlForDate(date, today, cached)
   ) {
     return cached;
   }
@@ -400,12 +403,13 @@ export async function processVodCoverageCycle(
   const channel = cfg.liveChannel ?? cfg.channelAllowlist[0] ?? 0;
   const snap = getCoverageByDateSnapshot(alias, channel);
 
-  // Refinar con inventarios ya conocidos: sin tramo recorded en 07–23 ⇒ fuera.
+  // Refinar con inventarios ya conocidos. Un día con error de search no se
+  // borra de recordedDates (evita hueco falso permanente vía API).
   const refined = new Set(recordedDatesRaw);
   for (const [date, day] of Object.entries(snap)) {
     const hasRecorded = (day.segments || []).some((s) => s.kind === "recorded");
     if (hasRecorded) refined.add(date);
-    else refined.delete(date);
+    else if (!day.error) refined.delete(date);
   }
 
   return {

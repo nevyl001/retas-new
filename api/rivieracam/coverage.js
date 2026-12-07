@@ -330,6 +330,25 @@ module.exports = async function handler(req, res) {
     if (coverageHit && coverageHit.vc) {
       const segments = normalizeSegments(coverageHit.vc.segments);
       const hasRecorded = segments.some((s) => s.kind === "recorded");
+      const hasError = Boolean(coverageHit.vc.error);
+      // Inventario viejo o con error no se congela: re-encolar. Hueco fresco
+      // sin error sí se publica como gap.
+      const needsRefresh = !coverageHit.fresh || hasError;
+      if (needsRefresh && targetConnector) {
+        await enqueueCoverageRequest(admin, targetConnector, date);
+      }
+      if (!hasRecorded && needsRefresh) {
+        json(res, 200, {
+          ok: true,
+          status: "searching",
+          connectorOnline: true,
+          recordedDates,
+          segments: pendingDaySegments(),
+          coverageFetchedAt: coverageHit.vc.fetchedAt || null,
+          hint: "Buscando grabaciones…",
+        });
+        return;
+      }
       json(res, 200, {
         ok: true,
         status: hasRecorded ? "ready" : "gap",
