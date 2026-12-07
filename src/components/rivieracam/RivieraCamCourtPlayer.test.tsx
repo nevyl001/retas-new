@@ -76,6 +76,13 @@ const COURT: RivieraCamCourt = {
   cameras: [CAMERA],
 };
 
+
+async function unlockReplayStudio() {
+  const btn = await screen.findByRole("button", { name: /Ver Replay/i });
+  fireEvent.click(btn);
+  await screen.findByRole("button", { name: "1x" });
+}
+
 describe("clipPolicy UI helpers", () => {
   it("valida 2..300 s y fin posterior a inicio", () => {
     const t0 = Date.parse("2026-12-03T15:45:00.000Z");
@@ -142,8 +149,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    // Esperar a que cargue la ventana histórica y aparezcan controles de velocidad (arranque en 1x)
-    const btn1x = await screen.findByRole("button", { name: "1x" });
+    await unlockReplayStudio();
+    const btn1x = screen.getByRole("button", { name: "1x" });
     expect(btn1x).toHaveClass("is-active");
     const btn2x = screen.getByRole("button", { name: "2x" });
 
@@ -238,11 +245,12 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
     expect(
-      screen.getByText(/Clip últimos 25s.*marca inicio y fin/i)
+      screen.getByRole("heading", { name: /Horario de tu partido/i })
     ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
 
-    // Esperar a que el histórico del nuevo día cargue y volver al directo
-    await screen.findByRole("button", { name: "1x" });
+    // Tras cambiar fecha vuelve al selector; reabrir replay y luego directo
+    await unlockReplayStudio();
     fireEvent.click(screen.getByRole("button", { name: /En vivo/i }));
     await waitFor(() => {
       expect(
@@ -267,7 +275,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    await screen.findByRole("button", { name: "1x" });
+    await unlockReplayStudio();
     const video = screen.getByLabelText(
       "Grabación histórica"
     ) as HTMLVideoElement;
@@ -327,18 +335,22 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    await screen.findByRole("button", { name: "1x" });
+    // Pantalla inicial = horario (sin video)
+    expect(
+      screen.getByRole("heading", { name: /Horario de tu partido/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
 
     // Cero inputs nativos blancos de fecha/hora (se usan botones y diálogos custom)
     expect(screen.queryByDisplayValue("2026-12-03")).toBeNull();
     expect(screen.queryByDisplayValue("09:45")).toBeNull();
 
-    // Turnos rápidos del día (09:00–10:30, 10:30–12:00 a partir de 09:00–12:00)
+    // Turnos del día (chips horarios a partir del coverage)
     expect(
-      screen.getByRole("group", { name: /Turnos rápidos del día/i })
+      await screen.findByRole("group", { name: /Turnos disponibles del día/i })
     ).toBeInTheDocument();
 
-    // Switch de ángulo de cámara
+    // Switch de ángulo de cámara en la tarjeta de horario
     const leftBtn = screen.getByRole("button", { name: "Fondo izquierdo" });
     fireEvent.click(leftBtn);
     expect(onAngleChange).toHaveBeenCalledWith("asg-2");
@@ -348,6 +360,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(screen.getByRole("dialog", { name: /Calendario de grabaciones/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Elegir hora exacta/i }));
     expect(screen.getByRole("dialog", { name: /Selector de hora exacta/i })).toBeInTheDocument();
+
+    await unlockReplayStudio();
 
     // Tooltip flotante sobre la línea de tiempo
     const slider = screen.getByRole("slider", { name: /Línea de tiempo/i });

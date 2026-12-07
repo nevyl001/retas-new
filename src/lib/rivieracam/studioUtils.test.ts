@@ -1,5 +1,6 @@
 import {
   buildDarkCalendarMonth,
+  buildMatchHourSlots,
   buildQuickTurnSlots,
   findActiveQuickTurn,
   findMostRecentRecordedDate,
@@ -9,6 +10,18 @@ import {
 } from "./studioUtils";
 
 describe("studioUtils", () => {
+  test("buildMatchHourSlots marca horas cloud vs NVR", () => {
+    const hours = buildMatchHourSlots([
+      { startMin: 17 * 60, endMin: 18 * 60, kind: "cloud" },
+      { startMin: 18 * 60, endMin: 19 * 60, kind: "recorded" },
+      { startMin: 20 * 60, endMin: 20 * 60 + 15, kind: "cloud" },
+    ]);
+    expect(hours.map((h) => h.label)).toEqual(["17:00", "18:00", "20:00"]);
+    expect(hours[0].cloudReady).toBe(true);
+    expect(hours[1].cloudReady).toBe(false);
+    expect(hours[2].cloudReady).toBe(true);
+  });
+
   test("buildQuickTurnSlots agrupa tramos contiguos y divide bloques largos en turnos de 90 min", () => {
     const slots = buildQuickTurnSlots([
       { startMin: 540, endMin: 720, kind: "recorded" }, // 09:00-12:00 (180 min -> 2 turnos de 90)

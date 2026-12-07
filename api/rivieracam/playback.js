@@ -24,8 +24,8 @@ const {
   snapStartMin,
   getR2SignedGetUrl,
   headR2Object,
+  listCloudSlotsFromR2,
   resolveClubSlug,
-  cloudSlotsFromMeta,
   findLatestR2Block,
   SIGNED_GET_TTL_SEC,
 } = require("./_lib/r2");
@@ -398,15 +398,14 @@ module.exports = async function handler(req, res) {
         let startMin = null;
         let civil = null;
 
-        if (wantLatest || cloudOnly) {
+        // Solo `latest=1` pide el último bloque global. `cloudOnly` debe
+        // resolver el slot exacto pedido (inicio del bloque HH:MM).
+        if (wantLatest) {
           const latest = await findLatestR2Block(clubSlug, parsed.channel);
           if (latest) {
             objectKey = latest.objectKey;
             startMin = latest.startMin;
             civil = latest.date;
-            // Alinear atIso al inicio del slot civil en TZ del club.
-            const localIso = `${civil}T${String(Math.floor(startMin / 60)).padStart(2, "0")}:${String(startMin % 60).padStart(2, "0")}:00`;
-            // Aproximación: usar offset CDMX via Intl round-trip no crítico para seek.
             atIso = new Date(
               Date.parse(atIso) -
                 (snapStartMin(
@@ -447,28 +446,28 @@ module.exports = async function handler(req, res) {
             return Number(parts.hour) * 60 + Number(parts.minute);
           })();
           startMin = snapStartMin(localParts);
-          let knownCloud = false;
-          if (meta.clubId) {
-            const { data: cons } = await admin
-              .from("rivieracam_connectors")
-              .select("meta")
-              .eq("club_id", meta.clubId)
-              .is("revoked_at", null);
-            for (const c of cons || []) {
-              const slots = cloudSlotsFromMeta(c.meta, civil, parsed.channel);
-              if (slots.includes(startMin)) {
-                knownCloud = true;
-                break;
-              }
-            }
-          }
           objectKey = buildR2ObjectKey({
             clubSlug,
             channel: parsed.channel,
             date: civil,
             startMin,
           });
-          const exists = knownCloud || (await headR2Object(objectKey));
+          // Fuente de verdad: HeadObject (y List del día si hace falta).
+          let exists = await headR2Object(objectKey);
+          if (!exists) {
+            const daySlots = await listCloudSlotsFromR2(
+              clubSlug,
+              parsed.channel,
+              civil
+            );
+            if (daySlots.includes(startMin)) {
+              exists = true;
+            } else if (cloudOnly && daySlots.length) {
+              // Slot pedido vacío: no inventar otro horario en cloudOnly.
+              objectKey = null;
+              exists = false;
+            }
+          }
           if (!exists) objectKey = null;
         }
 

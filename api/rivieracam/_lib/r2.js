@@ -224,7 +224,12 @@ function resolveClubSlug(clubId, connectorMeta) {
     connectorMeta && typeof connectorMeta === "object"
       ? String(connectorMeta.clubSlug || connectorMeta.club_slug || "").trim()
       : "";
-  if (fromMeta) return fromMeta;
+  if (fromMeta) {
+    return fromMeta
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || fromMeta;
+  }
   const envSlug = String(process.env.RIVIERACAM_CLUB_SLUG || "").trim();
   if (envSlug) return envSlug;
   const mapRaw = String(process.env.RIVIERACAM_CLUB_SLUG_MAP || "").trim();
@@ -234,7 +239,8 @@ function resolveClubSlug(clubId, connectorMeta) {
       if (id && slug && id === String(clubId)) return slug;
     }
   }
-  return String(clubId || "club").slice(0, 8);
+  // Nunca usar un prefijo de UUID: los objetos viven bajo slugs estables (p. ej. padelito/).
+  return "padelito";
 }
 
 function cloudSlotsFromMeta(meta, date, channel) {

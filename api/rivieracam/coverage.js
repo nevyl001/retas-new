@@ -117,25 +117,31 @@ function mergeCloudIntoSegments(baseSegments, cloudSegs) {
   return out;
 }
 
-function pickCloudSegments(cons, date, channel) {
-  for (const c of cons || []) {
-    const slots = cloudSlotsFromMeta(c.meta, date, channel);
-    if (slots.length) return cloudSegmentsFromSlots(slots);
-  }
-  return [];
-}
-
 async function resolveCloudSegments(cons, date, channel, clubId) {
-  let segs = pickCloudSegments(cons, date, channel);
-  if (segs.length || !isR2Configured()) return segs;
-  let slug = resolveClubSlug(clubId, null);
+  const metaSlots = [];
   for (const c of cons || []) {
-    if (c.meta?.clubSlug) {
-      slug = resolveClubSlug(clubId, c.meta);
-      break;
+    for (const slot of cloudSlotsFromMeta(c.meta, date, channel)) {
+      metaSlots.push(slot);
     }
   }
-  const slots = await listCloudSlotsFromR2(slug, channel, date);
+  let r2Slots = [];
+  if (isR2Configured()) {
+    let slug = resolveClubSlug(clubId, null);
+    for (const c of cons || []) {
+      if (c.meta?.clubSlug || c.meta?.club_slug) {
+        slug = resolveClubSlug(clubId, c.meta);
+        break;
+      }
+    }
+    try {
+      r2Slots = await listCloudSlotsFromR2(slug, channel, date);
+    } catch {
+      r2Slots = [];
+    }
+  }
+  const slots = Array.from(new Set([...metaSlots, ...r2Slots])).sort(
+    (a, b) => a - b
+  );
   return cloudSegmentsFromSlots(slots);
 }
 
@@ -395,12 +401,23 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Día conocido sin grabación (sondeo 30d): gap inmediato, sin saturar NVR.
+    // Día conocido sin grabación NVR: si hay bloques en R2, servir cloud.
     if (
       recordedDates.length > 0 &&
       !recordedDates.includes(date) &&
       date !== today
     ) {
+      if (cloudSegs.length) {
+        json(res, 200, {
+          ok: true,
+          status: "ready",
+          connectorOnline: true,
+          recordedDates,
+          segments: cloudSegs,
+          source: "r2",
+        });
+        return;
+      }
       json(res, 200, {
         ok: true,
         status: "gap",

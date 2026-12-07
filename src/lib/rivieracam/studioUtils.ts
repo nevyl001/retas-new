@@ -9,7 +9,53 @@ export type QuickTurnSlot = {
   endLabel: string;
   /** Etiqueta compacta para barra horizontal, ej. "19:30" o "18:00–19:30". */
   rangeLabel: string;
+  /** True si al menos un bloque de 15 min del turno ya está en R2. */
+  cloudReady?: boolean;
 };
+
+/** Turno horario del día (chips 17:00, 18:00…) a partir de coverage. */
+export type MatchHourSlot = {
+  id: string;
+  startMin: number;
+  label: string;
+  cloudReady: boolean;
+  recorded: boolean;
+};
+
+/**
+ * Horas con grabación (NVR o nube) para el selector «Horario de tu partido».
+ * Destaca las que ya tienen al menos un bloque en R2 (arranque 1–3 s).
+ */
+export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[] {
+  const byHour = new Map<number, { cloud: boolean; recorded: boolean }>();
+  for (const seg of segments) {
+    if (
+      (seg.kind !== "recorded" && seg.kind !== "cloud") ||
+      !(seg.endMin > seg.startMin)
+    ) {
+      continue;
+    }
+    const firstHour = Math.floor(seg.startMin / 60) * 60;
+    const lastExclusive = seg.endMin;
+    for (let hour = firstHour; hour < lastExclusive; hour += 60) {
+      const hourEnd = hour + 60;
+      if (seg.endMin <= hour || seg.startMin >= hourEnd) continue;
+      const cur = byHour.get(hour) || { cloud: false, recorded: false };
+      cur.recorded = true;
+      if (seg.kind === "cloud") cur.cloud = true;
+      byHour.set(hour, cur);
+    }
+  }
+  return Array.from(byHour.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([startMin, flags]) => ({
+      id: `h-${startMin}`,
+      startMin,
+      label: minutesToLabel(startMin),
+      cloudReady: flags.cloud,
+      recorded: flags.recorded,
+    }));
+}
 
 /**
  * Une segmentos `recorded` contiguos o separados por micro-huecos (<= 2 min)
