@@ -241,7 +241,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       screen.getByText(/Marca inicio y fin sobre el video/i)
     ).toBeInTheDocument();
 
-    // Volver al modo directo oculta controles de velocidad histórica
+    // Esperar a que el histórico del nuevo día cargue y volver al directo
+    await screen.findByRole("button", { name: "1x" });
     fireEvent.click(screen.getByRole("button", { name: /En vivo/i }));
     await waitFor(() => {
       expect(
