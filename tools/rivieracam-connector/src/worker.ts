@@ -63,10 +63,36 @@ let lastFullMetaSentAt = 0;
 /** Polling de cola de jobs independiente del heartbeat (15s → 30s → 60s). */
 const JOBS_POLL_MIN_MS = 15_000;
 const JOBS_POLL_MAX_MS = 60_000;
+/** Mientras meta.fastPollUntil esté activo (clip recién creado). */
+const JOBS_FAST_POLL_MS = 2_000;
 let jobsPollIntervalMs = JOBS_POLL_MIN_MS;
 let nextHeartbeatAt = 0;
 let nextJobsAt = 0;
 let lastHadDemandJobs = false;
+/** ISO deadline from API; null = backoff normal. */
+let fastPollUntilMs = 0;
+
+function isClipFastPollEnabled(): boolean {
+  const raw = String(process.env.RIVIERACAM_CLIP_FAST_POLL ?? "true")
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0";
+}
+
+function noteFastPollUntil(iso: string | null | undefined): void {
+  if (!isClipFastPollEnabled() || !iso) return;
+  const ms = Date.parse(String(iso));
+  if (Number.isFinite(ms) && ms > fastPollUntilMs) {
+    fastPollUntilMs = ms;
+  }
+}
+
+function jobsPollDelayMs(now = Date.now()): number {
+  if (isClipFastPollEnabled() && now < fastPollUntilMs) {
+    return JOBS_FAST_POLL_MS;
+  }
+  return jobsPollIntervalMs;
+}
 
 function isDemandJobOrigin(origin: string): boolean {
   return ["history_mark", "live_mark", "scrub_play", "dvr", "admin_test"].includes(
@@ -222,10 +248,13 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   const doJobs = now >= nextJobsAt;
   if (!doHeartbeat && !doJobs) return;
 
-  // Una sola consulta de cola por ciclo de jobs (backoff 15→30→60s si vacía).
-  let jobs: Awaited<ReturnType<typeof listJobs>> = [];
+  // Una sola consulta de cola por ciclo de jobs (backoff 15→30→60s si vacía;
+  // 2 s mientras fastPollUntil esté armado por un clip recién creado).
+  let jobs: Awaited<ReturnType<typeof listJobs>>["jobs"] = [];
   if (doJobs) {
-    jobs = await listJobs(cfg);
+    const listed = await listJobs(cfg);
+    jobs = listed.jobs;
+    noteFastPollUntil(listed.fastPollUntil);
     lastHadDemandJobs = jobs.some((j) =>
       isDemandJobOrigin(String(j.origin || "dvr"))
     );
@@ -237,7 +266,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     } else {
       jobsPollIntervalMs = JOBS_POLL_MIN_MS;
     }
-    nextJobsAt = Date.now() + jobsPollIntervalMs;
+    nextJobsAt = Date.now() + jobsPollDelayMs();
   }
 
   if (doHeartbeat) {
@@ -356,6 +385,11 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   pendingCoverageDates = Array.isArray(hb.vodCoverageRequests)
     ? hb.vodCoverageRequests.filter((d) => typeof d === "string")
     : [];
+  noteFastPollUntil(hb.fastPollUntil);
+  // Si la API armó fast-poll (clip nuevo), no esperar el backoff de jobs.
+  if (isClipFastPollEnabled() && Date.now() < fastPollUntilMs) {
+    nextJobsAt = Math.min(nextJobsAt || Date.now(), Date.now());
+  }
 
   if (Date.now() - lastStaleSweepMs >= 5 * 60 * 1000) {
     lastStaleSweepMs = Date.now();
@@ -394,6 +428,8 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     if (!claimed) continue;
 
     const jobStartTs = Date.now();
+    const tCreatedMs = job.createdAt ? Date.parse(job.createdAt) : NaN;
+    const tPickedMs = jobStartTs;
     const origin = String(job.origin || "dvr");
     const requiresWatermark =
       typeof job.requiresWatermark === "boolean"
@@ -407,6 +443,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     let uploadMs = 0;
     let streamUsed: string | undefined;
     let modeUsed: string | undefined;
+    let tSegmentsDoneMs = 0;
+    let tFfmpegDoneMs = 0;
+    let tUploadedMs = 0;
 
     try {
       const startMs = Date.parse(job.startAt);
@@ -518,6 +557,11 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             }
             basePath = extracted.clipPath;
             probe = extracted.probe;
+            tSegmentsDoneMs = Date.now();
+            tFfmpegDoneMs = Date.now();
+          } else if (basePath) {
+            tSegmentsDoneMs = Date.now();
+            tFfmpegDoneMs = Date.now();
           }
 
           if (
@@ -551,6 +595,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             }
             finalPath = outPath;
             probe = wm.probe;
+            tFfmpegDoneMs = Date.now();
           }
 
           const tUp = Date.now();
@@ -564,6 +609,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           }
           const putOk = await uploadPut(up.uploadUrl, finalPath);
           uploadMs = Date.now() - tUp;
+          tUploadedMs = Date.now();
           if (!putOk) {
             return {
               ok: false as const,
@@ -575,6 +621,29 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           const finalProbe =
             probe || (await probeFile(cfg.ffprobePath, finalPath));
           const byteSize = fs.statSync(finalPath).size;
+          const stageTimings = {
+            t_created: Number.isFinite(tCreatedMs) ? tCreatedMs : undefined,
+            t_picked: tPickedMs,
+            t_segments_done: tSegmentsDoneMs || undefined,
+            t_ffmpeg_done: tFfmpegDoneMs || undefined,
+            t_uploaded: tUploadedMs || undefined,
+            t_client_ready: Date.now(),
+            pickLagMs: Number.isFinite(tCreatedMs)
+              ? tPickedMs - tCreatedMs
+              : undefined,
+            downloadMs: timings?.downloadMs,
+            encodeMs: timings?.encodeMs,
+            watermarkMs,
+            uploadMs,
+          };
+          console.log(
+            JSON.stringify({
+              event: "clip_timings",
+              jobId: job.id,
+              origin,
+              ...stageTimings,
+            })
+          );
           const ok = await completeJob(cfg, {
             jobId: job.id,
             storagePath: up.storagePath,
@@ -585,6 +654,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             sha256: sha256File(finalPath),
             pipelineVersion: PIPELINE_VERSION,
             watermarkVersion: requiresWatermark ? WATERMARK_VERSION : undefined,
+            timings: stageTimings,
           });
           if (!ok) {
             return {
@@ -598,6 +668,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             ok: true as const,
             durationSec: finalProbe?.durationSec,
             byteSize,
+            stageTimings,
           };
         })(),
         jobTimeoutMs()
@@ -633,11 +704,13 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           stream: streamUsed,
           requiresWatermark,
           ...(timings || {}),
-          watermarkMs,
-          uploadMs,
           outDurationSec: workResult.durationSec,
           byteSize: workResult.byteSize,
           totalMs: Date.now() - jobStartTs,
+          ...(workResult.stageTimings || {
+            watermarkMs,
+            uploadMs,
+          }),
         });
       }
     } catch (e) {
@@ -722,7 +795,7 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
     }
     const wakeAt = Math.min(
       nextHeartbeatAt || Date.now() + heartbeatIntervalMs(),
-      nextJobsAt || Date.now() + jobsPollIntervalMs
+      nextJobsAt || Date.now() + jobsPollDelayMs()
     );
     const waitMs = Math.max(500, wakeAt - Date.now());
     await new Promise((r) => setTimeout(r, waitMs));

@@ -18,6 +18,7 @@ const {
   buildClipDownloadFilename,
 } = require("./_lib/clipPolicy");
 const { safeLogError } = require("./_lib/safeLog");
+const { armFastPollUntil } = require("./_lib/fastPoll");
 
 const CLIP_MAX_SEC_DEFAULT = clampMaxClipSec(
   process.env.RIVIERACAM_CLIP_MAX_SEC || MAX_CLIP_SEC
@@ -474,6 +475,15 @@ async function handleClipsRequest(req, res, deps = {}) {
     }
 
     await recordPlayerClipRequest(admin, asg, session.jugadorId, job.id);
+
+    // Acelera el poll de jobs del conector ~120 s (sin Realtime ni long-poll).
+    if (job.status === "queued" || job.status === "uploading") {
+      try {
+        await armFastPollUntil(admin, asg.club_id);
+      } catch (e) {
+        safeLogError("clips/fast_poll", e);
+      }
+    }
 
     json(res, 200, {
       ok: true,

@@ -19,6 +19,7 @@ const {
   validateCompleteWatermark,
 } = require("./_lib/clipPolicy");
 const { safeLogError } = require("./_lib/safeLog");
+const { readFastPollUntilIso } = require("./_lib/fastPoll");
 
 const CLIP_TTL_DAYS = 7;
 
@@ -172,6 +173,7 @@ async function handleHeartbeat(admin, connector, req, res) {
       vodCoverageRequests: normalizeCoverageDateList(
         existingMeta.vodCoverageRequests
       ),
+      fastPollUntil: readFastPollUntilIso(existingMeta),
     });
     return;
   }
@@ -293,6 +295,7 @@ async function handleHeartbeat(admin, connector, req, res) {
     connectorId: connector.id,
     clubId: connector.clubId,
     vodCoverageRequests: normalizeCoverageDateList(meta.vodCoverageRequests),
+    fastPollUntil: readFastPollUntilIso(meta),
   });
 }
 
@@ -357,6 +360,7 @@ async function handleJobs(admin, connector, req, res) {
       assignmentId: j.assignment_id,
       startAt: j.start_at,
       endAt: j.end_at,
+      createdAt: j.created_at || null,
       sourceRef: cam?.source_ref || null,
       localFrom: utcToDeviceLocal(j.start_at, tz),
       localTo: utcToDeviceLocal(j.end_at, tz),
@@ -367,7 +371,10 @@ async function handleJobs(admin, connector, req, res) {
       requiresWatermark: isWatermarkedOrigin(origin),
     });
   }
-  json(res, 200, { ok: true, jobs: out });
+  const fastPollUntil = readFastPollUntilIso(
+    connector.meta && typeof connector.meta === "object" ? connector.meta : null
+  );
+  json(res, 200, { ok: true, jobs: out, fastPollUntil });
 }
 
 async function handleRecoverStale(admin, connector, req, res) {
@@ -580,6 +587,17 @@ async function handleComplete(admin, connector, req, res) {
     json(res, 503, { ok: false, error: "clip_persist_failed" });
     return;
   }
+  // timings viaja en el body de la transición ready ya existente (sin write extra).
+  // Se deja en error_message solo como JSON diagnóstico compacto si viene;
+  // el GET de clips no lo expone en status ready.
+  let timingsNote = null;
+  if (body.timings && typeof body.timings === "object") {
+    try {
+      timingsNote = JSON.stringify({ timings: body.timings }).slice(0, 900);
+    } catch {
+      timingsNote = null;
+    }
+  }
   await admin
     .from("rivieracam_clip_jobs")
     .update({
@@ -588,7 +606,7 @@ async function handleComplete(admin, connector, req, res) {
       expires_at: expiresAt,
       connector_id: connector.id,
       error_code: null,
-      error_message: null,
+      error_message: timingsNote,
       updated_at: readyAt,
     })
     .eq("id", jobId);

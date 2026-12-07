@@ -31,6 +31,8 @@ async function req(
 export type HeartbeatResult = {
   ok: boolean;
   vodCoverageRequests: string[];
+  /** ISO until which the connector should poll jobs every ~2s. */
+  fastPollUntil?: string | null;
 };
 
 export type HeartbeatPayload =
@@ -80,11 +82,15 @@ export async function heartbeat(
   const raw = Array.isArray(json.vodCoverageRequests)
     ? json.vodCoverageRequests
     : [];
+  const fastPollUntil = json.fastPollUntil
+    ? String(json.fastPollUntil)
+    : null;
   return {
     ok: status === 200 && json.ok === true,
     vodCoverageRequests: raw
       .map((d) => String(d || "").trim())
       .filter(Boolean),
+    fastPollUntil,
   };
 }
 
@@ -93,6 +99,7 @@ export type RemoteJob = {
   assignmentId: string;
   startAt: string;
   endAt: string;
+  createdAt?: string | null;
   sourceRef: string | null;
   localFrom: string;
   localTo: string;
@@ -104,25 +111,38 @@ export type RemoteJob = {
   requiresWatermark?: boolean;
 };
 
-export async function listJobs(cfg: ConnectorConfig): Promise<RemoteJob[]> {
+export type ListJobsResult = {
+  jobs: RemoteJob[];
+  fastPollUntil: string | null;
+};
+
+export async function listJobs(cfg: ConnectorConfig): Promise<ListJobsResult> {
   const { status, json } = await req(
     cfg,
     "GET",
     `/api/rivieracam/connector?op=jobs&clubId=${encodeURIComponent(cfg.clubId)}`
   );
-  if (status !== 200 || json.ok !== true) return [];
+  if (status !== 200 || json.ok !== true) {
+    return { jobs: [], fastPollUntil: null };
+  }
   const jobs = Array.isArray(json.jobs) ? (json.jobs as RemoteJob[]) : [];
-  return jobs.map((j) => {
-    const origin = String(j.origin || "dvr");
-    return {
-      ...j,
-      origin,
-      requiresWatermark:
-        typeof j.requiresWatermark === "boolean"
-          ? j.requiresWatermark
-          : origin !== "scrub_play",
-    };
-  });
+  const fastPollUntil = json.fastPollUntil
+    ? String(json.fastPollUntil)
+    : null;
+  return {
+    jobs: jobs.map((j) => {
+      const origin = String(j.origin || "dvr");
+      return {
+        ...j,
+        origin,
+        requiresWatermark:
+          typeof j.requiresWatermark === "boolean"
+            ? j.requiresWatermark
+            : origin !== "scrub_play",
+      };
+    }),
+    fastPollUntil,
+  };
 }
 
 export async function recoverStaleJobs(
@@ -191,6 +211,8 @@ export async function completeJob(
     sha256?: string;
     pipelineVersion?: string;
     watermarkVersion?: string;
+    /** Pipeline stage timings (ms); logged/attached to existing ready write. */
+    timings?: Record<string, number | string | undefined>;
   }
 ): Promise<boolean> {
   const { status, json } = await req(
