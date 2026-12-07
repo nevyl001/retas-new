@@ -23,6 +23,10 @@ let cachedKey = "";
 function normalizeS3Endpoint(raw, bucket) {
   let e = String(raw || "").trim();
   if (!e) return "";
+  // Vercel a veces guarda el host sin esquema → new URL / AWS SDK: Invalid URL.
+  if (!/^https?:\/\//i.test(e)) {
+    e = `https://${e.replace(/^\/+/, "")}`;
+  }
   e = e.replace(/\/+$/, "");
   try {
     const u = new URL(e);
@@ -39,11 +43,28 @@ function normalizeS3Endpoint(raw, bucket) {
     if (b && u.hostname.startsWith(`${b}.`)) {
       u.hostname = u.hostname.slice(b.length + 1);
     }
-    e = `${u.protocol}//${u.host}`;
+    if (!u.hostname) return "";
+    e = `https://${u.host}`;
   } catch {
-    e = e.replace(/\/+$/, "");
+    return "";
   }
   return e;
+}
+
+/** Fingerprint seguro del endpoint (sin secrets) para r2Probe. */
+function endpointFingerprint(cfg) {
+  if (!cfg || !cfg.endpoint) {
+    return { endpointHost: null, endpointOk: false };
+  }
+  try {
+    const u = new URL(cfg.endpoint);
+    return {
+      endpointHost: u.hostname || null,
+      endpointOk: Boolean(u.protocol === "https:" && u.hostname),
+    };
+  } catch {
+    return { endpointHost: null, endpointOk: false };
+  }
 }
 
 function scrubEnv(raw) {
@@ -76,6 +97,10 @@ function readConfig() {
 
 function isR2Configured() {
   return Boolean(readConfig());
+}
+
+function getR2EndpointFingerprint() {
+  return endpointFingerprint(readConfig());
 }
 
 function getClient() {
@@ -543,6 +568,7 @@ module.exports = {
   MIN_CLOUD_OBJECT_BYTES,
   normalizeS3Endpoint,
   isR2Configured,
+  getR2EndpointFingerprint,
   buildR2ObjectKey,
   slotLabelFromStartMin,
   snapStartMin,

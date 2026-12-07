@@ -20,6 +20,7 @@ const { safeLogError } = require("./_lib/safeLog");
 const {
   cloudSegmentsFromSlots,
   isR2Configured,
+  getR2EndpointFingerprint,
   listCloudBlocksWithChannelFallback,
   resolveClubSlug,
 } = require("./_lib/r2");
@@ -122,11 +123,18 @@ function mergeCloudIntoSegments(baseSegments, cloudSegs) {
  * date/HH-MM de la clave son literales locales (sin Date/UTC).
  */
 async function resolveCloudFromR2(cons, date, channel, clubId) {
+  const ep = getR2EndpointFingerprint();
   if (!isR2Configured()) {
     return {
       cloudSlots: [],
       cloudSegs: [],
-      r2Probe: { configured: false, slug: null, channel: Number(channel) || 0, probes: [] },
+      r2Probe: {
+        configured: false,
+        slug: null,
+        channel: Number(channel) || 0,
+        probes: [],
+        ...ep,
+      },
     };
   }
   let slug = resolveClubSlug(clubId, null);
@@ -142,6 +150,7 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
     slug,
     channel: Number(channel) || 0,
     probes: [],
+    ...ep,
   };
   try {
     const warmFallback = [];
@@ -164,6 +173,7 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
       slug,
       channel: listed.channel,
       probes: listed.probes || [],
+      ...getR2EndpointFingerprint(),
     };
   } catch (e) {
     blocks = [];
