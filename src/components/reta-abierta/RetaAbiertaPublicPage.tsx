@@ -115,6 +115,136 @@ function formatWhenParts(
   return { date: datePart, time: timePart };
 }
 
+/** Formatea montos numéricos como "$300" o "$300 MXN" sin alterar textos no numéricos. */
+export function formatPublicPrice(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const m = /^\$?\s*(\d+(?:[.,]\d{1,2})?)(?:\s+(mxn|usd))?$/i.exec(trimmed);
+  if (!m) return trimmed;
+  const num = m[1].replace(/\.00$/, "");
+  const currency = m[2] ? ` ${m[2].toUpperCase()}` : "";
+  return `$${num}${currency}`;
+}
+
+type DecorIconKind = "zap" | "trophy" | "flame" | "ball";
+
+const EMOJI_TO_ICON: Array<[RegExp, DecorIconKind]> = [
+  [/\u26A1/g, "zap"],
+  [/\u{1F3C6}/gu, "trophy"],
+  [/\u{1F525}/gu, "flame"],
+  [/\u{1F3BE}/gu, "ball"],
+];
+
+function extractDecorIcons(slice: string): DecorIconKind[] {
+  const found: DecorIconKind[] = [];
+  for (const ch of Array.from(slice)) {
+    if (ch === "\u26A1") found.push("zap");
+    else if (ch === "\u{1F3C6}") found.push("trophy");
+    else if (ch === "\u{1F525}") found.push("flame");
+    else if (ch === "\u{1F3BE}") found.push("ball");
+  }
+  return found;
+}
+
+export function splitDecoratedCopy(raw: string): {
+  leading: DecorIconKind[];
+  trailing: DecorIconKind[];
+  text: string;
+} {
+  const trimmed = raw.trim();
+  const leadMatch = /^[\s\u26A1\u{1F3C6}\u{1F525}\u{1F3BE}\uFE0F]+/u.exec(trimmed);
+  const trailMatch = /[\s\u26A1\u{1F3C6}\u{1F525}\u{1F3BE}\uFE0F]+$/u.exec(trimmed);
+  const leading = leadMatch ? extractDecorIcons(leadMatch[0]) : [];
+  const trailing = trailMatch ? extractDecorIcons(trailMatch[0]) : [];
+
+  let stripped = trimmed
+    .slice(leadMatch ? leadMatch[0].length : 0, trailMatch ? trimmed.length - trailMatch[0].length : trimmed.length)
+    .trim();
+  for (const [rx] of EMOJI_TO_ICON) {
+    stripped = stripped.replace(rx, "");
+  }
+  stripped = stripped.replace(/\uFE0F/g, "").replace(/\s{2,}/g, " ").trim();
+  return { leading, trailing, text: stripped };
+}
+
+function DecorSvgIcon({
+  kind,
+  className = "",
+}: {
+  kind: DecorIconKind;
+  className?: string;
+}) {
+  if (kind === "zap") {
+    return (
+      <svg
+        className={`ra-vector-icon ra-vector-icon--zap ${className}`.trim()}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+      </svg>
+    );
+  }
+  if (kind === "trophy") {
+    return (
+      <svg
+        className={`ra-vector-icon ra-vector-icon--trophy ${className}`.trim()}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M4 22h16" />
+        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+      </svg>
+    );
+  }
+  if (kind === "flame") {
+    return (
+      <svg
+        className={`ra-vector-icon ra-vector-icon--flame ${className}`.trim()}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className={`ra-vector-icon ra-vector-icon--ball ${className}`.trim()}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.6 5.6a14 14 0 0 1 0 12.8" />
+      <path d="M18.4 5.6a14 14 0 0 0 0 12.8" />
+    </svg>
+  );
+}
+
 /** Nunca mostrar SQL / códigos técnicos en la UI pública. */
 function toHumanActionError(raw: string | null | undefined): string | null {
   if (!raw?.trim()) return null;
@@ -533,11 +663,18 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
     !dto.is_finished &&
     (dto.spots_left > 0 || dto.waitlist_enabled);
 
+  const isUserRegisteredLocally = useMemo(() => {
+    void tokenVersion;
+    if (joinManageToken || joinEntryId) return true;
+    return loadAllCancellationTokens(slug).length > 0;
+  }, [slug, tokenVersion, joinManageToken, joinEntryId]);
+
   const stickyCta =
     canJoin &&
     step === "overview" &&
     (dto?.spots_left ?? 0) > 0 &&
-    !isDueloMode;
+    !isDueloMode &&
+    !isUserRegisteredLocally;
 
   // Realtime: si el lado elegido se llena mientras el usuario confirma, avisar al instante.
   useEffect(() => {
@@ -880,7 +1017,9 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
         <header className="ra-public__hero">
           <div className="ra-public__hero-top">
             <div className="ra-public__chip-row" aria-label="Tipo y nivel">
-              <span className="ra-public__chip">{modeLabel(dto)}</span>
+              <span className="ra-public__chip ra-public__chip--mode">
+                {modeLabel(dto)}
+              </span>
               {(() => {
                 const categoryRaw = (
                   formatPublicCategoriaLabel(dto.category_label) ||
@@ -893,7 +1032,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   categoryRaw.length <= 28 &&
                   !/\n/.test(categoryRaw);
                 return chipOk ? (
-                  <span className="ra-public__chip ra-public__chip--soft">
+                  <span className="ra-public__chip ra-public__chip--soft ra-public__chip--category">
                     {categoryRaw}
                   </span>
                 ) : null;
@@ -905,6 +1044,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   dto.spots_left <= 2 ? " ra-public__urgency--hot" : ""
                 }`}
               >
+                <span className="ra-public__urgency-dot" aria-hidden="true" />
                 {(() => {
                   const fmt = String(dto.tournament_format ?? "").toLowerCase();
                   const isPairs = fmt === "parejas" || fmt === "parejas_fijas";
@@ -934,8 +1074,29 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
           </div>
 
           <div className="ra-public__hero-copy">
-            <h1 className="ra-public__title">{dto.name}</h1>
-            {organizerName?.trim() ? (
+            {(() => {
+              const titleParts = splitDecoratedCopy(dto.name);
+              return (
+                <h1 className="ra-public__title">
+                  {titleParts.leading.length > 0 ? (
+                    <span className="ra-public__title-icons">
+                      {titleParts.leading.map((k, idx) => (
+                        <DecorSvgIcon key={`tl-${idx}`} kind={k} />
+                      ))}
+                    </span>
+                  ) : null}
+                  <span>{titleParts.text || dto.name}</span>
+                  {titleParts.trailing.length > 0 ? (
+                    <span className="ra-public__title-icons">
+                      {titleParts.trailing.map((k, idx) => (
+                        <DecorSvgIcon key={`tr-${idx}`} kind={k} />
+                      ))}
+                    </span>
+                  ) : null}
+                </h1>
+              );
+            })()}
+            {!dto.organizador_id && organizerName?.trim() ? (
               <p className="ra-public__meta ra-public__meta--club">
                 {organizerName.trim()}
               </p>
@@ -951,9 +1112,16 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                 canchaLabel: dto.cancha_label,
                 clubName: organizerName,
               });
-              const placeLabel = [lugar, cancha].filter(Boolean).join(" · ");
+              const normalizedOrg = organizerName?.trim().toLowerCase() ?? "";
+              const lugarIsSameAsHeader =
+                Boolean(dto.organizador_id) &&
+                Boolean(normalizedOrg) &&
+                (lugar?.trim().toLowerCase() ?? "") === normalizedOrg;
+              const displayLugar = lugarIsSameAsHeader ? null : lugar;
+              const placeLabel = [displayLugar, cancha].filter(Boolean).join(" · ");
               const whenParts = formatWhenParts(dto);
-              const costoLabel = dto.costo?.trim() ?? "";
+              const rawCosto = dto.costo?.trim() ?? "";
+              const costoLabel = rawCosto ? formatPublicPrice(rawCosto) : "";
               const premioLabel = dto.premio?.trim() ?? "";
               const factCols =
                 (placeLabel ? 1 : 0) + 1 + (costoLabel ? 1 : 0);
@@ -962,6 +1130,8 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                 <>
                   <div
                     className="ra-public__facts-row"
+                    data-cols={String(factCols)}
+                    data-has-price={costoLabel ? "1" : "0"}
                     style={
                       {
                         "--ra-fact-cols": factCols,
@@ -997,9 +1167,9 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                       </strong>
                     </div>
                     {costoLabel ? (
-                      <div className="ra-public__fact">
+                      <div className="ra-public__fact ra-public__fact--price">
                         <span className="ra-public__fact-label">Precio</span>
-                        <strong className="ra-public__fact-value">
+                        <strong className="ra-public__fact-value ra-public__fact-value--price">
                           {costoLabel}
                         </strong>
                       </div>
@@ -1007,6 +1177,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   </div>
                   {premioLabel ? (
                     <div className="ra-public__fact ra-public__fact--premio">
+                      <DecorSvgIcon kind="trophy" className="ra-premio-icon" />
                       <span className="ra-public__fact-label">Premio</span>
                       <strong
                         className="ra-public__fact-value"
@@ -1035,11 +1206,28 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
               if (blurbParts.length === 0) return null;
               return (
                 <div className="ra-public__blurb" aria-label="Descripción">
-                  {blurbParts.map((part) => (
-                    <p key={part.slice(0, 48)} className="ra-public__blurb-text">
-                      {part}
-                    </p>
-                  ))}
+                  {blurbParts.map((part) => {
+                    const parsed = splitDecoratedCopy(part);
+                    return (
+                      <p key={part.slice(0, 48)} className="ra-public__blurb-text">
+                        {parsed.leading.map((k, idx) => (
+                          <DecorSvgIcon
+                            key={`bl-${idx}`}
+                            kind={k}
+                            className="ra-blurb-icon ra-blurb-icon--lead"
+                          />
+                        ))}
+                        <span>{parsed.text || part}</span>
+                        {parsed.trailing.map((k, idx) => (
+                          <DecorSvgIcon
+                            key={`bt-${idx}`}
+                            kind={k}
+                            className="ra-blurb-icon ra-blurb-icon--trail"
+                          />
+                        ))}
+                      </p>
+                    );
+                  })}
                 </div>
               );
             })()}
@@ -1111,11 +1299,6 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                 />
                 <div className="ra-public__section-head">
                   <h2>Confirmados</h2>
-                  <CupoChip
-                    confirmed={dto.confirmed_count}
-                    capacity={dto.capacity}
-                    spotsLeft={dto.spots_left}
-                  />
                 </div>
                 <ul className="ra-public__players">
                   {confirmed.map((e, i) => (
@@ -1135,14 +1318,50 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   >
                     {Array.from({ length: Math.max(dto.spots_left, 0) }).map(
                       (_, i) => (
-                        <li key={`open-${i}`} className="ra-public__slot">
-                          <span className="ra-public__slot-plus" aria-hidden>
-                            +
-                          </span>
-                          <span className="ra-public__slot-body">
-                            <strong>Lugar disponible</strong>
-                            <span>¡Únete al partido!</span>
-                          </span>
+                        <li key={`open-${i}`}>
+                          {canJoin && !isUserRegisteredLocally ? (
+                            <button
+                              type="button"
+                              className="ra-public__slot ra-public__slot--interactive"
+                              onClick={() => beginJoinForSide(null)}
+                            >
+                              <span className="ra-public__slot-plus" aria-hidden="true">
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M12 5v14M5 12h14" />
+                                </svg>
+                              </span>
+                              <span className="ra-public__slot-body">
+                                <strong>Lugar disponible</strong>
+                                <span>¡Únete al partido!</span>
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="ra-public__slot">
+                              <span className="ra-public__slot-plus" aria-hidden="true">
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M12 5v14M5 12h14" />
+                                </svg>
+                              </span>
+                              <span className="ra-public__slot-body">
+                                <strong>Lugar disponible</strong>
+                                <span>¡Únete al partido!</span>
+                              </span>
+                            </div>
+                          )}
                         </li>
                       )
                     )}
@@ -1178,11 +1397,27 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
 
             {(confirmed.length > 0 || waitlist.length > 0) &&
             dto.status === "open" &&
-            !dto.is_finished ? (
-              <div className="ra-actions ra-actions--cancel">
+            !dto.is_finished &&
+            isUserRegisteredLocally ? (
+              <div className="ra-actions ra-actions--enrolled">
+                <div className="ra-enrolled-pill" role="status">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                    <path d="m9 11 3 3L22 4" />
+                  </svg>
+                  <span>Tu asistencia está confirmada</span>
+                </div>
                 <button
                   type="button"
-                  className="ra-btn ra-btn--ghost ra-btn--block"
+                  className="ra-link-quiet"
                   onClick={beginCancelFlow}
                   disabled={busy || Boolean(joiningSide)}
                 >
@@ -1520,11 +1755,16 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                 className="ra-btn ra-btn--primary ra-btn--block ra-btn--cta"
                 onClick={() => beginJoinForSide(null)}
               >
-                <span className="ra-btn__cta-main">Quiero jugar</span>
-                <span className="ra-btn__cta-sub">
-                  {dto.spots_left === 1
-                    ? "Último lugar disponible"
-                    : `Quedan ${dto.spots_left} lugares`}
+                <span className="ra-btn__cta-line">
+                  <span className="ra-btn__cta-main">Quiero jugar</span>
+                  <span className="ra-btn__cta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="ra-btn__cta-sub">
+                    {dto.spots_left === 1
+                      ? "Último lugar"
+                      : `Quedan ${dto.spots_left} lugares`}
+                  </span>
                 </span>
               </button>
             </div>
