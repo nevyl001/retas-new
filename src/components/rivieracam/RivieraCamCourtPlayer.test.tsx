@@ -79,6 +79,7 @@ const COURT: RivieraCamCourt = {
 
 async function unlockReplayStudio() {
   const btn = await screen.findByRole("button", { name: /Ver mi partido/i });
+  await waitFor(() => expect(btn).not.toBeDisabled());
   fireEvent.click(btn);
   await screen.findByRole("button", { name: "1x" });
 }
@@ -564,5 +565,129 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
         })
       );
     });
+  });
+
+  it("no solicita video en el selector, maneja cobertura parcial/vacía y conserva borrador con Cambiar horario", async () => {
+    // Escenario A: cobertura vacía -> sin solicitudes de video, motivo visible y botón deshabilitado
+    mockLoadCoverageDetail.mockResolvedValueOnce({
+      status: "gap",
+      segments: [{ startMin: 420, endMin: 1380, kind: "gap" }],
+      cloudSlots: [],
+      recordedDates: [],
+    });
+
+    const onMinutesEmpty = jest.fn();
+    const { unmount } = render(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={COURT}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate="2026-12-03"
+        selectedMin={9 * 60}
+        onBack={jest.fn()}
+        onDateChange={jest.fn()}
+        onMinutesChange={onMinutesEmpty}
+      />
+    );
+
+    const emptyBtn = await screen.findByRole("button", { name: /Ver mi partido/i });
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Sin grabación en este horario/i)
+      ).toBeInTheDocument();
+    });
+    expect(emptyBtn).toBeDisabled();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+    unmount();
+
+    // Escenario B: cobertura parcial (09:00–10:30 con grabación solo en 09:15–09:30)
+    mockLoadCoverageDetail.mockResolvedValueOnce({
+      status: "ready",
+      segments: [
+        { startMin: 420, endMin: 9 * 60 + 15, kind: "gap" },
+        {
+          startMin: 9 * 60 + 15,
+          endMin: 9 * 60 + 30,
+          kind: "cloud",
+          r2Key: "padelito/ch0/2026-12-03/09-15.mp4",
+        },
+        { startMin: 9 * 60 + 30, endMin: 1380, kind: "gap" },
+      ],
+      cloudSlots: [
+        {
+          startMin: 9 * 60 + 15,
+          endMin: 9 * 60 + 30,
+          label: "09:15",
+          r2Key: "padelito/ch0/2026-12-03/09-15.mp4",
+          kind: "cloud",
+        },
+      ],
+      recordedDates: ["2026-12-03"],
+    });
+    mockRequestPlaybackAt.mockResolvedValueOnce({
+      status: "ready",
+      playbackUrl: "https://example.test/hist/09-15.mp4",
+      windowStartAt: "2026-12-03T15:15:00.000Z",
+      windowEndAt: "2026-12-03T15:30:00.000Z",
+      windowSec: 900,
+    });
+
+    const onConfirmReplay = jest.fn();
+    const onReturnToSchedule = jest.fn();
+
+    function PartialPlayer() {
+      const [min, setMin] = React.useState(9 * 60);
+      return (
+        <RivieraCamCourtPlayer
+          club={CLUB}
+          court={COURT}
+          camera={CAMERA}
+          assignmentId="asg-1"
+          timeZone="America/Mexico_City"
+          selectedDate="2026-12-03"
+          selectedMin={min}
+          onBack={jest.fn()}
+          onDateChange={jest.fn()}
+          onMinutesChange={setMin}
+          onConfirmReplay={onConfirmReplay}
+          onReturnToSchedule={onReturnToSchedule}
+        />
+      );
+    }
+
+    render(<PartialPlayer />);
+
+    // Preselecciona 09:15 y luego cambiamos borrador a 09:00 (inicio hueco -> 09:00–10:30 parcial)
+    await waitFor(() => {
+      expect(screen.getByText(/09:15 → 10:45/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Restar 15 minutos/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Cobertura parcial \(1\/6 en nube\) · Disponible: 09:15–09:30/i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Sin grabación en este horario/i)).toBeNull();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+
+    // Confirmar "Ver mi partido" arranca en 09:15 (primer instante disponible)
+    await unlockReplayStudio();
+    expect(onConfirmReplay).toHaveBeenCalledWith({
+      date: "2026-12-03",
+      minutes: 9 * 60 + 15,
+      durationMin: 90,
+    });
+    expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+
+    // Cambiar horario regresa al selector manteniendo valores
+    fireEvent.click(screen.getByRole("button", { name: /← Cambiar horario/i }));
+    expect(
+      screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).toBeInTheDocument();
+    expect(onReturnToSchedule).toHaveBeenCalledTimes(1);
   });
 });

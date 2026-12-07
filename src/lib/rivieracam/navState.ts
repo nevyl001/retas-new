@@ -14,6 +14,7 @@
  */
 import type { RivieraCamClub } from "./types";
 import { RIVIERACAM_TIMELINE_START_MIN, RIVIERACAM_TIMELINE_END_MIN } from "./types";
+import { civilDateInTimeZone, shiftCivilDate } from "./coverageUtils";
 
 export const RIVIERACAM_BASE_PATH = "/rivieracam";
 
@@ -30,6 +31,8 @@ export type RivieraCamNav = {
   date: string | null;
   /** Minutos desde 00:00 (solo grabaciones / reproductor). */
   minutes: number | null;
+  /** Duración del partido en minutos (60 / 90 / 120). */
+  duration?: 60 | 90 | 120 | null;
 };
 
 /** Lo pedido por la URL, aún sin validar contra el catálogo. */
@@ -41,6 +44,7 @@ export type RivieraCamRequest = {
   cameraId: string | null;
   date: string | null;
   minutes: number | null;
+  duration?: 60 | 90 | 120 | null;
 };
 
 /** Parámetros que administra este módulo (el resto de la query se conserva). */
@@ -51,6 +55,7 @@ export const RIVIERACAM_NAV_PARAMS = [
   "vista",
   "fecha",
   "hora",
+  "duracion",
 ] as const;
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -102,9 +107,16 @@ function cleanMinutes(raw: string | null): number | null {
   if (h > 23 || min > 59) return null;
   const total = h * 60 + min;
   return Math.min(
-    RIVIERACAM_TIMELINE_END_MIN,
+    RIVIERACAM_TIMELINE_END_MIN - 1,
     Math.max(RIVIERACAM_TIMELINE_START_MIN, total)
   );
+}
+
+function cleanDuration(raw: string | null): 60 | 90 | 120 | null {
+  if (!raw) return null;
+  const n = Number(raw.trim());
+  if (n === 60 || n === 90 || n === 120) return n;
+  return null;
 }
 
 function minutesLabel(total: number): string {
@@ -134,17 +146,18 @@ export function parseRivieraCamSearch(search: string): RivieraCamRequest {
     cameraId,
     date: null as string | null,
     minutes: null as number | null,
+    duration: null as 60 | 90 | 120 | null,
   };
 
   if (!clubId) return { ...base, view: "clubs" };
   if (!courtId) return { ...base, view: "courts" };
   if (!vista) return { ...base, view: "court" };
-  // live/directo también conserva fecha/hora (horario del partido / deep-link).
   return {
     ...base,
     view: vista,
     date: cleanDate(sp.get("fecha")),
     minutes: cleanMinutes(sp.get("hora")),
+    duration: cleanDuration(sp.get("duracion")),
   };
 }
 
@@ -161,6 +174,7 @@ const CLUBS_NAV: RivieraCamNav = {
   cameraId: null,
   date: null,
   minutes: null,
+  duration: null,
 };
 
 /**
@@ -205,18 +219,53 @@ export function resolveRivieraCamNav(
 
   let degraded = false;
   camera = camera || primary;
-  // Reproductor único de cancha: find/player legacy → live (+ fecha/hora).
-  let view: RivieraCamView = "live";
+  const today = civilDateInTimeZone(club.timeZone || "America/Mexico_City");
+  const oldestDate = shiftCivilDate(today, -2);
+  const dateWithinWindow =
+    request.date != null &&
+    request.date >= oldestDate &&
+    request.date <= today;
+
+  // Regla del flujo:
+  // - URL con solo club+cancha (`court`) o `vista=grabaciones` (`find`) -> selector («¿A qué hora jugaste?»).
+  // - `vista=reproductor` (`player`) -> solo restaura el reproductor si trae replay confirmado y vigente (48 h).
+  // - `vista=directo` (`live`) -> directo explícito cuando la cámara lo soporta.
+  let view: RivieraCamView = "find";
+  let keepDate = request.date;
+  let keepMinutes = request.minutes;
+  let keepDuration = request.duration ?? null;
+
   if (request.view === "court") {
-    view = camera?.assignmentId ? "live" : "find";
-  } else if (
-    request.view === "live" ||
-    request.view === "find" ||
-    request.view === "player"
-  ) {
+    view = "find";
+    keepDate = null;
+    keepMinutes = null;
+    keepDuration = null;
+  } else if (request.view === "find") {
+    view = "find";
+    if (request.date != null && !dateWithinWindow) {
+      keepDate = null;
+      degraded = true;
+    }
+  } else if (request.view === "player") {
+    const validConfirmed =
+      Boolean(camera?.assignmentId) &&
+      dateWithinWindow &&
+      request.minutes != null &&
+      request.minutes >= RIVIERACAM_TIMELINE_START_MIN &&
+      request.minutes < RIVIERACAM_TIMELINE_END_MIN;
+    if (validConfirmed) {
+      view = "player";
+    } else {
+      view = "find";
+      if (request.date != null && !dateWithinWindow) {
+        keepDate = null;
+      }
+      degraded = true;
+    }
+  } else if (request.view === "live") {
     view = camera?.assignmentId ? "live" : "find";
   } else {
-    view = request.view;
+    view = "find";
   }
 
   const keepTimeline =
@@ -227,8 +276,9 @@ export function resolveRivieraCamNav(
       clubId: club.id,
       courtId: court.id,
       cameraId: camera?.assignmentId || null,
-      date: keepTimeline ? request.date : null,
-      minutes: keepTimeline ? request.minutes : null,
+      date: keepTimeline ? keepDate : null,
+      minutes: keepTimeline ? keepMinutes : null,
+      duration: keepTimeline ? keepDuration : null,
     },
     degraded,
   };
@@ -253,6 +303,9 @@ export function buildRivieraCamUrl(
       if (nav.view === "live" || nav.view === "find" || nav.view === "player") {
         if (nav.date) out.set("fecha", nav.date);
         if (nav.minutes != null) out.set("hora", minutesLabel(nav.minutes));
+        if (nav.duration === 60 || nav.duration === 90 || nav.duration === 120) {
+          out.set("duracion", String(nav.duration));
+        }
       }
     }
   }

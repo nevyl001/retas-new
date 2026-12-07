@@ -4,11 +4,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { RivieraCamPage } from "./RivieraCamPage";
 import type { RivieraCamSessionState } from "../../lib/rivieracam/rivieracamApi";
 import type { RivieraCamCatalogResult } from "../../lib/rivieracam/types";
+import { civilDateInTimeZone, shiftCivilDate } from "../../lib/rivieracam/coverageUtils";
 
 const mockFetchSession = jest.fn();
 const mockLoadCatalog = jest.fn();
 const mockLoadLiveSession = jest.fn();
 const mockLoadCoverageDetail = jest.fn();
+const mockRequestPlaybackAt = jest.fn();
 const mockCreatePlayerClip = jest.fn();
 
 jest.mock("../../lib/rivieracam/rivieracamApi", () => ({
@@ -21,7 +23,7 @@ jest.mock("../../lib/rivieracam/catalog", () => ({
   loadRivieraCamCatalog: (...args: unknown[]) => mockLoadCatalog(...args),
   loadLiveSession: (...args: unknown[]) => mockLoadLiveSession(...args),
   loadCoverageDetail: (...args: unknown[]) => mockLoadCoverageDetail(...args),
-  requestPlaybackAt: jest.fn(),
+  requestPlaybackAt: (...args: unknown[]) => mockRequestPlaybackAt(...args),
   resolvePlayableVideoUrl: jest.fn(() => null),
   createPlayerClip: (...args: unknown[]) => mockCreatePlayerClip(...args),
   fetchClipJob: jest.fn(),
@@ -233,5 +235,141 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("flujo móvil Club → Cancha → «¿A qué hora jugaste?» → «Ver mi partido» → Reproductor sin peticiones de video previas y restauración correcta", async () => {
+    const today = civilDateInTimeZone("America/Mexico_City");
+    window.history.replaceState({}, "", "/rivieracam");
+
+    mockFetchSession.mockResolvedValue({
+      authenticated: true,
+      displayName: "Nevyl",
+      expiresAt: new Date(Date.now() + 3600e3).toISOString(),
+    });
+    mockLoadCatalog.mockResolvedValue(CATALOG_OK);
+    mockLoadCoverageDetail.mockResolvedValue({
+      status: "ready",
+      segments: [
+        { startMin: 420, endMin: 9 * 60 + 15, kind: "gap" },
+        {
+          startMin: 9 * 60 + 15,
+          endMin: 9 * 60 + 30,
+          kind: "cloud",
+          r2Key: `padelito/ch0/${today}/09-15.mp4`,
+        },
+        { startMin: 9 * 60 + 30, endMin: 1380, kind: "gap" },
+      ],
+      cloudSlots: [
+        {
+          startMin: 9 * 60 + 15,
+          endMin: 9 * 60 + 30,
+          label: "09:15",
+          r2Key: `padelito/ch0/${today}/09-15.mp4`,
+          kind: "cloud",
+        },
+      ],
+      recordedDates: [today],
+    });
+    mockRequestPlaybackAt.mockResolvedValue({
+      status: "ready",
+      playbackUrl: "https://example.test/hist/09-15.mp4",
+      windowStartAt: `${today}T15:15:00.000Z`,
+      windowEndAt: `${today}T15:30:00.000Z`,
+      windowSec: 900,
+    });
+
+    const scrollSpy = jest.fn();
+    Object.defineProperty(window, "scrollTo", {
+      value: scrollSpy,
+      configurable: true,
+    });
+
+    const { unmount } = render(<RivieraCamPage />);
+
+    // 1. Tocar Padelito Warehouse y luego Cancha 1 (o Ver replay →) -> abre selector «¿A qué hora jugaste?»
+    const clubBtn = await screen.findByRole("button", { name: /Padelito Warehouse/i });
+    fireEvent.click(clubBtn);
+    const courtBtn = await screen.findByRole("button", { name: /Cancha 1/i });
+    fireEvent.click(courtBtn);
+
+    expect(
+      await screen.findByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
+    expect(screen.queryByText(/Preparando el tramo seleccionado/i)).toBeNull();
+    expect(scrollSpy).toHaveBeenCalled();
+
+    // CERO peticiones de video o directo mientras el jugador elige
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+
+    // Cobertura parcial visible (09:15–10:45 con 1/6 bloque en 09:15–09:30)
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Cobertura parcial \(1\/6 en nube\) · Disponible: 09:15–09:30/i)
+      ).toBeInTheDocument();
+    });
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+
+    // 2. Confirmar «Ver mi partido» -> recién ahora monta reproductor y pide video en 09:15
+    const watchBtn = screen.getByRole("button", { name: /Ver mi partido/i });
+    expect(watchBtn).not.toBeDisabled();
+    fireEvent.click(watchBtn);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Grabación histórica")).toBeInTheDocument();
+    });
+    expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toContain("vista=reproductor");
+    expect(window.location.search).toContain("hora=09%3A15");
+
+    // 3. «Cambiar horario» vuelve al selector conservando valores
+    fireEvent.click(screen.getByRole("button", { name: /← Cambiar horario/i }));
+    expect(
+      await screen.findByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).toBeInTheDocument();
+    expect(window.location.search).toContain("vista=grabaciones");
+
+    // 4. URL con solo club y cancha al recargar siempre abre el selector
+    unmount();
+    mockRequestPlaybackAt.mockClear();
+    window.history.replaceState(
+      {},
+      "",
+      "/rivieracam?club=club-padelito&cancha=court-pad-1"
+    );
+    const { unmount: unmountSelector } = render(<RivieraCamPage />);
+    expect(
+      await screen.findByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).toBeInTheDocument();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    unmountSelector();
+
+    // 5. URL con replay confirmado vigente (vista=reproductor&fecha=HOY&hora=09:15) sí restaura reproductor
+    window.history.replaceState(
+      {},
+      "",
+      `/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=reproductor&fecha=${today}&hora=09%3A15&duracion=90`
+    );
+    const { unmount: unmountConfirmed } = render(<RivieraCamPage />);
+    await waitFor(() => {
+      expect(screen.getByLabelText("Grabación histórica")).toBeInTheDocument();
+    });
+    expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+    unmountConfirmed();
+
+    // 6. URL de replay caducada (>48 h) vuelve al selector sin abrir video
+    mockRequestPlaybackAt.mockClear();
+    const expired = shiftCivilDate(today, -4);
+    window.history.replaceState(
+      {},
+      "",
+      `/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=reproductor&fecha=${expired}&hora=09%3A15`
+    );
+    render(<RivieraCamPage />);
+    expect(
+      await screen.findByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).toBeInTheDocument();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
   });
 });

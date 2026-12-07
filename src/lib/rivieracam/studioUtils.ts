@@ -506,6 +506,12 @@ export type MatchBlockSummary = {
   r2Key: string | null;
 };
 
+export type MatchAvailableRange = {
+  startMin: number;
+  endMin: number;
+  cloud: boolean;
+};
+
 export type MatchWindowSummary = {
   startMin: number;
   endMin: number;
@@ -516,11 +522,18 @@ export type MatchWindowSummary = {
   cloudReadyCount: number;
   recordedCount: number;
   allCloudReady: boolean;
+  availableRanges: MatchAvailableRange[];
+  availableRangeText: string | null;
+  availableSpanMin: number;
+  isPartial: boolean;
+  firstAvailableMin: number | null;
+  firstAvailableR2Key: string | null;
   blocks: MatchBlockSummary[];
 };
 
 /**
- * Resume un turno de partido [startMin, min(23:00, startMin + durationMin)) en bloques de 15 min.
+ * Resume un turno de partido [startMin, min(23:00, startMin + durationMin)) en bloques de 15 min
+ * y calcula los tramos continuos reales disponibles (completos o parciales).
  */
 export function summarizeMatchWindow(params: {
   startMin: number;
@@ -564,19 +577,79 @@ export function summarizeMatchWindow(params: {
     });
   }
 
+  const rawIntervals: MatchAvailableRange[] = [];
+  for (const cs of params.cloudSlots) {
+    const a = Math.max(startMin, cs.startMin);
+    const b = Math.min(endMin, cs.endMin);
+    if (b > a) rawIntervals.push({ startMin: a, endMin: b, cloud: true });
+  }
+  for (const seg of params.coverage) {
+    if (seg.kind !== "cloud" && seg.kind !== "recorded") continue;
+    const a = Math.max(startMin, seg.startMin);
+    const b = Math.min(endMin, seg.endMin);
+    if (b > a) {
+      rawIntervals.push({
+        startMin: a,
+        endMin: b,
+        cloud: seg.kind === "cloud",
+      });
+    }
+  }
+  rawIntervals.sort((x, y) => x.startMin - y.startMin || x.endMin - y.endMin);
+  const availableRanges: MatchAvailableRange[] = [];
+  for (const item of rawIntervals) {
+    const prev = availableRanges[availableRanges.length - 1];
+    if (prev && item.startMin <= prev.endMin) {
+      prev.endMin = Math.max(prev.endMin, item.endMin);
+      prev.cloud = prev.cloud || item.cloud;
+    } else {
+      availableRanges.push({ ...item });
+    }
+  }
+
   const cloudReadyCount = blocks.filter((b) => b.cloudReady).length;
   const recordedCount = blocks.filter((b) => b.recorded).length;
+  const actualDurationMin = Math.max(15, endMin - startMin);
+  const availableSpanMin = availableRanges.reduce(
+    (sum, r) => sum + (r.endMin - r.startMin),
+    0
+  );
+  const firstAvailableMin =
+    availableRanges.length > 0 ? availableRanges[0].startMin : null;
+  const firstSlotStart =
+    firstAvailableMin != null ? Math.floor(firstAvailableMin / 15) * 15 : null;
+  const firstAvailableR2Key =
+    firstSlotStart != null
+      ? cloudBySlot.get(firstSlotStart)?.r2Key ||
+        blocks.find((b) => b.startMin === firstSlotStart)?.r2Key ||
+        null
+      : null;
+  const isPartial =
+    availableSpanMin > 0 &&
+    (availableSpanMin < actualDurationMin || recordedCount < blocks.length);
+  const availableRangeText =
+    availableRanges.length > 0
+      ? availableRanges
+          .map((r) => `${minutesToLabel(r.startMin)}–${minutesToLabel(r.endMin)}`)
+          .join(", ")
+      : null;
 
   return {
     startMin,
     endMin,
     startLabel: minutesToLabel(startMin),
     endLabel: minutesToLabel(endMin),
-    actualDurationMin: Math.max(15, endMin - startMin),
+    actualDurationMin,
     totalBlocks: blocks.length,
     cloudReadyCount,
     recordedCount,
     allCloudReady: blocks.length > 0 && cloudReadyCount === blocks.length,
+    availableRanges,
+    availableRangeText,
+    availableSpanMin,
+    isPartial,
+    firstAvailableMin,
+    firstAvailableR2Key,
     blocks,
   };
 }

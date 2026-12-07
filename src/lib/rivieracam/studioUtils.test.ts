@@ -169,6 +169,27 @@ describe("studioUtils", () => {
     });
     expect(lateSummary.endLabel).toBe("23:00");
     expect(lateSummary.actualDurationMin).toBe(60);
+    expect(lateSummary.recordedCount).toBe(0);
+    expect(lateSummary.firstAvailableMin).toBeNull();
+    expect(lateSummary.isPartial).toBe(false);
+
+    const partialSummary = summarizeMatchWindow({
+      startMin: 9 * 60,
+      durationMin: 90,
+      cloudSlots: [
+        { startMin: 9 * 60 + 15, endMin: 9 * 60 + 30, label: "09:15", r2Key: "club/ch0/2026-12-07/09-15.mp4", kind: "cloud" },
+      ],
+      coverage: [
+        { startMin: 420, endMin: 9 * 60 + 15, kind: "gap" },
+        { startMin: 9 * 60 + 15, endMin: 9 * 60 + 30, kind: "cloud", r2Key: "club/ch0/2026-12-07/09-15.mp4" },
+        { startMin: 9 * 60 + 30, endMin: 1380, kind: "gap" },
+      ],
+    });
+    expect(partialSummary.isPartial).toBe(true);
+    expect(partialSummary.cloudReadyCount).toBe(1);
+    expect(partialSummary.availableRangeText).toBe("09:15–09:30");
+    expect(partialSummary.firstAvailableMin).toBe(9 * 60 + 15);
+    expect(partialSummary.firstAvailableR2Key).toBe("club/ch0/2026-12-07/09-15.mp4");
 
     const timeline = buildMatchTimelineData({
       matchStartMin: 19 * 60,

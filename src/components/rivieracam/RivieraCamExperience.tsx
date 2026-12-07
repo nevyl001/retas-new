@@ -11,10 +11,12 @@ import {
 import { loadRivieraCamCatalog } from "../../lib/rivieracam/catalog";
 import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
 import type { RivieraCamClub, RivieraCamCourt } from "../../lib/rivieracam/types";
+import { RIVIERACAM_TIMELINE_START_MIN } from "../../lib/rivieracam/types";
 import {
   civilDateInTimeZone,
   clampTimelineMin,
 } from "../../lib/rivieracam/coverageUtils";
+import type { MatchDurationMin } from "../../lib/rivieracam/studioUtils";
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
 import { RivieraCamCourtPlayer } from "./RivieraCamCourtPlayer";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
@@ -113,6 +115,15 @@ function CourtGraphic() {
   );
 }
 
+function scrollToTopSafe() {
+  if (typeof window === "undefined") return;
+  try {
+    window.scrollTo?.({ top: 0, behavior: "auto" });
+  } catch {
+    /* ignore in jsdom */
+  }
+}
+
 export const RivieraCamExperience: React.FC<Props> = ({
   playerName,
   onLogout,
@@ -144,9 +155,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
   const timeZone = club?.timeZone || "America/Mexico_City";
   const today = civilDateInTimeZone(timeZone);
-  // Default "Hoy" para no forzar histórico al abrir el directo; Ayer es un clic.
+  // Default "Hoy" con inicio base en 07:00 hasta elegir o confirmar horario.
   const [selectedDate, setSelectedDate] = useState(today);
-  const [selectedMin, setSelectedMin] = useState(20 * 60 + 40);
+  const [selectedMin, setSelectedMin] = useState(RIVIERACAM_TIMELINE_START_MIN);
+  const [selectedDurationMin, setSelectedDurationMin] =
+    useState<MatchDurationMin>(90);
+  const [courtEntrySeq, setCourtEntrySeq] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const clubCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -161,20 +175,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
         authorizedClubs.find((c) => c.id === resolved.clubId) || null;
       const tz = targetClub?.timeZone || "America/Mexico_City";
       const defaultDate = civilDateInTimeZone(tz);
-      const effectiveView: View =
-        resolved.view === "player" || resolved.view === "find"
-          ? resolved.cameraId
-            ? "live"
-            : "find"
-          : resolved.view;
+      const effectiveView: View = resolved.view;
       const nextDate = resolved.date || defaultDate;
-      const nextMin = resolved.minutes ?? 20 * 60 + 40;
-      // Solo persistir fecha/hora en la URL si venían en la navegación (o vistas legacy).
+      const nextMin = resolved.minutes ?? RIVIERACAM_TIMELINE_START_MIN;
+      const nextDuration: MatchDurationMin =
+        resolved.duration === 60 ||
+        resolved.duration === 90 ||
+        resolved.duration === 120
+          ? resolved.duration
+          : 90;
       const persistTimeline =
         resolved.date != null ||
         resolved.minutes != null ||
-        resolved.view === "find" ||
-        resolved.view === "player";
+        resolved.duration != null ||
+        effectiveView === "player";
 
       setClubId(resolved.clubId || "");
       setCourtId(resolved.courtId);
@@ -182,6 +196,10 @@ export const RivieraCamExperience: React.FC<Props> = ({
       setView(effectiveView);
       setSelectedDate(nextDate);
       setSelectedMin(nextMin);
+      setSelectedDurationMin(nextDuration);
+      if (effectiveView === "find") {
+        scrollToTopSafe();
+      }
 
       if (opts?.syncMode === "replace") {
         const canonical: RivieraCamNav = {
@@ -189,6 +207,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           view: effectiveView,
           date: persistTimeline ? nextDate : null,
           minutes: persistTimeline ? nextMin : null,
+          duration: persistTimeline ? nextDuration : null,
         };
         syncRivieraCamHistory(canonical, "replace");
       }
@@ -356,24 +375,32 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const openCourt = (nextCourt: RivieraCamCourt) => {
     const cams = nextCourt.cameras || [];
     const primary = cams.find((c) => c.isPrimary) || cams[0] || null;
-    const nextView: View = primary?.assignmentId ? "live" : "find";
+    const freshDate = civilDateInTimeZone(timeZone);
+    const freshMin = RIVIERACAM_TIMELINE_START_MIN;
+    const freshDuration: MatchDurationMin = 90;
     if (club) {
       syncRivieraCamHistory(
         {
-          view: nextView,
+          view: "find",
           clubId: club.id,
           courtId: nextCourt.id,
           cameraId: primary?.assignmentId || null,
-          date: selectedDate,
-          minutes: clampTimelineMin(selectedMin),
+          date: null,
+          minutes: null,
+          duration: null,
         },
         "push"
       );
     }
+    scrollToTopSafe();
     runViewTransition(() => {
+      setSelectedDate(freshDate);
+      setSelectedMin(freshMin);
+      setSelectedDurationMin(freshDuration);
+      setCourtEntrySeq((n) => n + 1);
       setCourtId(nextCourt.id);
       setCameraAssignmentId(primary?.assignmentId || null);
-      setView(nextView);
+      setView("find");
     });
   };
 
@@ -404,17 +431,23 @@ export const RivieraCamExperience: React.FC<Props> = ({
     }, prefersReducedMotion() ? 0 : 320);
   };
 
+  const currentCourtView = (): "find" | "player" | "live" =>
+    viewRef.current === "player" || viewRef.current === "live"
+      ? viewRef.current
+      : "find";
+
   const selectFindDate = (nextDate: string) => {
     setSelectedDate(nextDate);
     if (club && court) {
       syncRivieraCamHistory(
         {
-          view: "live",
+          view: currentCourtView(),
           clubId: club.id,
           courtId: court.id,
           cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
           date: nextDate,
           minutes: clampTimelineMin(selectedMin),
+          duration: selectedDurationMin,
         },
         "replace"
       );
@@ -427,12 +460,31 @@ export const RivieraCamExperience: React.FC<Props> = ({
     if (club && court) {
       syncRivieraCamHistory(
         {
-          view: "live",
+          view: currentCourtView(),
           clubId: club.id,
           courtId: court.id,
           cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
           date: selectedDate,
           minutes: clamped,
+          duration: selectedDurationMin,
+        },
+        "replace"
+      );
+    }
+  };
+
+  const selectDuration = (nextDuration: MatchDurationMin) => {
+    setSelectedDurationMin(nextDuration);
+    if (club && court) {
+      syncRivieraCamHistory(
+        {
+          view: currentCourtView(),
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: selectedDate,
+          minutes: clampTimelineMin(selectedMin),
+          duration: nextDuration,
         },
         "replace"
       );
@@ -444,14 +496,78 @@ export const RivieraCamExperience: React.FC<Props> = ({
     if (club && court) {
       syncRivieraCamHistory(
         {
-          view: "live",
+          view: currentCourtView(),
           clubId: club.id,
           courtId: court.id,
           cameraId: assignmentId,
           date: selectedDate,
           minutes: clampTimelineMin(selectedMin),
+          duration: selectedDurationMin,
         },
         "replace"
+      );
+    }
+  };
+
+  const confirmReplay = (opts: {
+    date: string;
+    minutes: number;
+    durationMin: MatchDurationMin;
+  }) => {
+    const clamped = clampTimelineMin(opts.minutes);
+    setSelectedDate(opts.date);
+    setSelectedMin(clamped);
+    setSelectedDurationMin(opts.durationMin);
+    setView("player");
+    if (club && court) {
+      syncRivieraCamHistory(
+        {
+          view: "player",
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: opts.date,
+          minutes: clamped,
+          duration: opts.durationMin,
+        },
+        "push"
+      );
+    }
+  };
+
+  const returnToSchedule = () => {
+    setView("find");
+    scrollToTopSafe();
+    if (club && court) {
+      syncRivieraCamHistory(
+        {
+          view: "find",
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: selectedDate,
+          minutes: clampTimelineMin(selectedMin),
+          duration: selectedDurationMin,
+        },
+        "replace"
+      );
+    }
+  };
+
+  const confirmLive = () => {
+    setView("live");
+    if (club && court) {
+      syncRivieraCamHistory(
+        {
+          view: "live",
+          clubId: club.id,
+          courtId: court.id,
+          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
+          date: selectedDate,
+          minutes: clampTimelineMin(selectedMin),
+          duration: selectedDurationMin,
+        },
+        "push"
       );
     }
   };
@@ -768,11 +884,22 @@ export const RivieraCamExperience: React.FC<Props> = ({
             timeZone={timeZone}
             selectedDate={selectedDate}
             selectedMin={selectedMin}
+            selectedDurationMin={selectedDurationMin}
+            sessionView={
+              view === "player" || view === "live" || view === "find"
+                ? view
+                : "find"
+            }
+            entryKey={courtEntrySeq}
             initialLive={view === "live"}
             onBack={goBackToCourts}
             onDateChange={selectFindDate}
             onMinutesChange={selectFindMinutes}
+            onDurationChange={selectDuration}
             onAngleChange={selectAngle}
+            onConfirmReplay={confirmReplay}
+            onReturnToSchedule={returnToSchedule}
+            onConfirmLive={confirmLive}
           />
         ) : null}
       </main>

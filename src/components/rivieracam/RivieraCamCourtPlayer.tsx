@@ -73,11 +73,22 @@ type Props = {
   timeZone: string;
   selectedDate: string;
   selectedMin: number;
+  selectedDurationMin?: MatchDurationMin;
+  sessionView?: "find" | "player" | "live";
+  entryKey?: number;
   initialLive?: boolean;
   onBack: () => void;
   onDateChange: (date: string) => void;
   onMinutesChange: (minutes: number) => void;
+  onDurationChange?: (durationMin: MatchDurationMin) => void;
   onAngleChange?: (assignmentId: string) => void;
+  onConfirmReplay?: (opts: {
+    date: string;
+    minutes: number;
+    durationMin: MatchDurationMin;
+  }) => void;
+  onReturnToSchedule?: () => void;
+  onConfirmLive?: () => void;
 };
 
 function utcMsToDecimalMinute(utcMs: number, timeZone: string): number {
@@ -113,12 +124,21 @@ export function RivieraCamCourtPlayer({
   timeZone,
   selectedDate,
   selectedMin,
+  selectedDurationMin,
+  sessionView,
+  entryKey = 0,
   initialLive = false,
   onBack,
   onDateChange,
   onMinutesChange,
+  onDurationChange,
   onAngleChange,
+  onConfirmReplay,
+  onReturnToSchedule,
+  onConfirmLive,
 }: Props) {
+  const effectiveSessionView: "find" | "player" | "live" =
+    sessionView || (initialLive ? "live" : "find");
   const stageRef = useRef<HTMLDivElement>(null);
   const histVideoRef = useRef<HTMLVideoElement>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
@@ -128,13 +148,17 @@ export function RivieraCamCourtPlayer({
   const playbackAbortRef = useRef<AbortController | null>(null);
   /** Prefija el reloj al último bloque cloud del día sin cargar video. */
   const suggestedCloudDateRef = useRef<string | null>(null);
+  /** Clave del replay ya iniciado en sesión para evitar recarga duplicada al sincronizar URL. */
+  const confirmedWatchKeyRef = useRef<string | null>(null);
 
   /** schedule = selector de horario; watch = reproductor + clips. */
-  const [replaySession, setReplaySession] = useState<"schedule" | "watch">(
-    () => (initialLive ? "watch" : "schedule")
+  const [replaySession, setReplaySession] = useState<"schedule" | "watch">(() =>
+    effectiveSessionView === "player" || effectiveSessionView === "live"
+      ? "watch"
+      : "schedule"
   );
   const [mode, setMode] = useState<PlayMode>(() =>
-    initialLive ? "live" : "history"
+    effectiveSessionView === "live" ? "live" : "history"
   );
   const [liveUi, setLiveUi] = useState<
     | { phase: "loading" }
@@ -173,8 +197,13 @@ export function RivieraCamCourtPlayer({
     typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).has("hora")
   );
-  const [matchDurationMin, setMatchDurationMin] =
-    useState<MatchDurationMin>(90);
+  const [internalDurationMin, setInternalDurationMin] =
+    useState<MatchDurationMin>(selectedDurationMin ?? 90);
+  const matchDurationMin = selectedDurationMin ?? internalDurationMin;
+  const updateMatchDurationMin = (next: MatchDurationMin) => {
+    setInternalDurationMin(next);
+    onDurationChange?.(next);
+  };
   const [activeMatchStartMin, setActiveMatchStartMin] = useState<number>(() =>
     clampAuthorizedSlotStart(selectedMin)
   );
@@ -379,7 +408,9 @@ export function RivieraCamCourtPlayer({
   ]);
 
   // Live session
+  // Live session URL + polling SOLO cuando el jugador entra al reproductor (no en selector).
   useEffect(() => {
+    if (replaySession !== "watch") return;
     if (!assignmentId || !camera?.offersLive) {
       setLiveUi({
         phase: "blocked",
@@ -437,7 +468,7 @@ export function RivieraCamCourtPlayer({
       cancelled = true;
       window.clearInterval(iv);
     };
-  }, [assignmentId, camera?.offersLive]);
+  }, [replaySession, assignmentId, camera?.offersLive]);
 
   // Coverage for selected date — poll mientras searching; timeout terminal.
   useEffect(() => {
@@ -541,6 +572,66 @@ export function RivieraCamCourtPlayer({
 
   const prevCourtIdRef = useRef(court.id);
   const prevSelectedDateRef = useRef(selectedDate);
+  const prevEntryKeyRef = useRef(entryKey);
+  const prevSessionViewRef = useRef(effectiveSessionView);
+
+  // Entrar de nuevo desde el listado o volver por Atrás / Cambiar horario descarta cargas pendientes.
+  useEffect(() => {
+    const entryChanged = prevEntryKeyRef.current !== entryKey;
+    const viewChanged = prevSessionViewRef.current !== effectiveSessionView;
+    prevEntryKeyRef.current = entryKey;
+    prevSessionViewRef.current = effectiveSessionView;
+    if (!entryChanged && !viewChanged) return;
+
+    if (entryChanged || effectiveSessionView === "find") {
+      scrubGenRef.current += 1;
+      if (prepPollRef.current != null) {
+        window.clearTimeout(prepPollRef.current);
+        prepPollRef.current = null;
+      }
+      playbackAbortRef.current?.abort();
+      playbackAbortRef.current = null;
+      pendingSwitchUtcRef.current = null;
+      angleResumeKeyRef.current = null;
+      confirmedWatchKeyRef.current = null;
+      if (entryChanged) {
+        userPickedDateRef.current = false;
+        userSelectedTimeRef.current = false;
+        fallbackDateAppliedRef.current = null;
+        suggestedCloudDateRef.current = null;
+        hasExplicitUrlHoraRef.current =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).has("hora");
+      }
+      setReplaySession("schedule");
+      setMode("history");
+      setHistUrl(null);
+      setHistWindowStartMs(null);
+      setHistWindowEndMs(null);
+      setHistVideoReady(false);
+      setHistVideoError(null);
+      setPrepMessage(null);
+      setPrepProgress(0);
+      setPrepCanRetry(false);
+      setPaused(false);
+      try {
+        window.scrollTo?.({ top: 0, behavior: "auto" });
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
+    if (effectiveSessionView === "live") {
+      setReplaySession("watch");
+      setMode("live");
+      setHistUrl(null);
+      setPrepMessage(null);
+    } else if (effectiveSessionView === "player") {
+      setReplaySession("watch");
+      setMode("history");
+    }
+  }, [entryKey, effectiveSessionView]);
 
   // Limpiar estado transitorio al cambiar de cancha (no en el montaje inicial ni al cambiar ángulo).
   useEffect(() => {
@@ -551,6 +642,14 @@ export function RivieraCamCourtPlayer({
     fallbackDateAppliedRef.current = null;
     suggestedCloudDateRef.current = null;
     pendingSwitchUtcRef.current = null;
+    confirmedWatchKeyRef.current = null;
+    scrubGenRef.current += 1;
+    if (prepPollRef.current != null) {
+      window.clearTimeout(prepPollRef.current);
+      prepPollRef.current = null;
+    }
+    playbackAbortRef.current?.abort();
+    playbackAbortRef.current = null;
     setReplaySession("schedule");
     setMode("history");
     setHistUrl(null);
@@ -566,6 +665,7 @@ export function RivieraCamCourtPlayer({
     if (prevSelectedDateRef.current === selectedDate) return;
     prevSelectedDateRef.current = selectedDate;
     suggestedCloudDateRef.current = null;
+    confirmedWatchKeyRef.current = null;
     scrubGenRef.current += 1;
     if (prepPollRef.current != null) {
       window.clearTimeout(prepPollRef.current);
@@ -716,8 +816,10 @@ export function RivieraCamCourtPlayer({
     }
     playbackAbortRef.current?.abort();
     playbackAbortRef.current = null;
+    confirmedWatchKeyRef.current = null;
     setReplaySession("watch");
     setMode("live");
+    onConfirmLive?.();
     setHistUrl(null);
     setHistWindowStartMs(null);
     setHistWindowEndMs(null);
@@ -1211,6 +1313,7 @@ export function RivieraCamCourtPlayer({
     playbackAbortRef.current = null;
     pendingSwitchUtcRef.current = null;
     angleResumeKeyRef.current = null;
+    confirmedWatchKeyRef.current = null;
     setReplaySession("schedule");
     setMode("history");
     setHistUrl(null);
@@ -1222,7 +1325,35 @@ export function RivieraCamCourtPlayer({
     setPrepProgress(0);
     setPrepCanRetry(false);
     setPaused(false);
-  }, []);
+    onReturnToSchedule?.();
+    try {
+      window.scrollTo?.({ top: 0, behavior: "auto" });
+    } catch {
+      /* ignore */
+    }
+  }, [onReturnToSchedule]);
+
+  // Al recargar o navegar por historial directamente a un replay confirmado (`vista=reproductor`),
+  // restaura la reproducción en ese horario vigente sin volver a pedir confirmación.
+  useEffect(() => {
+    if (effectiveSessionView !== "player") return;
+    if (replaySession !== "watch" || mode !== "history") return;
+    if (!assignmentId || !camera?.offersDvr) return;
+    const watchKey = `${assignmentId}|${selectedDate}|${selectedMin}|${matchDurationMin}`;
+    if (confirmedWatchKeyRef.current === watchKey) return;
+    confirmedWatchKeyRef.current = watchKey;
+    startReplayAt(selectedMin, undefined, { preserveMatchWindow: true });
+  }, [
+    effectiveSessionView,
+    replaySession,
+    mode,
+    assignmentId,
+    camera?.offersDvr,
+    selectedDate,
+    selectedMin,
+    matchDurationMin,
+    startReplayAt,
+  ]);
 
   const watchRecording = () => {
     startReplayAt(selectedMin);
@@ -1356,7 +1487,7 @@ export function RivieraCamCourtPlayer({
     v.playsInline = true;
     v.preload = "auto";
     v.playbackRate = playbackRateRef.current;
-    void v.play().catch(() => setPaused(true));
+    void Promise.resolve(v.play()).catch(() => setPaused(true));
   }, [mode, histUrl, muted]);
 
   useEffect(() => {
@@ -1834,6 +1965,12 @@ export function RivieraCamCourtPlayer({
             <span>{club.name}</span>
             <span aria-hidden="true"> · </span>
             <strong>{court.name}</strong>
+            {camera && (replaySession === "watch" || cams.length <= 1) ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span>{camera.angleLabel || camera.name}</span>
+              </>
+            ) : null}
             {replaySession === "watch" && mode === "history" ? (
               <>
                 <span aria-hidden="true"> · </span>
@@ -1989,10 +2126,13 @@ export function RivieraCamCourtPlayer({
                       ? "Listo en nube"
                       : status.kind === "recorded"
                         ? "Disponible NVR"
-                        : coverageStatus === "searching" ||
-                            coverageStatus === "pending"
+                        : (coverageStatus === "searching" ||
+                              coverageStatus === "pending") &&
+                            matchSummary.recordedCount === 0
                           ? "Buscando…"
-                          : "Sin bloque nube"}
+                          : matchSummary.recordedCount > 0
+                            ? "Inicio parcial"
+                            : "Sin grabación"}
                   </span>
                 </div>
                 <button
@@ -2093,7 +2233,7 @@ export function RivieraCamCourtPlayer({
                         isActive ? " is-active" : ""
                       }`}
                       aria-pressed={isActive}
-                      onClick={() => setMatchDurationMin(dur)}
+                      onClick={() => updateMatchDurationMin(dur)}
                     >
                       {dur} min
                     </button>
@@ -2102,75 +2242,124 @@ export function RivieraCamCourtPlayer({
               </div>
             </div>
 
-            <div className="rcam-match-summary" role="status">
-              <span
-                className={`rcam-match-summary__dot${
-                  matchSummary.cloudReadyCount > 0 ? " is-cloud" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span className="rcam-match-summary__text rcam-tabular">
-                <strong>
-                  {matchSummary.startLabel} → {matchSummary.endLabel}
-                </strong>{" "}
-                ({matchSummary.actualDurationMin} min) ·{" "}
-                {matchSummary.cloudReadyCount > 0
-                  ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques listos en nube · Carga en 1–3 s`
-                  : coverageStatus === "searching" ||
-                      coverageStatus === "pending"
-                    ? "Verificando bloques en la nube…"
-                    : matchSummary.recordedCount > 0
-                      ? `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques en grabadora local`
-                      : statusLineText}
-              </span>
-            </div>
+            {(() => {
+              const isSearchingTurn =
+                (coverageStatus === "searching" ||
+                  coverageStatus === "pending") &&
+                matchSummary.recordedCount === 0;
+              const hasCoverage =
+                matchSummary.recordedCount > 0 &&
+                matchSummary.firstAvailableMin != null;
+              const canConfirmMatch = Boolean(
+                assignmentId && camera?.offersDvr && hasCoverage
+              );
+              const emptyReason =
+                coverageStatus === "connector_offline"
+                  ? "Puente del club desconectado · Sin acceso al horario"
+                  : coverageStatus === "error"
+                    ? coverageMessage || "No se pudo verificar la disponibilidad"
+                    : recordedDates &&
+                        recordedDates.length > 0 &&
+                        !recordedDates.includes(selectedDate)
+                      ? "Sin grabación en esta fecha (ventana móvil de 48 h)"
+                      : `Sin grabación en este horario (${matchSummary.startLabel}–${matchSummary.endLabel}) · Prueba otra hora o fecha`;
 
-            {gapNotice ? (
-              <p className="rcam-cta__msg" role="status">
-                {gapNotice}
-              </p>
-            ) : null}
+              let summaryDetail = "";
+              if (isSearchingTurn) {
+                summaryDetail = "Consultando horarios disponibles…";
+              } else if (!hasCoverage) {
+                summaryDetail = emptyReason;
+              } else if (matchSummary.isPartial && matchSummary.availableRangeText) {
+                const countLabel =
+                  matchSummary.cloudReadyCount > 0
+                    ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} en nube`
+                    : `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques`;
+                const startHint =
+                  matchSummary.firstAvailableMin != null &&
+                  matchSummary.firstAvailableMin > selectedSlotStart
+                    ? ` · Inicia a las ${minutesToLabel(matchSummary.firstAvailableMin)}`
+                    : "";
+                summaryDetail = `Cobertura parcial (${countLabel}) · Disponible: ${matchSummary.availableRangeText}${startHint}`;
+              } else if (matchSummary.cloudReadyCount > 0) {
+                summaryDetail = `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques listos en nube · Carga en 1–3 s`;
+              } else {
+                summaryDetail = `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques listos en grabadora local`;
+              }
 
-            <div className="rcam-match-schedule__actions">
-              <button
-                type="button"
-                className="rcam__btn rcam__btn--primary rcam-match-schedule__cta"
-                onClick={() =>
-                  startReplayAt(selectedSlotStart, matchSummary.blocks[0]?.r2Key)
-                }
-                disabled={!assignmentId || !camera?.offersDvr}
-              >
-                <TablerIcon name="player-play" size={18} />
-                <span>Ver mi partido</span>
-              </button>
-              {!liveUnavailable ? (
-                <button
-                  type="button"
-                  className="rcam__btn rcam__btn--ghost"
-                  onClick={goLive}
-                >
-                  En vivo
-                </button>
-              ) : null}
-              {coverageStatus === "error" ? (
-                <button
-                  type="button"
-                  className="rcam__btn rcam__btn--ghost"
-                  onClick={() => setCoverageRetryKey((k) => k + 1)}
-                >
-                  Reintentar inventario
-                </button>
-              ) : null}
-              {newestRecordedDate && newestRecordedDate !== selectedDate ? (
-                <button
-                  type="button"
-                  className="rcam__btn rcam__btn--ghost"
-                  onClick={() => pickDate(newestRecordedDate)}
-                >
-                  Ir al último día grabado
-                </button>
-              ) : null}
-            </div>
+              return (
+                <>
+                  <div className="rcam-match-summary" role="status">
+                    <span
+                      className={`rcam-match-summary__dot${
+                        hasCoverage && matchSummary.cloudReadyCount > 0
+                          ? " is-cloud"
+                          : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="rcam-match-summary__text rcam-tabular">
+                      <strong>
+                        {matchSummary.startLabel} → {matchSummary.endLabel}
+                      </strong>{" "}
+                      ({matchSummary.actualDurationMin} min) · {summaryDetail}
+                    </span>
+                  </div>
+
+                  {gapNotice ? (
+                    <p className="rcam-cta__msg" role="status">
+                      {gapNotice}
+                    </p>
+                  ) : null}
+
+                  <div className="rcam-match-schedule__actions">
+                    <button
+                      type="button"
+                      className="rcam__btn rcam__btn--primary rcam-match-schedule__cta"
+                      onClick={() => {
+                        if (!canConfirmMatch) return;
+                        const targetMin =
+                          matchSummary.firstAvailableMin ?? selectedSlotStart;
+                        const targetKey =
+                          matchSummary.firstAvailableR2Key ||
+                          r2KeyForMinute(Math.floor(targetMin / 15) * 15);
+                        setActiveMatchStartMin(selectedSlotStart);
+                        confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${targetMin}|${matchDurationMin}`;
+                        onConfirmReplay?.({
+                          date: selectedDate,
+                          minutes: targetMin,
+                          durationMin: matchDurationMin,
+                        });
+                        startReplayAt(targetMin, targetKey, {
+                          preserveMatchWindow: true,
+                        });
+                      }}
+                      disabled={!canConfirmMatch}
+                    >
+                      <TablerIcon name="player-play" size={18} />
+                      <span>Ver mi partido</span>
+                    </button>
+                    {coverageStatus === "error" ? (
+                      <button
+                        type="button"
+                        className="rcam__btn rcam__btn--ghost"
+                        onClick={() => setCoverageRetryKey((k) => k + 1)}
+                      >
+                        Reintentar inventario
+                      </button>
+                    ) : null}
+                    {newestRecordedDate && newestRecordedDate !== selectedDate ? (
+                      <button
+                        type="button"
+                        className="rcam__btn rcam__btn--ghost"
+                        onClick={() => pickDate(newestRecordedDate)}
+                      >
+                        Ir al último día grabado
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       ) : (

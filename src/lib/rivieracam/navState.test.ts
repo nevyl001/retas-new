@@ -1,3 +1,4 @@
+import { civilDateInTimeZone, shiftCivilDate } from "./coverageUtils";
 import {
   buildRivieraCamUrl,
   hasRivieraCamNavParams,
@@ -72,20 +73,60 @@ describe("rivieracam navState", () => {
     );
   });
 
-  it("conserva fecha y hora en grabaciones y degrada a nivel autorizado más cercano", () => {
-    const rec = resolveRivieraCamNav(
+  it("solo club+cancha abre el selector; vista=reproductor restaura replay vigente (48 h) y caduca si vence", () => {
+    const today = civilDateInTimeZone("America/Mexico_City");
+    const yesterday = shiftCivilDate(today, -1);
+    const expiredDate = shiftCivilDate(today, -4);
+
+    // URL con solo club y cancha abre el selector (`find`), nunca el reproductor ni directo
+    const onlyCourt = resolveRivieraCamNav(
+      parseRivieraCamSearch("?club=club-padelito&cancha=court-pad-1"),
+      CLUBS
+    );
+    expect(onlyCourt.degraded).toBe(false);
+    expect(onlyCourt.nav.view).toBe("find");
+    expect(onlyCourt.nav.date).toBeNull();
+    expect(onlyCourt.nav.minutes).toBeNull();
+
+    // vista=grabaciones conserva borrador sin pasar a reproductor ni directo
+    const draft = resolveRivieraCamNav(
       parseRivieraCamSearch(
-        "?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=grabaciones&fecha=2026-12-03&hora=20:40"
+        `?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=grabaciones&fecha=${today}&hora=20:40&duracion=60`
       ),
       CLUBS
     );
-    expect(rec.degraded).toBe(false);
-    expect(rec.nav.view).toBe("live");
-    expect(rec.nav.date).toBe("2026-12-03");
-    expect(rec.nav.minutes).toBe(20 * 60 + 40);
-    expect(buildRivieraCamUrl(rec.nav)).toBe(
-      "/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=directo&fecha=2026-12-03&hora=20%3A40"
+    expect(draft.degraded).toBe(false);
+    expect(draft.nav.view).toBe("find");
+    expect(draft.nav.date).toBe(today);
+    expect(draft.nav.minutes).toBe(20 * 60 + 40);
+    expect(draft.nav.duration).toBe(60);
+    expect(buildRivieraCamUrl(draft.nav)).toBe(
+      `/rivieracam?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=grabaciones&fecha=${today}&hora=20%3A40&duracion=60`
     );
+
+    // vista=reproductor con replay confirmado vigente (últimas 48 h) restaura reproductor
+    const confirmed = resolveRivieraCamNav(
+      parseRivieraCamSearch(
+        `?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=reproductor&fecha=${yesterday}&hora=09:15&duracion=90`
+      ),
+      CLUBS
+    );
+    expect(confirmed.degraded).toBe(false);
+    expect(confirmed.nav.view).toBe("player");
+    expect(confirmed.nav.date).toBe(yesterday);
+    expect(confirmed.nav.minutes).toBe(9 * 60 + 15);
+    expect(confirmed.nav.duration).toBe(90);
+
+    // vista=reproductor vencida (>48 h) o sin hora degrada al selector (`find`)
+    const expired = resolveRivieraCamNav(
+      parseRivieraCamSearch(
+        `?club=club-padelito&cancha=court-pad-1&camara=asg-right&vista=reproductor&fecha=${expiredDate}&hora=09:15`
+      ),
+      CLUBS
+    );
+    expect(expired.degraded).toBe(true);
+    expect(expired.nav.view).toBe("find");
+    expect(expired.nav.date).toBeNull();
 
     // Cámara retirada → canchas del club
     const goneCam = resolveRivieraCamNav(
