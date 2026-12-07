@@ -34,7 +34,7 @@ describe("clipPolicy — validación de rangos y constantes", () => {
     assert.equal(ok300.durationSec, 300);
   });
 
-  it("rechaza fin <= inicio, < 2 s, > 300 s, fuera de 07–23, futuro y > 30 días", () => {
+  it("rechaza fin <= inicio, < 2 s, > 300 s, fuera de 07–23, futuro y > 48 h", () => {
     const rev = policy.validateClipRange({
       startAt: "2026-12-03T15:45:10.000Z",
       endAt: "2026-12-03T15:45:05.000Z",

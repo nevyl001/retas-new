@@ -1,6 +1,7 @@
 /**
  * Pre-carga ("warm-up") de bloques de 15 min a Cloudflare R2.
- * Newest-first; lookback 72 h; max 1 subida; pausa si hay jobs on-demand.
+ * Newest-first; solo [07:00, 23:00) TZ del club; ventana móvil 48 h;
+ * max 1 subida; pausa si hay jobs on-demand.
  */
 import fs from "fs";
 import path from "path";
@@ -25,11 +26,15 @@ import {
 import { makeSafariFaststartMp4 } from "./ffmpeg";
 
 const SLOT_MIN = 15;
+/** Padelito Warehouse y default Riviera Cam. */
 const TZ = "America/Mexico_City";
 /** Subir de inmediato los N bloques más recientes (catch-up). */
 const IMMEDIATE_SLOTS = 8;
-/** Lookback civil en días (48–72 h). */
-const LOOKBACK_DAYS = 3;
+/** Ventana móvil de replay / warm (hora de grabación). */
+const REPLAY_RETENTION_HOURS = 48;
+const REPLAY_RETENTION_MS = REPLAY_RETENTION_HOURS * 60 * 60 * 1000;
+/** Días civiles a recorrer (≥ 48 h). */
+const LOOKBACK_DAYS = 2;
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_MS = 30_000;
 
@@ -181,14 +186,50 @@ export function buildR2WarmMeta(): Record<string, unknown> {
   return meta;
 }
 
+function isAuthorizedSlotStartMin(startMin: number): boolean {
+  const m = snap(startMin);
+  return m >= DAY_START_MIN && m + SLOT_MIN <= DAY_END_MIN && m % SLOT_MIN === 0;
+}
+
+/** Recorta extract a [07:00, 23:00); null si no queda tramo. */
+function clampExtractRange(
+  startMin: number,
+  endMin: number
+): { startMin: number; endMin: number } | null {
+  const start = Math.max(startMin, DAY_START_MIN);
+  const end = Math.min(endMin, DAY_END_MIN);
+  if (!(end > start)) return null;
+  return { startMin: start, endMin: end };
+}
+
+function slotStartUtcMs(date: string, startMin: number): number | null {
+  const iso = civilLocalToUtcIso(date, startMin);
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function isWithinReplayRetention(
+  date: string,
+  startMin: number,
+  nowMs = Date.now()
+): boolean {
+  if (!isAuthorizedSlotStartMin(startMin)) return false;
+  const startMs = slotStartUtcMs(date, startMin);
+  if (startMs == null) return false;
+  return startMs >= nowMs - REPLAY_RETENTION_MS && startMs <= nowMs + 60_000;
+}
+
 /**
- * Genera candidatos newest-first en ventana de LOOKBACK_DAYS.
- * Si el día civil actual aún no tiene slots cerrados útiles, incluye días previos.
+ * Genera candidatos newest-first: [07:00, 23:00) y ≤ 48 h corridas (TZ club).
+ * Descarta 06-45 / 23-00 antes de encolar. Si la conexión vuelve a las 23:10,
+ * un bloque 22:45 aún dentro de 48 h sigue siendo candidato.
  */
 function collectCandidateSlots(
-  channel: number
+  _channel: number,
+  now = new Date()
 ): Array<{ date: string; startMin: number }> {
-  const { date: today, minute } = civilParts();
+  const { date: today, minute } = civilParts(now);
+  const nowMs = now.getTime();
   const candidates: Array<{ date: string; startMin: number }> = [];
 
   for (let dayOffset = 0; dayOffset <= LOOKBACK_DAYS; dayOffset++) {
@@ -206,11 +247,12 @@ function collectCandidateSlots(
       startMin >= DAY_START_MIN;
       startMin -= SLOT_MIN
     ) {
+      if (!isAuthorizedSlotStartMin(startMin)) continue;
+      if (!isWithinReplayRetention(date, startMin, nowMs)) continue;
       candidates.push({ date, startMin });
     }
   }
 
-  // Newest-first (date desc, startMin desc) — ya se genera así por dayOffset.
   return candidates;
 }
 
@@ -344,16 +386,37 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
   };
 
   try {
+    // Reintentos / recuperación: no descargar fuera de horario o de las 48 h.
+    if (!isAuthorizedSlotStartMin(slot.startMin)) {
+      log({ status: "skipped_outside_hours" });
+      return;
+    }
+    if (!isWithinReplayRetention(slot.date, slot.startMin)) {
+      log({ status: "skipped_expired_48h" });
+      return;
+    }
+
     if (await r2ObjectExists(objectKey)) {
       markUploaded(slot.date, slot.startMin);
       log({ status: "already_remote" });
       return;
     }
 
-    const endMin = slot.startMin + SLOT_MIN;
-    const { from, to } = localRangeIso(slot.date, slot.startMin, endMin);
-    const fromUtcMs = Date.parse(civilLocalToUtcIso(slot.date, slot.startMin));
-    const toUtcMs = Date.parse(civilLocalToUtcIso(slot.date, endMin));
+    const rawEnd = slot.startMin + SLOT_MIN;
+    const clamped = clampExtractRange(slot.startMin, rawEnd);
+    if (!clamped) {
+      log({ status: "skipped_empty_after_clamp" });
+      return;
+    }
+    const { from, to } = localRangeIso(
+      slot.date,
+      clamped.startMin,
+      clamped.endMin
+    );
+    const fromUtcMs = Date.parse(
+      civilLocalToUtcIso(slot.date, clamped.startMin)
+    );
+    const toUtcMs = Date.parse(civilLocalToUtcIso(slot.date, clamped.endMin));
 
     const extracted = await extractClip({
       reolinkCli: cfg.reolinkCliPath,
@@ -463,4 +526,13 @@ export const __test = {
   civilParts,
   shiftCivilDate,
   civilDateInTz,
+  collectCandidateSlots,
+  isAuthorizedSlotStartMin,
+  clampExtractRange,
+  isWithinReplayRetention,
+  DAY_START_MIN,
+  DAY_END_MIN,
+  SLOT_MIN,
+  REPLAY_RETENTION_HOURS,
+  TZ,
 };

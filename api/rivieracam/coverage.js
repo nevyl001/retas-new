@@ -122,7 +122,7 @@ function mergeCloudIntoSegments(baseSegments, cloudSegs) {
  * Nunca marcar cloud desde meta/Supabase si el objeto no está en R2.
  * date/HH-MM de la clave son literales locales (sin Date/UTC).
  */
-async function resolveCloudFromR2(cons, date, channel, clubId) {
+async function resolveCloudFromR2(cons, date, channel, clubId, timeZone) {
   const ep = getR2EndpointFingerprint();
   if (!isR2Configured()) {
     return {
@@ -165,7 +165,8 @@ async function resolveCloudFromR2(cons, date, channel, clubId) {
       slug,
       channel,
       date,
-      warmFallback.length ? warmFallback : [0]
+      warmFallback.length ? warmFallback : [0],
+      { timeZone: timeZone || "America/Mexico_City" }
     );
     blocks = listed.blocks;
     r2Probe = {
@@ -366,7 +367,7 @@ module.exports = async function handler(req, res) {
           validated.error === "date_in_future"
             ? "No se puede consultar una fecha futura"
             : validated.error === "date_too_old"
-              ? `Solo se consultan los últimos ${LOOKBACK_DAYS} días`
+              ? "Solo se consultan las últimas 48 horas"
               : "Fecha inválida",
       });
       return;
@@ -422,7 +423,8 @@ module.exports = async function handler(req, res) {
       onlineCons.length ? onlineCons : allCons,
       date,
       parsed.channel,
-      asg.club_id
+      asg.club_id,
+      timeZone
     );
 
     if (!connectorOnline) {

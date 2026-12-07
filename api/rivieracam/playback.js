@@ -12,7 +12,10 @@ const {
   hasCurrentPipelineVersion,
   SIGNED_URL_TTL_SEC,
 } = require("./_lib/clipPolicy");
-const { isWithinAuthorizedHours } = require("./_lib/scheduleWindow");
+const {
+  isWithinAuthorizedHours,
+  OUTSIDE_AUTHORIZED_HOURS_MESSAGE,
+} = require("./_lib/scheduleWindow");
 const {
   civilDateInTimeZone,
   validateCoverageDate,
@@ -293,7 +296,7 @@ module.exports = async function handler(req, res) {
         ok: false,
         error: "outside_authorized_hours",
         status: "gap",
-        message: "Horario fuera de 07:00–23:00",
+        message: OUTSIDE_AUTHORIZED_HOURS_MESSAGE,
       });
       return;
     }
@@ -392,7 +395,7 @@ module.exports = async function handler(req, res) {
           status: "gap",
           message:
             dateOk.error === "date_too_old"
-              ? "Esa fecha está fuera del periodo de retención"
+              ? "Solo se consultan las últimas 48 horas"
               : "Sin grabación en este horario",
         });
         return;
@@ -492,6 +495,7 @@ module.exports = async function handler(req, res) {
             startMin,
             r2Key: r2KeyParam || null,
             fallbackChannels: warmFallback,
+            timeZone: meta.timeZone || timeZone || "America/Mexico_City",
           });
           if (resolved) {
             objectKey = resolved.objectKey;

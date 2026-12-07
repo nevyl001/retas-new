@@ -11,10 +11,17 @@ const {
   GetBucketCorsCommand,
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
+const {
+  DAY_START_MIN,
+  DAY_END_MIN,
+  isAuthorizedSlotStartMin,
+} = require("./scheduleWindow");
+const { REPLAY_RETENTION_HOURS } = require("./civilDate");
 
 const SIGNED_GET_TTL_SEC = 15 * 60;
 /** Ignorar stubs/parciales: un bloque warm real suele superar ~100 KB. */
 const MIN_CLOUD_OBJECT_BYTES = 100_000;
+const REPLAY_RETENTION_MS = REPLAY_RETENTION_HOURS * 60 * 60 * 1000;
 
 let cachedClient = null;
 let cachedKey = "";
@@ -220,11 +227,25 @@ async function listR2Objects(prefix, maxKeys = 100) {
 }
 
 /**
+ * ¿El bloque (inicio civil) sigue dentro de la ventana móvil de replay?
+ * Usa el inicio de grabación del tramo en TZ del club.
+ */
+function isCloudBlockWithinRetention(date, startMin, timeZone, now = new Date()) {
+  if (!isAuthorizedSlotStartMin(startMin)) return false;
+  const startMs = civilLocalToUtcMs(date, startMin, timeZone);
+  if (startMs == null || !Number.isFinite(startMs)) return false;
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  if (!Number.isFinite(nowMs)) return false;
+  return startMs >= nowMs - REPLAY_RETENTION_MS && startMs <= nowMs + 60_000;
+}
+
+/**
  * Bloques cloud de un día vía ListObjectsV2.
- * date/HH-MM en la clave son literales America/Mexico_City — sin Date/UTC.
+ * Solo [07:00, 23:00) y dentro de las 48 h corridas (TZ del club).
+ * date/HH-MM en la clave son literales civiles — sin Date/UTC para el nombre.
  * Orden: más reciente → más antiguo.
  */
-async function listCloudBlocksFromR2(clubSlug, channel, date) {
+async function listCloudBlocksFromR2(clubSlug, channel, date, opts = {}) {
   const slug =
     String(clubSlug || "club")
       .trim()
@@ -232,6 +253,8 @@ async function listCloudBlocksFromR2(clubSlug, channel, date) {
       .replace(/[^a-z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "club";
   const day = String(date || "").trim();
+  const timeZone = opts.timeZone || "America/Mexico_City";
+  const now = opts.now || new Date();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     return {
       blocks: [],
@@ -252,6 +275,13 @@ async function listCloudBlocksFromR2(clubSlug, channel, date) {
     if ((o.size || 0) < MIN_CLOUD_OBJECT_BYTES) continue;
     const parsed = parseSlotKey(o.key, slug, channel);
     if (!parsed || parsed.date !== day) continue;
+    if (parsed.startMin < DAY_START_MIN || parsed.startMin >= DAY_END_MIN) {
+      continue;
+    }
+    if (!isAuthorizedSlotStartMin(parsed.startMin)) continue;
+    if (!isCloudBlockWithinRetention(parsed.date, parsed.startMin, timeZone, now)) {
+      continue;
+    }
     blocks.push({
       date: parsed.date,
       startMin: parsed.startMin,
@@ -274,8 +304,8 @@ async function listCloudBlocksFromR2(clubSlug, channel, date) {
 }
 
 /** Slots cloud de un día vía ListObjectsV2 (fuente de verdad). */
-async function listCloudSlotsFromR2(clubSlug, channel, date) {
-  const { blocks } = await listCloudBlocksFromR2(clubSlug, channel, date);
+async function listCloudSlotsFromR2(clubSlug, channel, date, opts = {}) {
+  const { blocks } = await listCloudBlocksFromR2(clubSlug, channel, date, opts);
   return blocks.map((b) => b.startMin).sort((a, b) => a - b);
 }
 
@@ -288,7 +318,8 @@ async function listCloudBlocksWithChannelFallback(
   clubSlug,
   channel,
   date,
-  fallbackChannels = [0]
+  fallbackChannels = [0],
+  opts = {}
 ) {
   const tried = new Set();
   const probes = [];
@@ -296,7 +327,12 @@ async function listCloudBlocksWithChannelFallback(
   for (const ch of order) {
     if (tried.has(ch)) continue;
     tried.add(ch);
-    const { blocks, probe } = await listCloudBlocksFromR2(clubSlug, ch, date);
+    const { blocks, probe } = await listCloudBlocksFromR2(
+      clubSlug,
+      ch,
+      date,
+      opts
+    );
     probes.push({ channel: ch, ...probe });
     if (blocks.length) return { channel: ch, blocks, probes };
   }
@@ -314,9 +350,13 @@ async function resolveR2KeyForSlot({
   startMin,
   r2Key,
   fallbackChannels = [0],
+  timeZone = "America/Mexico_City",
+  now = new Date(),
 }) {
   const day = String(date || "").trim();
   const slot = snapStartMin(startMin);
+  if (!isAuthorizedSlotStartMin(slot)) return null;
+  if (!isCloudBlockWithinRetention(day, slot, timeZone, now)) return null;
   if (r2Key && (await headR2Object(r2Key))) {
     const parsed = parseSlotKey(
       r2Key,
@@ -328,6 +368,12 @@ async function resolveR2KeyForSlot({
       channel
     );
     if (parsed) {
+      if (
+        !isAuthorizedSlotStartMin(parsed.startMin) ||
+        !isCloudBlockWithinRetention(parsed.date, parsed.startMin, timeZone, now)
+      ) {
+        return null;
+      }
       return {
         objectKey: r2Key,
         startMin: parsed.startMin,
@@ -335,13 +381,21 @@ async function resolveR2KeyForSlot({
         channel: Number(channel) || 0,
       };
     }
-    // r2Key canónico de otro canal: aún así servir si Head OK.
+    // r2Key canónico de otro canal: aún así servir si Head OK y en ventana.
     const m = /\/ch(\d+)\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/i.exec(r2Key);
     if (m) {
+      const otherStart = Number(m[3]) * 60 + Number(m[4]);
+      const otherDate = m[2];
+      if (
+        !isAuthorizedSlotStartMin(otherStart) ||
+        !isCloudBlockWithinRetention(otherDate, otherStart, timeZone, now)
+      ) {
+        return null;
+      }
       return {
         objectKey: r2Key,
-        startMin: Number(m[3]) * 60 + Number(m[4]),
-        date: m[2],
+        startMin: otherStart,
+        date: otherDate,
         channel: Number(m[1]) || 0,
       };
     }
@@ -581,6 +635,7 @@ module.exports = {
   listCloudBlocksWithChannelFallback,
   resolveR2KeyForSlot,
   isCanonicalR2Key,
+  isCloudBlockWithinRetention,
   civilLocalToUtcMs,
   findLatestR2Block,
   resolveClubSlug,

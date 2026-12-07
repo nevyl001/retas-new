@@ -11,6 +11,7 @@ const PIPELINE_VERSION = "pv2";
 const WATERMARK_VERSION = "wm1";
 const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 const STALE_CLAIM_MINUTES = 10;
+/** Misma ventana civil que replay (48 h ≈ 2 días). No borra clips ya guardados. */
 const CLIP_RETENTION_DAYS = LOOKBACK_DAYS;
 const SIGNED_URL_TTL_SEC = 300;
 const PLAYER_CLIP_ORIGINS = ["history_mark", "live_mark", "dvr", "admin_test"];
@@ -57,7 +58,7 @@ function clampMaxClipSec(rawMax) {
 
 /**
  * Valida rango completo: timestamps finitos, fin > inicio, min 2 s, máx 300 s,
- * fecha real dentro de retención (30 días), no futuro y dentro de 07:00–23:00 civil.
+ * fecha real dentro de retención (48 h / 2 días), no futuro y dentro de [07:00, 23:00).
  */
 function validateClipRange({
   startAt,

@@ -1,5 +1,5 @@
 /**
- * Inventario VOD por fecha civil (07–23) + sondeo de días con grabación (hasta 30 días).
+ * Inventario VOD por fecha civil [07:00, 23:00) + sondeo (ventana ~48 h / 2 días).
  * Solo lectura vía reolink-cli (spawn + args; sin shell).
  */
 import {
@@ -18,7 +18,7 @@ const PAST_REFRESH_MS = 6 * 60 * 60 * 1000;
 /** Fallos de vod search no deben congelar un día como hueco por horas. */
 const ERROR_REFRESH_MS = 60 * 1000;
 const RECORDED_DATES_REFRESH_MS = 6 * 60 * 60 * 1000;
-const LOOKBACK_DAYS = 30;
+const LOOKBACK_DAYS = 2;
 const CIVIL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type CoverageDay = {

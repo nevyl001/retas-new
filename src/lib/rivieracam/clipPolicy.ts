@@ -8,7 +8,7 @@ export const PIPELINE_VERSION = "pv2";
 export const WATERMARK_VERSION = "wm1";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 export const STALE_CLAIM_MINUTES = 10;
-export const CLIP_RETENTION_DAYS = 30;
+export const CLIP_RETENTION_DAYS = 2;
 
 export const HISTORICAL_PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 export type HistoricalPlaybackRate = (typeof HISTORICAL_PLAYBACK_RATES)[number];

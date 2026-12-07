@@ -204,7 +204,7 @@ export function RivieraCamCourtPlayer({
     RIVIERACAM_TIMELINE_END_MIN - RIVIERACAM_TIMELINE_START_MIN;
   const clampedMin = clampTimelineMin(selectedMin);
   const today = civilDateInTimeZone(timeZone);
-  const oldestDate = shiftCivilDate(today, -30);
+  const oldestDate = shiftCivilDate(today, -2);
   const status = statusAtMinute(coverage, clampedMin);
   const matchHours = useMemo(
     () => buildCloudTurnSlots(cloudSlots),
@@ -629,7 +629,7 @@ export function RivieraCamCourtPlayer({
     if (!next) return;
     if (next > today) return;
     if (next < oldestDate) {
-      setCoverageMessage("Solo se pueden consultar los últimos 30 días");
+      setCoverageMessage("Solo se pueden consultar las últimas 48 horas");
       return;
     }
     if (fromUser) {
@@ -684,6 +684,22 @@ export function RivieraCamCourtPlayer({
     ) => {
       if (!assignmentId || !camera?.offersDvr) {
         setPrepMessage("Grabaciones no disponibles en esta cámara");
+        return;
+      }
+
+      const OUTSIDE_HOURS_MSG =
+        "Las grabaciones de esta cancha están disponibles de 7:00 a. m. a 11:00 p. m.";
+      if (
+        minutes < RIVIERACAM_TIMELINE_START_MIN ||
+        minutes >= RIVIERACAM_TIMELINE_END_MIN
+      ) {
+        setReplaySession("watch");
+        setMode("history");
+        setHistUrl(null);
+        setPrepMessage(OUTSIDE_HOURS_MSG);
+        setPrepProgress(0);
+        setPrepCanRetry(false);
+        setGapNotice(null);
         return;
       }
 

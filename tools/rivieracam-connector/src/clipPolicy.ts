@@ -10,7 +10,7 @@ export const PIPELINE_VERSION = "pv2";
 export const WATERMARK_VERSION = "wm1";
 export const MAX_INFLIGHT_CLIPS_PER_PLAYER = 3;
 export const STALE_CLAIM_MINUTES = 10;
-export const CLIP_RETENTION_DAYS = 30;
+export const CLIP_RETENTION_DAYS = 2;
 
 export const WATERMARK_WIDTH_RATIO = 0.15;
 export const WATERMARK_MARGIN_RATIO = 0.02;
