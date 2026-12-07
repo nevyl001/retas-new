@@ -813,12 +813,26 @@
   border-color: #fff;
 }
 
+/* Debe cubrir el chip y recibir el tap: en iOS Safari un input 0×0 /
+   pointer-events:none nunca abre el date picker. */
+.rcam-chip--file {
+  position: relative;
+  overflow: hidden;
+}
+
 .rcam-date-hidden {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   opacity: 0;
-  pointer-events: none;
-  width: 0;
-  height: 0;
+  border: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  color-scheme: dark;
 }
 
 .rcam-timeblock {

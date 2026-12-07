@@ -1069,8 +1069,20 @@ export function RivieraCamCourtPlayer({
                 value={selectedDate}
                 min={oldestDate}
                 max={today}
+                aria-label="Elegir otra fecha"
                 onChange={(e) => {
                   if (e.target.value) pickDate(e.target.value);
+                }}
+                onClick={(e) => {
+                  // iOS a veces necesita showPicker() tras el tap del label.
+                  const el = e.currentTarget;
+                  try {
+                    if (typeof el.showPicker === "function") {
+                      el.showPicker();
+                    }
+                  } catch {
+                    /* Safari antiguo / gesto ya consumido */
+                  }
                 }}
               />
             </label>
