@@ -25,6 +25,53 @@ export type ProbeInfo = {
   rFrameRate?: string;
 };
 
+/** CLIP_QUALITY=fast|balanced (default fast). "false" vía RIVIERACAM_CLIP_FAST_ENCODE=false → balanced. */
+export type ClipQuality = "fast" | "balanced";
+
+export function resolveClipQuality(): ClipQuality {
+  const q = String(process.env.CLIP_QUALITY || "")
+    .trim()
+    .toLowerCase();
+  if (q === "balanced" || q === "fast") return q;
+  const legacy = String(process.env.RIVIERACAM_CLIP_FAST_ENCODE ?? "true")
+    .trim()
+    .toLowerCase();
+  if (legacy === "false" || legacy === "0") return "balanced";
+  return "fast";
+}
+
+export function x264EncodeArgs(quality: ClipQuality = resolveClipQuality()): string[] {
+  if (quality === "balanced") {
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
+  }
+  return [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-tune",
+    "zerolatency",
+    "-crf",
+    "28",
+    "-maxrate",
+    "2M",
+    "-bufsize",
+    "4M",
+    "-pix_fmt",
+    "yuv420p",
+  ];
+}
+
+/** Escala a máx 720p solo si la fuente es mayor; no upscale. */
+export function scaleFilterForMaxHeight(
+  probe: ProbeInfo | null | undefined,
+  maxHeight = 720
+): string[] {
+  const h = probe?.height;
+  if (h != null && h > 0 && h <= maxHeight) return [];
+  return ["-vf", `scale=-2:'min(${maxHeight},ih)'`];
+}
+
 async function probeWithArgs(
   ffprobePath: string,
   filePath: string,
@@ -274,35 +321,77 @@ export async function makeBrowserMp4(input: {
     pre &&
     pre.videoCodec === "h264" &&
     (!pre.pixFmt || pre.pixFmt === "yuv420p");
-  const canCopyVideo = Boolean(videoOk && !needsTrim);
+  // Intento 1: -c copy (también con -ss/-t; precisión ±2–3 s aceptable en modo fast).
+  const quality = resolveClipQuality();
+  const tryCopy = Boolean(videoOk);
   const hasAudio = Boolean(pre?.audioCodec);
-  const audioArgs = hasAudio
+  const dropAudio = quality === "fast" && !hasAudio;
+  const audioArgs = hasAudio && !dropAudio
     ? (["-c:a", "aac", "-b:a", "64k"] as string[])
     : (["-an"] as string[]);
 
-  const args = [
+  const runEncode = async (args: string[]) =>
+    runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+
+  const copyArgs = [
     "-y",
     ...ss,
     "-i",
     inputPath,
     ...t,
-    ...(canCopyVideo
-      ? ["-c:v", "copy", ...audioArgs]
-      : [
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-pix_fmt",
-          "yuv420p",
-          ...audioArgs,
-        ]),
+    "-c:v",
+    "copy",
+    ...audioArgs,
+    "-avoid_negative_ts",
+    "make_zero",
     "-movflags",
     "+faststart",
     outputPath,
   ];
 
-  const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  const scaleArgs = scaleFilterForMaxHeight(pre, 720);
+  const reencodeArgs = [
+    "-y",
+    ...ss,
+    "-i",
+    inputPath,
+    ...t,
+    ...scaleArgs,
+    "-r",
+    "25",
+    ...x264EncodeArgs(quality),
+    ...audioArgs,
+    "-movflags",
+    "+faststart",
+    "-threads",
+    "0",
+    outputPath,
+  ];
+
+  let res = tryCopy
+    ? await runEncode(copyArgs)
+    : await runEncode(reencodeArgs);
+
+  if (tryCopy && (res.code !== 0 || !fs.existsSync(outputPath))) {
+    res = await runEncode(reencodeArgs);
+  } else if (tryCopy && needsTrim && fs.existsSync(outputPath)) {
+    // Validar duración ±3 s respecto a lo pedido; si falla, re-encode.
+    const expected =
+      input.durationSec != null && input.durationSec > 0
+        ? input.durationSec
+        : null;
+    if (expected != null) {
+      const mid = await probeFile(ffprobePath, outputPath);
+      const got = mid?.durationSec;
+      if (
+        got == null ||
+        Math.abs(got - expected) > 3
+      ) {
+        res = await runEncode(reencodeArgs);
+      }
+    }
+  }
+
   if (res.code !== 0 || !fs.existsSync(outputPath)) {
     return {
       ok: false,
@@ -502,10 +591,12 @@ export async function makeBrowserMp4FromElementary(input: {
     }
 
     const tEnc = Date.now();
+    const quality = resolveClipQuality();
+    // Preferir altura 720; si maxOutputWidth está set, escala por ancho.
     const vfArgs =
       maxOutputWidth && maxOutputWidth > 0
         ? ["-vf", `scale='min(${maxOutputWidth},iw)':-2`]
-        : [];
+        : scaleFilterForMaxHeight({ height: undefined }, 720);
     const hasSideAudio = Boolean(
       aacSidePath && fs.existsSync(aacSidePath) && fs.statSync(aacSidePath).size > 32
     );
@@ -524,15 +615,12 @@ export async function makeBrowserMp4FromElementary(input: {
       "-t",
       String(durationSec),
       ...vfArgs,
+      "-r",
+      "25",
       "-map",
       "0:v:0",
       ...(hasSideAudio ? ["-map", "1:a:0"] : []),
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-pix_fmt",
-      "yuv420p",
+      ...x264EncodeArgs(quality),
       "-video_track_timescale",
       "90000",
       ...(hasSideAudio
@@ -540,6 +628,8 @@ export async function makeBrowserMp4FromElementary(input: {
         : ["-an"]),
       "-movflags",
       "+faststart",
+      "-threads",
+      "0",
       outputPath,
     ];
     const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
@@ -779,7 +869,11 @@ export async function applyWatermarkToMp4(input: {
 
   const layout = computeWatermarkLayout(pre.width, pre.height);
   const padPx = pre.width >= 480 ? 24 : 12;
-  const filterComplex = `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
+  const quality = resolveClipQuality();
+  const scaleCap =
+    pre.height != null && pre.height > 720
+      ? `[0:v]scale=-2:720[base];[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[base][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`
+      : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorchannelmixer=aa=${layout.opacity}[wm];[0:v][wm]overlay=W-w-${padPx}:H-h-${padPx}[vout]`;
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const args = [
@@ -789,22 +883,17 @@ export async function applyWatermarkToMp4(input: {
     "-i",
     logoCheck.logoPath,
     "-filter_complex",
-    filterComplex,
+    scaleCap,
     "-map",
     "[vout]",
-    "-c:v",
-    "libx264",
-    "-preset",
-    "fast",
-    "-crf",
-    "22",
-    "-pix_fmt",
-    "yuv420p",
+    ...x264EncodeArgs(quality),
     ...(pre.audioCodec
       ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k"]
       : ["-an"]),
     "-movflags",
     "+faststart",
+    "-threads",
+    "0",
     outputPath,
   ];
 

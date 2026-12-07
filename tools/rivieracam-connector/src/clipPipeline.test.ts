@@ -241,8 +241,8 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
       assert.equal(wm.ok, true, wm.error);
       assert.equal(wm.layout?.logoWidth, 96);
       assert.ok(wm.ffmpegArgs?.includes("-crf"));
-      assert.ok(wm.ffmpegArgs?.includes("22"));
-      assert.ok(wm.ffmpegArgs?.includes("fast"));
+      assert.ok(wm.ffmpegArgs?.includes("28"));
+      assert.ok(wm.ffmpegArgs?.includes("ultrafast"));
       assert.ok(wm.ffmpegArgs?.includes("+faststart"));
       assert.ok(
         wm.ffmpegArgs?.some((a) => a.includes("overlay=W-w-24:H-h-24")),
