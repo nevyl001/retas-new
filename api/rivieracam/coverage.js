@@ -20,6 +20,9 @@ const { safeLogError } = require("./_lib/safeLog");
 const {
   cloudSlotsFromMeta,
   cloudSegmentsFromSlots,
+  isR2Configured,
+  listCloudSlotsFromR2,
+  resolveClubSlug,
 } = require("./_lib/r2");
 
 /** Hoy: fresco 6 min. Días pasados: varias horas. */
@@ -120,6 +123,20 @@ function pickCloudSegments(cons, date, channel) {
     if (slots.length) return cloudSegmentsFromSlots(slots);
   }
   return [];
+}
+
+async function resolveCloudSegments(cons, date, channel, clubId) {
+  let segs = pickCloudSegments(cons, date, channel);
+  if (segs.length || !isR2Configured()) return segs;
+  let slug = resolveClubSlug(clubId, null);
+  for (const c of cons || []) {
+    if (c.meta?.clubSlug) {
+      slug = resolveClubSlug(clubId, c.meta);
+      break;
+    }
+  }
+  const slots = await listCloudSlotsFromR2(slug, channel, date);
+  return cloudSegmentsFromSlots(slots);
 }
 
 function coverageFreshMs(date, today) {
@@ -337,12 +354,13 @@ module.exports = async function handler(req, res) {
     );
     const connectorOnline = onlineCons.length > 0;
 
-    // Meta de cualquier conector (online u offline reciente) para R2 warm.
+    // Meta / ListObjectsV2 para R2 warm (fuente de verdad en nube).
     const allCons = cons || [];
-    const cloudSegs = pickCloudSegments(
+    const cloudSegs = await resolveCloudSegments(
       onlineCons.length ? onlineCons : allCons,
       date,
-      parsed.channel
+      parsed.channel,
+      asg.club_id
     );
 
     if (!connectorOnline) {

@@ -13,21 +13,39 @@ import {
 } from "./livePush";
 import { runDoctor, runLoop } from "./worker";
 import { loadConnectorSecrets } from "./loadSecrets";
-import { hydrateUploadedFromMeta } from "./r2Warmup";
+import {
+  hydrateUploadedFromMeta,
+  hydrateUploadedFromR2,
+} from "./r2Warmup";
 import { connectorHome } from "./paths";
 
 // Secretos locales (R2 / CF) antes de cualquier comando.
 loadConnectorSecrets();
 
-function tryHydrateR2Meta(): void {
+async function tryHydrateR2Meta(): Promise<void> {
   try {
     const p = path.join(connectorHome(), "r2-warm-state.json");
-    if (!fs.existsSync(p)) return;
-    const raw = JSON.parse(fs.readFileSync(p, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    hydrateUploadedFromMeta(raw);
+    if (fs.existsSync(p)) {
+      const raw = JSON.parse(fs.readFileSync(p, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      hydrateUploadedFromMeta(raw);
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    const n = await hydrateUploadedFromR2(0);
+    if (n > 0) {
+      console.log(
+        JSON.stringify({
+          event: "r2_hydrate",
+          ts: new Date().toISOString(),
+          objects: n,
+        })
+      );
+    }
   } catch {
     /* ignore */
   }
@@ -218,7 +236,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (cmd === "start") {
     const cfg = loadConfig();
     ensureDirs();
-    tryHydrateR2Meta();
+    await tryHydrateR2Meta();
     const pidFile = path.join(
       process.env.HOME || ".",
       ".rivieracam-connector",
@@ -239,7 +257,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (cmd === "extract:pilot") return cmdExtractPilot(argv);
   if (cmd === "live:start") {
     const cfg = loadConfig();
-    tryHydrateR2Meta();
+    await tryHydrateR2Meta();
     // Default piloto: HLS local (sin suscripción). CF Stream solo con --cf.
     const mode = argv.includes("--cf") ? "cf_stream" : "local_hls";
     const pub = String(process.env.RIVIERACAM_HLS_PUBLIC_BASE || "").trim();

@@ -36,7 +36,8 @@ import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
 import {
   buildR2WarmMeta,
-  hydrateUploadedFromMeta,
+  hydrateUploadedFromR2,
+  pauseWarmupForDemand,
   processR2WarmupCycle,
 } from "./r2Warmup";
 import { isR2Configured } from "./r2Client";
@@ -194,10 +195,18 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     };
   }
 
-  // Pre-carga R2 (máx. 1 subida/ciclo). Silencioso si no hay RIVIERACAM_S3_*.
+  // Jobs on-demand primero (para poder pausar warm-up si hay cola).
+  const pendingJobsPeek = await listJobs(cfg);
+  const hasDemandJobs = pendingJobsPeek.some((j) =>
+    ["history_mark", "live_mark", "scrub_play", "dvr", "admin_test"].includes(
+      String(j.origin || "dvr")
+    )
+  );
+
+  // Pre-carga R2 (máx. 1 subida/ciclo). Se pausa si hay petición manual/scrub.
   let r2WarmMeta: Record<string, unknown> = { r2WarmEnabled: false };
   try {
-    const warm = await processR2WarmupCycle(cfg);
+    const warm = await processR2WarmupCycle(cfg, { hasDemandJobs });
     r2WarmMeta = warm.uploadedMeta;
   } catch (e) {
     console.error("r2_warmup_error", e instanceof Error ? e.message : e);
@@ -284,10 +293,11 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     }
   }
 
-  const jobs = await listJobs(cfg);
+  const jobs = pendingJobsPeek.length ? pendingJobsPeek : await listJobs(cfg);
   // Concurrencia = 1 trabajo pesado a la vez en la Mac; la API ya entrega clips
   // de descarga priorizados por encima de scrub_play.
   for (const job of jobs) {
+    pauseWarmupForDemand(90_000);
     if (!cfg.channelAllowlist.includes(job.channel)) {
       await failJob(cfg, job.id, "channel_not_allowed");
       continue;

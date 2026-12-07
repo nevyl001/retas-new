@@ -2,7 +2,14 @@
  * Cliente S3-compatible (Cloudflare R2) para pre-warm y playback firmado.
  * Si faltan variables, todas las funciones fallan en silencio → fallback NVR.
  */
-const { S3Client, HeadObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
+const {
+  S3Client,
+  HeadObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutBucketCorsCommand,
+  GetBucketCorsCommand,
+} = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 const SIGNED_GET_TTL_SEC = 15 * 60;
@@ -10,9 +17,39 @@ const SIGNED_GET_TTL_SEC = 15 * 60;
 let cachedClient = null;
 let cachedKey = "";
 
+/** Endpoint canónico: https://<account>.r2.cloudflarestorage.com (sin slash ni bucket). */
+function normalizeS3Endpoint(raw, bucket) {
+  let e = String(raw || "").trim();
+  if (!e) return "";
+  e = e.replace(/\/+$/, "");
+  try {
+    const u = new URL(e);
+    const parts = u.pathname.split("/").filter(Boolean);
+    const b = String(bucket || "").trim();
+    if (b && parts.length) {
+      if (parts[0] === b || parts[parts.length - 1] === b) {
+        u.pathname = "/";
+      }
+    } else if (parts.length) {
+      // Quitar path sobrante genérico
+      u.pathname = "/";
+    }
+    if (b && u.hostname.startsWith(`${b}.`)) {
+      u.hostname = u.hostname.slice(b.length + 1);
+    }
+    e = `${u.protocol}//${u.host}`;
+  } catch {
+    e = e.replace(/\/+$/, "");
+  }
+  return e;
+}
+
 function readConfig() {
-  const endpoint = String(process.env.RIVIERACAM_S3_ENDPOINT || "").trim();
   const bucket = String(process.env.RIVIERACAM_S3_BUCKET || "").trim();
+  const endpoint = normalizeS3Endpoint(
+    process.env.RIVIERACAM_S3_ENDPOINT,
+    bucket
+  );
   const accessKeyId = String(process.env.RIVIERACAM_S3_ACCESS_KEY_ID || "").trim();
   const secretAccessKey = String(
     process.env.RIVIERACAM_S3_SECRET_ACCESS_KEY || ""
@@ -41,28 +78,27 @@ function getClient() {
       secretAccessKey: cfg.secretAccessKey,
     },
     forcePathStyle: true,
+    // AWS SDK ≥3.729 manda checksums que rompen R2 Head/Get/Put.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
   });
   cachedKey = key;
   return { client: cachedClient, cfg };
 }
 
-/** HH-MM de slot de 15 min (minuto civil). */
 function slotLabelFromStartMin(startMin) {
   const h = Math.floor(startMin / 60);
   const m = startMin % 60;
   return `${String(h).padStart(2, "0")}-${String(m).padStart(2, "0")}`;
 }
 
-/**
- * Object key: <club_slug>/<canal>/<YYYY-MM-DD>/<HH-MM>.mp4
- * canal = ch0, ch1…
- */
 function buildR2ObjectKey({ clubSlug, channel, date, startMin }) {
-  const slug = String(clubSlug || "club")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "club";
+  const slug =
+    String(clubSlug || "club")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "club";
   const ch = `ch${Number(channel) || 0}`;
   const day = String(date || "").trim();
   const slot = slotLabelFromStartMin(Number(startMin) || 0);
@@ -72,6 +108,19 @@ function buildR2ObjectKey({ clubSlug, channel, date, startMin }) {
 function snapStartMin(minute) {
   const m = Math.max(0, Math.floor(Number(minute) || 0));
   return Math.floor(m / 15) * 15;
+}
+
+function parseSlotKey(key, clubSlug, channel) {
+  const prefix = `${clubSlug}/ch${Number(channel) || 0}/`;
+  if (!key || !key.startsWith(prefix) || !key.endsWith(".mp4")) return null;
+  const rest = key.slice(prefix.length, -4); // YYYY-MM-DD/HH-MM
+  const m = /^(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})$/.exec(rest);
+  if (!m) return null;
+  return {
+    date: m[1],
+    startMin: Number(m[2]) * 60 + Number(m[3]),
+    objectKey: key,
+  };
 }
 
 async function headR2Object(objectKey) {
@@ -102,10 +151,74 @@ async function getR2SignedGetUrl(objectKey, expiresInSec = SIGNED_GET_TTL_SEC) {
   }
 }
 
-/**
- * Resuelve slug de club: meta del conector → env map → id corto.
- * RIVIERACAM_CLUB_SLUG_MAP=uuid:padelito,uuid2:otro
- */
+async function listR2Objects(prefix, maxKeys = 100) {
+  const ctx = getClient();
+  if (!ctx) return [];
+  try {
+    const out = [];
+    let token;
+    do {
+      const res = await ctx.client.send(
+        new ListObjectsV2Command({
+          Bucket: ctx.cfg.bucket,
+          Prefix: prefix || "",
+          MaxKeys: Math.min(1000, maxKeys),
+          ContinuationToken: token,
+        })
+      );
+      for (const o of res.Contents || []) {
+        if (o.Key && (o.Size || 0) > 0) out.push({ key: o.Key, size: o.Size || 0 });
+      }
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+      if (out.length >= maxKeys) break;
+    } while (token);
+    return out.slice(0, maxKeys);
+  } catch {
+    return [];
+  }
+}
+
+/** Slots cloud de un día vía ListObjectsV2 (fuente de verdad). */
+async function listCloudSlotsFromR2(clubSlug, channel, date) {
+  const slug =
+    String(clubSlug || "club")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "club";
+  const prefix = `${slug}/ch${Number(channel) || 0}/${date}/`;
+  const objs = await listR2Objects(prefix, 200);
+  const slots = [];
+  for (const o of objs) {
+    const parsed = parseSlotKey(o.key, slug, channel);
+    if (parsed && parsed.date === date) slots.push(parsed.startMin);
+  }
+  return Array.from(new Set(slots)).sort((a, b) => a - b);
+}
+
+/** Último bloque .mp4 en R2 para club/canal (newest-first por key). */
+async function findLatestR2Block(clubSlug, channel) {
+  const slug =
+    String(clubSlug || "club")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "club";
+  const prefix = `${slug}/ch${Number(channel) || 0}/`;
+  const objs = await listR2Objects(prefix, 500);
+  const parsed = [];
+  for (const o of objs) {
+    const p = parseSlotKey(o.key, slug, channel);
+    if (p) parsed.push({ ...p, size: o.size });
+  }
+  if (!parsed.length) return null;
+  parsed.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return b.startMin - a.startMin;
+  });
+  return parsed[0];
+}
+
 function resolveClubSlug(clubId, connectorMeta) {
   const fromMeta =
     connectorMeta && typeof connectorMeta === "object"
@@ -124,9 +237,6 @@ function resolveClubSlug(clubId, connectorMeta) {
   return String(clubId || "club").slice(0, 8);
 }
 
-/**
- * Slots en nube desde meta.r2WarmByDate[date].slots (startMin[] o "HH:MM").
- */
 function cloudSlotsFromMeta(meta, date, channel) {
   if (!meta || typeof meta !== "object") return [];
   const byDate =
@@ -162,7 +272,6 @@ function cloudSlotsFromMeta(meta, date, channel) {
   return Array.from(new Set(out)).sort((a, b) => a - b);
 }
 
-/** Fusiona slots de 15 min contiguos en segmentos kind=cloud. */
 function cloudSegmentsFromSlots(slots) {
   if (!slots.length) return [];
   const sorted = [...slots].sort((a, b) => a - b);
@@ -183,15 +292,62 @@ function cloudSegmentsFromSlots(slots) {
   return segs;
 }
 
+async function ensurePlayerCors() {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, error: "not_configured" };
+  const desired = [
+    {
+      AllowedOrigins: [
+        "https://appriviera.rivieraopen.com",
+        "http://localhost:3000",
+      ],
+      AllowedMethods: ["GET", "HEAD"],
+      AllowedHeaders: ["*"],
+      ExposeHeaders: ["ETag", "Content-Length", "Content-Type"],
+      MaxAgeSeconds: 86400,
+    },
+  ];
+  try {
+    await ctx.client.send(
+      new PutBucketCorsCommand({
+        Bucket: ctx.cfg.bucket,
+        CORSConfiguration: { CORSRules: desired },
+      })
+    );
+    return { ok: true };
+  } catch (e) {
+    try {
+      const cur = await ctx.client.send(
+        new GetBucketCorsCommand({ Bucket: ctx.cfg.bucket })
+      );
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        existing: cur.CORSRules || [],
+      };
+    } catch {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+}
+
 module.exports = {
   SIGNED_GET_TTL_SEC,
+  normalizeS3Endpoint,
   isR2Configured,
   buildR2ObjectKey,
   slotLabelFromStartMin,
   snapStartMin,
   headR2Object,
   getR2SignedGetUrl,
+  listR2Objects,
+  listCloudSlotsFromR2,
+  findLatestR2Block,
   resolveClubSlug,
   cloudSlotsFromMeta,
   cloudSegmentsFromSlots,
+  ensurePlayerCors,
 };

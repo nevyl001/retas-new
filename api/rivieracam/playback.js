@@ -26,6 +26,7 @@ const {
   headR2Object,
   resolveClubSlug,
   cloudSlotsFromMeta,
+  findLatestR2Block,
   SIGNED_GET_TTL_SEC,
 } = require("./_lib/r2");
 
@@ -238,13 +239,19 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const cloudOnly =
+      String(req.query?.cloudOnly || req.query?.cloud || "").trim() === "1" ||
+      String(req.query?.mode || "").trim().toLowerCase() === "cloud";
+    const wantLatest =
+      String(req.query?.latest || "").trim() === "1" ||
+      String(req.query?.at || "").trim().toLowerCase() === "latest";
     const atRaw = String(req.query?.at || "").trim();
-    const atMs = atRaw ? Date.parse(atRaw) : Date.now();
+    let atMs = wantLatest ? Date.now() : atRaw && atRaw !== "latest" ? Date.parse(atRaw) : Date.now();
     if (!Number.isFinite(atMs)) {
       json(res, 400, { ok: false, error: "invalid_timestamp" });
       return;
     }
-    const atIso = new Date(atMs).toISOString();
+    let atIso = new Date(atMs).toISOString();
 
     const { data, error } = await admin.rpc("rivieracam_player_playback", {
       p_assignment_id: assignmentId,
@@ -368,26 +375,11 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Prefijo R2: si el slot de 15 min ya está pre-cargado → URL firmada 15 min.
+    // Prefijo R2: URL firmada 15 min (List/Head; no depende solo del meta).
     if (isR2Configured() && meta.sourceKind === "club_connector") {
       try {
         const parsed = parseSourceRef(meta.sourceRef);
-        const civil = civilDateInTimeZone(meta.timeZone, new Date(atIso));
-        const localParts = (() => {
-          const fmt = new Intl.DateTimeFormat("en-GB", {
-            timeZone: meta.timeZone || "America/Mexico_City",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          });
-          const parts = Object.fromEntries(
-            fmt.formatToParts(new Date(atIso)).map((p) => [p.type, p.value])
-          );
-          return Number(parts.hour) * 60 + Number(parts.minute);
-        })();
-        const startMin = snapStartMin(localParts);
         let clubSlug = resolveClubSlug(meta.clubId, null);
-        let knownCloud = false;
         if (meta.clubId) {
           const { data: cons } = await admin
             .from("rivieracam_connectors")
@@ -397,34 +389,115 @@ module.exports = async function handler(req, res) {
           for (const c of cons || []) {
             if (c.meta?.clubSlug) {
               clubSlug = resolveClubSlug(meta.clubId, c.meta);
-            }
-            const slots = cloudSlotsFromMeta(
-              c.meta,
-              civil,
-              parsed.channel
-            );
-            if (slots.includes(startMin)) {
-              knownCloud = true;
               break;
             }
           }
         }
-        const objectKey = buildR2ObjectKey({
-          clubSlug,
-          channel: parsed.channel,
-          date: civil,
-          startMin,
-        });
-        // Si meta dice cloud, firmar; si no, HeadObject por si subió y aún no hizo heartbeat.
-        const exists = knownCloud || (await headR2Object(objectKey));
-        if (exists) {
+
+        let objectKey = null;
+        let startMin = null;
+        let civil = null;
+
+        if (wantLatest || cloudOnly) {
+          const latest = await findLatestR2Block(clubSlug, parsed.channel);
+          if (latest) {
+            objectKey = latest.objectKey;
+            startMin = latest.startMin;
+            civil = latest.date;
+            // Alinear atIso al inicio del slot civil en TZ del club.
+            const localIso = `${civil}T${String(Math.floor(startMin / 60)).padStart(2, "0")}:${String(startMin % 60).padStart(2, "0")}:00`;
+            // Aproximación: usar offset CDMX via Intl round-trip no crítico para seek.
+            atIso = new Date(
+              Date.parse(atIso) -
+                (snapStartMin(
+                  (() => {
+                    const fmt = new Intl.DateTimeFormat("en-GB", {
+                      timeZone: meta.timeZone || "America/Mexico_City",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                    });
+                    const parts = Object.fromEntries(
+                      fmt
+                        .formatToParts(new Date(atIso))
+                        .map((p) => [p.type, p.value])
+                    );
+                    return Number(parts.hour) * 60 + Number(parts.minute);
+                  })()
+                ) -
+                  startMin) *
+                  60 *
+                  1000
+            ).toISOString();
+          }
+        }
+
+        if (!objectKey) {
+          civil = civilDateInTimeZone(meta.timeZone, new Date(atIso));
+          const localParts = (() => {
+            const fmt = new Intl.DateTimeFormat("en-GB", {
+              timeZone: meta.timeZone || "America/Mexico_City",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            const parts = Object.fromEntries(
+              fmt.formatToParts(new Date(atIso)).map((p) => [p.type, p.value])
+            );
+            return Number(parts.hour) * 60 + Number(parts.minute);
+          })();
+          startMin = snapStartMin(localParts);
+          let knownCloud = false;
+          if (meta.clubId) {
+            const { data: cons } = await admin
+              .from("rivieracam_connectors")
+              .select("meta")
+              .eq("club_id", meta.clubId)
+              .is("revoked_at", null);
+            for (const c of cons || []) {
+              const slots = cloudSlotsFromMeta(c.meta, civil, parsed.channel);
+              if (slots.includes(startMin)) {
+                knownCloud = true;
+                break;
+              }
+            }
+          }
+          objectKey = buildR2ObjectKey({
+            clubSlug,
+            channel: parsed.channel,
+            date: civil,
+            startMin,
+          });
+          const exists = knownCloud || (await headR2Object(objectKey));
+          if (!exists) objectKey = null;
+        }
+
+        if (objectKey) {
           const signedUrl = await getR2SignedGetUrl(
             objectKey,
             SIGNED_GET_TTL_SEC
           );
           if (signedUrl) {
+            const localParts = startMin;
             const slotStartAt = new Date(
-              Date.parse(atIso) - (localParts - startMin) * 60 * 1000
+              Date.parse(atIso) -
+                ((() => {
+                  const fmt = new Intl.DateTimeFormat("en-GB", {
+                    timeZone: meta.timeZone || "America/Mexico_City",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                  });
+                  const parts = Object.fromEntries(
+                    fmt
+                      .formatToParts(new Date(atIso))
+                      .map((p) => [p.type, p.value])
+                  );
+                  return Number(parts.hour) * 60 + Number(parts.minute);
+                })() -
+                  startMin) *
+                  60 *
+                  1000
             ).toISOString();
             const slotEndAt = new Date(
               Date.parse(slotStartAt) + SLOT_MS
@@ -441,6 +514,8 @@ module.exports = async function handler(req, res) {
               sourceKind: meta.sourceKind,
               status: "ready",
               source: "r2",
+              cloudDate: civil,
+              cloudStartMin: startMin,
               windowStartAt: slotStartAt,
               windowEndAt: slotEndAt,
               windowSec: CLIP_WINDOW_SEC,
@@ -448,10 +523,31 @@ module.exports = async function handler(req, res) {
             return;
           }
         }
+
+        if (cloudOnly || wantLatest) {
+          json(res, 404, {
+            ok: false,
+            error: "cloud_not_ready",
+            status: "gap",
+            message: "Aún no hay tramo pre-cargado en la nube",
+          });
+          return;
+        }
       } catch (r2err) {
         safeLogError("playback_r2", r2err);
-        // fallback NVR
+        if (cloudOnly) {
+          json(res, 503, { ok: false, error: "r2_unavailable", status: "error" });
+          return;
+        }
       }
+    } else if (cloudOnly) {
+      json(res, 404, {
+        ok: false,
+        error: "r2_not_configured",
+        status: "gap",
+        message: "Nube no configurada",
+      });
+      return;
     }
 
     const scrubMatch = await findCurrentScrubJob(admin, assignmentId, atIso);

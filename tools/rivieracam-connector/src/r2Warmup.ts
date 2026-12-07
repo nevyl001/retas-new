@@ -1,7 +1,6 @@
 /**
  * Pre-carga ("warm-up") de bloques de 15 min a Cloudflare R2.
- * Horario operativo 07:00–23:00 America/Mexico_City.
- * Máximo 1 subida simultánea; cola con reintentos; borra temp tras Put OK.
+ * Newest-first; lookback 72 h; max 1 subida; pausa si hay jobs on-demand.
  */
 import fs from "fs";
 import path from "path";
@@ -11,16 +10,26 @@ import { tempDir, ensureDirs, connectorHome } from "./paths";
 import {
   buildWarmObjectKey,
   clubSlug,
+  ensurePlayerCors,
   isR2Configured,
+  listR2Keys,
   r2ObjectExists,
   uploadFileToR2,
 } from "./r2Client";
-import { civilDateInTz, shiftCivilDate, DAY_START_MIN, DAY_END_MIN } from "./vodCoverage";
+import {
+  civilDateInTz,
+  shiftCivilDate,
+  DAY_START_MIN,
+  DAY_END_MIN,
+} from "./vodCoverage";
+import { runCmd } from "./runCmd";
 
 const SLOT_MIN = 15;
 const TZ = "America/Mexico_City";
-/** Catch-up: no más de 4 h de slots atrás al arrancar. */
-const CATCHUP_SLOTS = 16;
+/** Subir de inmediato los N bloques más recientes (catch-up). */
+const IMMEDIATE_SLOTS = 8;
+/** Lookback civil en días (48–72 h). */
+const LOOKBACK_DAYS = 3;
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_MS = 30_000;
 
@@ -32,11 +41,13 @@ export type WarmSlot = {
   nextAt: number;
 };
 
-/** startMin → slots subidos por fecha (persistidos vía heartbeat meta). */
 const uploadedByDate = new Map<string, Set<number>>();
 const queue: WarmSlot[] = [];
 let inflight = false;
 let lastEnqueueMs = 0;
+let corsEnsured = false;
+/** Pausado mientras hay extracción on-demand del NVR. */
+let pausedForDemandUntil = 0;
 
 function snap(min: number): number {
   return Math.floor(min / SLOT_MIN) * SLOT_MIN;
@@ -76,7 +87,6 @@ function localRangeIso(
   const sm = startMin % 60;
   const eh = Math.floor(endMin / 60);
   const em = endMin % 60;
-  // reolink-cli espera civil local sin zona.
   return {
     from: `${date}T${pad(sh)}:${pad(sm)}:00`,
     to: `${date}T${pad(eh)}:${pad(em)}:00`,
@@ -101,6 +111,10 @@ function markUploaded(date: string, startMin: number): void {
   set.add(startMin);
 }
 
+export function pauseWarmupForDemand(ms = 90_000): void {
+  pausedForDemandUntil = Math.max(pausedForDemandUntil, Date.now() + ms);
+}
+
 export function hydrateUploadedFromMeta(meta: Record<string, unknown> | null): void {
   if (!meta || typeof meta !== "object") return;
   const byDate = meta.r2WarmByDate;
@@ -120,6 +134,21 @@ export function hydrateUploadedFromMeta(meta: Record<string, unknown> | null): v
       if (m) markUploaded(date, snap(Number(m[1]) * 60 + Number(m[2])));
     }
   }
+}
+
+/** Hidrata estado local listando R2 (fuente de verdad). */
+export async function hydrateUploadedFromR2(channel = 0): Promise<number> {
+  if (!isR2Configured()) return 0;
+  const prefix = `${clubSlug()}/ch${Number(channel) || 0}/`;
+  const keys = await listR2Keys(prefix, 500);
+  let n = 0;
+  for (const key of keys) {
+    const m = /\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/.exec(key);
+    if (!m) continue;
+    markUploaded(m[1], Number(m[2]) * 60 + Number(m[3]));
+    n += 1;
+  }
+  return n;
 }
 
 export function buildR2WarmMeta(): Record<string, unknown> {
@@ -152,38 +181,51 @@ export function buildR2WarmMeta(): Record<string, unknown> {
   return meta;
 }
 
+/**
+ * Genera candidatos newest-first en ventana de LOOKBACK_DAYS.
+ * Si el día civil actual aún no tiene slots cerrados útiles, incluye días previos.
+ */
+function collectCandidateSlots(
+  channel: number
+): Array<{ date: string; startMin: number }> {
+  const { date: today, minute } = civilParts();
+  const candidates: Array<{ date: string; startMin: number }> = [];
+
+  for (let dayOffset = 0; dayOffset <= LOOKBACK_DAYS; dayOffset++) {
+    const date = shiftCivilDate(today, -dayOffset);
+    let lastClosed: number;
+    if (dayOffset === 0) {
+      const closedEnd = snap(minute);
+      lastClosed = closedEnd - SLOT_MIN;
+      if (lastClosed < DAY_START_MIN) continue;
+    } else {
+      lastClosed = DAY_END_MIN - SLOT_MIN;
+    }
+    for (
+      let startMin = lastClosed;
+      startMin >= DAY_START_MIN;
+      startMin -= SLOT_MIN
+    ) {
+      candidates.push({ date, startMin });
+    }
+  }
+
+  // Newest-first (date desc, startMin desc) — ya se genera así por dayOffset.
+  return candidates;
+}
+
 function enqueueClosedSlots(cfg: ConnectorConfig): void {
   if (!isR2Configured()) return;
   const now = Date.now();
-  // Re-evaluar cola como mucho cada 20 s.
-  if (now - lastEnqueueMs < 20_000) return;
+  if (now - lastEnqueueMs < 15_000) return;
   lastEnqueueMs = now;
 
-  const { date, minute } = civilParts();
-  if (minute < DAY_START_MIN || minute > DAY_END_MIN + SLOT_MIN) {
-    // Fuera de operativa: no encolar nuevos (sí drenar cola existente).
-    return;
-  }
-
-  // Último slot cerrado (el que terminó).
-  const closedEnd = snap(minute);
-  const closedStart = closedEnd - SLOT_MIN;
-  if (closedStart < DAY_START_MIN) return;
-
   const channel = cfg.channelAllowlist[0] ?? 0;
-  const candidates: Array<{ date: string; startMin: number }> = [];
-
-  // Catch-up reciente del día
-  for (let i = 0; i < CATCHUP_SLOTS; i++) {
-    const startMin = closedStart - i * SLOT_MIN;
-    if (startMin < DAY_START_MIN) break;
-    candidates.push({ date, startMin });
-  }
-
-  // Si acabamos de pasar medianoche operativa, no mezclar ayer aquí
-  // (retención R2 lifecycle 48h; el catch-up de hoy basta).
-
-  for (const c of candidates) {
+  const all = collectCandidateSlots(channel);
+  // Prioridad: los IMMEDIATE_SLOTS más recientes no subidos.
+  let added = 0;
+  for (const c of all) {
+    if (added >= IMMEDIATE_SLOTS && queue.length >= IMMEDIATE_SLOTS) break;
     const uploaded = uploadedByDate.get(c.date);
     if (uploaded && uploaded.has(c.startMin)) continue;
     const slot: WarmSlot = {
@@ -193,10 +235,12 @@ function enqueueClosedSlots(cfg: ConnectorConfig): void {
       attempts: 0,
       nextAt: 0,
     };
-    if (!alreadyQueued(slot)) queue.push(slot);
+    if (!alreadyQueued(slot)) {
+      queue.push(slot);
+      added += 1;
+    }
   }
 
-  // Priorizar más recientes primero.
   queue.sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return b.startMin - a.startMin;
@@ -208,7 +252,6 @@ async function remuxCopy(
   inputPath: string,
   outputPath: string
 ): Promise<boolean> {
-  const { runCmd } = await import("./runCmd");
   const res = await runCmd(cfg.ffmpegPath, [
     "-y",
     "-i",
@@ -222,8 +265,36 @@ async function remuxCopy(
   return res.code === 0 && fs.existsSync(outputPath);
 }
 
+function civilLocalToUtcIso(date: string, startMin: number): string {
+  const [y, mo, d] = date.split("-").map(Number);
+  const hh = Math.floor(startMin / 60);
+  const mm = startMin % 60;
+  for (const offsetH of [-6, -5, -7]) {
+    const guess = new Date(Date.UTC(y, mo - 1, d, hh - offsetH, mm, 0));
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const parts = Object.fromEntries(
+      fmt.formatToParts(guess).map((p) => [p.type, p.value])
+    );
+    const gotDate = `${parts.year}-${parts.month}-${parts.day}`;
+    const gotMin = Number(parts.hour) * 60 + Number(parts.minute);
+    if (gotDate === date && gotMin === startMin) {
+      return guess.toISOString();
+    }
+  }
+  return new Date(Date.UTC(y, mo - 1, d, hh + 6, mm, 0)).toISOString();
+}
+
 async function processOne(cfg: ConnectorConfig): Promise<void> {
   if (inflight || !isR2Configured()) return;
+  if (Date.now() < pausedForDemandUntil) return;
   const now = Date.now();
   const idx = queue.findIndex((s) => s.nextAt <= now);
   if (idx < 0) return;
@@ -294,7 +365,6 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
     }
 
     let uploadPath = extracted.clipPath;
-    // Remux -c copy a faststart si el extract no lo dejó listo.
     if (extracted.clipPath !== outPath) {
       const okCopy = await remuxCopy(cfg, extracted.clipPath, outPath);
       if (okCopy) uploadPath = outPath;
@@ -332,52 +402,33 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
   }
 }
 
-/** Civil YYYY-MM-DD + minutos → ISO UTC usando offset real de America/Mexico_City. */
-function civilLocalToUtcIso(date: string, startMin: number): string {
-  const [y, mo, d] = date.split("-").map(Number);
-  const hh = Math.floor(startMin / 60);
-  const mm = startMin % 60;
-  // Probar offsets comunes CDMX (−06 / −05) midiendo con Intl.
-  for (const offsetH of [-6, -5, -7]) {
-    const guess = new Date(Date.UTC(y, mo - 1, d, hh - offsetH, mm, 0));
-    const fmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: TZ,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    const parts = Object.fromEntries(
-      fmt.formatToParts(guess).map((p) => [p.type, p.value])
-    );
-    const gotDate = `${parts.year}-${parts.month}-${parts.day}`;
-    const gotMin = Number(parts.hour) * 60 + Number(parts.minute);
-    if (gotDate === date && gotMin === startMin) {
-      return guess.toISOString();
-    }
-  }
-  // Fallback: asumir UTC-6
-  return new Date(Date.UTC(y, mo - 1, d, hh + 6, mm, 0)).toISOString();
-}
-
-/**
- * Un ciclo: encolar slots cerrados + procesar como máximo 1 subida.
- * Debe llamarse desde processOnce del worker (comparte el loop de 5 s).
- */
 export async function processR2WarmupCycle(
-  cfg: ConnectorConfig
+  cfg: ConnectorConfig,
+  opts?: { hasDemandJobs?: boolean }
 ): Promise<{ uploadedMeta: Record<string, unknown> }> {
   if (!isR2Configured()) {
     return { uploadedMeta: { r2WarmEnabled: false } };
+  }
+  if (opts?.hasDemandJobs) {
+    pauseWarmupForDemand(90_000);
+  }
+  if (!corsEnsured) {
+    corsEnsured = true;
+    const cors = await ensurePlayerCors();
+    console.log(
+      JSON.stringify({
+        event: "r2_cors",
+        ts: new Date().toISOString(),
+        ok: cors.ok,
+        error: cors.error || null,
+      })
+    );
   }
   enqueueClosedSlots(cfg);
   await processOne(cfg);
   return { uploadedMeta: buildR2WarmMeta() };
 }
 
-/** Export util para tests. */
 export const __test = {
   civilLocalToUtcIso,
   snap,

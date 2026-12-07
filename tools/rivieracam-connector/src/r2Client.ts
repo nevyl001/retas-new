@@ -1,5 +1,11 @@
 import fs from "fs";
-import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutBucketCorsCommand,
+} from "@aws-sdk/client-s3";
 
 export type R2Config = {
   endpoint: string;
@@ -11,9 +17,38 @@ export type R2Config = {
 
 let cached: { key: string; client: S3Client; cfg: R2Config } | null = null;
 
+/** Endpoint canónico sin trailing slash ni bucket en path/subdominio. */
+export function normalizeS3Endpoint(raw: string, bucket: string): string {
+  let e = String(raw || "").trim();
+  if (!e) return "";
+  e = e.replace(/\/+$/, "");
+  try {
+    const u = new URL(e);
+    const parts = u.pathname.split("/").filter(Boolean);
+    const b = String(bucket || "").trim();
+    if (b && parts.length) {
+      if (parts[0] === b || parts[parts.length - 1] === b) {
+        u.pathname = "/";
+      }
+    } else if (parts.length) {
+      u.pathname = "/";
+    }
+    if (b && u.hostname.startsWith(`${b}.`)) {
+      u.hostname = u.hostname.slice(b.length + 1);
+    }
+    e = `${u.protocol}//${u.host}`;
+  } catch {
+    e = e.replace(/\/+$/, "");
+  }
+  return e;
+}
+
 export function readR2Config(): R2Config | null {
-  const endpoint = String(process.env.RIVIERACAM_S3_ENDPOINT || "").trim();
   const bucket = String(process.env.RIVIERACAM_S3_BUCKET || "").trim();
+  const endpoint = normalizeS3Endpoint(
+    String(process.env.RIVIERACAM_S3_ENDPOINT || ""),
+    bucket
+  );
   const accessKeyId = String(process.env.RIVIERACAM_S3_ACCESS_KEY_ID || "").trim();
   const secretAccessKey = String(
     process.env.RIVIERACAM_S3_SECRET_ACCESS_KEY || ""
@@ -43,6 +78,8 @@ function getClient(): { client: S3Client; cfg: R2Config } | null {
       secretAccessKey: cfg.secretAccessKey,
     },
     forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
   });
   cached = { key, client, cfg };
   return { client, cfg };
@@ -81,6 +118,25 @@ export async function r2ObjectExists(objectKey: string): Promise<boolean> {
   }
 }
 
+export async function listR2Keys(prefix: string, maxKeys = 100): Promise<string[]> {
+  const ctx = getClient();
+  if (!ctx) return [];
+  try {
+    const res = await ctx.client.send(
+      new ListObjectsV2Command({
+        Bucket: ctx.cfg.bucket,
+        Prefix: prefix,
+        MaxKeys: maxKeys,
+      })
+    );
+    return (res.Contents || [])
+      .filter((o) => o.Key && (o.Size || 0) > 0)
+      .map((o) => String(o.Key));
+  } catch {
+    return [];
+  }
+}
+
 export async function uploadFileToR2(
   objectKey: string,
   filePath: string
@@ -97,11 +153,45 @@ export async function uploadFileToR2(
         ContentType: "video/mp4",
       })
     );
+    // Confirmar visibilidad con Head (evita falsos positivos).
+    const exists = await r2ObjectExists(objectKey);
+    if (!exists) {
+      return { ok: false, error: "upload_not_visible_after_put" };
+    }
     return { ok: true, byteSize: body.length };
   } catch (e) {
     return {
       ok: false,
       error: e instanceof Error ? e.message : String(e),
     };
+  }
+}
+
+export async function ensurePlayerCors(): Promise<{ ok: boolean; error?: string }> {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, error: "not_configured" };
+  try {
+    await ctx.client.send(
+      new PutBucketCorsCommand({
+        Bucket: ctx.cfg.bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: [
+                "https://appriviera.rivieraopen.com",
+                "http://localhost:3000",
+              ],
+              AllowedMethods: ["GET", "HEAD"],
+              AllowedHeaders: ["*"],
+              ExposeHeaders: ["ETag", "Content-Length", "Content-Type"],
+              MaxAgeSeconds: 86400,
+            },
+          ],
+        },
+      })
+    );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }

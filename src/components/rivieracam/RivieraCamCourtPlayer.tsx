@@ -575,15 +575,14 @@ export function RivieraCamCourtPlayer({
     void loadHistoryAt(selectedDate, selectedMin);
   };
 
-  // Prefetch del scrub al cambiar fecha/hora: cuando pulsan «Ver grabación»
-  // el job suele estar ya en cola o listo (ahorra 10–30 s percibidos).
+  // Prefetch solo si el tramo ya está en R2 (nunca dispara extracción NVR).
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
     if (!liveUnavailable && selectedDate === today) return;
     if (histUrl) return;
     const st = statusAtMinute(coverage, clampTimelineMin(selectedMin));
-    if (st.kind !== "recorded") return;
+    if (st.kind !== "recorded" || st.segment.kind !== "cloud") return;
     if (prefetchTimerRef.current != null) {
       window.clearTimeout(prefetchTimerRef.current);
     }
@@ -593,7 +592,9 @@ export function RivieraCamCourtPlayer({
         clampTimelineMin(selectedMin),
         timeZone
       );
-      void Promise.resolve(requestPlaybackAt(assignmentId, atIso)).catch(() => {
+      void Promise.resolve(
+        requestPlaybackAt(assignmentId, atIso, { cloudOnly: true })
+      ).catch(() => {
         /* prefetch best-effort */
       });
     }, 700);
@@ -639,15 +640,23 @@ export function RivieraCamCourtPlayer({
   );
 
   const loadHistoryAt = useCallback(
-    async (date: string, minutes: number, segs?: CoverageSegment[]) => {
+    async (
+      date: string,
+      minutes: number,
+      segs?: CoverageSegment[],
+      opts?: { cloudOnly?: boolean; latestCloud?: boolean; allowNvr?: boolean }
+    ) => {
       if (!assignmentId || !camera?.offersDvr) {
         setPrepMessage("Grabaciones no disponibles en esta cámara");
         return;
       }
 
+      const cloudOnly = opts?.cloudOnly === true || opts?.latestCloud === true;
+      const allowNvr = opts?.allowNvr !== false && !cloudOnly;
       const activeSegs = segs || coverage;
       let targetMin = clampTimelineMin(minutes);
       if (
+        !opts?.latestCloud &&
         activeSegs.some(
           (s) =>
             s.kind === "recorded" || s.kind === "cloud" || s.kind === "gap"
@@ -679,6 +688,8 @@ export function RivieraCamCourtPlayer({
 
       const atIso = civilDateAndMinutesToUtcIso(date, targetMin, timeZone);
       const atMs = Date.parse(atIso);
+      const isCloudSeg =
+        statusAtMinute(activeSegs, targetMin).segment?.kind === "cloud";
 
       // Prefer local HLS archive window when covering this instant.
       if (
@@ -745,13 +756,18 @@ export function RivieraCamCourtPlayer({
       }
 
       setMode("history");
-      setPrepMessage("Preparando tu horario de partido (tramo de 15 min)…");
+      setPrepMessage(
+        cloudOnly || isCloudSeg
+          ? "Cargando replay desde la nube…"
+          : "Preparando tu horario de partido (tramo de 15 min)…"
+      );
       setPrepProgress(8);
       setPrepCanRetry(false);
       setHistUrl(null);
       setHistWindowEndMs(null);
 
       const scrubStageMessage = (tries: number): string => {
+        // Solo en extracción NVR manual (bloque aún no en R2).
         if (tries < 3) return "Localizando el turno en el NVR…";
         if (tries < 10) return "Recortando el tramo de 15 min…";
         if (tries < 20) return "Subiendo el video seguro…";
@@ -763,6 +779,8 @@ export function RivieraCamCourtPlayer({
         setPrepProgress(Math.min(92, 8 + tries * 4));
         const result = await requestPlaybackAt(assignmentId, atIso, {
           signal: ac.signal,
+          cloudOnly: cloudOnly || (!allowNvr && isCloudSeg),
+          latest: opts?.latestCloud === true,
         });
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         if (!result) {
@@ -772,6 +790,15 @@ export function RivieraCamCourtPlayer({
         }
         if (result.status === "ready") {
           setPrepProgress(100);
+          if (
+            typeof result.cloudStartMin === "number" &&
+            Number.isFinite(result.cloudStartMin)
+          ) {
+            onMinutesChange(result.cloudStartMin);
+          }
+          if (result.cloudDate && result.cloudDate !== date) {
+            onDateChange(result.cloudDate);
+          }
           const startMs = result.windowStartAt
             ? Date.parse(result.windowStartAt)
             : Date.parse(atIso);
@@ -798,9 +825,21 @@ export function RivieraCamCourtPlayer({
           }, 120);
           return;
         }
-        // Poll más corto: el cuello de botella es NVR→MP4 (~15–40 s), no el
-        // intervalo de espera del cliente.
+        // cloudOnly: no hay cola NVR — gap inmediato sin "Subiendo…".
         if (
+          cloudOnly &&
+          (result.status === "gap" || result.status === "error")
+        ) {
+          setPrepMessage(
+            result.message || "Aún no hay tramo pre-cargado en la nube"
+          );
+          setPrepProgress(0);
+          setPrepCanRetry(true);
+          return;
+        }
+        // Poll solo cuando hay extracción NVR bajo demanda (clic manual).
+        if (
+          allowNvr &&
           (result.status === "searching" || result.status === "preparing") &&
           tries < 50
         ) {
@@ -813,7 +852,9 @@ export function RivieraCamCourtPlayer({
         }
         if (result.status === "searching" || result.status === "preparing") {
           setPrepMessage(
-            "La grabación tardó demasiado en cargar. Intenta de nuevo."
+            allowNvr
+              ? "La grabación tardó demasiado en cargar. Intenta de nuevo."
+              : "Aún no hay tramo pre-cargado en la nube"
           );
           setPrepProgress(0);
           setPrepCanRetry(true);
@@ -839,6 +880,7 @@ export function RivieraCamCourtPlayer({
       coverage,
       resolveMinutesForCoverage,
       onMinutesChange,
+      onDateChange,
       histUrl,
     ]
   );
@@ -860,7 +902,11 @@ export function RivieraCamCourtPlayer({
       if (resolved != null) {
         autoHistoryDateRef.current = selectedDate;
         if (resolved !== selectedMin) onMinutesChange(resolved);
-        void loadHistoryAt(selectedDate, resolved, coverage);
+        // Cambio de ángulo: conservar timestamp; preferir nube sin NVR.
+        void loadHistoryAt(selectedDate, resolved, coverage, {
+          cloudOnly: true,
+          allowNvr: false,
+        });
         return;
       }
       pendingSwitchUtcRef.current = null;
@@ -881,41 +927,27 @@ export function RivieraCamCourtPlayer({
       return;
     }
 
-    const preferLatest = selectedDate === today || statusAtMinute(coverage, selectedMin).kind !== "recorded";
-    const resolvedMin = resolveRecordedStartMinute(coverage, selectedMin, preferLatest);
-
-    if (resolvedMin == null) {
-      // Si el usuario aún no eligió fecha manual y hay días grabados recientes, abrir el más reciente.
-      if (!userPickedDateRef.current && recordedDates && recordedDates.length > 0) {
-        const mostRecent = findMostRecentRecordedDate(recordedDates);
-        const key = `${assignmentId}:${selectedDate}`;
-        if (
-          mostRecent &&
-          mostRecent !== selectedDate &&
-          fallbackDateAppliedRef.current !== key
-        ) {
-          fallbackDateAppliedRef.current = key;
-          onDateChange(mostRecent);
-          return;
-        }
-      }
-      autoHistoryDateRef.current = selectedDate;
-      scrubGenRef.current += 1;
-      playbackAbortRef.current?.abort();
-      setMode("history");
-      setHistUrl(null);
-      setHistWindowStartMs(null);
-      setPrepMessage(
-        coverageMessage || "Sin grabaciones disponibles en esta fecha"
-      );
+    // Entrada a cancha: último bloque YA en R2 (nunca extracción NVR automática).
+    autoHistoryDateRef.current = selectedDate;
+    const cloudSeg = [...coverage]
+      .filter((s) => s.kind === "cloud")
+      .sort((a, b) => b.endMin - a.endMin)[0];
+    if (cloudSeg) {
+      const jump = Math.max(cloudSeg.startMin, cloudSeg.endMin - 2);
+      if (jump !== selectedMin) onMinutesChange(jump);
+      void loadHistoryAt(selectedDate, jump, coverage, {
+        cloudOnly: true,
+        allowNvr: false,
+      });
       return;
     }
 
-    autoHistoryDateRef.current = selectedDate;
-    if (resolvedMin !== selectedMin) {
-      onMinutesChange(resolvedMin);
-    }
-    void loadHistoryAt(selectedDate, resolvedMin, coverage);
+    // Sin cloud en el día visible: pedir latest global en R2 (hoy u otro día).
+    void loadHistoryAt(selectedDate, selectedMin, coverage, {
+      latestCloud: true,
+      cloudOnly: true,
+      allowNvr: false,
+    });
   }, [
     assignmentId,
     camera?.offersDvr,
@@ -946,7 +978,9 @@ export function RivieraCamCourtPlayer({
       const gen = ++prefetchGenRef.current;
       const nextAt =
         (histWindowStartMs ?? Date.now()) + Math.floor(v.duration * 1000) - 2000;
-      void requestPlaybackAt(assignmentId, new Date(nextAt).toISOString()).then(
+      void requestPlaybackAt(assignmentId, new Date(nextAt).toISOString(), {
+        cloudOnly: true,
+      }).then(
         (r) => {
           if (gen !== prefetchGenRef.current) return;
           if (r.status === "ready" && r.playbackUrl) {

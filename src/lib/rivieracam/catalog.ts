@@ -300,6 +300,9 @@ export type PlaybackRequestResult =
       windowStartAt?: string | null;
       windowEndAt?: string | null;
       windowSec?: number;
+      source?: string | null;
+      cloudDate?: string | null;
+      cloudStartMin?: number | null;
     }
   | {
       status: "searching" | "preparing" | "connector_offline" | "gap" | "error";
@@ -313,25 +316,38 @@ export type PlaybackRequestResult =
 export async function requestPlaybackAt(
   assignmentId: string,
   atIso: string,
-  opts?: { signal?: AbortSignal }
+  opts?: {
+    signal?: AbortSignal;
+    /** Solo nube R2 — no encola extracción NVR. */
+    cloudOnly?: boolean;
+    /** Último bloque confirmado en R2. */
+    latest?: boolean;
+  }
 ): Promise<PlaybackRequestResult> {
   try {
-    const res = await fetch(
-      `/api/rivieracam/playback?assignmentId=${encodeURIComponent(
-        assignmentId
-      )}&at=${encodeURIComponent(atIso)}`,
-      {
-        method: "GET",
-        credentials: "include",
-        signal: opts?.signal,
-      }
-    );
+    const q = new URLSearchParams();
+    q.set("assignmentId", assignmentId);
+    if (opts?.latest) {
+      q.set("latest", "1");
+      q.set("at", "latest");
+    } else {
+      q.set("at", atIso);
+    }
+    if (opts?.cloudOnly) q.set("cloudOnly", "1");
+    const res = await fetch(`/api/rivieracam/playback?${q.toString()}`, {
+      method: "GET",
+      credentials: "include",
+      signal: opts?.signal,
+    });
     const data = (await res.json()) as {
       ok?: boolean;
       playbackUrl?: string;
       status?: string;
       message?: string;
       error?: string;
+      source?: string;
+      cloudDate?: string;
+      cloudStartMin?: number;
       windowStartAt?: string;
       windowEndAt?: string;
       windowSec?: number;
@@ -343,6 +359,10 @@ export async function requestPlaybackAt(
         windowStartAt: data.windowStartAt || null,
         windowEndAt: data.windowEndAt || null,
         windowSec: data.windowSec,
+        source: data.source || null,
+        cloudDate: data.cloudDate || null,
+        cloudStartMin:
+          typeof data.cloudStartMin === "number" ? data.cloudStartMin : null,
       };
     }
     const st = String(data.status || data.error || "");
