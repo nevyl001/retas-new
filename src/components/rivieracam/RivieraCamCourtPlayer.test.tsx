@@ -213,7 +213,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     expect(screen.getByText("10s")).toBeInTheDocument();
 
-    // Exportar clip -> primero preparing, luego ready -> firma URL SOLO al pulsar "Listo, descargar"
+    // Exportar clip -> preparing, luego ready -> descarga automática al quedar listo
     mockCreatePlayerClip.mockResolvedValueOnce({
       status: "preparing",
       jobStatus: "queued",
@@ -234,6 +234,10 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       downloadUrl: "https://signed.example/clip.mp4?download=riviera-open_cancha-1_2026-12-03_0945-0945.mp4",
     });
 
+    const anchorClickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
     fireEvent.click(
       screen.getByRole("button", { name: /^Descargar MP4$/i })
     );
@@ -249,18 +253,6 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       );
     });
 
-    const readyBtn = await screen.findByRole("button", {
-      name: /^Descargar MP4$/i,
-    });
-    expect(screen.getByText(/Clips de esta sesión/i)).toBeInTheDocument();
-    expect(screen.getByText(/Listo en HD/i)).toBeInTheDocument();
-    expect(mockFetchClipDownloadUrl).not.toHaveBeenCalled();
-
-    const anchorClickSpy = jest
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => undefined);
-
-    fireEvent.click(readyBtn);
     await waitFor(() => {
       expect(mockFetchClipDownloadUrl).toHaveBeenCalledWith("job-abc");
     });
@@ -268,6 +260,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     await waitFor(() => {
       expect(screen.getByText(/Descargado/i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/Clips de esta sesión/i)).toBeInTheDocument();
 
     // Cambiar de fecha limpia las marcas y reinicia velocidad a 1x
     rerender(

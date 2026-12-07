@@ -16,6 +16,7 @@ import {
   MAX_CLIP_SEC,
   clampUiMaxClipSec,
   formatClipStageMessage,
+  nextClipPollIntervalMs,
   validateUiClipMarks,
   type HistoricalPlaybackRate,
 } from "../../lib/rivieracam/clipPolicy";
@@ -269,10 +270,15 @@ export function RivieraCamCourtPlayer({
   const executeShareForJobRef = useRef<
     ((jobId: string) => Promise<void>) | null
   >(null);
+  const downloadSignedClipJobRef = useRef<
+    ((jobId: string, fileName?: string | null) => Promise<void>) | null
+  >(null);
+  const sessionClipsRef = useRef<SessionClipEntry[]>([]);
   const [clipValidationMsg, setClipValidationMsg] = useState<string | null>(
     null
   );
   const [sessionClips, setSessionClips] = useState<SessionClipEntry[]>([]);
+  sessionClipsRef.current = sessionClips;
   /** Progreso 0–100 mientras el NVR corta el tramo (scrub). */
   const [prepProgress, setPrepProgress] = useState(0);
 
@@ -768,17 +774,55 @@ export function RivieraCamCourtPlayer({
 
   executeShareForJobRef.current = executeShareForJob;
 
-  // Clip job poll estable: no reiniciar por fileName/share callback (evita perder el ready).
+  // Clip job poll estable: un solo timer por sesión (job activo + otros preparing).
   useEffect(() => {
     if (!clipJobId || clipPhase !== "preparing") return;
     let cancelled = false;
     let timer: number | null = null;
     let transientErrors = 0;
     const startedAt = Date.now();
-    const jobId = clipJobId;
+    const primaryJobId = clipJobId;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      const elapsed = Date.now() - startedAt;
+      timer = window.setTimeout(
+        () => void poll(),
+        nextClipPollIntervalMs(elapsed)
+      );
+    };
+
+    const applyReady = (jobId: string, name: string | null | undefined) => {
+      setSessionClips((prev) =>
+        prev.map((c) =>
+          c.id === jobId
+            ? {
+                ...c,
+                status: c.status === "downloaded" ? "downloaded" : "ready",
+                fileName: name || c.fileName,
+              }
+            : c
+        )
+      );
+      if (jobId !== primaryJobId) return;
+      if (name) {
+        clipFileNameRef.current = name;
+        setClipFileName(name);
+      }
+      setClipPhase("ready");
+      setClipStageMsg("Listo");
+      if (pendingShareOnReadyRef.current) {
+        pendingShareOnReadyRef.current = false;
+        void executeShareForJobRef.current?.(jobId);
+      } else {
+        void downloadSignedClipJobRef.current?.(jobId, name || undefined);
+      }
+    };
 
     const poll = async () => {
       if (cancelled) return;
+      if (typeof document !== "undefined" && document.hidden) return;
       if (Date.now() - startedAt >= CLIP_POLL_TIMEOUT_MS) {
         pendingShareOnReadyRef.current = false;
         setClipPhase("error");
@@ -787,31 +831,35 @@ export function RivieraCamCourtPlayer({
         );
         return;
       }
-      const st = await fetchClipJob(jobId);
-      if (cancelled) return;
-      if (st.status === "ready") {
-        const name = st.fileName || clipFileNameRef.current;
-        if (name) {
-          clipFileNameRef.current = name;
-          setClipFileName(name);
+
+      const extraIds = sessionClipsRef.current
+        .filter((c) => c.status === "preparing" && c.id !== primaryJobId)
+        .map((c) => c.id);
+      const ids = [primaryJobId, ...extraIds];
+
+      let primarySt: Awaited<ReturnType<typeof fetchClipJob>> | null = null;
+      for (const id of ids) {
+        const st = await fetchClipJob(id);
+        if (cancelled) return;
+        if (id === primaryJobId) primarySt = st;
+        if (st.status === "ready") {
+          applyReady(id, st.fileName);
+          if (id === primaryJobId) return;
+          continue;
         }
-        setClipPhase("ready");
-        setClipStageMsg("Listo para descargar");
-        setSessionClips((prev) =>
-          prev.map((c) =>
-            c.id === jobId
-              ? {
-                  ...c,
-                  status: c.status === "downloaded" ? "downloaded" : "ready",
-                  fileName: name || c.fileName,
-                }
-              : c
-          )
-        );
-        if (pendingShareOnReadyRef.current) {
-          pendingShareOnReadyRef.current = false;
-          void executeShareForJobRef.current?.(jobId);
+        if (
+          (st.status === "failed" || st.status === "expired") &&
+          id !== primaryJobId
+        ) {
+          setSessionClips((prev) =>
+            prev.map((c) => (c.id === id ? { ...c, status: "error" } : c))
+          );
         }
+      }
+
+      const st = primarySt;
+      if (!st) {
+        scheduleNext();
         return;
       }
       if (st.status === "failed" || st.status === "expired") {
@@ -819,7 +867,9 @@ export function RivieraCamCourtPlayer({
         setClipPhase("error");
         setClipStageMsg(st.message || "No se pudo exportar la jugada");
         setSessionClips((prev) =>
-          prev.map((c) => (c.id === jobId ? { ...c, status: "error" } : c))
+          prev.map((c) =>
+            c.id === primaryJobId ? { ...c, status: "error" } : c
+          )
         );
         return;
       }
@@ -834,17 +884,25 @@ export function RivieraCamCourtPlayer({
           );
           return;
         }
-        setClipStageMsg("Preparando clip… (reintentando contacto)");
-        timer = window.setTimeout(() => void poll(), CLIP_POLL_INTERVAL_MS);
+        setClipStageMsg("Reintentando contacto…");
+        scheduleNext();
         return;
       }
       transientErrors = 0;
       setClipStageMsg(formatClipStageMessage(st.jobStatus));
-      timer = window.setTimeout(() => void poll(), CLIP_POLL_INTERVAL_MS);
+      scheduleNext();
     };
+
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden && !cancelled) {
+        void poll();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     void poll();
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
       if (timer != null) window.clearTimeout(timer);
     };
   }, [clipJobId, clipPhase]);
@@ -2099,6 +2157,7 @@ export function RivieraCamCourtPlayer({
       setClipDownloading(false);
     }
   };
+  downloadSignedClipJobRef.current = downloadSignedClipJob;
 
   const handleSaveSignedClip = async () => {
     if (!clipJobId) return;
@@ -3275,7 +3334,7 @@ export function RivieraCamCourtPlayer({
                 >
                   <TablerIcon name="download" size={16} />
                   {clipPhase === "preparing"
-                    ? "Preparando…"
+                    ? clipStageMsg || "En cola"
                     : "Descargar MP4"}
                 </button>
               )}

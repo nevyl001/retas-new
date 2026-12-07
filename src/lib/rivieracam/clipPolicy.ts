@@ -13,11 +13,33 @@ export const CLIP_RETENTION_DAYS = 2;
 export const HISTORICAL_PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 export type HistoricalPlaybackRate = (typeof HISTORICAL_PLAYBACK_RATES)[number];
 
+/** Legacy fixed interval; prefer nextClipPollIntervalMs. */
 export const CLIP_POLL_INTERVAL_MS = 2500;
 /** Timeout terminal del poll de exportación (10 minutos). */
 export const CLIP_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 /** Fallos de red consecutivos antes de salir de «Preparando». */
 export const CLIP_POLL_MAX_TRANSIENT_ERRORS = 4;
+
+/**
+ * REACT_APP_RIVIERACAM_CLIP_FAST_POLL (default on).
+ * "false"/"0" → intervalo fijo CLIP_POLL_INTERVAL_MS.
+ */
+export function isClipClientFastPollEnabled(): boolean {
+  const raw = String(
+    process.env.REACT_APP_RIVIERACAM_CLIP_FAST_POLL ?? "true"
+  )
+    .trim()
+    .toLowerCase();
+  return raw !== "false" && raw !== "0";
+}
+
+/** 1.5 s los primeros 20 s, luego 3 s, luego 5 s. */
+export function nextClipPollIntervalMs(elapsedMs: number): number {
+  if (!isClipClientFastPollEnabled()) return CLIP_POLL_INTERVAL_MS;
+  if (elapsedMs < 20_000) return 1_500;
+  if (elapsedMs < 60_000) return 3_000;
+  return 5_000;
+}
 
 export function clampUiMaxClipSec(rawMax?: number | null): number {
   const n = Number(rawMax);
@@ -59,12 +81,14 @@ export function validateUiClipMarks(
 export function formatClipStageMessage(jobStatus?: string | null): string {
   switch (String(jobStatus || "").trim()) {
     case "queued":
-      return "Preparando clip… (en cola)";
+      return "En cola";
     case "claimed":
-      return "Preparando clip… (procesando video)";
+      return "Cortando";
     case "uploading":
-      return "Preparando clip… (subiendo MP4)";
+      return "Subiendo";
+    case "ready":
+      return "Listo";
     default:
-      return "Preparando clip…";
+      return "En cola";
   }
 }
