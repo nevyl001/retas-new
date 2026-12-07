@@ -1,12 +1,15 @@
 import fs from "fs";
+import path from "path";
 import {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   DeleteObjectCommand,
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
+import type { Readable } from "stream";
 
 export type R2Config = {
   endpoint: string;
@@ -150,6 +153,51 @@ export async function deleteR2Object(
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function streamToFile(body: Readable, filePath: string): Promise<number> {
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.part`;
+  await new Promise<void>((resolve, reject) => {
+    const out = fs.createWriteStream(tmp);
+    body.on("error", reject);
+    out.on("error", reject);
+    out.on("finish", () => resolve());
+    body.pipe(out);
+  });
+  const st = await fs.promises.stat(tmp);
+  if (st.size < 1000) {
+    try {
+      await fs.promises.rm(tmp, { force: true });
+    } catch {
+      /* ignore */
+    }
+    throw new Error("r2_download_too_small");
+  }
+  await fs.promises.rename(tmp, filePath);
+  return st.size;
+}
+
+/** Descarga un objeto R2 a disco (reusa el cliente S3 en proceso). */
+export async function downloadFileFromR2(
+  objectKey: string,
+  filePath: string
+): Promise<{ ok: true; byteSize: number } | { ok: false; error: string }> {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, error: "r2_not_configured" };
+  try {
+    const res = await ctx.client.send(
+      new GetObjectCommand({ Bucket: ctx.cfg.bucket, Key: objectKey })
+    );
+    if (!res.Body) return { ok: false, error: "r2_empty_body" };
+    const byteSize = await streamToFile(res.Body as Readable, filePath);
+    return { ok: true, byteSize };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
   }
 }
 

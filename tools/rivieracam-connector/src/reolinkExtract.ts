@@ -36,6 +36,12 @@ export type ExtractTimings = {
   blocksDownloaded: number;
   blocksUsed: number;
   realFps?: number;
+  /** Segmentos/bloques pedidos (NVR o warm). */
+  slotsRequested?: number;
+  bytesDownloaded?: number;
+  concurrency?: number;
+  effectiveMBps?: number;
+  downloadSource?: string;
 };
 
 export type ExtractResult = {
@@ -555,12 +561,17 @@ async function extractClipWithStream(input: {
     };
   }
 
-  // Ventana + 1 bloque de margen a cada lado (si existe).
+  // Margen 1 solo si los bloques son cortos; en NVR horario (+1) baja 2–3 h enteras.
+  const strictRange = String(process.env.RIVIERACAM_CLIP_STRICT_RANGE ?? "true")
+    .trim()
+    .toLowerCase();
+  const useMargin =
+    strictRange === "false" || strictRange === "0" ? 1 : 0;
   const overlapping = pickOverlappingFiles(
     search.files,
     input.fromLocal,
     input.toLocal,
-    1
+    useMargin
   );
   if (!overlapping.length) {
     return {
@@ -610,16 +621,28 @@ async function extractClipWithStream(input: {
     error?: string;
     cacheHit?: boolean;
     downloaded?: boolean;
+    bytes?: number;
   };
+
+  const concurrency = segmentDownloadConcurrency();
+  timings.concurrency = concurrency;
+  timings.slotsRequested = planned.length;
+  timings.downloadSource = `nvr_${input.stream}`;
 
   const tDlAll = Date.now();
   const prepared = await mapPool(
     planned,
-    segmentDownloadConcurrency(),
+    concurrency,
     async ({ file, cachePath }): Promise<BlockReady> => {
       if (isValidCachedBlock(cachePath, file.size)) {
         touchCachedBlock(cachePath);
-        return { file, cachePath, ok: true, cacheHit: true };
+        return {
+          file,
+          cachePath,
+          ok: true,
+          cacheHit: true,
+          bytes: fs.existsSync(cachePath) ? fs.statSync(cachePath).size : 0,
+        };
       }
       const dl = await downloadByNameAtomic({
         reolinkCli: input.reolinkCli,
@@ -639,7 +662,8 @@ async function extractClipWithStream(input: {
           error: dl.error || "block_download_failed",
         };
       }
-      return { file, cachePath, ok: true, downloaded: true };
+      const bytes = fs.existsSync(cachePath) ? fs.statSync(cachePath).size : 0;
+      return { file, cachePath, ok: true, downloaded: true, bytes };
     }
   );
   timings.downloadMs += Date.now() - tDlAll;
@@ -659,9 +683,19 @@ async function extractClipWithStream(input: {
     };
   }
 
+  let bytesDownloaded = 0;
   for (const p of prepared) {
     if (p.cacheHit) timings.cacheHits += 1;
-    if (p.downloaded) timings.blocksDownloaded += 1;
+    if (p.downloaded) {
+      timings.blocksDownloaded += 1;
+      bytesDownloaded += p.bytes || 0;
+    }
+  }
+  timings.bytesDownloaded = bytesDownloaded;
+  if (timings.downloadMs > 0 && bytesDownloaded > 0) {
+    timings.effectiveMBps = Number(
+      ((bytesDownloaded / 1e6) / (timings.downloadMs / 1000)).toFixed(3)
+    );
   }
   pruneBlockCache(blocksCacheDir(), { protectPaths: protectedCachePaths });
 

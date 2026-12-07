@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import type { ConnectorConfig } from "./config";
 import { extractClip } from "./reolinkExtract";
+import { persistWarmSlotLocally } from "./clipFromWarmSlots";
 import { tempDir, ensureDirs, connectorHome } from "./paths";
 import {
   buildWarmObjectKey,
@@ -472,6 +473,8 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
     }
 
     markUploaded(slot.date, slot.startMin);
+    // Conservar MP4 local para clips del jugador (evita re-bajar del NVR/R2).
+    persistWarmSlotLocally(slot.channel, slot.date, slot.startMin, uploadPath);
     log({ status: "uploaded", byteSize: up.byteSize });
   } catch (e) {
     slot.attempts += 1;

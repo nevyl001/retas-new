@@ -20,12 +20,23 @@ export function blocksCacheDir(): string {
   return path.join(cacheDir(), "blocks");
 }
 
+/** Caché local de slots warm de 15 min (reuso para clips sin re-bajar del NVR). */
+export function warmSlotsCacheDir(): string {
+  return path.join(cacheDir(), "warm-slots");
+}
+
 export function tempDir(): string {
   return path.join(cacheDir(), "tmp");
 }
 
 export function ensureDirs(): void {
-  for (const d of [connectorHome(), cacheDir(), blocksCacheDir(), tempDir()]) {
+  for (const d of [
+    connectorHome(),
+    cacheDir(),
+    blocksCacheDir(),
+    warmSlotsCacheDir(),
+    tempDir(),
+  ]) {
     fs.mkdirSync(d, { recursive: true });
   }
 }

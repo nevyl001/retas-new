@@ -41,6 +41,8 @@ import {
   processR2WarmupCycle,
 } from "./r2Warmup";
 import { isR2Configured } from "./r2Client";
+import { extractClipFromWarmSlots } from "./clipFromWarmSlots";
+import { resolveClipQuality } from "./ffmpeg";
 
 /** Fechas pedidas por la API en el heartbeat anterior (on-demand). */
 let pendingCoverageDates: string[] = [];
@@ -180,12 +182,24 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
 let lastStaleSweepMs = 0;
 
 function clipStreamChoice(opts?: { preferHd?: boolean }): VodStream {
-  // Descargas HD del jugador: main (recortado a ~720p) con audio del NVR.
-  // Scrub/replay interno sigue en sub salvo override explícito.
+  // Override explícito gana.
   const env = String(process.env.RIVIERACAM_CLIP_STREAM || "")
     .trim()
     .toLowerCase();
   if (env === "main" || env === "sub") return env;
+  // CLIP_QUALITY=fast: sub por defecto (bloque NVR main ~100–200 MB / 1–5 min).
+  // "false" vía RIVIERACAM_CLIP_FAST_USE_SUB=false restaura main cuando preferHd.
+  const fastSub = String(process.env.RIVIERACAM_CLIP_FAST_USE_SUB ?? "true")
+    .trim()
+    .toLowerCase();
+  if (
+    resolveClipQuality() === "fast" &&
+    fastSub !== "false" &&
+    fastSub !== "0"
+  ) {
+    return "sub";
+  }
+  // Descargas HD del jugador (balanced): main recortado a ~720p.
   return opts?.preferHd ? "main" : "sub";
 }
 
@@ -255,6 +269,10 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
     const listed = await listJobs(cfg);
     jobs = listed.jobs;
     noteFastPollUntil(listed.fastPollUntil);
+    // Si hay cola, forzar ventana fast aunque la API no mande ISO.
+    if (listed.hasPendingJobs || jobs.length > 0) {
+      noteFastPollUntil(new Date(Date.now() + 120_000).toISOString());
+    }
     lastHadDemandJobs = jobs.some((j) =>
       isDemandJobOrigin(String(j.origin || "dvr"))
     );
@@ -491,7 +509,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           } | null | undefined;
 
           // HLS local es 360p sin audio (-an). No usarlo para descargas del jugador
-          // (requieren AAC audible + ~720p). Sí sirve para scrub interno reciente.
+          // (requieren AAC audible). Sí sirve para scrub interno reciente.
           const preferHdExport = requiresWatermark;
           if (!preferHdExport && archiveCoversRange(startMs, endMs)) {
             pinArchiveRange(job.id, startMs, endMs);
@@ -515,6 +533,43 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
                 errorCode: hls.error,
                 errorMessage: hls.detail,
               };
+            }
+          }
+
+          // Preferir slots warm 15 min (disco/R2) frente al bloque horario NVR.
+          if (!basePath && preferHdExport) {
+            const warm = await extractClipFromWarmSlots({
+              ffmpegPath: cfg.ffmpegPath,
+              ffprobePath: cfg.ffprobePath,
+              channel: job.channel,
+              startUtcMs: startMs,
+              endUtcMs: endMs,
+              outPath: baseTarget,
+            });
+            if (warm.ok && warm.clipPath) {
+              basePath = warm.clipPath;
+              probe = warm.probe;
+              modeUsed = "warm_slot_trim";
+              streamUsed = warm.timings?.source || "warm";
+              timings = {
+                searchMs: 0,
+                downloadMs: warm.timings?.downloadMs || 0,
+                demuxMs: 0,
+                encodeMs: warm.timings?.encodeMs || 0,
+                cacheHits: warm.timings?.slotsFromCache || 0,
+                blocksDownloaded: warm.timings?.slotsDownloaded || 0,
+                blocksUsed: warm.timings?.slotsRequested || 0,
+              };
+              (timings as ExtractTimings & Record<string, unknown>).slotsRequested =
+                warm.timings?.slotsRequested;
+              (timings as ExtractTimings & Record<string, unknown>).bytesDownloaded =
+                warm.timings?.bytesDownloaded;
+              (timings as ExtractTimings & Record<string, unknown>).concurrency =
+                warm.timings?.concurrency;
+              (timings as ExtractTimings & Record<string, unknown>).effectiveMBps =
+                warm.timings?.effectiveMBps;
+              (timings as ExtractTimings & Record<string, unknown>).downloadSource =
+                warm.timings?.source;
             }
           }
 
