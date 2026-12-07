@@ -18,10 +18,9 @@ const {
 } = require("./_lib/civilDate");
 const { safeLogError } = require("./_lib/safeLog");
 const {
-  cloudSlotsFromMeta,
   cloudSegmentsFromSlots,
   isR2Configured,
-  listCloudSlotsFromR2,
+  listCloudBlocksFromR2,
   resolveClubSlug,
 } = require("./_lib/r2");
 
@@ -117,32 +116,47 @@ function mergeCloudIntoSegments(baseSegments, cloudSegs) {
   return out;
 }
 
-async function resolveCloudSegments(cons, date, channel, clubId) {
-  const metaSlots = [];
+/**
+ * Fuente de verdad nube = ListObjectsV2 únicamente.
+ * Nunca marcar cloud desde meta/Supabase si el objeto no está en R2.
+ * date/HH-MM de la clave son literales locales (sin Date/UTC).
+ */
+async function resolveCloudFromR2(cons, date, channel, clubId) {
+  if (!isR2Configured()) {
+    return { cloudSlots: [], cloudSegs: [] };
+  }
+  let slug = resolveClubSlug(clubId, null);
   for (const c of cons || []) {
-    for (const slot of cloudSlotsFromMeta(c.meta, date, channel)) {
-      metaSlots.push(slot);
+    if (c.meta?.clubSlug || c.meta?.club_slug) {
+      slug = resolveClubSlug(clubId, c.meta);
+      break;
     }
   }
-  let r2Slots = [];
-  if (isR2Configured()) {
-    let slug = resolveClubSlug(clubId, null);
-    for (const c of cons || []) {
-      if (c.meta?.clubSlug || c.meta?.club_slug) {
-        slug = resolveClubSlug(clubId, c.meta);
-        break;
-      }
-    }
-    try {
-      r2Slots = await listCloudSlotsFromR2(slug, channel, date);
-    } catch {
-      r2Slots = [];
-    }
+  let blocks = [];
+  try {
+    blocks = await listCloudBlocksFromR2(slug, channel, date);
+  } catch {
+    blocks = [];
   }
-  const slots = Array.from(new Set([...metaSlots, ...r2Slots])).sort(
-    (a, b) => a - b
-  );
-  return cloudSegmentsFromSlots(slots);
+  const cloudSlots = blocks.map((b) => ({
+    startMin: b.startMin,
+    endMin: b.startMin + 15,
+    label: b.label,
+    r2Key: b.r2Key,
+    size: b.size,
+    kind: "cloud",
+  }));
+  // Segmentos compactos para timeline (sin inventar slots).
+  const cloudSegs = cloudSegmentsFromSlots(blocks.map((b) => b.startMin));
+  // Propagar r2Key al segmento cuando es un único bloque de 15 min.
+  const keyedSegs = cloudSegs.map((seg) => {
+    if (seg.endMin - seg.startMin === 15) {
+      const hit = cloudSlots.find((s) => s.startMin === seg.startMin);
+      if (hit) return { ...seg, r2Key: hit.r2Key };
+    }
+    return seg;
+  });
+  return { cloudSlots, cloudSegs: keyedSegs };
 }
 
 function coverageFreshMs(date, today) {
@@ -360,9 +374,9 @@ module.exports = async function handler(req, res) {
     );
     const connectorOnline = onlineCons.length > 0;
 
-    // Meta / ListObjectsV2 para R2 warm (fuente de verdad en nube).
+    // ListObjectsV2: única fuente de verdad para kind=cloud (+ r2Key).
     const allCons = cons || [];
-    const cloudSegs = await resolveCloudSegments(
+    const { cloudSlots, cloudSegs } = await resolveCloudFromR2(
       onlineCons.length ? onlineCons : allCons,
       date,
       parsed.channel,
@@ -378,6 +392,7 @@ module.exports = async function handler(req, res) {
           connectorOnline: false,
           recordedDates: null,
           segments: cloudSegs,
+          cloudSlots,
           source: "r2",
         });
         return;
@@ -414,6 +429,7 @@ module.exports = async function handler(req, res) {
           connectorOnline: true,
           recordedDates,
           segments: cloudSegs,
+          cloudSlots,
           source: "r2",
         });
         return;
@@ -424,6 +440,7 @@ module.exports = async function handler(req, res) {
         connectorOnline: true,
         recordedDates,
         segments: gapDaySegments(),
+        cloudSlots: [],
         message: "Sin grabación en horario de cancha",
       });
       return;
@@ -462,6 +479,7 @@ module.exports = async function handler(req, res) {
           connectorOnline: true,
           recordedDates,
           segments: cloudSegs.length ? cloudSegs : pendingDaySegments(),
+          cloudSlots,
           coverageFetchedAt: coverageHit.vc.fetchedAt || null,
           hint: "Buscando grabaciones…",
         });
@@ -473,6 +491,7 @@ module.exports = async function handler(req, res) {
         connectorOnline: true,
         recordedDates,
         segments: segments.length ? segments : gapDaySegments(),
+        cloudSlots,
         coverageFetchedAt: coverageHit.vc.fetchedAt || null,
         message: hasPlayable
           ? undefined
@@ -489,6 +508,7 @@ module.exports = async function handler(req, res) {
         connectorOnline: true,
         recordedDates,
         segments: cloudSegs,
+        cloudSlots,
         source: "r2",
       });
       return;
@@ -505,6 +525,7 @@ module.exports = async function handler(req, res) {
       connectorOnline: true,
       recordedDates,
       segments: pendingDaySegments(),
+      cloudSlots: [],
       hint: "Buscando grabaciones…",
     });
   } catch (err) {

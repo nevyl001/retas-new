@@ -54,6 +54,18 @@ export type CoverageSegment = {
   videoUrl?: string | null;
   assignmentId?: string | null;
   jobId?: string | null;
+  /** Clave R2 literal (solo kind=cloud), p. ej. padelito/ch0/2026-12-06/21-00.mp4 */
+  r2Key?: string | null;
+};
+
+/** Bloque de 15 min confirmado en R2 (ListObjectsV2). */
+export type CloudSlot = {
+  startMin: number;
+  endMin: number;
+  label: string;
+  r2Key: string;
+  size?: number;
+  kind: "cloud";
 };
 
 /** Estado de preparación del clip (conector). */

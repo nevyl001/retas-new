@@ -24,7 +24,10 @@ const {
   snapStartMin,
   getR2SignedGetUrl,
   headR2Object,
-  listCloudSlotsFromR2,
+  listCloudBlocksFromR2,
+  isCanonicalR2Key,
+  civilLocalToUtcMs,
+  parseSlotKey,
   resolveClubSlug,
   findLatestR2Block,
   SIGNED_GET_TTL_SEC,
@@ -245,12 +248,37 @@ module.exports = async function handler(req, res) {
     const wantLatest =
       String(req.query?.latest || "").trim() === "1" ||
       String(req.query?.at || "").trim().toLowerCase() === "latest";
+    const r2KeyParam = String(req.query?.r2Key || req.query?.key || "").trim();
     const atRaw = String(req.query?.at || "").trim();
-    let atMs = wantLatest ? Date.now() : atRaw && atRaw !== "latest" ? Date.parse(atRaw) : Date.now();
+    // Si viene r2Key, el reloj del bloque sale de la clave literal (no de Date.now).
+    let atMs = NaN;
+    if (r2KeyParam) {
+      const m =
+        /^[^/]+\/ch\d+\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})\.mp4$/i.exec(
+          r2KeyParam
+        );
+      if (m) {
+        const startMin = Number(m[2]) * 60 + Number(m[3]);
+        const ms = civilLocalToUtcMs(
+          m[1],
+          startMin,
+          "America/Mexico_City"
+        );
+        if (Number.isFinite(ms)) atMs = ms;
+      }
+    }
     if (!Number.isFinite(atMs)) {
+      atMs = wantLatest
+        ? Date.now()
+        : atRaw && atRaw !== "latest"
+          ? Date.parse(atRaw)
+          : Date.now();
+    }
+    if (!Number.isFinite(atMs) && !r2KeyParam) {
       json(res, 400, { ok: false, error: "invalid_timestamp" });
       return;
     }
+    if (!Number.isFinite(atMs)) atMs = Date.now();
     let atIso = new Date(atMs).toISOString();
 
     const { data, error } = await admin.rpc("rivieracam_player_playback", {
@@ -375,7 +403,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Prefijo R2: URL firmada 15 min (List/Head; no depende solo del meta).
+    // Prefijo R2: firmar clave literal (r2Key) o slot local sin reescribir por UTC.
     if (isR2Configured() && meta.sourceKind === "club_connector") {
       try {
         const parsed = parseSourceRef(meta.sourceRef);
@@ -398,77 +426,78 @@ module.exports = async function handler(req, res) {
         let startMin = null;
         let civil = null;
 
-        // Solo `latest=1` pide el último bloque global. `cloudOnly` debe
-        // resolver el slot exacto pedido (inicio del bloque HH:MM).
-        if (wantLatest) {
+        // Camino preferido: r2Key exacto del coverage (cero conversión Date→clave).
+        if (r2KeyParam && isCanonicalR2Key(r2KeyParam, clubSlug, parsed.channel)) {
+          const keyInfo = parseSlotKey(r2KeyParam, clubSlug, parsed.channel);
+          if (keyInfo && (await headR2Object(r2KeyParam))) {
+            objectKey = r2KeyParam;
+            startMin = keyInfo.startMin;
+            civil = keyInfo.date;
+          }
+        }
+
+        // Solo `latest=1` pide el último bloque global.
+        if (!objectKey && wantLatest) {
           const latest = await findLatestR2Block(clubSlug, parsed.channel);
           if (latest) {
             objectKey = latest.objectKey;
             startMin = latest.startMin;
             civil = latest.date;
-            atIso = new Date(
-              Date.parse(atIso) -
-                (snapStartMin(
-                  (() => {
-                    const fmt = new Intl.DateTimeFormat("en-GB", {
-                      timeZone: meta.timeZone || "America/Mexico_City",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    });
-                    const parts = Object.fromEntries(
-                      fmt
-                        .formatToParts(new Date(atIso))
-                        .map((p) => [p.type, p.value])
-                    );
-                    return Number(parts.hour) * 60 + Number(parts.minute);
-                  })()
-                ) -
-                  startMin) *
-                  60 *
-                  1000
-            ).toISOString();
           }
         }
 
+        // Fallback: date + startMin literales (civilDate/HH-MM), nunca toISOString→key.
         if (!objectKey) {
-          civil = civilDateInTimeZone(meta.timeZone, new Date(atIso));
-          const localParts = (() => {
+          // Prefer query literales si vienen del cliente.
+          const dateLit = String(req.query?.date || "").trim();
+          const startMinLit = Number(req.query?.startMin);
+          if (
+            /^\d{4}-\d{2}-\d{2}$/.test(dateLit) &&
+            Number.isFinite(startMinLit)
+          ) {
+            civil = dateLit;
+            startMin = snapStartMin(startMinLit);
+          } else {
+            // Derivar literales locales desde atIso solo como último recurso.
+            civil = civilDateInTimeZone(
+              meta.timeZone || "America/Mexico_City",
+              new Date(atIso)
+            );
             const fmt = new Intl.DateTimeFormat("en-GB", {
               timeZone: meta.timeZone || "America/Mexico_City",
               hour: "2-digit",
               minute: "2-digit",
               hour12: false,
+              hourCycle: "h23",
             });
             const parts = Object.fromEntries(
               fmt.formatToParts(new Date(atIso)).map((p) => [p.type, p.value])
             );
-            return Number(parts.hour) * 60 + Number(parts.minute);
-          })();
-          startMin = snapStartMin(localParts);
+            startMin = snapStartMin(
+              Number(parts.hour) * 60 + Number(parts.minute)
+            );
+          }
           objectKey = buildR2ObjectKey({
             clubSlug,
             channel: parsed.channel,
             date: civil,
             startMin,
           });
-          // Fuente de verdad: HeadObject (y List del día si hace falta).
-          let exists = await headR2Object(objectKey);
+          const exists = await headR2Object(objectKey);
           if (!exists) {
-            const daySlots = await listCloudSlotsFromR2(
-              clubSlug,
-              parsed.channel,
-              civil
-            );
-            if (daySlots.includes(startMin)) {
-              exists = true;
-            } else if (cloudOnly && daySlots.length) {
-              // Slot pedido vacío: no inventar otro horario en cloudOnly.
+            if (cloudOnly) {
+              // Confirmar con list del día (misma fecha literal).
+              const dayBlocks = await listCloudBlocksFromR2(
+                clubSlug,
+                parsed.channel,
+                civil
+              );
+              const hit = dayBlocks.find((b) => b.startMin === startMin);
+              objectKey = hit ? hit.r2Key : null;
+            } else {
               objectKey = null;
-              exists = false;
             }
           }
-          if (!exists) objectKey = null;
         }
 
         if (objectKey) {
@@ -477,30 +506,17 @@ module.exports = async function handler(req, res) {
             SIGNED_GET_TTL_SEC
           );
           if (signedUrl) {
-            const localParts = startMin;
-            const slotStartAt = new Date(
-              Date.parse(atIso) -
-                ((() => {
-                  const fmt = new Intl.DateTimeFormat("en-GB", {
-                    timeZone: meta.timeZone || "America/Mexico_City",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  });
-                  const parts = Object.fromEntries(
-                    fmt
-                      .formatToParts(new Date(atIso))
-                      .map((p) => [p.type, p.value])
-                  );
-                  return Number(parts.hour) * 60 + Number(parts.minute);
-                })() -
-                  startMin) *
-                  60 *
-                  1000
-            ).toISOString();
-            const slotEndAt = new Date(
-              Date.parse(slotStartAt) + SLOT_MS
-            ).toISOString();
+            const winStartMs = civilLocalToUtcMs(
+              civil,
+              startMin,
+              meta.timeZone || "America/Mexico_City"
+            );
+            const slotStartAt = Number.isFinite(winStartMs)
+              ? new Date(winStartMs).toISOString()
+              : atIso;
+            const slotEndAt = Number.isFinite(winStartMs)
+              ? new Date(winStartMs + SLOT_MS).toISOString()
+              : new Date(Date.parse(atIso) + SLOT_MS).toISOString();
             json(res, 200, {
               ok: true,
               playbackUrl: signedUrl,
@@ -515,6 +531,7 @@ module.exports = async function handler(req, res) {
               sourceKind: meta.sourceKind,
               status: "ready",
               source: "r2",
+              r2Key: objectKey,
               cloudDate: civil,
               cloudStartMin: startMin,
               windowStartAt: slotStartAt,
@@ -525,7 +542,7 @@ module.exports = async function handler(req, res) {
           }
         }
 
-        if (cloudOnly || wantLatest) {
+        if (cloudOnly || wantLatest || r2KeyParam) {
           json(res, 404, {
             ok: false,
             error: "cloud_not_ready",
@@ -536,12 +553,12 @@ module.exports = async function handler(req, res) {
         }
       } catch (r2err) {
         safeLogError("playback_r2", r2err);
-        if (cloudOnly) {
+        if (cloudOnly || r2KeyParam) {
           json(res, 503, { ok: false, error: "r2_unavailable", status: "error" });
           return;
         }
       }
-    } else if (cloudOnly) {
+    } else if (cloudOnly || r2KeyParam) {
       json(res, 404, {
         ok: false,
         error: "r2_not_configured",

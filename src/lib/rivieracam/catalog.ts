@@ -131,6 +131,8 @@ export async function loadRivieraCamCatalog(): Promise<RivieraCamCatalogResult> 
 
 export type CoverageLoadResult = {
   segments: CoverageSegment[];
+  /** Bloques R2 literales (newest-first) con r2Key — fuente de verdad nube. */
+  cloudSlots?: import("./types").CloudSlot[];
   status:
     | "ready"
     | "searching"
@@ -184,6 +186,7 @@ export async function loadCoverageDetail(
         status?: CoverageLoadResult["status"];
         connectorOnline?: boolean;
         segments?: CoverageSegment[];
+        cloudSlots?: import("./types").CloudSlot[];
         recordedDates?: string[] | null;
         message?: string;
         error?: string;
@@ -197,6 +200,7 @@ export async function loadCoverageDetail(
               kind: "gap",
             },
           ],
+          cloudSlots: [],
           status: "gap",
           message: data.message || "Fecha no disponible",
         };
@@ -207,6 +211,7 @@ export async function loadCoverageDetail(
             ...s,
             assignmentId: cameraAssignmentId,
           })),
+          cloudSlots: Array.isArray(data.cloudSlots) ? data.cloudSlots : [],
           status: data.status || "pending",
           connectorOnline: data.connectorOnline,
           recordedDates: Array.isArray(data.recordedDates)
@@ -322,6 +327,12 @@ export async function requestPlaybackAt(
     cloudOnly?: boolean;
     /** Último bloque confirmado en R2. */
     latest?: boolean;
+    /** Clave R2 literal del coverage — evita cualquier conversión TZ. */
+    r2Key?: string | null;
+    /** Fecha civil YYYY-MM-DD del bloque (literal). */
+    date?: string | null;
+    /** Minuto local de inicio del bloque (literal). */
+    startMin?: number | null;
   }
 ): Promise<PlaybackRequestResult> {
   try {
@@ -334,6 +345,14 @@ export async function requestPlaybackAt(
       q.set("at", atIso);
     }
     if (opts?.cloudOnly) q.set("cloudOnly", "1");
+    if (opts?.r2Key) q.set("r2Key", opts.r2Key);
+    if (opts?.date) q.set("date", opts.date);
+    if (
+      typeof opts?.startMin === "number" &&
+      Number.isFinite(opts.startMin)
+    ) {
+      q.set("startMin", String(Math.floor(opts.startMin)));
+    }
     const res = await fetch(`/api/rivieracam/playback?${q.toString()}`, {
       method: "GET",
       credentials: "include",
@@ -346,6 +365,7 @@ export async function requestPlaybackAt(
       message?: string;
       error?: string;
       source?: string;
+      r2Key?: string;
       cloudDate?: string;
       cloudStartMin?: number;
       windowStartAt?: string;

@@ -111,7 +111,28 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     mockLoadCoverageDetail.mockResolvedValue({
       status: "ready",
-      segments: [{ startMin: 7 * 60, endMin: 23 * 60, kind: "recorded" }],
+      segments: [
+        {
+          startMin: 7 * 60,
+          endMin: 23 * 60,
+          kind: "recorded",
+        },
+        {
+          startMin: 9 * 60 + 45,
+          endMin: 10 * 60,
+          kind: "cloud",
+          r2Key: "padelito/ch0/2026-12-03/09-45.mp4",
+        },
+      ],
+      cloudSlots: [
+        {
+          startMin: 9 * 60 + 45,
+          endMin: 10 * 60,
+          label: "09:45",
+          r2Key: "padelito/ch0/2026-12-03/09-45.mp4",
+          kind: "cloud",
+        },
+      ],
       recordedDates: ["2026-12-03", "2026-12-04"],
     });
     mockRequestPlaybackAt.mockResolvedValue({

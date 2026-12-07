@@ -13,6 +13,8 @@ const {
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 const SIGNED_GET_TTL_SEC = 15 * 60;
+/** Ignorar stubs/parciales: un bloque warm real suele superar ~100 KB. */
+const MIN_CLOUD_OBJECT_BYTES = 100_000;
 
 let cachedClient = null;
 let cachedKey = "";
@@ -178,22 +180,96 @@ async function listR2Objects(prefix, maxKeys = 100) {
   }
 }
 
-/** Slots cloud de un día vía ListObjectsV2 (fuente de verdad). */
-async function listCloudSlotsFromR2(clubSlug, channel, date) {
+/**
+ * Bloques cloud de un día vía ListObjectsV2.
+ * date/HH-MM en la clave son literales America/Mexico_City — sin Date/UTC.
+ * Orden: más reciente → más antiguo.
+ */
+async function listCloudBlocksFromR2(clubSlug, channel, date) {
   const slug =
     String(clubSlug || "club")
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "club";
-  const prefix = `${slug}/ch${Number(channel) || 0}/${date}/`;
-  const objs = await listR2Objects(prefix, 200);
-  const slots = [];
+  const day = String(date || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const prefix = `${slug}/ch${Number(channel) || 0}/${day}/`;
+  const objs = await listR2Objects(prefix, 500);
+  const blocks = [];
   for (const o of objs) {
+    if ((o.size || 0) < MIN_CLOUD_OBJECT_BYTES) continue;
     const parsed = parseSlotKey(o.key, slug, channel);
-    if (parsed && parsed.date === date) slots.push(parsed.startMin);
+    if (!parsed || parsed.date !== day) continue;
+    blocks.push({
+      date: parsed.date,
+      startMin: parsed.startMin,
+      label: slotLabelFromStartMin(parsed.startMin).replace("-", ":"),
+      r2Key: parsed.objectKey,
+      size: o.size || 0,
+    });
   }
-  return Array.from(new Set(slots)).sort((a, b) => a - b);
+  blocks.sort((a, b) => b.startMin - a.startMin);
+  return blocks;
+}
+
+/** Slots cloud de un día vía ListObjectsV2 (fuente de verdad). */
+async function listCloudSlotsFromR2(clubSlug, channel, date) {
+  const blocks = await listCloudBlocksFromR2(clubSlug, channel, date);
+  return blocks.map((b) => b.startMin).sort((a, b) => a - b);
+}
+
+/** Valida que r2Key pertenece al club/canal y tiene forma canónica. */
+function isCanonicalR2Key(r2Key, clubSlug, channel) {
+  const parsed = parseSlotKey(
+    String(r2Key || "").trim(),
+    String(clubSlug || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "club",
+    channel
+  );
+  return Boolean(parsed && parsed.objectKey === String(r2Key || "").trim());
+}
+
+/**
+ * Convierte fecha civil + minuto local → epoch ms (solo para windowStart/End).
+ * No usar para construir claves R2.
+ */
+function civilLocalToUtcMs(date, startMin, timeZone) {
+  const day = String(date || "").trim();
+  const minute = Math.max(0, Math.floor(Number(startMin) || 0));
+  const hh = Math.floor(minute / 60);
+  const mm = minute % 60;
+  const tz = timeZone || "America/Mexico_City";
+  const local = `${day}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00`;
+  let guess = Date.parse(`${local}Z`);
+  if (!Number.isFinite(guess)) return null;
+  for (let i = 0; i < 4; i++) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      })
+        .formatToParts(new Date(guess))
+        .map((p) => [p.type, p.value])
+    );
+    const got = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+    const wantMs = Date.parse(local.replace("T", " ") + " GMT");
+    const gotMs = Date.parse(got.replace("T", " ") + " GMT");
+    if (!Number.isFinite(wantMs) || !Number.isFinite(gotMs)) break;
+    const delta = wantMs - gotMs;
+    guess += delta;
+    if (Math.abs(delta) < 500) break;
+  }
+  return guess;
 }
 
 /** Último bloque .mp4 en R2 para club/canal (newest-first por key). */
@@ -342,15 +418,20 @@ async function ensurePlayerCors() {
 
 module.exports = {
   SIGNED_GET_TTL_SEC,
+  MIN_CLOUD_OBJECT_BYTES,
   normalizeS3Endpoint,
   isR2Configured,
   buildR2ObjectKey,
   slotLabelFromStartMin,
   snapStartMin,
+  parseSlotKey,
   headR2Object,
   getR2SignedGetUrl,
   listR2Objects,
+  listCloudBlocksFromR2,
   listCloudSlotsFromR2,
+  isCanonicalR2Key,
+  civilLocalToUtcMs,
   findLatestR2Block,
   resolveClubSlug,
   cloudSlotsFromMeta,

@@ -20,6 +20,7 @@ import {
 } from "../../lib/rivieracam/clipPolicy";
 import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
 import type {
+  CloudSlot,
   CoverageSegment,
   PlaybackPrepStatus,
   RivieraCamCamera,
@@ -39,13 +40,12 @@ import {
   statusAtMinute,
 } from "../../lib/rivieracam/coverageUtils";
 import {
-  buildMatchHourSlots,
+  buildCloudTurnSlots,
   findMostRecentRecordedDate,
   formatBroadcastClock,
   formatClipDurationLabel,
   formatClockHms,
   formatDecimalMinuteToHms,
-  resolveLatestCloudBlockStart,
   shareOrCopyClipUrl,
 } from "../../lib/rivieracam/studioUtils";
 import { DarkDatePicker, DarkTimePicker } from "./RivieraCamPickers";
@@ -128,6 +128,7 @@ export function RivieraCamCourtPlayer({
   >({ phase: "loading" });
   const [liveReceiving, setLiveReceiving] = useState(false);
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
+  const [cloudSlots, setCloudSlots] = useState<CloudSlot[]>([]);
   const [coverageStatus, setCoverageStatus] =
     useState<PlaybackPrepStatus>("pending");
   const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
@@ -205,11 +206,22 @@ export function RivieraCamCourtPlayer({
   const today = civilDateInTimeZone(timeZone);
   const oldestDate = shiftCivilDate(today, -30);
   const status = statusAtMinute(coverage, clampedMin);
-  const matchHours = useMemo(() => buildMatchHourSlots(coverage), [coverage]);
-  const activeMatchHour = useMemo(() => {
-    const hourStart = Math.floor(clampedMin / 60) * 60;
-    return matchHours.find((h) => h.startMin === hourStart) || null;
-  }, [matchHours, clampedMin]);
+  const matchHours = useMemo(
+    () => buildCloudTurnSlots(cloudSlots),
+    [cloudSlots]
+  );
+  const activeMatchHour = useMemo(
+    () => matchHours.find((h) => h.startMin === clampedMin) || null,
+    [matchHours, clampedMin]
+  );
+  const r2KeyForMinute = useCallback(
+    (minute: number): string | null => {
+      const snap = Math.floor(minute / 15) * 15;
+      const hit = cloudSlots.find((s) => s.startMin === snap);
+      return hit?.r2Key || null;
+    },
+    [cloudSlots]
+  );
 
   const statusLineText = (() => {
     if (coverageStatus === "searching" || status.kind === "pending") {
@@ -347,6 +359,7 @@ export function RivieraCamCourtPlayer({
     setCoverageStatus("searching");
     setCoverageMessage(null);
     setGapNotice(null);
+    setCloudSlots([]);
     setCoverage([
       {
         startMin: RIVIERACAM_TIMELINE_START_MIN,
@@ -365,6 +378,7 @@ export function RivieraCamCourtPlayer({
       if (cancelled || ac.signal.aborted) return;
 
       setCoverage(detail.segments || []);
+      setCloudSlots(Array.isArray(detail.cloudSlots) ? detail.cloudSlots : []);
       if (detail.recordedDates !== undefined) {
         setRecordedDates(detail.recordedDates);
       }
@@ -641,19 +655,33 @@ export function RivieraCamCourtPlayer({
       date: string,
       minutes: number,
       segs?: CoverageSegment[],
-      opts?: { cloudOnly?: boolean; latestCloud?: boolean; allowNvr?: boolean }
+      opts?: {
+        cloudOnly?: boolean;
+        latestCloud?: boolean;
+        allowNvr?: boolean;
+        r2Key?: string | null;
+      }
     ) => {
       if (!assignmentId || !camera?.offersDvr) {
         setPrepMessage("Grabaciones no disponibles en esta cámara");
         return;
       }
 
-      const cloudOnly = opts?.cloudOnly === true || opts?.latestCloud === true;
-      const allowNvr = opts?.allowNvr !== false && !cloudOnly;
       const activeSegs = segs || coverage;
       let targetMin = clampTimelineMin(minutes);
+      const resolvedKey =
+        opts?.r2Key ||
+        r2KeyForMinute(targetMin) ||
+        statusAtMinute(activeSegs, targetMin).segment?.r2Key ||
+        null;
+      const cloudOnly =
+        opts?.cloudOnly === true ||
+        opts?.latestCloud === true ||
+        Boolean(resolvedKey);
+      const allowNvr = opts?.allowNvr !== false && !cloudOnly;
       if (
         !opts?.latestCloud &&
+        !resolvedKey &&
         activeSegs.some(
           (s) =>
             s.kind === "recorded" || s.kind === "cloud" || s.kind === "gap"
@@ -685,7 +713,7 @@ export function RivieraCamCourtPlayer({
 
       const atIso = civilDateAndMinutesToUtcIso(date, targetMin, timeZone);
       const atMs = Date.parse(atIso);
-      const isCloudSeg =
+      const isCloudSeg = Boolean(resolvedKey) ||
         statusAtMinute(activeSegs, targetMin).segment?.kind === "cloud";
 
       // Prefer local HLS archive window when covering this instant.
@@ -775,6 +803,9 @@ export function RivieraCamCourtPlayer({
           signal: ac.signal,
           cloudOnly: cloudOnly || (!allowNvr && isCloudSeg),
           latest: opts?.latestCloud === true,
+          r2Key: resolvedKey,
+          date,
+          startMin: targetMin,
         });
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         if (!result) {
@@ -876,27 +907,28 @@ export function RivieraCamCourtPlayer({
       onMinutesChange,
       onDateChange,
       histUrl,
+      r2KeyForMinute,
     ]
   );
 
-  // Solo sugiere el reloj al último bloque cloud del día — nunca auto-carga video.
+  // Solo sugiere el reloj al bloque nube más reciente del día — nunca auto-carga video.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (replaySession !== "schedule") return;
     if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
-    if (!coverage.length) return;
+    if (!cloudSlots.length) return;
     if (suggestedCloudDateRef.current === selectedDate) return;
     suggestedCloudDateRef.current = selectedDate;
-    const cloudStart = resolveLatestCloudBlockStart(coverage);
-    if (cloudStart != null && cloudStart !== selectedMin) {
-      onMinutesChange(cloudStart);
+    const newest = cloudSlots[0];
+    if (newest && newest.startMin !== selectedMin) {
+      onMinutesChange(newest.startMin);
     }
   }, [
     assignmentId,
     camera?.offersDvr,
     replaySession,
     coverageStatus,
-    coverage,
+    cloudSlots,
     selectedDate,
     selectedMin,
     onMinutesChange,
@@ -917,12 +949,15 @@ export function RivieraCamCourtPlayer({
     const switchMin = utcMsToCivilMinute(pendingSwitchUtc, timeZone);
     const snapped = Math.floor(switchMin / 15) * 15;
     if (snapped !== selectedMin) onMinutesChange(snapped);
+    const key = r2KeyForMinute(snapped);
     const st = statusAtMinute(coverage, snapped);
     const isCloud =
-      st.kind === "recorded" && st.segment?.kind === "cloud";
+      Boolean(key) ||
+      (st.kind === "recorded" && st.segment?.kind === "cloud");
     void loadHistoryAt(selectedDate, snapped, coverage, {
       cloudOnly: isCloud,
       allowNvr: !isCloud,
+      r2Key: key,
     });
   }, [
     replaySession,
@@ -935,20 +970,24 @@ export function RivieraCamCourtPlayer({
     loadHistoryAt,
     timeZone,
     onMinutesChange,
+    r2KeyForMinute,
   ]);
 
   const startReplayAt = useCallback(
-    (minutes: number) => {
+    (minutes: number, r2Key?: string | null) => {
       const target = clampTimelineMin(minutes);
       if (target !== selectedMin) onMinutesChange(target);
       setReplaySession("watch");
       setHistVideoError(null);
+      const key = r2Key || r2KeyForMinute(target);
       const st = statusAtMinute(coverage, target);
       const isCloud =
-        st.kind === "recorded" && st.segment?.kind === "cloud";
+        Boolean(key) ||
+        (st.kind === "recorded" && st.segment?.kind === "cloud");
       void loadHistoryAt(selectedDate, target, coverage, {
         cloudOnly: isCloud,
         allowNvr: !isCloud,
+        r2Key: key,
       });
     },
     [
@@ -957,6 +996,7 @@ export function RivieraCamCourtPlayer({
       coverage,
       loadHistoryAt,
       selectedDate,
+      r2KeyForMinute,
     ]
   );
 
@@ -1527,7 +1567,7 @@ export function RivieraCamCourtPlayer({
                       aria-pressed={isActive}
                       onClick={() => {
                         onMinutesChange(hour.startMin);
-                        startReplayAt(hour.startMin);
+                        startReplayAt(hour.startMin, hour.r2Key);
                       }}
                     >
                       <span>{hour.label}</span>
@@ -1577,7 +1617,9 @@ export function RivieraCamCourtPlayer({
               <button
                 type="button"
                 className="rcam__btn rcam__btn--primary rcam-match-schedule__cta"
-                onClick={() => startReplayAt(clampedMin)}
+                onClick={() =>
+                  startReplayAt(clampedMin, r2KeyForMinute(clampedMin))
+                }
                 disabled={!assignmentId || !camera?.offersDvr}
               >
                 Ver Replay

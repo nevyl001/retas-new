@@ -1,4 +1,5 @@
 import {
+  buildCloudTurnSlots,
   buildDarkCalendarMonth,
   buildMatchHourSlots,
   buildQuickTurnSlots,
@@ -10,6 +11,27 @@ import {
 } from "./studioUtils";
 
 describe("studioUtils", () => {
+  test("buildCloudTurnSlots ordena newest-first con r2Key literal", () => {
+    const turns = buildCloudTurnSlots([
+      {
+        startMin: 20 * 60 + 45,
+        endMin: 21 * 60,
+        label: "20:45",
+        r2Key: "padelito/ch0/2026-12-06/20-45.mp4",
+        kind: "cloud",
+      },
+      {
+        startMin: 21 * 60,
+        endMin: 21 * 60 + 15,
+        label: "21:00",
+        r2Key: "padelito/ch0/2026-12-06/21-00.mp4",
+        kind: "cloud",
+      },
+    ]);
+    expect(turns.map((t) => t.label)).toEqual(["21:00", "20:45"]);
+    expect(turns[0].r2Key).toBe("padelito/ch0/2026-12-06/21-00.mp4");
+  });
+
   test("buildMatchHourSlots marca horas cloud vs NVR", () => {
     const hours = buildMatchHourSlots([
       { startMin: 17 * 60, endMin: 18 * 60, kind: "cloud" },

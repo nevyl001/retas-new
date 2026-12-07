@@ -1,4 +1,4 @@
-import type { CoverageSegment } from "./types";
+import type { CloudSlot, CoverageSegment } from "./types";
 import { minutesToLabel } from "./coverageUtils";
 
 export type QuickTurnSlot = {
@@ -20,14 +20,38 @@ export type MatchHourSlot = {
   label: string;
   cloudReady: boolean;
   recorded: boolean;
+  r2Key?: string | null;
 };
+
+/**
+ * Chips de bloques R2 literales (15 min), newest-first, con r2Key exacto.
+ */
+export function buildCloudTurnSlots(
+  cloudSlots: CloudSlot[] | null | undefined
+): MatchHourSlot[] {
+  if (!cloudSlots?.length) return [];
+  return [...cloudSlots]
+    .filter((s) => s.r2Key && Number.isFinite(s.startMin))
+    .sort((a, b) => b.startMin - a.startMin)
+    .map((s) => ({
+      id: s.r2Key,
+      startMin: s.startMin,
+      label: s.label || minutesToLabel(s.startMin),
+      cloudReady: true,
+      recorded: true,
+      r2Key: s.r2Key,
+    }));
+}
 
 /**
  * Horas con grabación (NVR o nube) para el selector «Horario de tu partido».
  * Destaca las que ya tienen al menos un bloque en R2 (arranque 1–3 s).
  */
 export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[] {
-  const byHour = new Map<number, { cloud: boolean; recorded: boolean }>();
+  const byHour = new Map<
+    number,
+    { cloud: boolean; recorded: boolean; r2Key: string | null }
+  >();
   for (const seg of segments) {
     if (
       (seg.kind !== "recorded" && seg.kind !== "cloud") ||
@@ -40,9 +64,18 @@ export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[
     for (let hour = firstHour; hour < lastExclusive; hour += 60) {
       const hourEnd = hour + 60;
       if (seg.endMin <= hour || seg.startMin >= hourEnd) continue;
-      const cur = byHour.get(hour) || { cloud: false, recorded: false };
+      const cur = byHour.get(hour) || {
+        cloud: false,
+        recorded: false,
+        r2Key: null,
+      };
       cur.recorded = true;
-      if (seg.kind === "cloud") cur.cloud = true;
+      if (seg.kind === "cloud") {
+        cur.cloud = true;
+        if (!cur.r2Key && seg.r2Key && seg.startMin === hour) {
+          cur.r2Key = seg.r2Key;
+        }
+      }
       byHour.set(hour, cur);
     }
   }
@@ -54,6 +87,7 @@ export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[
       label: minutesToLabel(startMin),
       cloudReady: flags.cloud,
       recorded: flags.recorded,
+      r2Key: flags.r2Key,
     }));
 }
 
