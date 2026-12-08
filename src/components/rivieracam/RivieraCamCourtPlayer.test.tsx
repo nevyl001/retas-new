@@ -92,6 +92,33 @@ const COURT: RivieraCamCourt = {
 };
 
 
+function makeCloudSlots(
+  startMin: number,
+  count: number,
+  date = "2026-12-03"
+): Array<{
+  startMin: number;
+  endMin: number;
+  label: string;
+  r2Key: string;
+  kind: "cloud";
+}> {
+  const out = [];
+  for (let i = 0; i < count; i += 1) {
+    const m = startMin + i * 15;
+    const hh = String(Math.floor(m / 60)).padStart(2, "0");
+    const mm = String(m % 60).padStart(2, "0");
+    out.push({
+      startMin: m,
+      endMin: m + 15,
+      label: `${hh}:${mm}`,
+      r2Key: `padelito/ch0/${date}/${hh}-${mm}.mp4`,
+      kind: "cloud" as const,
+    });
+  }
+  return out;
+}
+
 async function unlockReplayStudio() {
   const btn = await screen.findByRole("button", { name: /Ver mi partido/i });
   await waitFor(() => expect(btn).not.toBeDisabled());
@@ -144,38 +171,24 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       maxClipSec: 300,
       clipWindow: null,
     });
+    const defaultCloud = makeCloudSlots(9 * 60, 12);
     mockLoadCoverageDetail.mockResolvedValue({
       status: "ready",
-      segments: [
-        {
-          startMin: 7 * 60,
-          endMin: 23 * 60,
-          kind: "recorded",
-        },
-        {
-          startMin: 9 * 60 + 45,
-          endMin: 10 * 60,
-          kind: "cloud",
-          r2Key: "padelito/ch0/2026-12-03/09-45.mp4",
-        },
-      ],
-      cloudSlots: [
-        {
-          startMin: 9 * 60 + 45,
-          endMin: 10 * 60,
-          label: "09:45",
-          r2Key: "padelito/ch0/2026-12-03/09-45.mp4",
-          kind: "cloud",
-        },
-      ],
+      segments: defaultCloud.map((s) => ({
+        startMin: s.startMin,
+        endMin: s.endMin,
+        kind: "cloud" as const,
+        r2Key: s.r2Key,
+      })),
+      cloudSlots: defaultCloud,
       recordedDates: ["2026-12-03", "2026-12-04"],
     });
     mockRequestPlaybackAt.mockResolvedValue({
       status: "ready",
       playbackUrl: "https://example.test/hist/window.mp4",
       windowStartAt: "2026-12-03T15:45:00.000Z",
-      windowEndAt: "2026-12-03T15:46:30.000Z",
-      windowSec: 90,
+      windowEndAt: "2026-12-03T16:00:00.000Z",
+      windowSec: 900,
     });
     jest
       .spyOn(HTMLMediaElement.prototype, "play")
@@ -497,34 +510,18 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
   });
 
-  it("preselecciona último bloque R2, ajusta duración/nudge y continúa al siguiente bloque en 2x al terminar", async () => {
+  it("preselecciona primer bloque R2, ajusta duración/nudge y continúa al siguiente bloque en 2x al terminar", async () => {
     const onMinutesChange = jest.fn();
+    const nightCloud = makeCloudSlots(19 * 60, 8);
     mockLoadCoverageDetail.mockResolvedValueOnce({
       status: "ready",
-      segments: [
-        {
-          startMin: 19 * 60,
-          endMin: 19 * 60 + 30,
-          kind: "cloud",
-          r2Key: "padelito/ch0/2026-12-03/19-00.mp4",
-        },
-      ],
-      cloudSlots: [
-        {
-          startMin: 19 * 60,
-          endMin: 19 * 60 + 15,
-          label: "19:00",
-          r2Key: "padelito/ch0/2026-12-03/19-00.mp4",
-          kind: "cloud",
-        },
-        {
-          startMin: 19 * 60 + 15,
-          endMin: 19 * 60 + 30,
-          label: "19:15",
-          r2Key: "padelito/ch0/2026-12-03/19-15.mp4",
-          kind: "cloud",
-        },
-      ],
+      segments: nightCloud.map((s) => ({
+        startMin: s.startMin,
+        endMin: s.endMin,
+        kind: "cloud" as const,
+        r2Key: s.r2Key,
+      })),
+      cloudSlots: nightCloud,
       recordedDates: ["2026-12-03"],
     });
 
@@ -567,15 +564,13 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     render(<ControlledCourtPlayer />);
 
-    // Preselecciona 19:15 (último bloque en nube) y permite cambiar duración a 60 min
+    // Cloud-only: preselecciona el primer bloque R2 (19:00), no el último
     await waitFor(() => {
-      expect(onMinutesChange).toHaveBeenCalledWith(19 * 60 + 15);
+      expect(onMinutesChange).toHaveBeenCalledWith(19 * 60);
     });
     fireEvent.click(screen.getByRole("button", { name: "60 min" }));
-    expect(screen.getByText(/19:15 → 20:15/i)).toBeInTheDocument();
+    expect(screen.getByText(/19:00 → 20:00/i)).toBeInTheDocument();
 
-    // Regresa a 19:00 con -15m y abre el partido
-    fireEvent.click(screen.getByRole("button", { name: /Restar 15 minutos/i }));
     await unlockReplayStudio();
 
     // Selecciona velocidad 2x y dispara fin de bloque (auto-advance a 19:15)
@@ -640,18 +635,22 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    const emptyBtn = await screen.findByRole("button", { name: /Ver mi partido/i });
+    const emptyBtn = await screen.findByRole("button", {
+      name: /No disponible|Ver mi partido/i,
+    });
     await waitFor(() => {
       expect(
-        screen.getByText(/Sin grabaciones disponibles para este día/i)
-      ).toBeInTheDocument();
+        screen.getAllByText(/Sin grabaciones disponibles para este día|No disponible/i)
+          .length
+      ).toBeGreaterThan(0);
     });
     expect(emptyBtn).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).not.toHaveBeenCalled();
     unmount();
 
-    // Escenario B: cobertura parcial (09:00–10:30 con grabación solo en 09:15–09:30)
+    // Escenario B: cobertura parcial cloud-only → CTA bloqueado (sin NVR)
+    const partialSlots = makeCloudSlots(9 * 60 + 15, 1);
     mockLoadCoverageDetail.mockResolvedValueOnce({
       status: "ready",
       segments: [
@@ -660,34 +659,19 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
           startMin: 9 * 60 + 15,
           endMin: 9 * 60 + 30,
           kind: "cloud",
-          r2Key: "padelito/ch0/2026-12-03/09-15.mp4",
+          r2Key: partialSlots[0].r2Key,
         },
         { startMin: 9 * 60 + 30, endMin: 1380, kind: "gap" },
       ],
-      cloudSlots: [
-        {
-          startMin: 9 * 60 + 15,
-          endMin: 9 * 60 + 30,
-          label: "09:15",
-          r2Key: "padelito/ch0/2026-12-03/09-15.mp4",
-          kind: "cloud",
-        },
-      ],
+      cloudSlots: partialSlots,
       recordedDates: ["2026-12-03"],
-    });
-    mockRequestPlaybackAt.mockResolvedValueOnce({
-      status: "ready",
-      playbackUrl: "https://example.test/hist/09-15.mp4",
-      windowStartAt: "2026-12-03T15:15:00.000Z",
-      windowEndAt: "2026-12-03T15:30:00.000Z",
-      windowSec: 900,
     });
 
     const onConfirmReplay = jest.fn();
     const onReturnToSchedule = jest.fn();
 
     function PartialPlayer() {
-      const [min, setMin] = React.useState(9 * 60);
+      const [min, setMin] = React.useState(9 * 60 + 15);
       return (
         <RivieraCamCourtPlayer
           club={CLUB}
@@ -708,57 +692,32 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     render(<PartialPlayer />);
 
-    // Preselecciona 09:15 y luego cambiamos borrador a 09:00 (inicio hueco -> 09:00–10:30 parcial)
     await waitFor(() => {
       expect(screen.getByText(/09:15 → 10:45/i)).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /Restar 15 minutos/i }));
     await waitFor(() => {
-      expect(
-        screen.getByText(/Cobertura parcial \(1\/6 en nube\) · Disponible: 09:15–09:30/i)
-      ).toBeInTheDocument();
+      expect(screen.getAllByText(/No disponible/i).length).toBeGreaterThan(0);
     });
-    expect(screen.queryByText(/Sin grabación en este horario/i)).toBeNull();
+    const blockedCta = screen.getByRole("button", {
+      name: /No disponible|Ver mi partido/i,
+    });
+    expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).not.toHaveBeenCalled();
-
-    // Confirmar "Ver mi partido" arranca en 09:15 (primer instante disponible)
-    await unlockReplayStudio();
-    expect(onConfirmReplay).toHaveBeenCalledWith({
-      date: "2026-12-03",
-      minutes: 9 * 60 + 15,
-      durationMin: 90,
-    });
-    expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
-
-    // Cambiar horario regresa al selector manteniendo valores
-    fireEvent.click(screen.getByRole("button", { name: /← Cambiar horario/i }));
-    expect(
-      screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
-    ).toBeInTheDocument();
-    expect(onReturnToSchedule).toHaveBeenCalledTimes(1);
+    expect(onConfirmReplay).not.toHaveBeenCalled();
   });
 
   it("solo muestra Hoy/Ayer, actualiza al cambiar de día y clampa anteayer a Hoy", async () => {
+    const dayCloud = makeCloudSlots(10 * 60, 8);
     mockLoadCoverageDetail.mockResolvedValue({
       status: "ready",
-      segments: [
-        {
-          startMin: 10 * 60,
-          endMin: 10 * 60 + 15,
-          kind: "cloud",
-          r2Key: "padelito/ch0/2026-12-03/10-00.mp4",
-        },
-      ],
-      cloudSlots: [
-        {
-          startMin: 10 * 60,
-          endMin: 10 * 60 + 15,
-          label: "10:00",
-          r2Key: "padelito/ch0/2026-12-03/10-00.mp4",
-          kind: "cloud",
-        },
-      ],
+      segments: dayCloud.map((s) => ({
+        startMin: s.startMin,
+        endMin: s.endMin,
+        kind: "cloud" as const,
+        r2Key: s.r2Key,
+      })),
+      cloudSlots: dayCloud,
       recordedDates: [FIXED_TODAY, FIXED_YESTERDAY],
     });
 
@@ -873,6 +832,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
         offersLive: false,
       };
 
+      // Entra directo al reproductor: un solo bloque R2 (CTA cloud-only
+      // bloquearía 90 min incompletos; aquí se valida el clamp de seek).
       render(
         <RivieraCamCourtPlayer
           club={CLUB}
@@ -882,13 +843,14 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
           timeZone="America/Mexico_City"
           selectedDate={FIXED_TODAY}
           selectedMin={12 * 60}
+          sessionView="player"
           onBack={jest.fn()}
           onDateChange={jest.fn()}
           onMinutesChange={jest.fn()}
         />
       );
 
-      await unlockReplayStudio();
+      await screen.findByRole("button", { name: "1x" });
 
       const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
       let timeVal = 342;

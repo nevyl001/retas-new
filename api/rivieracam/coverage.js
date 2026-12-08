@@ -428,31 +428,8 @@ module.exports = async function handler(req, res) {
       timeZone
     );
 
-    if (!connectorOnline) {
-      // Sin puente: si hay pre-carga en nube, servir cobertura cloud.
-      if (cloudSegs.length) {
-        json(res, 200, {
-          ok: true,
-          status: "ready",
-          connectorOnline: false,
-          recordedDates: null,
-          segments: cloudSegs,
-          cloudSlots,
-          r2Probe,
-          source: "r2",
-        });
-        return;
-      }
-      json(res, 200, {
-        ok: true,
-        status: "connector_offline",
-        connectorOnline: false,
-        recordedDates: [],
-        segments: pendingDaySegments(),
-      });
-      return;
-    }
-
+    // Cloud-only: disponibilidad = bloques warm en R2. No inventariar ni
+    // encolar extracción NVR para el selector del jugador.
     let recordedDates = [];
     for (const c of onlineCons) {
       const rd = recordedDatesFromMeta(c.meta);
@@ -461,102 +438,16 @@ module.exports = async function handler(req, res) {
         break;
       }
     }
-
-    // Día conocido sin grabación NVR: si hay bloques en R2, servir cloud.
-    if (
-      recordedDates.length > 0 &&
-      !recordedDates.includes(date) &&
-      date !== today
-    ) {
-      if (cloudSegs.length) {
-        json(res, 200, {
-          ok: true,
-          status: "ready",
-          connectorOnline: true,
-          recordedDates,
-          segments: cloudSegs,
-          cloudSlots,
-          r2Probe,
-          source: "r2",
-        });
-        return;
-      }
-      json(res, 200, {
-        ok: true,
-        status: "gap",
-        connectorOnline: true,
-        recordedDates,
-        segments: gapDaySegments(),
-        cloudSlots: [],
-        r2Probe,
-        message: "Sin grabación en horario de cancha",
-      });
-      return;
+    if (cloudSegs.length && !recordedDates.includes(date)) {
+      recordedDates = [...recordedDates, date];
     }
 
-    let coverageHit = null;
-    let targetConnector = onlineCons[0] || null;
-    for (const c of onlineCons) {
-      const hit = pickCoverageFromMeta(c.meta, date, parsed, today);
-      if (!hit) continue;
-      targetConnector = c;
-      if (hit.fresh) {
-        coverageHit = hit;
-        break;
-      }
-      if (!coverageHit) coverageHit = hit;
-    }
-
-    if (coverageHit && coverageHit.vc) {
-      const base = normalizeSegments(coverageHit.vc.segments);
-      const segments = mergeCloudIntoSegments(base, cloudSegs);
-      const hasPlayable = segments.some(
-        (s) => s.kind === "recorded" || s.kind === "cloud"
-      );
-      const hasError = Boolean(coverageHit.vc.error);
-      // Inventario viejo o con error no se congela: re-encolar. Hueco fresco
-      // sin error sí se publica como gap.
-      const needsRefresh = !coverageHit.fresh || hasError;
-      if (needsRefresh && targetConnector) {
-        await enqueueCoverageRequest(admin, targetConnector, date);
-      }
-      if (!hasPlayable && needsRefresh) {
-        json(res, 200, {
-          ok: true,
-          status: "searching",
-          connectorOnline: true,
-          recordedDates,
-          segments: cloudSegs.length ? cloudSegs : pendingDaySegments(),
-          cloudSlots,
-          r2Probe,
-          coverageFetchedAt: coverageHit.vc.fetchedAt || null,
-          hint: "Buscando grabaciones…",
-        });
-        return;
-      }
-      json(res, 200, {
-        ok: true,
-        status: hasPlayable ? "ready" : "gap",
-        connectorOnline: true,
-        recordedDates,
-        segments: segments.length ? segments : gapDaySegments(),
-        cloudSlots,
-        r2Probe,
-        coverageFetchedAt: coverageHit.vc.fetchedAt || null,
-        message: hasPlayable
-          ? undefined
-          : "Sin grabación en horario de cancha",
-      });
-      return;
-    }
-
-    // Sin cobertura NVR: cloud-only o searching.
     if (cloudSegs.length) {
       json(res, 200, {
         ok: true,
         status: "ready",
-        connectorOnline: true,
-        recordedDates,
+        connectorOnline,
+        recordedDates: recordedDates.length ? recordedDates : null,
         segments: cloudSegs,
         cloudSlots,
         r2Probe,
@@ -565,20 +456,29 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    // Sin cobertura: encolar pedido on-demand y responder searching.
-    if (targetConnector) {
-      await enqueueCoverageRequest(admin, targetConnector, date);
+    if (!connectorOnline) {
+      json(res, 200, {
+        ok: true,
+        status: "connector_offline",
+        connectorOnline: false,
+        recordedDates: recordedDates.length ? recordedDates : [],
+        segments: gapDaySegments(),
+        cloudSlots: [],
+        r2Probe,
+        message: "No disponible",
+      });
+      return;
     }
 
     json(res, 200, {
       ok: true,
-      status: "searching",
+      status: "gap",
       connectorOnline: true,
-      recordedDates,
-      segments: pendingDaySegments(),
+      recordedDates: recordedDates.length ? recordedDates : null,
+      segments: gapDaySegments(),
       cloudSlots: [],
       r2Probe,
-      hint: "Buscando grabaciones…",
+      message: "No disponible",
     });
   } catch (err) {
     safeLogError("coverage", err);

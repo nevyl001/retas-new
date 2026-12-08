@@ -50,7 +50,6 @@ import {
   MATCH_DAYPARTS,
   MATCH_DURATIONS,
   MATCH_QUARTER_MINUTES,
-  MAX_AUTHORIZED_SLOT_START_MIN,
   buildMatchTimelineData,
   clampAuthorizedSlotStart,
   clampMediaSeekSeconds,
@@ -61,6 +60,7 @@ import {
   formatClockHms,
   formatDecimalMinuteToHms,
   isForwardSeekBlockedAtEdge,
+  pickFirstCloudStartInRange,
   pickPreferredCloudOrRecordedStart,
   readMediaSeekableBounds,
   shareOrCopyClipUrl,
@@ -307,7 +307,7 @@ export function RivieraCamCourtPlayer({
   );
   const [sessionClips, setSessionClips] = useState<SessionClipEntry[]>([]);
   sessionClipsRef.current = sessionClips;
-  /** Progreso 0–100 mientras el NVR corta el tramo (scrub). */
+  /** Progreso 0–100 mientras carga el tramo warm desde R2. */
   const [prepProgress, setPrepProgress] = useState(0);
 
   const prevContextRef = useRef({
@@ -425,12 +425,17 @@ export function RivieraCamCourtPlayer({
       segsList: CoverageSegment[] = coverageRef.current
     ): boolean => {
       const snapped = Math.floor(slotStartMin / 15) * 15;
-      if (slotsList.some((cs) => Math.floor(cs.startMin / 15) * 15 === snapped)) {
+      if (
+        slotsList.some(
+          (cs) =>
+            Boolean(cs.r2Key) && Math.floor(cs.startMin / 15) * 15 === snapped
+        )
+      ) {
         return true;
       }
       return segsList.some(
         (s) =>
-          (s.kind === "cloud" || s.kind === "recorded") &&
+          s.kind === "cloud" &&
           snapped >= s.startMin &&
           snapped < s.endMin
       );
@@ -442,7 +447,7 @@ export function RivieraCamCourtPlayer({
       if (decimalMin > maxCloudMin) return false;
       return matchTimeline.segments.some(
         (s) =>
-          (s.kind === "cloud" || s.kind === "recorded") &&
+          s.kind === "cloud" &&
           decimalMin >= s.startMin &&
           decimalMin <= s.endMin
       );
@@ -460,32 +465,26 @@ export function RivieraCamCourtPlayer({
   );
 
   const statusLineText = (() => {
+    const slotCloud = cloudSlotSet.has(selectedSlotStart);
     if (coverageStatus === "searching" || status.kind === "pending") {
       return "Buscando grabaciones…";
     }
     if (coverageStatus === "error") {
       return coverageMessage || "Error al cargar el inventario";
     }
-    if (coverageStatus === "connector_offline") {
+    if (coverageStatus === "connector_offline" && cloudSlots.length === 0) {
       return "Puente del club desconectado";
     }
-    if (status.kind === "recorded") {
-      return status.segment.kind === "cloud"
-        ? "Listo en nube · carga instantánea"
-        : "Tramo grabado";
+    if (slotCloud || (status.kind === "recorded" && status.segment?.kind === "cloud")) {
+      return "Disponible";
     }
-    if (coverageStatus === "gap" || status.kind === "gap") {
-      if (recordedDates != null && !recordedDates.includes(selectedDate)) {
+    if (coverageStatus === "gap" || status.kind === "gap" || status.kind === "recorded") {
+      if (recordedDates != null && !recordedDates.includes(selectedDate) && cloudSlots.length === 0) {
         return (
           coverageMessage || "Sin grabaciones disponibles para este día"
         );
       }
-      return (
-        coverageMessage ||
-        (status.kind === "gap"
-          ? "Sin grabación"
-          : "Sin grabación en horario de cancha")
-      );
+      return coverageMessage || "No disponible";
     }
     return "Buscando grabaciones…";
   })();
@@ -1179,28 +1178,6 @@ export function RivieraCamCourtPlayer({
     onDateChange(clamped);
   };
 
-  const resolveMinutesForCoverage = useCallback(
-    (minutes: number, segs: CoverageSegment[]): number | null => {
-      const clamped = clampTimelineMin(minutes);
-      const st = statusAtMinute(segs, clamped);
-      if (st.kind === "recorded") return clamped;
-      if (st.kind === "gap" && st.nextRecordedStartMin != null) {
-        setGapNotice(
-          `Sin grabación a las ${minutesToLabel(clamped)}; saltamos a ${minutesToLabel(
-            st.nextRecordedStartMin
-          )}`
-        );
-        return st.nextRecordedStartMin;
-      }
-      if (st.kind === "gap") {
-        setGapNotice("Sin grabación en este horario");
-        return null;
-      }
-      return clamped;
-    },
-    []
-  );
-
   const loadHistoryAt = useCallback(
     async (
       date: string,
@@ -1247,40 +1224,16 @@ export function RivieraCamCourtPlayer({
       const isCloudSeg =
         Boolean(resolvedKey) ||
         statusAtMinute(activeSegs, targetMin).segment?.kind === "cloud";
-      // Siempre intentar nube primero si hay r2Key o coverage cloud; si no, aún
-      // mandamos date+slotMin para que el API haga Head del MP4 warm.
-      const preferCloud =
-        opts?.cloudOnly === true ||
-        opts?.latestCloud === true ||
-        Boolean(resolvedKey) ||
-        isCloudSeg ||
-        opts?.allowNvr === false;
-      const allowNvr = opts?.allowNvr !== false && !preferCloud;
-      if (
-        !opts?.latestCloud &&
-        !resolvedKey &&
-        !isCloudSeg &&
-        activeSegs.some(
-          (s) =>
-            s.kind === "recorded" || s.kind === "cloud" || s.kind === "gap"
-        )
-      ) {
-        const resolved = resolveMinutesForCoverage(targetMin, activeSegs);
-        if (resolved == null && !preferCloud) {
-          setPrepMessage("Sin grabación en este horario");
-          setMode("history");
-          setHistUrl(null);
-          return;
-        }
-        if (resolved != null && resolved !== targetMin && !resolvedKey) {
-          // No saltar de 14:01 a otro hueco si vamos a pedir el slot R2 14:00.
-          if (!isCloudSeg) {
-            targetMin = resolved;
-            onMinutesChange(resolved);
-          }
-        } else {
-          setGapNotice(null);
-        }
+      // Cloud-only: nunca encolar extracción NVR / scrub on-demand.
+      if (!isCloudSeg && !resolvedKey && !opts?.latestCloud) {
+        setReplaySession("watch");
+        setMode("history");
+        setHistUrl(null);
+        setPrepMessage("No disponible");
+        setPrepProgress(0);
+        setPrepCanRetry(false);
+        setGapNotice("No disponible");
+        return;
       }
 
       const gen = ++scrubGenRef.current;
@@ -1370,13 +1323,6 @@ export function RivieraCamCourtPlayer({
       setHistVideoError(null);
       setHistWindowEndMs(null);
 
-      const scrubStageMessage = (tries: number): string => {
-        if (preferCloud || isCloudSeg) return "Cargando replay…";
-        if (tries < 8) return "Cargando replay…";
-        if (tries < 25) return "Preparando tramo…";
-        return "Casi listo…";
-      };
-
       const applyReady = (result: {
         playbackUrl: string;
         windowStartAt?: string | null;
@@ -1407,13 +1353,12 @@ export function RivieraCamCourtPlayer({
         setPaused(false);
       };
 
-      const attempt = async (tries: number, forceNvr = false) => {
+      const attempt = async (tries: number) => {
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         setPrepProgress(Math.min(92, 8 + tries * 4));
-        const tryCloud = !forceNvr;
         const result = await requestPlaybackAt(assignmentId, atIso, {
           signal: ac.signal,
-          cloudOnly: tryCloud,
+          cloudOnly: true,
           latest: opts?.latestCloud === true,
           r2Key: resolvedKey,
           date,
@@ -1421,7 +1366,7 @@ export function RivieraCamCourtPlayer({
         });
         if (scrubGenRef.current !== gen || ac.signal.aborted) return;
         if (!result) {
-          setPrepMessage("Sin grabación en este horario");
+          setPrepMessage("No disponible");
           setPrepCanRetry(false);
           return;
         }
@@ -1438,64 +1383,21 @@ export function RivieraCamCourtPlayer({
           setPrepCanRetry(!result.permanent);
           return;
         }
-        // Nube falló: si se permite NVR, un solo camino de extracción (sin “Casi listo” eterno sobre MP4 existente).
-        if (
-          tryCloud &&
-          allowNvr &&
-          (result.status === "gap" || result.status === "error")
-        ) {
-          setPrepMessage("Preparando tramo…");
-          void attempt(0, true);
-          return;
-        }
-        if (
-          tryCloud &&
-          !allowNvr &&
-          (result.status === "gap" || result.status === "error")
-        ) {
-          setPrepMessage(
-            ("message" in result && result.message) ||
-              "Aún no hay tramo pre-cargado en la nube"
-          );
+        if (result.status === "gap" || result.status === "error") {
+          setPrepMessage("No disponible");
           setPrepProgress(0);
-          setPrepCanRetry(true);
-          return;
-        }
-        if (
-          allowNvr &&
-          forceNvr &&
-          (result.status === "searching" || result.status === "preparing") &&
-          tries < 50
-        ) {
-          setPrepMessage(scrubStageMessage(tries));
           setPrepCanRetry(false);
-          prepPollRef.current = window.setTimeout(() => {
-            void attempt(tries + 1, true);
-          }, 1200);
-          return;
-        }
-        if (result.status === "searching" || result.status === "preparing") {
-          setPrepMessage(
-            allowNvr
-              ? "La grabación tardó demasiado en cargar. Intenta de nuevo."
-              : "Aún no hay tramo pre-cargado en la nube"
-          );
-          setPrepProgress(0);
-          setPrepCanRetry(true);
+          setGapNotice("No disponible");
           return;
         }
         setPrepMessage(
-          ("message" in result && result.message) ||
-            (result.status === "error"
-              ? "Error al cargar la grabación"
-              : "Sin grabación en este horario")
+          ("message" in result && result.message) || "No disponible"
         );
-        setPrepCanRetry(
-          result.status === "error" || result.status === "connector_offline"
-        );
+        setPrepProgress(0);
+        setPrepCanRetry(false);
       };
-      // Siempre Head/sign R2 del slot (14:00 para 14:01) antes de encolar NVR.
-      void attempt(0, false);
+      // Solo Head/sign R2 del slot warm (sin extracción NVR).
+      void attempt(0);
     },
     [
       assignmentId,
@@ -1503,16 +1405,13 @@ export function RivieraCamCourtPlayer({
       timeZone,
       liveUi,
       coverage,
-      resolveMinutesForCoverage,
-      onMinutesChange,
       onDateChange,
       histUrl,
       r2KeyForMinute,
     ]
   );
 
-  // Preselecciona automáticamente el último bloque/turno real listo en nube (o en NVR si no hay nube),
-  // evitando caer en 07:00 vacío; solo respeta deep-link explícito ?hora= si es válido/grabado.
+  // Preselecciona el primer bloque R2 real; nunca cae en 07:00 vacío.
   useEffect(() => {
     if (!assignmentId || !camera?.offersDvr) return;
     if (replaySession !== "schedule") return;
@@ -1529,9 +1428,7 @@ export function RivieraCamCourtPlayer({
 
     const snap = clampAuthorizedSlotStart(selectedMin);
     const keepDeepLinked =
-      hasExplicitUrlHoraRef.current &&
-      (cloudSlotSet.has(snap) ||
-        statusAtMinute(coverage, selectedMin).kind === "recorded");
+      hasExplicitUrlHoraRef.current && cloudSlotSet.has(snap);
     if (keepDeepLinked) {
       setActiveDaypart(daypartForMinute(snap));
       return;
@@ -1570,13 +1467,14 @@ export function RivieraCamCourtPlayer({
     const snapped = Math.floor(switchMin / 15) * 15;
     if (snapped !== selectedMin) onMinutesChange(snapped);
     const key = r2KeyForMinute(snapped);
-    const st = statusAtMinute(coverage, snapped);
-    const isCloud =
-      Boolean(key) ||
-      (st.kind === "recorded" && st.segment?.kind === "cloud");
+    if (!key) {
+      setGapNotice("No disponible");
+      setPrepMessage("No disponible");
+      return;
+    }
     void loadHistoryAt(selectedDate, snapped, coverage, {
-      cloudOnly: isCloud,
-      allowNvr: !isCloud,
+      cloudOnly: true,
+      allowNvr: false,
       r2Key: key,
     });
   }, [
@@ -1606,14 +1504,15 @@ export function RivieraCamCourtPlayer({
       setHistVideoError(null);
       const slot = clampAuthorizedSlotStart(safeTarget);
       const key = r2Key || r2KeyForMinute(slot);
-      const st = statusAtMinute(coverage, safeTarget);
-      const isCloud =
-        Boolean(key) ||
-        (st.kind === "recorded" && st.segment?.kind === "cloud");
-      // Siempre permite fallback NVR, pero loadHistoryAt prueba R2 del slot primero.
+      if (!key) {
+        setHistUrl(null);
+        setPrepMessage("No disponible");
+        setGapNotice("No disponible");
+        return;
+      }
       void loadHistoryAt(selectedDate, safeTarget, coverage, {
-        cloudOnly: isCloud,
-        allowNvr: true,
+        cloudOnly: true,
+        allowNvr: false,
         r2Key: key,
       });
     },
@@ -1659,24 +1558,37 @@ export function RivieraCamCourtPlayer({
 
   // Al recargar o navegar por historial directamente a un replay confirmado (`vista=reproductor`),
   // restaura la reproducción en ese horario vigente sin volver a pedir confirmación.
+  // Espera inventario R2: si arranca antes, no hay r2Key y el slot queda marcado «No disponible».
   useEffect(() => {
     if (effectiveSessionView !== "player") return;
     if (replaySession !== "watch" || mode !== "history") return;
     if (!assignmentId || !camera?.offersDvr) return;
+    if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
     const watchKey = `${assignmentId}|${selectedDate}|${selectedMin}|${matchDurationMin}`;
     if (confirmedWatchKeyRef.current === watchKey) return;
+    const slot = clampAuthorizedSlotStart(selectedMin);
+    const key = r2KeyForMinute(slot);
+    if (!key) {
+      confirmedWatchKeyRef.current = watchKey;
+      setHistUrl(null);
+      setPrepMessage("No disponible");
+      setGapNotice("No disponible");
+      return;
+    }
     confirmedWatchKeyRef.current = watchKey;
-    startReplayAt(selectedMin, undefined, { preserveMatchWindow: true });
+    startReplayAt(selectedMin, key, { preserveMatchWindow: true });
   }, [
     effectiveSessionView,
     replaySession,
     mode,
     assignmentId,
     camera?.offersDvr,
+    coverageStatus,
     selectedDate,
     selectedMin,
     matchDurationMin,
     startReplayAt,
+    r2KeyForMinute,
   ]);
 
   const watchRecording = () => {
@@ -1770,11 +1682,18 @@ export function RivieraCamCourtPlayer({
         setPaused(false);
         return;
       }
-      // Fallback directo si ya existe el siguiente tramo en inventario
+      // Fallback solo si el siguiente tramo ya está en R2.
+      const nextKey = r2KeyForMinute(nextMin);
+      if (!nextKey) {
+        setPaused(true);
+        setGapNotice("No disponible");
+        return;
+      }
       onMinutesChange(nextMin);
       void loadHistoryAt(selectedDate, nextMin, coverageRef.current, {
-        r2Key: r2KeyForMinute(nextMin),
-        allowNvr: true,
+        r2Key: nextKey,
+        cloudOnly: true,
+        allowNvr: false,
       });
     };
 
@@ -2284,15 +2203,17 @@ export function RivieraCamCourtPlayer({
     if (coverageStatus === "ready" || coverageStatus === "gap") {
       const slotMin = clampAuthorizedSlotStart(wholeMin);
       if (!isSlotPlayableInInventory(slotMin)) {
+        setGapNotice("No disponible");
         return;
       }
       const r2Key = r2KeyForMinute(slotMin);
-      const st = statusAtMinute(coverage, wholeMin);
-      const isCloud =
-        Boolean(r2Key) || (st.kind === "recorded" && st.segment?.kind === "cloud");
+      if (!r2Key) {
+        setGapNotice("No disponible");
+        return;
+      }
       void loadHistoryAt(selectedDate, safeDecimal, coverage, {
-        cloudOnly: isCloud,
-        allowNvr: true,
+        cloudOnly: true,
+        allowNvr: false,
         r2Key,
       });
     }
@@ -2394,6 +2315,32 @@ export function RivieraCamCourtPlayer({
     const snapped = clampAuthorizedSlotStart(nextMin);
     onMinutesChange(snapped);
     setActiveDaypart(daypartForMinute(snapped));
+    if (!cloudSlotSet.has(snapped)) {
+      setGapNotice("No disponible");
+    } else {
+      setGapNotice(null);
+    }
+  };
+
+  const stepScheduleByCloud = (direction: -1 | 1) => {
+    userSelectedTimeRef.current = true;
+    const ordered = [...cloudSlots]
+      .filter((s) => Boolean(s.r2Key))
+      .map((s) => clampAuthorizedSlotStart(s.startMin))
+      .sort((a, b) => a - b);
+    if (!ordered.length) {
+      setGapNotice("No disponible");
+      return;
+    }
+    const cur = selectedSlotStart;
+    const next =
+      direction > 0
+        ? ordered.find((m) => m > cur)
+        : [...ordered].reverse().find((m) => m < cur);
+    if (next == null) return;
+    onMinutesChange(next);
+    setActiveDaypart(daypartForMinute(next));
+    setGapNotice(null);
   };
 
   const handleSelectDaypart = (dpId: MatchDaypartId) => {
@@ -2403,14 +2350,14 @@ export function RivieraCamCourtPlayer({
     if (!dp) return;
     const rangeStart = dp.hours[0] * 60;
     const rangeEnd = (dp.hours[dp.hours.length - 1] + 1) * 60;
-    const matchingCloud = cloudSlots
-      .filter((s) => s.startMin >= rangeStart && s.startMin < rangeEnd)
-      .sort((a, b) => b.startMin - a.startMin);
-    if (matchingCloud.length > 0) {
-      onMinutesChange(clampAuthorizedSlotStart(matchingCloud[0].startMin));
+    const first = pickFirstCloudStartInRange(cloudSlots, rangeStart, rangeEnd);
+    if (first != null) {
+      onMinutesChange(first);
+      setGapNotice(null);
       return;
     }
     onMinutesChange(rangeStart);
+    setGapNotice("No disponible");
   };
 
   const markStart = () => {
@@ -2788,65 +2735,53 @@ export function RivieraCamCourtPlayer({
         (() => {
           const isSearchingTurn =
             (coverageStatus === "searching" || coverageStatus === "pending") &&
-            matchSummary.recordedCount === 0;
-          const hasCoverage =
-            matchSummary.recordedCount > 0 &&
-            matchSummary.firstAvailableMin != null;
+            matchSummary.cloudReadyCount === 0;
+          const hasFullCloudRange = matchSummary.allCloudReady;
+          const hasAnyCloud = matchSummary.cloudReadyCount > 0;
           const canConfirmMatch = Boolean(
-            assignmentId && camera?.offersDvr && hasCoverage
+            assignmentId && camera?.offersDvr && hasFullCloudRange
           );
           const dateChipLabel =
             selectedDate === yesterday ? "Ayer" : "Hoy";
           const dayHasNoRecordings =
-            recordedDates != null && !recordedDates.includes(selectedDate);
+            cloudSlots.length === 0 &&
+            ((recordedDates != null && !recordedDates.includes(selectedDate)) ||
+              coverageStatus === "gap");
 
           const emptyReason =
-            coverageStatus === "connector_offline"
+            coverageStatus === "connector_offline" && cloudSlots.length === 0
               ? "Puente del club desconectado · Sin acceso al horario"
               : coverageStatus === "error"
                 ? coverageMessage || "No se pudo verificar la disponibilidad"
                 : dayHasNoRecordings
                   ? "Sin grabaciones disponibles para este día"
-                  : `Sin grabación en este horario (${matchSummary.startLabel}–${matchSummary.endLabel}) · Prueba otra hora`;
+                  : "No disponible";
 
           let summaryDetail = "";
           if (isSearchingTurn) {
             summaryDetail = "Consultando horarios disponibles…";
-          } else if (!hasCoverage) {
-            summaryDetail = emptyReason;
-          } else if (matchSummary.isPartial && matchSummary.availableRangeText) {
-            const countLabel =
-              matchSummary.cloudReadyCount > 0
-                ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} en nube`
-                : `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques`;
-            const startHint =
-              matchSummary.firstAvailableMin != null &&
-              matchSummary.firstAvailableMin > selectedSlotStart
-                ? ` · Inicia a las ${minutesToLabel(matchSummary.firstAvailableMin)}`
-                : "";
-            summaryDetail = `Cobertura parcial (${countLabel}) · Disponible: ${matchSummary.availableRangeText}${startHint}`;
-          } else if (matchSummary.cloudReadyCount > 0) {
-            summaryDetail = `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques listos en nube · Carga en 1–3 s`;
+          } else if (hasFullCloudRange) {
+            summaryDetail =
+              matchSummary.totalBlocks > 1
+                ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques disponibles en la nube`
+                : "Listo para ver";
+          } else if (hasAnyCloud) {
+            summaryDetail = "No disponible";
           } else {
-            summaryDetail = `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques listos en grabadora local`;
+            summaryDetail = emptyReason;
           }
 
           const previewBadgeLabel = isSearchingTurn
             ? "Buscando horario…"
-            : !hasCoverage
-              ? "Sin grabación"
-              : matchSummary.cloudReadyCount > 0
-                ? matchSummary.isPartial
-                  ? "Nube parcial"
-                  : "Listo en nube"
-                : "Disponible NVR";
+            : hasFullCloudRange
+              ? "Disponible"
+              : "No disponible";
 
           const confirmSelectedMatch = () => {
             if (!canConfirmMatch) return;
-            const targetMin = matchSummary.firstAvailableMin ?? selectedSlotStart;
-            const targetKey =
-              matchSummary.firstAvailableR2Key ||
-              r2KeyForMinute(Math.floor(targetMin / 15) * 15);
+            const targetMin = selectedSlotStart;
+            const targetKey = r2KeyForMinute(targetMin);
+            if (!targetKey) return;
             setActiveMatchStartMin(selectedSlotStart);
             confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${targetMin}|${matchDurationMin}`;
             onConfirmReplay?.({
@@ -2951,8 +2886,14 @@ export function RivieraCamCourtPlayer({
                       type="button"
                       className="rcam-wheel-step rcam-tabular"
                       aria-label="Restar 15 minutos"
-                      disabled={selectedSlotStart <= RIVIERACAM_TIMELINE_START_MIN}
-                      onClick={() => selectScheduleMinutes(selectedSlotStart - 15)}
+                      disabled={
+                        !cloudSlots.some(
+                          (s) =>
+                            Boolean(s.r2Key) &&
+                            clampAuthorizedSlotStart(s.startMin) < selectedSlotStart
+                        )
+                      }
+                      onClick={() => stepScheduleByCloud(-1)}
                     >
                       −15m
                     </button>
@@ -2967,22 +2908,24 @@ export function RivieraCamCourtPlayer({
                       >
                         <span className="rcam-status-dot" aria-hidden="true" />
                         {selectedSlotHasCloud
-                          ? "Listo en nube"
-                          : status.kind === "recorded"
-                            ? "Disponible NVR"
-                            : isSearchingTurn
-                              ? "Buscando…"
-                              : matchSummary.recordedCount > 0
-                                ? "Inicio parcial"
-                                : "Sin grabación"}
+                          ? "Disponible"
+                          : isSearchingTurn
+                            ? "Buscando…"
+                            : "No disponible"}
                       </span>
                     </div>
                     <button
                       type="button"
                       className="rcam-wheel-step rcam-tabular"
                       aria-label="Sumar 15 minutos"
-                      disabled={selectedSlotStart >= MAX_AUTHORIZED_SLOT_START_MIN}
-                      onClick={() => selectScheduleMinutes(selectedSlotStart + 15)}
+                      disabled={
+                        !cloudSlots.some(
+                          (s) =>
+                            Boolean(s.r2Key) &&
+                            clampAuthorizedSlotStart(s.startMin) > selectedSlotStart
+                        )
+                      }
+                      onClick={() => stepScheduleByCloud(1)}
                     >
                       +15m
                     </button>
@@ -3001,9 +2944,12 @@ export function RivieraCamCourtPlayer({
                               type="button"
                               className={`rcam-wheel-pill rcam-tabular${
                                 isSelected ? " is-active" : ""
-                              }${hasCloud ? " has-cloud" : ""}`}
+                              }${hasCloud ? " has-cloud" : " is-disabled"}`}
                               aria-pressed={isSelected}
+                              aria-disabled={!hasCloud}
+                              disabled={!hasCloud}
                               onClick={() => {
+                                if (!hasCloud) return;
                                 const keepQuarter = h * 60 + selectedQuarterMin;
                                 if (cloudSlotSet.has(keepQuarter)) {
                                   selectScheduleMinutes(keepQuarter);
@@ -3012,15 +2958,14 @@ export function RivieraCamCourtPlayer({
                                 const firstCloudInHour = cloudSlots
                                   .filter(
                                     (s) =>
+                                      Boolean(s.r2Key) &&
                                       Math.floor(clampAuthorizedSlotStart(s.startMin) / 60) ===
                                       h
                                   )
                                   .sort((a, b) => a.startMin - b.startMin)[0];
-                                selectScheduleMinutes(
-                                  firstCloudInHour
-                                    ? firstCloudInHour.startMin
-                                    : keepQuarter
-                                );
+                                if (firstCloudInHour) {
+                                  selectScheduleMinutes(firstCloudInHour.startMin);
+                                }
                               }}
                             >
                               <span>{String(h).padStart(2, "0")}</span>
@@ -3046,9 +2991,14 @@ export function RivieraCamCourtPlayer({
                               type="button"
                               className={`rcam-wheel-pill rcam-tabular${
                                 isSelected ? " is-active" : ""
-                              }${hasCloud ? " has-cloud" : ""}`}
+                              }${hasCloud ? " has-cloud" : " is-disabled"}`}
                               aria-pressed={isSelected}
-                              onClick={() => selectScheduleMinutes(slotMin)}
+                              aria-disabled={!hasCloud}
+                              disabled={!hasCloud}
+                              onClick={() => {
+                                if (!hasCloud) return;
+                                selectScheduleMinutes(slotMin);
+                              }}
                             >
                               <span>:{String(m).padStart(2, "0")}</span>
                               {hasCloud ? (
@@ -3087,9 +3037,7 @@ export function RivieraCamCourtPlayer({
                 <div className="rcam-match-summary" role="status">
                   <span
                     className={`rcam-match-summary__dot${
-                      hasCoverage && matchSummary.cloudReadyCount > 0
-                        ? " is-cloud"
-                        : ""
+                      hasFullCloudRange ? " is-cloud" : ""
                     }`}
                     aria-hidden="true"
                   />
@@ -3115,10 +3063,16 @@ export function RivieraCamCourtPlayer({
                     disabled={!canConfirmMatch}
                   >
                     <TablerIcon name="player-play" size={18} />
-                    <span>Ver mi partido</span>
-                    <span className="rcam-cta__range rcam-tabular">
-                      · {matchSummary.startLabel} – {matchSummary.endLabel}
-                    </span>
+                    {canConfirmMatch ? (
+                      <>
+                        <span>Ver mi partido</span>
+                        <span className="rcam-cta__range rcam-tabular">
+                          · {matchSummary.startLabel} – {matchSummary.endLabel}
+                        </span>
+                      </>
+                    ) : (
+                      <span>No disponible</span>
+                    )}
                   </button>
                   {coverageStatus === "error" ? (
                     <button
@@ -3160,11 +3114,7 @@ export function RivieraCamCourtPlayer({
                   <div className="rcam-studio-preview__center">
                     <span
                       className={`rcam-studio-preview__pill${
-                        hasCoverage && matchSummary.cloudReadyCount > 0
-                          ? " is-cloud"
-                          : hasCoverage
-                            ? " is-recorded"
-                            : ""
+                        hasFullCloudRange ? " is-cloud" : ""
                       }`}
                     >
                       <span className="rcam-status-dot" aria-hidden="true" />
@@ -3175,12 +3125,9 @@ export function RivieraCamCourtPlayer({
                     </p>
                     <p className="rcam-studio-preview__meta rcam-tabular">
                       {matchSummary.actualDurationMin} min ·{" "}
-                      {matchSummary.cloudReadyCount > 0
-                        ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques de 15 min`
-                        : `${matchSummary.recordedCount}/${matchSummary.totalBlocks} bloques de 15 min`}
-                      {matchSummary.isPartial && matchSummary.availableRangeText
-                        ? ` · Tramo ${matchSummary.availableRangeText}`
-                        : ""}
+                      {hasFullCloudRange
+                        ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques en la nube`
+                        : "No disponible"}
                     </p>
                   </div>
 
@@ -3233,11 +3180,7 @@ export function RivieraCamCourtPlayer({
                   </span>
                   <span
                     className={`rcam-mobile-bar__state${
-                      hasCoverage && matchSummary.cloudReadyCount > 0
-                        ? " is-cloud"
-                        : hasCoverage
-                          ? " is-recorded"
-                          : ""
+                      hasFullCloudRange ? " is-cloud" : ""
                     }`}
                   >
                     <span className="rcam-status-dot" aria-hidden="true" />
@@ -3254,7 +3197,7 @@ export function RivieraCamCourtPlayer({
                   disabled={!canConfirmMatch}
                 >
                   <TablerIcon name="player-play" size={16} />
-                  <span>Ver partido</span>
+                  <span>{canConfirmMatch ? "Ver partido" : "No disponible"}</span>
                 </button>
               </div>
             </div>
@@ -3494,8 +3437,8 @@ export function RivieraCamCourtPlayer({
 
           {audioTrackMissing && showingHistVideo ? (
             <p className="rcam-cta__msg" role="status">
-              Este archivo en nube no trae audio. Si el NVR sí grabó sonido en ese
-              tramo, regenera el bloque o descarga un clip nuevo desde la cámara.
+              Este archivo en la nube no trae audio. Regenera el bloque o
+              descarga un clip nuevo cuando haya sonido disponible.
             </p>
           ) : null}
 

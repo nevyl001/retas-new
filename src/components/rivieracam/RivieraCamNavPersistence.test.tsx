@@ -247,27 +247,27 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       expiresAt: new Date(Date.now() + 3600e3).toISOString(),
     });
     mockLoadCatalog.mockResolvedValue(CATALOG_OK);
+    const cloudSlots = Array.from({ length: 8 }, (_, i) => {
+      const startMin = 9 * 60 + 15 + i * 15;
+      const hh = String(Math.floor(startMin / 60)).padStart(2, "0");
+      const mm = String(startMin % 60).padStart(2, "0");
+      return {
+        startMin,
+        endMin: startMin + 15,
+        label: `${hh}:${mm}`,
+        r2Key: `padelito/ch0/${today}/${hh}-${mm}.mp4`,
+        kind: "cloud" as const,
+      };
+    });
     mockLoadCoverageDetail.mockResolvedValue({
       status: "ready",
-      segments: [
-        { startMin: 420, endMin: 9 * 60 + 15, kind: "gap" },
-        {
-          startMin: 9 * 60 + 15,
-          endMin: 9 * 60 + 30,
-          kind: "cloud",
-          r2Key: `padelito/ch0/${today}/09-15.mp4`,
-        },
-        { startMin: 9 * 60 + 30, endMin: 1380, kind: "gap" },
-      ],
-      cloudSlots: [
-        {
-          startMin: 9 * 60 + 15,
-          endMin: 9 * 60 + 30,
-          label: "09:15",
-          r2Key: `padelito/ch0/${today}/09-15.mp4`,
-          kind: "cloud",
-        },
-      ],
+      segments: cloudSlots.map((s) => ({
+        startMin: s.startMin,
+        endMin: s.endMin,
+        kind: "cloud" as const,
+        r2Key: s.r2Key,
+      })),
+      cloudSlots,
       recordedDates: [today],
     });
     mockRequestPlaybackAt.mockResolvedValue({
@@ -303,15 +303,15 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).not.toHaveBeenCalled();
 
-    // Cobertura parcial visible (09:15–10:45 con 1/6 bloque en 09:15–09:30)
+    // Cloud-only: rango completo disponible en R2
     await waitFor(() => {
       expect(
-        screen.getByText(/Cobertura parcial \(1\/6 en nube\) · Disponible: 09:15–09:30/i)
-      ).toBeInTheDocument();
+        screen.getAllByText(/bloques disponibles en la nube|Listo para ver/i).length
+      ).toBeGreaterThan(0);
     });
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
 
-    // 2. Confirmar «Ver mi partido» -> recién ahora monta reproductor y pide video en 09:15
+    // 2. Confirmar «Ver mi partido» -> recién ahora monta reproductor y pide video
     const watchBtn = screen.getByRole("button", { name: /Ver mi partido/i });
     expect(watchBtn).not.toBeDisabled();
     fireEvent.click(watchBtn);

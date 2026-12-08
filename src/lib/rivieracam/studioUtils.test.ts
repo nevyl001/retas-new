@@ -11,6 +11,7 @@ import {
   formatClipDurationLabel,
   formatDecimalMinuteToHms,
   isForwardSeekBlockedAtEdge,
+  pickFirstCloudStartInRange,
   pickPreferredCloudOrRecordedStart,
   readMediaSeekableBounds,
   resolveRecordedStartMinute,
@@ -39,16 +40,15 @@ describe("studioUtils", () => {
     expect(turns[0].r2Key).toBe("padelito/ch0/2026-12-06/21-00.mp4");
   });
 
-  test("buildMatchHourSlots marca horas cloud vs NVR", () => {
+  test("buildMatchHourSlots solo marca horas con bloques R2 (cloud-only)", () => {
     const hours = buildMatchHourSlots([
       { startMin: 17 * 60, endMin: 18 * 60, kind: "cloud" },
       { startMin: 18 * 60, endMin: 19 * 60, kind: "recorded" },
       { startMin: 20 * 60, endMin: 20 * 60 + 15, kind: "cloud" },
     ]);
-    expect(hours.map((h) => h.label)).toEqual(["17:00", "18:00", "20:00"]);
+    expect(hours.map((h) => h.label)).toEqual(["17:00", "20:00"]);
     expect(hours[0].cloudReady).toBe(true);
-    expect(hours[1].cloudReady).toBe(false);
-    expect(hours[2].cloudReady).toBe(true);
+    expect(hours[1].cloudReady).toBe(true);
   });
 
   test("buildQuickTurnSlots agrupa tramos contiguos y divide bloques largos en turnos de 90 min", () => {
@@ -103,7 +103,7 @@ describe("studioUtils", () => {
     expect(daypartForMinute(22 * 60 + 45)).toBe("night");
   });
 
-  test("pickPreferredCloudOrRecordedStart elige el bloque R2 más reciente nunca 07:00 vacío", () => {
+  test("pickPreferredCloudOrRecordedStart elige el primer bloque R2 nunca 07:00 vacío", () => {
     const picked = pickPreferredCloudOrRecordedStart(
       [
         {
@@ -123,8 +123,36 @@ describe("studioUtils", () => {
       ],
       [{ startMin: 420, endMin: 1380, kind: "gap" }]
     );
-    expect(picked).toBe(9 * 60 + 15);
+    expect(picked).toBe(8 * 60);
     expect(pickPreferredCloudOrRecordedStart([], [{ startMin: 420, endMin: 1380, kind: "gap" }])).toBeNull();
+    // Sin R2 no cae a NVR recorded
+    expect(
+      pickPreferredCloudOrRecordedStart(
+        [],
+        [{ startMin: 8 * 60, endMin: 10 * 60, kind: "recorded" }]
+      )
+    ).toBeNull();
+  });
+
+  test("pickFirstCloudStartInRange toma el primer bloque R2 de la franja", () => {
+    const slots = [
+      {
+        startMin: 8 * 60 + 15,
+        endMin: 8 * 60 + 30,
+        label: "08:15",
+        r2Key: "k1",
+        kind: "cloud" as const,
+      },
+      {
+        startMin: 9 * 60,
+        endMin: 9 * 60 + 15,
+        label: "09:00",
+        r2Key: "k2",
+        kind: "cloud" as const,
+      },
+    ];
+    expect(pickFirstCloudStartInRange(slots, 7 * 60, 12 * 60)).toBe(8 * 60 + 15);
+    expect(pickFirstCloudStartInRange(slots, 12 * 60, 18 * 60)).toBeNull();
   });
 
   test("summarizeMatchWindow y buildMatchTimelineData calculan turnos de 90 min y cierran en 23:00", () => {
@@ -143,7 +171,9 @@ describe("studioUtils", () => {
     expect(summary.endLabel).toBe("20:30");
     expect(summary.totalBlocks).toBe(6);
     expect(summary.cloudReadyCount).toBe(2);
-    expect(summary.recordedCount).toBe(6);
+    // Cloud-only: recordedCount = bloques con R2
+    expect(summary.recordedCount).toBe(2);
+    expect(summary.allCloudReady).toBe(false);
 
     const lateSummary = summarizeMatchWindow({
       startMin: 22 * 60,
@@ -184,7 +214,8 @@ describe("studioUtils", () => {
     expect(timeline.ticks[0].label).toBe("19:00");
     expect(timeline.ticks[timeline.ticks.length - 1].label).toBe("20:30");
     expect(timeline.segments[0]).toEqual({ startMin: 19 * 60, endMin: 19 * 60 + 15, kind: "cloud" });
-    expect(timeline.maxCloudMin).toBe(20 * 60 + 30);
+    // Solo el bloque R2 cuenta como reproducible
+    expect(timeline.maxCloudMin).toBe(19 * 60 + 15);
 
     // Recorte real hasta maxCloudTime dentro del último bloque parcial (12:00:00 → 12:05:46)
     const actualEndMin = 12 * 60 + 346 / 60;

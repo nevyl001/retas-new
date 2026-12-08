@@ -45,8 +45,8 @@ export function buildCloudTurnSlots(
 }
 
 /**
- * Horas con grabación (NVR o nube) para el selector «Horario de tu partido».
- * Destaca las que ya tienen al menos un bloque en R2 (arranque 1–3 s).
+ * Horas con grabación en R2 (cloud-only) para el selector «Horario de tu partido».
+ * Solo marca `cloudReady` cuando hay bloque warm confirmado; no usa NVR.
  */
 export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[] {
   const byHour = new Map<
@@ -54,10 +54,7 @@ export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[
     { cloud: boolean; recorded: boolean; r2Key: string | null }
   >();
   for (const seg of segments) {
-    if (
-      (seg.kind !== "recorded" && seg.kind !== "cloud") ||
-      !(seg.endMin > seg.startMin)
-    ) {
+    if (seg.kind !== "cloud" || !(seg.endMin > seg.startMin)) {
       continue;
     }
     const firstHour = Math.floor(seg.startMin / 60) * 60;
@@ -70,12 +67,10 @@ export function buildMatchHourSlots(segments: CoverageSegment[]): MatchHourSlot[
         recorded: false,
         r2Key: null,
       };
+      cur.cloud = true;
       cur.recorded = true;
-      if (seg.kind === "cloud") {
-        cur.cloud = true;
-        if (!cur.r2Key && seg.r2Key && seg.startMin === hour) {
-          cur.r2Key = seg.r2Key;
-        }
+      if (!cur.r2Key && seg.r2Key && seg.startMin === hour) {
+        cur.r2Key = seg.r2Key;
       }
       byHour.set(hour, cur);
     }
@@ -421,8 +416,10 @@ export function daypartForMinute(minutes: number): MatchDaypartId {
 }
 
 /**
- * Elige automáticamente el último bloque/turno real listo en nube (o en NVR si no hay cloud aún),
- * siempre dentro de [07:00, 22:45]. Nunca devuelve 07:00 vacío si hay bloques posteriores.
+ * Elige el primer (más temprano) bloque R2 dentro de [07:00, 22:45].
+ * Cloud-only: sin fallback a NVR / grabadora local.
+ * Preferimos el inicio más temprano para que rangos 60/90/120 min sigan
+ * teniendo bloques posteriores disponibles en la nube.
  */
 export function pickPreferredCloudOrRecordedStart(
   cloudSlots: CloudSlot[],
@@ -432,16 +429,46 @@ export function pickPreferredCloudOrRecordedStart(
     .filter(
       (s) =>
         Number.isFinite(s.startMin) &&
+        Boolean(s.r2Key) &&
         s.startMin >= RIVIERACAM_TIMELINE_START_MIN &&
         s.startMin <= MAX_AUTHORIZED_SLOT_START_MIN
     )
-    .sort((a, b) => b.startMin - a.startMin);
+    .sort((a, b) => a.startMin - b.startMin);
 
   if (authorizedCloud.length > 0) {
     return clampAuthorizedSlotStart(authorizedCloud[0].startMin);
   }
 
-  return resolveLatestCloudBlockStart(coverage) ?? resolveRecordedStartMinute(coverage, RIVIERACAM_TIMELINE_START_MIN, true);
+  const cloudSegs = coverage
+    .filter((s) => s.kind === "cloud" && s.endMin > s.startMin)
+    .sort((a, b) => a.startMin - b.startMin);
+  if (!cloudSegs.length) return null;
+  return clampAuthorizedSlotStart(cloudSegs[0].startMin);
+}
+
+/**
+ * Primera (más temprana) hora R2 dentro de [rangeStart, rangeEnd).
+ * Usado al cambiar Hoy/Ayer o Mañana/Tarde/Noche.
+ */
+export function pickFirstCloudStartInRange(
+  cloudSlots: CloudSlot[],
+  rangeStartMin: number,
+  rangeEndMin: number
+): number | null {
+  const start = Math.max(RIVIERACAM_TIMELINE_START_MIN, rangeStartMin);
+  const end = Math.min(RIVIERACAM_TIMELINE_END_MIN, rangeEndMin);
+  const hits = cloudSlots
+    .filter(
+      (s) =>
+        Boolean(s.r2Key) &&
+        Number.isFinite(s.startMin) &&
+        s.startMin >= start &&
+        s.startMin < end &&
+        s.startMin <= MAX_AUTHORIZED_SLOT_START_MIN
+    )
+    .sort((a, b) => a.startMin - b.startMin);
+  if (!hits.length) return null;
+  return clampAuthorizedSlotStart(hits[0].startMin);
 }
 
 export type MatchBlockSummary = {
@@ -500,17 +527,13 @@ export function summarizeMatchWindow(params: {
     const slotEnd = Math.min(endMin, m + 15);
     const cloudHit = cloudBySlot.get(m);
     let hasCloudSeg = Boolean(cloudHit?.r2Key);
-    let hasRecSeg = hasCloudSeg;
     let segKey: string | null = cloudHit?.r2Key || null;
 
     for (const seg of params.coverage) {
       if (seg.endMin <= m || seg.startMin >= slotEnd) continue;
       if (seg.kind === "cloud") {
         hasCloudSeg = true;
-        hasRecSeg = true;
         if (!segKey && seg.r2Key) segKey = seg.r2Key;
-      } else if (seg.kind === "recorded") {
-        hasRecSeg = true;
       }
     }
 
@@ -519,26 +542,28 @@ export function summarizeMatchWindow(params: {
       endMin: slotEnd,
       label: minutesToLabel(m),
       cloudReady: hasCloudSeg,
-      recorded: hasRecSeg,
+      // Cloud-only: "recorded" del resumen = disponible en R2.
+      recorded: hasCloudSeg,
       r2Key: segKey,
     });
   }
 
   const rawIntervals: MatchAvailableRange[] = [];
   for (const cs of params.cloudSlots) {
+    if (!cs.r2Key) continue;
     const a = Math.max(startMin, cs.startMin);
     const b = Math.min(endMin, cs.endMin);
     if (b > a) rawIntervals.push({ startMin: a, endMin: b, cloud: true });
   }
   for (const seg of params.coverage) {
-    if (seg.kind !== "cloud" && seg.kind !== "recorded") continue;
+    if (seg.kind !== "cloud") continue;
     const a = Math.max(startMin, seg.startMin);
     const b = Math.min(endMin, seg.endMin);
     if (b > a) {
       rawIntervals.push({
         startMin: a,
         endMin: b,
-        cloud: seg.kind === "cloud",
+        cloud: true,
       });
     }
   }
@@ -644,9 +669,7 @@ export function buildMatchTimelineData(params: {
           kind = "cloud";
           break;
         }
-        if (seg.kind === "recorded") {
-          kind = "recorded";
-        } else if (seg.kind === "pending" && kind === "gap") {
+        if (seg.kind === "pending" && kind === "gap") {
           kind = "pending";
         }
       }
@@ -661,11 +684,11 @@ export function buildMatchTimelineData(params: {
     const cell = rawSlots[i];
     const hasPlayableAfter = rawSlots
       .slice(i + 1)
-      .some((s) => s.kind === "cloud" || s.kind === "recorded");
+      .some((s) => s.kind === "cloud");
     if (
       loaded &&
       cell.startMin === loaded.slotStartMin &&
-      (cell.kind === "cloud" || cell.kind === "recorded")
+      cell.kind === "cloud"
     ) {
       const clampedEnd = Math.max(
         cell.startMin,
@@ -706,7 +729,7 @@ export function buildMatchTimelineData(params: {
   let maxCloudMin = start;
   let foundPlayable = false;
   for (const seg of segments) {
-    if (seg.kind === "cloud" || seg.kind === "recorded") {
+    if (seg.kind === "cloud") {
       if (!foundPlayable || seg.endMin > maxCloudMin) {
         maxCloudMin = seg.endMin;
       }
