@@ -33,31 +33,31 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
 
           {/* Panel de cristal trasero (más profundo) */}
           <linearGradient id="rcamGlassBack" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#d8dee8" stopOpacity="0.07" />
+            <stop offset="0%" stopColor="#e4e4e7" stopOpacity="0.065" />
             <stop offset="42%" stopColor="#ffffff" stopOpacity="0.025" />
-            <stop offset="100%" stopColor="#9aa3b2" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#a1a1aa" stopOpacity="0.055" />
           </linearGradient>
 
           {/* Panel de cristal lateral derecho (más cercano al espectador) */}
           <linearGradient id="rcamGlassSide" x1="0" y1="0" x2="1" y2="0.85">
-            <stop offset="0%" stopColor="#e2e8f0" stopOpacity="0.11" />
-            <stop offset="55%" stopColor="#cbd5e1" stopOpacity="0.035" />
+            <stop offset="0%" stopColor="#e4e4e7" stopOpacity="0.1" />
+            <stop offset="55%" stopColor="#d4d4d8" stopOpacity="0.035" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0.08" />
           </linearGradient>
 
-          {/* Brillo plateado para el canto del cristal */}
+          {/* Brillo neutro para el canto del cristal */}
           <linearGradient id="rcamEdgeSilver" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f1f5f9" stopOpacity="0.34" />
-            <stop offset="55%" stopColor="#cbd5e1" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#94a3b8" stopOpacity="0.04" />
+            <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.34" />
+            <stop offset="55%" stopColor="#d4d4d8" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#a1a1aa" stopOpacity="0.04" />
           </linearGradient>
 
           {/* Cinta superior de la red en diagonal */}
           <linearGradient id="rcamNetTape" x1="0" y1="0" x2="1" y2="0.45">
-            <stop offset="0%" stopColor="#e2e8f0" stopOpacity="0.12" />
-            <stop offset="28%" stopColor="#f8fafc" stopOpacity="0.58" />
-            <stop offset="76%" stopColor="#e2e8f0" stopOpacity="0.46" />
-            <stop offset="100%" stopColor="#cbd5e1" stopOpacity="0.16" />
+            <stop offset="0%" stopColor="#e4e4e7" stopOpacity="0.12" />
+            <stop offset="28%" stopColor="#fafafa" stopOpacity="0.58" />
+            <stop offset="76%" stopColor="#e4e4e7" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.16" />
           </linearGradient>
 
           {/* Máscara para que la malla de red se desvanezca hacia el piso */}
@@ -73,8 +73,8 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           {/* Destello estrecho que recorre el canto del cristal hasta la cinta de la red */}
           <linearGradient id="rcamGlintStroke" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.2" />
-            <stop offset="50%" stopColor="#f8fafc" stopOpacity="0.92" />
-            <stop offset="100%" stopColor="#cbd5e1" stopOpacity="0.25" />
+            <stop offset="50%" stopColor="#fafafa" stopOpacity="0.92" />
+            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.25" />
           </linearGradient>
 
           {/* Viñeta izquierda para garantizar contraste sobre título y tarjetas */}
@@ -114,7 +114,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="68"
           x2="978"
           y2="635"
-          stroke="rgba(226, 232, 240, 0.14)"
+          stroke="rgba(244, 244, 245, 0.14)"
           strokeWidth="1.5"
         />
         {/* Borde superior del cristal trasero */}
@@ -123,7 +123,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="95"
           x2="1165"
           y2="40"
-          stroke="rgba(226, 232, 240, 0.2)"
+          stroke="rgba(244, 244, 245, 0.2)"
           strokeWidth="1.5"
         />
         {/* Zócalo base cristal trasero */}
@@ -132,7 +132,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="695"
           x2="1165"
           y2="575"
-          stroke="rgba(226, 232, 240, 0.16)"
+          stroke="rgba(244, 244, 245, 0.16)"
           strokeWidth="1.5"
         />
 
@@ -144,7 +144,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
         {/* Canto vertical del panel lateral (profundidad arquitectónica) */}
         <polygon
           points="1165,40 1179,38 1179,577 1165,575"
-          fill="rgba(226, 232, 240, 0.1)"
+          fill="rgba(244, 244, 245, 0.1)"
         />
         <line
           x1="1165"
@@ -159,7 +159,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="38"
           x2="1179"
           y2="577"
-          stroke="rgba(226, 232, 240, 0.22)"
+          stroke="rgba(244, 244, 245, 0.22)"
           strokeWidth="1.2"
         />
         {/* Junta intermedia del panel derecho */}
@@ -168,7 +168,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="15"
           x2="1398"
           y2="607"
-          stroke="rgba(226, 232, 240, 0.15)"
+          stroke="rgba(244, 244, 245, 0.15)"
           strokeWidth="1.5"
         />
         {/* Borde superior y zócalo del cristal lateral */}
@@ -177,7 +177,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="40"
           x2="1630"
           y2="-10"
-          stroke="rgba(226, 232, 240, 0.22)"
+          stroke="rgba(244, 244, 245, 0.22)"
           strokeWidth="1.5"
         />
         <line
@@ -185,7 +185,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="575"
           x2="1630"
           y2="638"
-          stroke="rgba(226, 232, 240, 0.18)"
+          stroke="rgba(244, 244, 245, 0.18)"
           strokeWidth="1.5"
         />
 
@@ -195,7 +195,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="742"
           x2="1620"
           y2="842"
-          stroke="rgba(226, 232, 240, 0.24)"
+          stroke="rgba(244, 244, 245, 0.24)"
           strokeWidth="2.4"
           strokeLinecap="round"
         />
@@ -204,13 +204,13 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="792"
           x2="1405"
           y2="606"
-          stroke="rgba(226, 232, 240, 0.16)"
+          stroke="rgba(244, 244, 245, 0.16)"
           strokeWidth="2"
           strokeLinecap="round"
         />
 
         {/* Malla sutil debajo de la cinta de la red */}
-        <g mask="url(#rcamNetMeshMask)" stroke="rgba(226, 232, 240, 0.28)" strokeWidth="1">
+        <g mask="url(#rcamNetMeshMask)" stroke="rgba(244, 244, 245, 0.28)" strokeWidth="1">
           <line x1="1030" y1="485" x2="1640" y2="375" />
           <line x1="1030" y1="518" x2="1640" y2="412" />
           <line x1="1030" y1="552" x2="1640" y2="450" />
@@ -228,7 +228,7 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           y1="452"
           x2="1030"
           y2="672"
-          stroke="rgba(226, 232, 240, 0.28)"
+          stroke="rgba(244, 244, 245, 0.28)"
           strokeWidth="3.5"
           strokeLinecap="round"
         />

@@ -84,18 +84,18 @@ function CourtGraphic() {
       <svg className="rcam-court-ph__svg" viewBox="0 0 320 180" fill="none">
         <defs>
           <radialGradient id={glowId} cx="50%" cy="42%" r="58%">
-            <stop offset="0%" stopColor="#2a3344" stopOpacity="0.9" />
-            <stop offset="55%" stopColor="#121820" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#0a0d12" stopOpacity="1" />
+            <stop offset="0%" stopColor="#1c1c21" stopOpacity="0.88" />
+            <stop offset="55%" stopColor="#121215" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#09090b" stopOpacity="1" />
           </radialGradient>
           <linearGradient id={floorId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1a2433" />
-            <stop offset="100%" stopColor="#10161f" />
+            <stop offset="0%" stopColor="#151519" />
+            <stop offset="100%" stopColor="#0c0c0e" />
           </linearGradient>
           <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#f5f2eb" stopOpacity="0.55" />
-            <stop offset="50%" stopColor="#e9e4dc" stopOpacity="0.92" />
-            <stop offset="100%" stopColor="#f5f2eb" stopOpacity="0.5" />
+            <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.58" />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.94" />
+            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.52" />
           </linearGradient>
         </defs>
         <rect width="320" height="180" fill={`url(#${glowId})`} />
@@ -116,7 +116,7 @@ function CourtGraphic() {
           width="252"
           height="132"
           rx="2"
-          stroke="rgba(233,228,220,0.16)"
+          stroke="rgba(244,244,245,0.2)"
           strokeWidth="1"
         />
         {/* Red */}
@@ -134,7 +134,7 @@ function CourtGraphic() {
           y="40"
           width="192"
           height="44"
-          stroke="rgba(233,228,220,0.28)"
+          stroke="rgba(244,244,245,0.34)"
           strokeWidth="1.35"
         />
         <rect
@@ -142,7 +142,7 @@ function CourtGraphic() {
           y="96"
           width="192"
           height="44"
-          stroke="rgba(233,228,220,0.28)"
+          stroke="rgba(244,244,245,0.34)"
           strokeWidth="1.35"
         />
         <line
@@ -150,7 +150,7 @@ function CourtGraphic() {
           y1="40"
           x2="160"
           y2="84"
-          stroke="rgba(233,228,220,0.2)"
+          stroke="rgba(244,244,245,0.22)"
           strokeWidth="1"
         />
         <line
@@ -158,7 +158,7 @@ function CourtGraphic() {
           y1="96"
           x2="160"
           y2="140"
-          stroke="rgba(233,228,220,0.2)"
+          stroke="rgba(244,244,245,0.22)"
           strokeWidth="1"
         />
         {/* Destello inferior */}
@@ -167,7 +167,7 @@ function CourtGraphic() {
           cy="158"
           rx="88"
           ry="10"
-          fill="rgba(233,228,220,0.06)"
+          fill="rgba(255,255,255,0.045)"
         />
       </svg>
     </div>

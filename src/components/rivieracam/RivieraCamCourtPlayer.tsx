@@ -2949,7 +2949,7 @@ export function RivieraCamCourtPlayer({
                   <div className="rcam-wheel-readout">
                     <button
                       type="button"
-                      className="rcam-wheel-step"
+                      className="rcam-wheel-step rcam-tabular"
                       aria-label="Restar 15 minutos"
                       disabled={selectedSlotStart <= RIVIERACAM_TIMELINE_START_MIN}
                       onClick={() => selectScheduleMinutes(selectedSlotStart - 15)}
@@ -2979,7 +2979,7 @@ export function RivieraCamCourtPlayer({
                     </div>
                     <button
                       type="button"
-                      className="rcam-wheel-step"
+                      className="rcam-wheel-step rcam-tabular"
                       aria-label="Sumar 15 minutos"
                       disabled={selectedSlotStart >= MAX_AUTHORIZED_SLOT_START_MIN}
                       onClick={() => selectScheduleMinutes(selectedSlotStart + 15)}
@@ -3148,7 +3148,7 @@ export function RivieraCamCourtPlayer({
                 <div className="rcam-studio-preview__stage">
                   <div className="rcam-studio-preview__grid" aria-hidden="true" />
                   <div className="rcam-studio-preview__top">
-                    <span className="rcam-studio-preview__venue">
+                    <span className="rcam-studio-preview__venue rcam-tabular">
                       {club.name} · {court.name} · {matchSummary.startLabel}–
                       {matchSummary.endLabel}
                     </span>
