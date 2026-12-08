@@ -7,8 +7,10 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
+import type { R2ListedObject } from "./r2Retention";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Readable } from "stream";
 
@@ -124,21 +126,46 @@ export async function r2ObjectExists(objectKey: string): Promise<boolean> {
 }
 
 export async function listR2Keys(prefix: string, maxKeys = 100): Promise<string[]> {
+  const listed = await listR2Objects(prefix, { maxKeys });
+  return listed.map((o) => o.key);
+}
+
+/** Lista paginada con tamaño (y LastModified) para poda circular. */
+export async function listR2Objects(
+  prefix: string,
+  opts?: { maxKeys?: number }
+): Promise<R2ListedObject[]> {
   const ctx = getClient();
   if (!ctx) return [];
+  const hardCap = Math.max(1, Math.min(5000, opts?.maxKeys ?? 2000));
+  const out: R2ListedObject[] = [];
+  let token: string | undefined;
   try {
-    const res = await ctx.client.send(
-      new ListObjectsV2Command({
-        Bucket: ctx.cfg.bucket,
-        Prefix: prefix,
-        MaxKeys: maxKeys,
-      })
-    );
-    return (res.Contents || [])
-      .filter((o) => o.Key && (o.Size || 0) > 0)
-      .map((o) => String(o.Key));
+    do {
+      const res = await ctx.client.send(
+        new ListObjectsV2Command({
+          Bucket: ctx.cfg.bucket,
+          Prefix: prefix,
+          MaxKeys: Math.min(1000, hardCap - out.length),
+          ContinuationToken: token,
+        })
+      );
+      for (const o of res.Contents || []) {
+        if (!o.Key || !(o.Size || 0)) continue;
+        out.push({
+          key: String(o.Key),
+          size: Number(o.Size) || 0,
+          lastModifiedMs: o.LastModified
+            ? o.LastModified.getTime()
+            : null,
+        });
+        if (out.length >= hardCap) return out;
+      }
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (token);
+    return out;
   } catch {
-    return [];
+    return out;
   }
 }
 
@@ -155,6 +182,41 @@ export async function deleteR2Object(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** DeleteObjects en lotes de 1000. */
+export async function deleteR2Objects(
+  keys: string[]
+): Promise<{ ok: boolean; deleted: number; errors: string[] }> {
+  const ctx = getClient();
+  if (!ctx) return { ok: false, deleted: 0, errors: ["r2_not_configured"] };
+  const unique = Array.from(
+    new Set(keys.map((k) => String(k || "").trim()).filter(Boolean))
+  );
+  if (!unique.length) return { ok: true, deleted: 0, errors: [] };
+  let deleted = 0;
+  const errors: string[] = [];
+  for (let i = 0; i < unique.length; i += 1000) {
+    const chunk = unique.slice(i, i + 1000);
+    try {
+      const res = await ctx.client.send(
+        new DeleteObjectsCommand({
+          Bucket: ctx.cfg.bucket,
+          Delete: {
+            Objects: chunk.map((Key) => ({ Key })),
+            Quiet: true,
+          },
+        })
+      );
+      deleted += (res.Deleted || []).length || chunk.length;
+      for (const err of res.Errors || []) {
+        errors.push(`${err.Key || "?"}:${err.Code || err.Message || "error"}`);
+      }
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return { ok: errors.length === 0, deleted, errors };
 }
 
 async function streamToFile(body: Readable, filePath: string): Promise<number> {

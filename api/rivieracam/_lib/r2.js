@@ -241,7 +241,7 @@ function isCloudBlockWithinRetention(date, startMin, timeZone, now = new Date())
 
 /**
  * Bloques cloud de un día vía ListObjectsV2.
- * Solo [07:00, 23:00) y dentro de las 48 h corridas (TZ del club).
+ * Solo [07:00, 23:00) y dentro de las 40 h corridas (TZ del club).
  * date/HH-MM en la clave son literales civiles — sin Date/UTC para el nombre.
  * Orden: más reciente → más antiguo.
  */

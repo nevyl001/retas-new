@@ -2,7 +2,7 @@ import assert from "assert";
 import { describe, it } from "node:test";
 import { __test } from "./r2Warmup";
 
-describe("r2Warmup — horario [07:00,23:00) y ventana 48 h", () => {
+describe("r2Warmup — horario [07:00,23:00) y ventana 40 h", () => {
   const {
     collectCandidateSlots,
     isAuthorizedSlotStartMin,
@@ -55,7 +55,7 @@ describe("r2Warmup — horario [07:00,23:00) y ventana 48 h", () => {
     );
   });
 
-  it("ventana 48 h: omite bloque vencido; conserva pendiente reciente", () => {
+  it("ventana 40 h: omite bloque vencido; conserva pendiente reciente", () => {
     const now = new Date("2026-12-07T05:10:00.000Z");
     assert.equal(
       isWithinReplayRetention("2026-12-06", 22 * 60 + 45, now.getTime()),
@@ -63,6 +63,11 @@ describe("r2Warmup — horario [07:00,23:00) y ventana 48 h", () => {
     );
     assert.equal(
       isWithinReplayRetention("2026-12-04", 22 * 60 + 45, now.getTime()),
+      false
+    );
+    // ~47 h atrás (05-dic 07:00 CDMX) queda fuera de 40 h
+    assert.equal(
+      isWithinReplayRetention("2026-12-05", 7 * 60, now.getTime()),
       false
     );
   });

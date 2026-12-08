@@ -336,6 +336,88 @@ export async function makeSafariFaststartMp4(input: {
 }
 
 /**
+ * Encode compacto para warm R2 (~50–55 MB / 15 min ≈ 480–520 kbps video).
+ * Mantiene 720p máx. y AAC 64k; evita rozar el cupo gratis de 10 GB.
+ */
+export async function makeWarmR2Mp4(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  inputPath: string;
+  outputPath: string;
+}): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string; byteSize?: number }> {
+  const { ffmpegPath, ffprobePath, inputPath, outputPath } = input;
+  if (!fs.existsSync(inputPath)) {
+    return { ok: false, probe: null, error: "input_missing" };
+  }
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  const pre = await probeFile(ffprobePath, inputPath);
+  const hasAudio = Boolean(pre?.audioCodec);
+  const scale = scaleFilterForMaxHeight(pre, 720);
+  const videoBitrate =
+    String(process.env.RIVIERACAM_R2_WARM_VIDEO_BITRATE || "500k").trim() ||
+    "500k";
+  const vf = scale.length ? ["-vf", scale[1]] : [];
+
+  const tryEncode = async (encodeArgs: string[]) => {
+    const args = [
+      "-y",
+      "-i",
+      inputPath,
+      ...vf,
+      ...encodeArgs,
+      ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
+      "-movflags",
+      "+faststart",
+      "-threads",
+      "0",
+      outputPath,
+    ];
+    return runCmd(ffmpegPath, args, { timeoutMs: 900_000 });
+  };
+
+  let res = await tryEncode([
+    "-c:v",
+    preferVideoToolbox() ? "h264_videotoolbox" : "libx264",
+    ...(preferVideoToolbox()
+      ? ["-b:v", videoBitrate, "-realtime", "1"]
+      : ["-preset", "veryfast", "-b:v", videoBitrate, "-maxrate", "550k", "-bufsize", "1100k", "-pix_fmt", "yuv420p"]),
+  ]);
+
+  if (res.code !== 0 || !fs.existsSync(outputPath) || fs.statSync(outputPath).size < 1000) {
+    res = await tryEncode([
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-b:v",
+      videoBitrate,
+      "-maxrate",
+      "550k",
+      "-bufsize",
+      "1100k",
+      "-pix_fmt",
+      "yuv420p",
+    ]);
+  }
+
+  if (res.code !== 0 || !fs.existsSync(outputPath)) {
+    // Último recurso: remux copy (puede quedar ~62 MB).
+    const fallback = await makeSafariFaststartMp4(input);
+    return fallback;
+  }
+
+  const probe = await probeFile(ffprobePath, outputPath);
+  if (!probe || !isBrowserCompatible(probe)) {
+    return { ok: false, probe, error: "probe_not_safari_compatible" };
+  }
+  return {
+    ok: true,
+    probe,
+    byteSize: fs.statSync(outputPath).size,
+  };
+}
+
+/**
  * Remux/transcode de archivo con contenedor estándar a MP4 H.264 yuv420p + faststart.
  */
 function isRemoteMediaPath(p: string): boolean {

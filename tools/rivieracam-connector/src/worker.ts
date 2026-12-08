@@ -41,6 +41,7 @@ import {
   hydrateUploadedFromR2,
   pauseWarmupForDemand,
   processR2WarmupCycle,
+  pruneR2OnConnectorStart,
 } from "./r2Warmup";
 import { isR2Configured } from "./r2Client";
 import { extractClipFromWarmSlots } from "./clipFromWarmSlots";
@@ -865,6 +866,12 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
     }
   } catch {
     /* ignore */
+  }
+  // Poda circular R2 (40 h / ~9 GB) al arrancar — sin tocar Supabase.
+  try {
+    await pruneR2OnConnectorStart(cfg.channelAllowlist[0] ?? 0);
+  } catch (e) {
+    console.error("r2_prune_startup_error", e instanceof Error ? e.message : e);
   }
   try {
     const rec = await recoverStaleJobs(cfg, {

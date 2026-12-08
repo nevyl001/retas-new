@@ -367,7 +367,7 @@ module.exports = async function handler(req, res) {
           validated.error === "date_in_future"
             ? "No se puede consultar una fecha futura"
             : validated.error === "date_too_old"
-              ? "Solo se consultan las últimas 48 horas"
+              ? "Solo se consultan las últimas 40 horas"
               : "Fecha inválida",
       });
       return;

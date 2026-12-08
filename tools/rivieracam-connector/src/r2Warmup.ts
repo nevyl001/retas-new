@@ -1,7 +1,7 @@
 /**
  * Pre-carga ("warm-up") de bloques de 15 min a Cloudflare R2.
- * Newest-first; solo [07:00, 23:00) TZ del club; ventana móvil 48 h;
- * max 1 subida; pausa si hay jobs on-demand.
+ * Newest-first; solo [07:00, 23:00) TZ del club; ventana móvil 40 h;
+ * max 1 subida; pausa si hay jobs on-demand; poda circular post-upload.
  */
 import fs from "fs";
 import path from "path";
@@ -24,17 +24,26 @@ import {
   DAY_START_MIN,
   DAY_END_MIN,
 } from "./vodCoverage";
-import { makeSafariFaststartMp4 } from "./ffmpeg";
+import { makeWarmR2Mp4 } from "./ffmpeg";
+import { logR2Prune, pruneRivieraCamR2 } from "./r2Prune";
+import {
+  DEFAULT_R2_RETENTION_HOURS,
+  readR2RetentionConfig,
+} from "./r2Retention";
 
 const SLOT_MIN = 15;
 /** Padelito Warehouse y default Riviera Cam. */
 const TZ = "America/Mexico_City";
 /** Subir de inmediato los N bloques más recientes (catch-up). */
 const IMMEDIATE_SLOTS = 8;
-/** Ventana móvil de replay / warm (hora de grabación). */
-const REPLAY_RETENTION_HOURS = 48;
-const REPLAY_RETENTION_MS = REPLAY_RETENTION_HOURS * 60 * 60 * 1000;
-/** Días civiles a recorrer (≥ 48 h). */
+/** Ventana móvil de replay / warm (hora de grabación). Env: RIVIERACAM_R2_RETENTION_HOURS. */
+function replayRetentionHours(): number {
+  return readR2RetentionConfig().retentionHours || DEFAULT_R2_RETENTION_HOURS;
+}
+function replayRetentionMs(): number {
+  return replayRetentionHours() * 60 * 60 * 1000;
+}
+/** Días civiles a recorrer (≥ retención en horas). */
 const LOOKBACK_DAYS = 2;
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_MS = 30_000;
@@ -219,13 +228,13 @@ function isWithinReplayRetention(
   if (!isAuthorizedSlotStartMin(startMin)) return false;
   const startMs = slotStartUtcMs(date, startMin);
   if (startMs == null) return false;
-  return startMs >= nowMs - REPLAY_RETENTION_MS && startMs <= nowMs + 60_000;
+  return startMs >= nowMs - replayRetentionMs() && startMs <= nowMs + 60_000;
 }
 
 /**
- * Genera candidatos newest-first: [07:00, 23:00) y ≤ 48 h corridas (TZ club).
+ * Genera candidatos newest-first: [07:00, 23:00) y ≤ retención (default 40 h).
  * Descarta 06-45 / 23-00 antes de encolar. Si la conexión vuelve a las 23:10,
- * un bloque 22:45 aún dentro de 48 h sigue siendo candidato.
+ * un bloque 22:45 aún dentro de la ventana sigue siendo candidato.
  */
 function collectCandidateSlots(
   _channel: number,
@@ -292,18 +301,42 @@ function enqueueClosedSlots(cfg: ConnectorConfig): void {
   });
 }
 
-async function remuxSafari(
+async function remuxWarmCompact(
   cfg: ConnectorConfig,
   inputPath: string,
   outputPath: string
 ): Promise<boolean> {
-  const out = await makeSafariFaststartMp4({
+  const out = await makeWarmR2Mp4({
     ffmpegPath: cfg.ffmpegPath,
     ffprobePath: cfg.ffprobePath,
     inputPath,
     outputPath,
   });
   return out.ok;
+}
+
+async function runWarmPrune(
+  reason: string,
+  channel = 0
+): Promise<void> {
+  try {
+    const result = await pruneRivieraCamR2({ channel, force: reason === "startup" });
+    if (result.forgottenSlots.length) {
+      forgetUploadedSlots(result.forgottenSlots);
+    }
+    logR2Prune(result, reason);
+  } catch (e) {
+    console.error(
+      "r2_prune_error",
+      reason,
+      e instanceof Error ? e.message : e
+    );
+  }
+}
+
+/** Poda al arrancar el conector (también limpia tmp local). */
+export async function pruneR2OnConnectorStart(channel = 0): Promise<void> {
+  await runWarmPrune("startup", channel);
 }
 
 /** Quita slots del estado local para forzar re-subida (p. ej. +faststart). */
@@ -389,13 +422,13 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
   };
 
   try {
-    // Reintentos / recuperación: no descargar fuera de horario o de las 48 h.
+    // Reintentos / recuperación: no descargar fuera de horario o de retención.
     if (!isAuthorizedSlotStartMin(slot.startMin)) {
       log({ status: "skipped_outside_hours" });
       return;
     }
     if (!isWithinReplayRetention(slot.date, slot.startMin)) {
-      log({ status: "skipped_expired_48h" });
+      log({ status: "skipped_expired_retention" });
       return;
     }
 
@@ -449,14 +482,14 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
       return;
     }
 
-    // Siempre pasar por Safari faststart (AAC + moov al inicio) antes de R2.
-    const safari = await remuxSafari(cfg, extracted.clipPath, outPath);
-    if (!safari) {
+    // Encode compacto + faststart (~50–55 MB / 15 min) antes de R2.
+    const packed = await remuxWarmCompact(cfg, extracted.clipPath, outPath);
+    if (!packed) {
       slot.attempts += 1;
       slot.nextAt = Date.now() + RETRY_BASE_MS * Math.min(8, 2 ** slot.attempts);
       if (slot.attempts < MAX_ATTEMPTS) queue.push(slot);
       log({
-        status: "safari_remux_failed",
+        status: "warm_encode_failed",
         attempts: slot.attempts,
       });
       return;
@@ -476,6 +509,7 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
     // Conservar MP4 local para clips del jugador (evita re-bajar del NVR/R2).
     persistWarmSlotLocally(slot.channel, slot.date, slot.startMin, uploadPath);
     log({ status: "uploaded", byteSize: up.byteSize });
+    await runWarmPrune("after_upload", slot.channel);
   } catch (e) {
     slot.attempts += 1;
     slot.nextAt = Date.now() + RETRY_BASE_MS * Math.min(8, 2 ** slot.attempts);
@@ -538,6 +572,6 @@ export const __test = {
   DAY_START_MIN,
   DAY_END_MIN,
   SLOT_MIN,
-  REPLAY_RETENTION_HOURS,
+  replayRetentionHours,
   TZ,
 };

@@ -1,11 +1,11 @@
 /**
  * Validación de fechas civiles YYYY-MM-DD para inventario / playback histórico.
- * Lookback civil = 2 días (cubre la ventana móvil de 48 h corridas).
+ * Lookback civil = 2 días (cubre la ventana móvil de 40 h corridas).
  */
 const CIVIL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOOKBACK_DAYS = 2;
 /** Retención móvil de replay en horas (hora de grabación, TZ del club). */
-const REPLAY_RETENTION_HOURS = 48;
+const REPLAY_RETENTION_HOURS = 40;
 
 function civilDateInTimeZone(timeZone, at = new Date()) {
   const fmt = new Intl.DateTimeFormat("en-CA", {

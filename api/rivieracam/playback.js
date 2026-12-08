@@ -329,7 +329,7 @@ module.exports = async function handler(req, res) {
           status: "gap",
           message:
             dateOk.error === "date_too_old"
-              ? "Solo se consultan las últimas 48 horas"
+              ? "Solo se consultan las últimas 40 horas"
               : "Sin grabación en este horario",
         });
         return;
