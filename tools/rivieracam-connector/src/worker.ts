@@ -44,7 +44,10 @@ import {
   pruneR2OnConnectorStart,
 } from "./r2Warmup";
 import { isR2Configured } from "./r2Client";
-import { extractClipFromWarmSlots } from "./clipFromWarmSlots";
+import {
+  encodeWarmClipFromPrepare,
+  extractClipFromWarmSlots,
+} from "./clipFromWarmSlots";
 import { resolveClipQuality } from "./ffmpeg";
 
 /** Fechas pedidas por la API en el heartbeat anterior (on-demand). */
@@ -570,39 +573,109 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           }
 
           // Preferir slots warm 15 min (disco/R2) frente al bloque horario NVR.
+          // Un solo slot + watermark → trim+sello en 1 encode (evita 15s más lento que 45s).
+          let alreadyWatermarked = false;
           if (!basePath && preferHdExport) {
-            const warm = await extractClipFromWarmSlots({
+            const warmPrep = await extractClipFromWarmSlots({
               ffmpegPath: cfg.ffmpegPath,
               ffprobePath: cfg.ffprobePath,
               channel: job.channel,
               startUtcMs: startMs,
               endUtcMs: endMs,
               outPath: baseTarget,
+              prepareOnly: true,
             });
-            if (warm.ok && warm.clipPath) {
-              basePath = warm.clipPath;
-              probe = warm.probe;
-              modeUsed = "warm_slot_trim";
-              streamUsed = warm.timings?.source || "warm";
+            const prep = warmPrep.prepare;
+            if (
+              warmPrep.ok &&
+              prep &&
+              prep.slots.length === 1 &&
+              requiresWatermark
+            ) {
+              const slot = prep.slots[0];
+              const ssFirst = Math.max(
+                0,
+                (prep.startUtcMs - prep.firstSlotStartUtc) / 1000
+              );
+              const wmOne = await applyWatermarkToMp4({
+                ffmpegPath: cfg.ffmpegPath,
+                ffprobePath: cfg.ffprobePath,
+                inputPath: slot.path,
+                outputPath: outPath,
+                startOffsetSec: ssFirst,
+                durationSec: prep.durationSec,
+              });
+              watermarkMs = wmOne.watermarkMs || 0;
+              if (!wmOne.ok) {
+                return {
+                  ok: false as const,
+                  errorCode: wmOne.errorCode || "watermark_ffmpeg_failed",
+                  errorMessage: wmOne.error,
+                };
+              }
+              basePath = outPath;
+              probe = wmOne.probe;
+              alreadyWatermarked = true;
+              modeUsed = "warm_slot_watermark_onepass";
+              streamUsed = warmPrep.timings?.source || "warm";
               timings = {
                 searchMs: 0,
-                downloadMs: warm.timings?.downloadMs || 0,
+                downloadMs: warmPrep.timings?.downloadMs || 0,
                 demuxMs: 0,
-                encodeMs: warm.timings?.encodeMs || 0,
-                cacheHits: warm.timings?.slotsFromCache || 0,
-                blocksDownloaded: warm.timings?.slotsDownloaded || 0,
-                blocksUsed: warm.timings?.slotsRequested || 0,
+                encodeMs: watermarkMs,
+                cacheHits: warmPrep.timings?.slotsFromCache || 0,
+                blocksDownloaded: warmPrep.timings?.slotsDownloaded || 0,
+                blocksUsed: warmPrep.timings?.slotsRequested || 0,
               };
               (timings as ExtractTimings & Record<string, unknown>).slotsRequested =
-                warm.timings?.slotsRequested;
+                warmPrep.timings?.slotsRequested;
               (timings as ExtractTimings & Record<string, unknown>).bytesDownloaded =
-                warm.timings?.bytesDownloaded;
+                warmPrep.timings?.bytesDownloaded;
               (timings as ExtractTimings & Record<string, unknown>).concurrency =
-                warm.timings?.concurrency;
+                warmPrep.timings?.concurrency;
               (timings as ExtractTimings & Record<string, unknown>).effectiveMBps =
-                warm.timings?.effectiveMBps;
+                warmPrep.timings?.effectiveMBps;
               (timings as ExtractTimings & Record<string, unknown>).downloadSource =
-                warm.timings?.source;
+                warmPrep.timings?.source;
+            } else if (warmPrep.ok && prep) {
+              const warm = await encodeWarmClipFromPrepare({
+                ffmpegPath: cfg.ffmpegPath,
+                ffprobePath: cfg.ffprobePath,
+                prepare: prep,
+                outPath: baseTarget,
+                skipDecodeSmoke: requiresWatermark,
+                downloadMs: warmPrep.timings?.downloadMs,
+                slotsFromCache: warmPrep.timings?.slotsFromCache,
+                slotsDownloaded: warmPrep.timings?.slotsDownloaded,
+                bytesDownloaded: warmPrep.timings?.bytesDownloaded,
+                concurrency: warmPrep.timings?.concurrency,
+                source: warmPrep.timings?.source,
+              });
+              if (warm.ok && warm.clipPath) {
+                basePath = warm.clipPath;
+                probe = warm.probe;
+                modeUsed = "warm_slot_trim";
+                streamUsed = warm.timings?.source || "warm";
+                timings = {
+                  searchMs: 0,
+                  downloadMs: warm.timings?.downloadMs || 0,
+                  demuxMs: 0,
+                  encodeMs: warm.timings?.encodeMs || 0,
+                  cacheHits: warm.timings?.slotsFromCache || 0,
+                  blocksDownloaded: warm.timings?.slotsDownloaded || 0,
+                  blocksUsed: warm.timings?.slotsRequested || 0,
+                };
+                (timings as ExtractTimings & Record<string, unknown>).slotsRequested =
+                  warm.timings?.slotsRequested;
+                (timings as ExtractTimings & Record<string, unknown>).bytesDownloaded =
+                  warm.timings?.bytesDownloaded;
+                (timings as ExtractTimings & Record<string, unknown>).concurrency =
+                  warm.timings?.concurrency;
+                (timings as ExtractTimings & Record<string, unknown>).effectiveMBps =
+                  warm.timings?.effectiveMBps;
+                (timings as ExtractTimings & Record<string, unknown>).downloadSource =
+                  warm.timings?.source;
+              }
             }
           }
 
@@ -666,7 +739,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           }
 
           let finalPath = basePath;
-          if (requiresWatermark) {
+          if (requiresWatermark && !alreadyWatermarked) {
             const wm = await applyWatermarkToMp4({
               ffmpegPath: cfg.ffmpegPath,
               ffprobePath: cfg.ffprobePath,
@@ -683,6 +756,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             }
             finalPath = outPath;
             probe = wm.probe;
+            tFfmpegDoneMs = Date.now();
+          } else if (alreadyWatermarked) {
+            finalPath = outPath;
             tFfmpegDoneMs = Date.now();
           }
 

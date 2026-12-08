@@ -32,12 +32,22 @@ export type WarmSlotClipTimings = {
   source: "warm_local" | "warm_r2" | "warm_mixed";
 };
 
+/** Fuentes listas para un encode único (trim+watermark) sin doble ffmpeg. */
+export type WarmSlotPrepare = {
+  slots: Array<{ startMin: number; path: string }>;
+  firstSlotStartUtc: number;
+  startUtcMs: number;
+  endUtcMs: number;
+  durationSec: number;
+};
+
 export type WarmSlotClipResult = {
   ok: boolean;
   clipPath?: string;
   probe?: ProbeInfo | null;
   error?: string;
   timings?: WarmSlotClipTimings;
+  prepare?: WarmSlotPrepare;
 };
 
 function isWarmSlotsEnabled(): boolean {
@@ -157,6 +167,13 @@ export async function extractClipFromWarmSlots(input: {
   endUtcMs: number;
   timeZone?: string;
   outPath: string;
+  /**
+   * Solo resuelve rutas locales/R2 (sin encode). Útil para aplicar
+   * watermark+trim en un solo paso desde el worker.
+   */
+  prepareOnly?: boolean;
+  /** Si el siguiente paso es watermark, omitir decodeSmoke intermedio. */
+  skipDecodeSmoke?: boolean;
 }): Promise<WarmSlotClipResult> {
   if (!isWarmSlotsEnabled()) {
     return { ok: false, error: "warm_slots_disabled" };
@@ -282,6 +299,26 @@ export async function extractClipFromWarmSlots(input: {
         : undefined,
   });
 
+  const prepare: WarmSlotPrepare = {
+    slots: prepared.map((p) => ({ startMin: p.startMin, path: p.path })),
+    firstSlotStartUtc,
+    startUtcMs: input.startUtcMs,
+    endUtcMs: input.endUtcMs,
+    durationSec,
+  };
+
+  if (input.prepareOnly) {
+    return {
+      ok: true,
+      prepare,
+      timings: {
+        ...baseTimings(),
+        encodeMs: 0,
+        source: sourceTag(),
+      },
+    };
+  }
+
   fs.mkdirSync(path.dirname(input.outPath), { recursive: true });
 
   if (prepared.length === 1) {
@@ -293,6 +330,7 @@ export async function extractClipFromWarmSlots(input: {
       outputPath: input.outPath,
       startOffsetSec: ssFirst,
       durationSec,
+      skipDecodeSmoke: input.skipDecodeSmoke === true,
     });
     const encodeMs = Date.now() - tEnc;
     if (!cut.ok) {
@@ -300,12 +338,14 @@ export async function extractClipFromWarmSlots(input: {
         ok: false,
         error: cut.error || "warm_trim_failed",
         timings: { ...baseTimings(), encodeMs, source: sourceTag() },
+        prepare,
       };
     }
     return {
       ok: true,
       clipPath: input.outPath,
       probe: cut.probe,
+      prepare,
       timings: {
         ...baseTimings(),
         encodeMs: cut.encodeMs || encodeMs,
@@ -338,6 +378,7 @@ export async function extractClipFromWarmSlots(input: {
       outputPath: partPath,
       startOffsetSec: ss,
       durationSec: dur,
+      skipDecodeSmoke: true,
     });
     if (!cut.ok) {
       for (const p of parts) {
@@ -405,6 +446,169 @@ export async function extractClipFromWarmSlots(input: {
     clipPath: input.outPath,
     probe,
     timings: { ...baseTimings(), encodeMs, source: sourceTag() },
+  };
+}
+
+/**
+ * Encode a partir de un prepare previo (sin volver a listar/bajar slots).
+ */
+export async function encodeWarmClipFromPrepare(input: {
+  ffmpegPath: string;
+  ffprobePath: string;
+  prepare: WarmSlotPrepare;
+  outPath: string;
+  skipDecodeSmoke?: boolean;
+  downloadMs?: number;
+  slotsFromCache?: number;
+  slotsDownloaded?: number;
+  bytesDownloaded?: number;
+  concurrency?: number;
+  source?: WarmSlotClipTimings["source"];
+}): Promise<WarmSlotClipResult> {
+  const prep = input.prepare;
+  const tEnc = Date.now();
+  const source = input.source || "warm_local";
+  const baseTimings = (): Omit<WarmSlotClipTimings, "encodeMs" | "source"> => ({
+    downloadMs: input.downloadMs || 0,
+    slotsRequested: prep.slots.length,
+    slotsFromCache: input.slotsFromCache || 0,
+    slotsDownloaded: input.slotsDownloaded || 0,
+    bytesDownloaded: input.bytesDownloaded || 0,
+    concurrency: input.concurrency || 1,
+  });
+
+  fs.mkdirSync(path.dirname(input.outPath), { recursive: true });
+
+  if (prep.slots.length === 1) {
+    const ssFirst = Math.max(
+      0,
+      (prep.startUtcMs - prep.firstSlotStartUtc) / 1000
+    );
+    const cut = await makeBrowserMp4({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      inputPath: prep.slots[0].path,
+      outputPath: input.outPath,
+      startOffsetSec: ssFirst,
+      durationSec: prep.durationSec,
+      skipDecodeSmoke: input.skipDecodeSmoke === true,
+    });
+    const encodeMs = Date.now() - tEnc;
+    if (!cut.ok) {
+      return {
+        ok: false,
+        error: cut.error || "warm_trim_failed",
+        prepare: prep,
+        timings: { ...baseTimings(), encodeMs, source },
+      };
+    }
+    return {
+      ok: true,
+      clipPath: input.outPath,
+      probe: cut.probe,
+      prepare: prep,
+      timings: {
+        ...baseTimings(),
+        encodeMs: cut.encodeMs || encodeMs,
+        source,
+      },
+    };
+  }
+
+  const parts: string[] = [];
+  let cursorUtc = prep.startUtcMs;
+  const slotStarts = prep.slots.map((s) => s.startMin);
+  for (let i = 0; i < prep.slots.length; i += 1) {
+    const startMin = prep.slots[i].startMin;
+    const slotStartUtc =
+      prep.firstSlotStartUtc + (startMin - slotStarts[0]) * 60_000;
+    const slotEndUtc = slotStartUtc + SLOT_MIN * 60_000;
+    const segEnd = Math.min(prep.endUtcMs, slotEndUtc);
+    const segStart = Math.max(cursorUtc, prep.startUtcMs);
+    if (segEnd - segStart < 400) continue;
+    const ss = Math.max(0, (segStart - slotStartUtc) / 1000);
+    const dur = Math.max(1, (segEnd - segStart) / 1000);
+    const partPath = path.join(
+      tempDir(),
+      `warm-part-${startMin}-${Date.now()}-${i}.mp4`
+    );
+    const cut = await makeBrowserMp4({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      inputPath: prep.slots[i].path,
+      outputPath: partPath,
+      startOffsetSec: ss,
+      durationSec: dur,
+      skipDecodeSmoke: true,
+    });
+    if (!cut.ok) {
+      for (const p of parts) {
+        try {
+          fs.rmSync(p, { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+      return {
+        ok: false,
+        error: cut.error || "warm_part_trim_failed",
+        prepare: prep,
+        timings: {
+          ...baseTimings(),
+          encodeMs: Date.now() - tEnc,
+          source,
+        },
+      };
+    }
+    parts.push(partPath);
+    cursorUtc = segEnd;
+  }
+
+  if (!parts.length) {
+    return { ok: false, error: "warm_no_parts", prepare: prep };
+  }
+
+  let finalOk = false;
+  let probe: ProbeInfo | null = null;
+  if (parts.length === 1) {
+    fs.renameSync(parts[0], input.outPath);
+    probe = await probeFile(input.ffprobePath, input.outPath);
+    finalOk = Boolean(probe);
+  } else {
+    const joined = await concatNormalizedMp4s({
+      ffmpegPath: input.ffmpegPath,
+      ffprobePath: input.ffprobePath,
+      segmentPaths: parts,
+      outputPath: input.outPath,
+      workDir: tempDir(),
+      targetDurationSec: prep.durationSec,
+    });
+    finalOk = joined.ok;
+    probe = joined.probe || null;
+    for (const p of parts) {
+      try {
+        fs.rmSync(p, { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  const encodeMs = Date.now() - tEnc;
+  if (!finalOk) {
+    return {
+      ok: false,
+      error: "warm_concat_failed",
+      prepare: prep,
+      timings: { ...baseTimings(), encodeMs, source },
+    };
+  }
+  return {
+    ok: true,
+    clipPath: input.outPath,
+    probe,
+    prepare: prep,
+    timings: { ...baseTimings(), encodeMs, source },
   };
 }
 

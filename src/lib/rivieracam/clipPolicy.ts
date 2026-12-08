@@ -55,12 +55,12 @@ export function isClipClientFastPollEnabled(): boolean {
   return raw !== "false" && raw !== "0";
 }
 
-/** 1.5 s los primeros 20 s, luego 3 s, luego 5 s. */
+/** 1 s los primeros 15 s, luego 2 s, luego 4 s. */
 export function nextClipPollIntervalMs(elapsedMs: number): number {
   if (!isClipClientFastPollEnabled()) return CLIP_POLL_INTERVAL_MS;
-  if (elapsedMs < 20_000) return 1_500;
-  if (elapsedMs < 60_000) return 3_000;
-  return 5_000;
+  if (elapsedMs < 15_000) return 1_000;
+  if (elapsedMs < 45_000) return 2_000;
+  return 4_000;
 }
 
 export function clampUiMaxClipSec(rawMax?: number | null): number {

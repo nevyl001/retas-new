@@ -14,6 +14,8 @@ type Props = {
   onFatal?: () => void;
   onSeekableUpdate?: () => void;
   onSeeking?: React.ReactEventHandler<HTMLVideoElement>;
+  /** Sello Riviera Open sobre el video (pantalla completa / grabación). */
+  showBrandWatermark?: boolean;
 };
 
 type UiState = "connecting" | "needs_gesture" | "playing" | "error";
@@ -29,7 +31,15 @@ function canUseNativeHls(video: HTMLVideoElement): boolean {
  */
 export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   function RivieraCamLivePlayer(
-    { hlsUrl, onReceivingChange, onSignalCut, onFatal, onSeekableUpdate, onSeeking },
+    {
+      hlsUrl,
+      onReceivingChange,
+      onSignalCut,
+      onFatal,
+      onSeekableUpdate,
+      onSeeking,
+      showBrandWatermark = false,
+    },
     ref
   ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -252,6 +262,21 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
               Reintentar
             </button>
           ) : null}
+        </div>
+      ) : null}
+      {showBrandWatermark ? (
+        <div className="rcam-stage-watermark" aria-hidden="true">
+          <img
+            src="/logo-riviera.png"
+            alt=""
+            className="rcam-stage-watermark__logo"
+          />
+          <div className="rcam-stage-watermark__text">
+            <span className="rcam-stage-watermark__brand">
+              Vive los mejores puntos
+            </span>
+            <span className="rcam-stage-watermark__sub">en Riviera Open</span>
+          </div>
         </div>
       ) : null}
     </div>

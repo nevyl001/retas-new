@@ -3222,6 +3222,7 @@ export function RivieraCamCourtPlayer({
                   syncVideoMediaMetrics(liveVideoRef.current, "live")
                 }
                 onSeeking={(e) => handleVideoSeekingGuard(e, "live")}
+                showBrandWatermark
               />
             ) : null}
 
@@ -3333,6 +3334,21 @@ export function RivieraCamCourtPlayer({
                     </button>
                   </div>
                 ) : null}
+                <div className="rcam-stage-watermark" aria-hidden="true">
+                  <img
+                    src="/logo-riviera.png"
+                    alt=""
+                    className="rcam-stage-watermark__logo"
+                  />
+                  <div className="rcam-stage-watermark__text">
+                    <span className="rcam-stage-watermark__brand">
+                      Vive los mejores puntos
+                    </span>
+                    <span className="rcam-stage-watermark__sub">
+                      en Riviera Open
+                    </span>
+                  </div>
+                </div>
               </div>
             ) : null}
 
@@ -3375,25 +3391,6 @@ export function RivieraCamCourtPlayer({
                       Cambiar horario
                     </button>
                   </div>
-                </div>
-              </div>
-            ) : null}
-
-            {/* Marca de agua Broadcast HUD (visible también en pantalla completa) */}
-            {showingLiveVideo || showingHistVideo ? (
-              <div className="rcam-stage-watermark" aria-hidden="true">
-                <img
-                  src="/logo-riviera.png"
-                  alt=""
-                  className="rcam-stage-watermark__logo"
-                />
-                <div className="rcam-stage-watermark__text">
-                  <span className="rcam-stage-watermark__brand">
-                    Vive los mejores puntos
-                  </span>
-                  <span className="rcam-stage-watermark__sub">
-                    en Riviera Open
-                  </span>
                 </div>
               </div>
             ) : null}

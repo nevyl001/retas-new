@@ -246,12 +246,24 @@ export const isElementaryH264 = isElementaryOrReolinkBlock;
 
 export async function decodeSmoke(
   ffmpegPath: string,
-  filePath: string
+  filePath: string,
+  opts?: { maxSec?: number }
 ): Promise<boolean> {
+  const maxSec =
+    opts?.maxSec != null && opts.maxSec > 0 ? opts.maxSec : undefined;
   const res = await runCmd(
     ffmpegPath,
-    ["-v", "error", "-i", filePath, "-f", "null", "-"],
-    { timeoutMs: 120_000 }
+    [
+      "-v",
+      "error",
+      "-i",
+      filePath,
+      ...(maxSec != null ? ["-t", String(maxSec)] : []),
+      "-f",
+      "null",
+      "-",
+    ],
+    { timeoutMs: maxSec != null ? 45_000 : 120_000 }
   );
   return res.code === 0 && !/error/i.test(res.stderr);
 }
@@ -431,6 +443,8 @@ export async function makeBrowserMp4(input: {
   outputPath: string;
   startOffsetSec?: number;
   durationSec?: number;
+  /** Omitir decodeSmoke (p. ej. cuando sigue un watermark que ya verifica). */
+  skipDecodeSmoke?: boolean;
 }): Promise<{ ok: boolean; probe: ProbeInfo | null; error?: string; encodeMs?: number }> {
   const t0 = Date.now();
   const { ffmpegPath, ffprobePath, inputPath, outputPath } = input;
@@ -573,14 +587,16 @@ export async function makeBrowserMp4(input: {
       encodeMs: Date.now() - t0,
     };
   }
-  const decoded = await decodeSmoke(ffmpegPath, outputPath);
-  if (!decoded) {
-    return {
-      ok: false,
-      probe,
-      error: "decode_smoke_failed",
-      encodeMs: Date.now() - t0,
-    };
+  if (!input.skipDecodeSmoke) {
+    const decoded = await decodeSmoke(ffmpegPath, outputPath);
+    if (!decoded) {
+      return {
+        ok: false,
+        probe,
+        error: "decode_smoke_failed",
+        encodeMs: Date.now() - t0,
+      };
+    }
   }
   return { ok: true, probe, encodeMs: Date.now() - t0 };
 }
@@ -913,7 +929,9 @@ export async function concatNormalizedMp4s(input: {
   try {
     const firstProbe = await probeFile(ffprobePath, segmentPaths[0]);
     const hasAudio = Boolean(firstProbe?.audioCodec);
-    const args = [
+    const quality = resolveClipQuality();
+    const encodeArgs = x264EncodeArgs(quality);
+    const buildConcatArgs = (vArgs: string[]) => [
       "-y",
       "-f",
       "concat",
@@ -924,20 +942,27 @@ export async function concatNormalizedMp4s(input: {
       ...(targetDurationSec && targetDurationSec > 0
         ? ["-t", String(targetDurationSec)]
         : []),
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-pix_fmt",
-      "yuv420p",
+      ...vArgs,
       "-video_track_timescale",
       "90000",
       ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
       "-movflags",
       "+faststart",
+      "-threads",
+      "0",
       outputPath,
     ];
-    const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    let args = buildConcatArgs(encodeArgs);
+    let res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    if (
+      preferVideoToolbox() &&
+      (res.code !== 0 ||
+        !fs.existsSync(outputPath) ||
+        fs.statSync(outputPath).size < 1000)
+    ) {
+      args = buildConcatArgs(libx264FallbackArgs(quality));
+      res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    }
     const encodeMs = Date.now() - t0;
     if (
       res.code !== 0 ||
@@ -1028,6 +1053,9 @@ export async function applyWatermarkToMp4(input: {
   inputPath: string;
   outputPath: string;
   logoPath?: string;
+  /** Recorte + sello en un solo encode (evita doble ffmpeg en clips warm). */
+  startOffsetSec?: number;
+  durationSec?: number;
 }): Promise<{
   ok: boolean;
   probe: ProbeInfo | null;
@@ -1039,6 +1067,7 @@ export async function applyWatermarkToMp4(input: {
 }> {
   const t0 = Date.now();
   const { ffmpegPath, ffprobePath, inputPath, outputPath, logoPath } = input;
+  const remote = isRemoteMediaPath(inputPath);
 
   const logoCheck = assertWatermarkLogoAvailable(logoPath);
   if (!logoCheck.ok) {
@@ -1051,7 +1080,7 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  if (!fs.existsSync(inputPath)) {
+  if (!remote && !fs.existsSync(inputPath)) {
     return {
       ok: false,
       probe: null,
@@ -1061,8 +1090,10 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  const pre = await probeFile(ffprobePath, inputPath);
-  if (!pre?.width || !pre?.height) {
+  // Con -ss antes de -i (fast seek / HTTP Range) el probe del archivo completo
+  // sigue siendo válido para layout; en remoto no bloqueamos por probe lento.
+  const pre = remote ? null : await probeFile(ffprobePath, inputPath);
+  if (!remote && (!pre?.width || !pre?.height)) {
     return {
       ok: false,
       probe: pre,
@@ -1072,7 +1103,10 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  const layout = computeWatermarkLayout(pre.width, pre.height);
+  const layout = computeWatermarkLayout(
+    pre?.width || 1280,
+    pre?.height || 720
+  );
   const quality = resolveClipQuality();
   const logoSized = await ensureScaledWatermarkPng(
     ffmpegPath,
@@ -1085,14 +1119,27 @@ export async function applyWatermarkToMp4(input: {
   const logoChain = logoSized
     ? `[1:v]format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`
     : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`;
+  const srcH = pre?.height;
   const filterComplex =
-    pre.height != null && pre.height > 720
+    srcH != null && srcH > 720
       ? `[0:v]scale=-2:720[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`
-      : `${logoChain};[0:v][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
+      : remote
+        ? `[0:v]scale=-2:'min(720,ih)'[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`
+        : `${logoChain};[0:v][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
+
+  const ss =
+    input.startOffsetSec != null && input.startOffsetSec > 0
+      ? (["-ss", String(input.startOffsetSec)] as string[])
+      : [];
+  const tOut =
+    input.durationSec != null && input.durationSec > 0
+      ? (["-t", String(input.durationSec)] as string[])
+      : [];
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const buildArgs = (encodeArgs: string[]) => [
     "-y",
+    ...ss,
     "-i",
     inputPath,
     "-i",
@@ -1101,9 +1148,10 @@ export async function applyWatermarkToMp4(input: {
     filterComplex,
     "-map",
     "[vout]",
+    ...tOut,
     ...encodeArgs,
-    ...(pre.audioCodec
-      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "128k"]
+    ...(pre?.audioCodec || remote
+      ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k", "-shortest"]
       : ["-an"]),
     "-movflags",
     "+faststart",
@@ -1152,7 +1200,10 @@ export async function applyWatermarkToMp4(input: {
       watermarkMs,
     };
   }
-  const decoded = await decodeSmoke(ffmpegPath, outputPath);
+  // Smoke ligero: solo primeros ~2 s (antes decodificaba el clip entero).
+  const decoded = await decodeSmoke(ffmpegPath, outputPath, {
+    maxSec: Math.min(2.5, probe.durationSec || 2.5),
+  });
   if (!decoded) {
     return {
       ok: false,
