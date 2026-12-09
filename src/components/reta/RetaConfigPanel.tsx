@@ -268,18 +268,23 @@ export const RetaConfigPanel: React.FC<Props> = ({
         }
         return;
       }
+      const savedTournament: Tournament = {
+        ...result.tournament,
+        description: latest.description.trim() || null,
+      };
       const savedSnap = formSnapshot(latest);
       setValues(latest);
       setBaseline(savedSnap);
       baselineRef.current = savedSnap;
       valuesRef.current = latest;
       dirtyRef.current = false;
-      setLoadedUpdatedAt(result.tournament.updated_at || loadedUpdatedAt);
+      tournamentRef.current = savedTournament;
+      setLoadedUpdatedAt(savedTournament.updated_at || loadedUpdatedAt);
       setFieldErrors({});
       setStatus("✓ Cambios guardados");
-      // Absorbe onTournamentPatched + loadTournamentData sin rehidratar.
-      skipNextHydrateRef.current = 2;
-      onSaved(result.tournament);
+      // Absorbe onTournamentPatched + loadTournamentData (+ forceRefresh) sin rehidratar vacío.
+      skipNextHydrateRef.current = 3;
+      onSaved(savedTournament);
       if (savedFlashTimer.current != null) {
         window.clearTimeout(savedFlashTimer.current);
       }
@@ -299,6 +304,9 @@ export const RetaConfigPanel: React.FC<Props> = ({
 
   /** iOS: el 1.er tap solo cierra el teclado; commit + save en el mismo gesto. */
   const commitAndSave = () => {
+    // Congela el form ANTES del blur: en iOS el compositionend a veces llega
+    // después del setTimeout(0) y valuesRef ya no tenía la descripción.
+    const snapshot: RetaConfigFormValues = { ...valuesRef.current };
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&
@@ -307,9 +315,18 @@ export const RetaConfigPanel: React.FC<Props> = ({
     ) {
       active.blur();
     }
-    // Deja que React aplique onChange del blur antes de leer valuesRef.
+    // Deja que React aplique onChange del blur / compositionend y luego mergea.
     window.setTimeout(() => {
-      void handleSave(false, valuesRef.current);
+      const latest = valuesRef.current;
+      const merged: RetaConfigFormValues = {
+        ...snapshot,
+        ...latest,
+        // Si el blur no trajo texto y el snapshot sí, conserva la descripción.
+        description:
+          latest.description.trim() || snapshot.description.trim() || "",
+      };
+      valuesRef.current = merged;
+      void handleSave(false, merged);
     }, 0);
   };
 

@@ -262,10 +262,11 @@ function pickAllowedUpdates(
     updates.name = values.name.trim() || current.name;
   }
   if (allow("description")) {
-    const next = values.description.trim();
-    if (next !== (current.description || "")) {
-      updates.description = next || undefined;
-    }
+    // Siempre escribir description (null si vacío). Nunca `undefined`: JSON lo omite
+    // y el UPDATE no toca la columna → tras hidratar vuelve el placeholder 0/500.
+    // Forzar write evita falsos "sin cambio" cuando el padre ya tenía el texto en
+    // memoria pero la fila en BD seguía null.
+    updates.description = values.description.trim() || null;
   }
   if (allow("nivel")) {
     const next = values.nivel.trim() || null;
@@ -513,6 +514,14 @@ export async function saveRetaConfig(
       return classifyEmptyTournamentUpdate(tournament.id, workingUpdatedAt);
     }
     workingTournament = { ...workingTournament, ...(data as Tournament) };
+    // Garantiza que el caller hidrate con lo que el form mandó (select a veces
+    // llega sin description si el patch anterior omitió la clave).
+    if (Object.prototype.hasOwnProperty.call(updates, "description")) {
+      workingTournament = {
+        ...workingTournament,
+        description: updates.description ?? null,
+      };
+    }
     workingUpdatedAt = (data as Tournament).updated_at || workingUpdatedAt;
   }
 

@@ -166,6 +166,20 @@ describe("saveRetaConfig — atomic courts + optimistic lock", () => {
     });
     const values = tournamentToFormValues(baseTournament);
     values.courts = 2;
+    // Tras RPC de canchas, description (y resto) también se escribe en tournaments.
+    mockFrom.mockReturnValue({
+      update: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({
+        data: {
+          ...baseTournament,
+          courts: 2,
+          updated_at: "2026-07-01T12:30:00.000Z",
+        },
+        error: null,
+      }),
+    });
     const first = await saveRetaConfig({
       tournament: baseTournament,
       matches: [pending(3, "m1")],
@@ -253,6 +267,78 @@ describe("saveRetaConfig — atomic courts + optimistic lock", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("persiste description en el UPDATE (nunca undefined / omitida)", async () => {
+    const desc =
+      "⚡️🔥Una reta diseñada para jugadores de alto nivel competitivo.";
+    const values = tournamentToFormValues({
+      ...baseTournament,
+      description: null,
+    });
+    values.description = desc;
+    values.name = "Reta A";
+    const update = jest.fn().mockReturnThis();
+    const chain = {
+      update,
+      eq: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({
+        data: {
+          ...baseTournament,
+          description: desc,
+          updated_at: "2026-07-01T12:10:00.000Z",
+        },
+        error: null,
+      }),
+    };
+    mockFrom.mockReturnValue(chain);
+    const result = await saveRetaConfig({
+      tournament: { ...baseTournament, description: null },
+      matches: [],
+      phase: "draft",
+      values,
+      loadedUpdatedAt: baseTournament.updated_at,
+    });
+    expect(result.ok).toBe(true);
+    expect(update).toHaveBeenCalled();
+    const payload = update.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.description).toBe(desc);
+    expect(Object.prototype.hasOwnProperty.call(payload, "description")).toBe(
+      true
+    );
+    expect(result.ok && result.tournament.description).toBe(desc);
+  });
+
+  it("limpia description con null (no undefined) al vaciar el campo", async () => {
+    const values = tournamentToFormValues(baseTournament);
+    values.description = "   ";
+    const update = jest.fn().mockReturnThis();
+    const chain = {
+      update,
+      eq: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({
+        data: {
+          ...baseTournament,
+          description: null,
+          updated_at: "2026-07-01T12:11:00.000Z",
+        },
+        error: null,
+      }),
+    };
+    mockFrom.mockReturnValue(chain);
+    const result = await saveRetaConfig({
+      tournament: baseTournament,
+      matches: [],
+      phase: "draft",
+      values,
+      loadedUpdatedAt: baseTournament.updated_at,
+    });
+    expect(result.ok).toBe(true);
+    const payload = update.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.description).toBeNull();
+    expect(result.ok && result.tournament.description).toBeNull();
+  });
+
   it("4b. éxito reporta unassigned_count", async () => {
     mockRpc.mockResolvedValue({
       data: {
@@ -262,6 +348,19 @@ describe("saveRetaConfig — atomic courts + optimistic lock", () => {
         updated_at: "2026-07-01T12:05:00.000Z",
       },
       error: null,
+    });
+    mockFrom.mockReturnValue({
+      update: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({
+        data: {
+          ...baseTournament,
+          courts: 2,
+          updated_at: "2026-07-01T12:05:00.000Z",
+        },
+        error: null,
+      }),
     });
     const values = tournamentToFormValues(baseTournament);
     values.courts = 2;

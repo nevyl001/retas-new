@@ -34,7 +34,8 @@ export interface TournamentTeamConfig {
 export interface Tournament {
   id: string;
   name: string;
-  description?: string;
+  /** Texto libre de la ficha / convocatoria. null = vacío en BD. */
+  description?: string | null;
   courts: number;
   is_started: boolean;
   is_finished: boolean;
