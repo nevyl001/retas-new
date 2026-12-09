@@ -71,6 +71,7 @@ function isR2RangeSeekEnabled(): boolean {
 
 function civilPartsInTz(utcMs: number, timeZone: string): {
   date: string;
+  /** Minuto civil con fracción de segundos (11:59:39 → 719.65). */
   minuteOfDay: number;
 } | null {
   try {
@@ -81,6 +82,7 @@ function civilPartsInTz(utcMs: number, timeZone: string): {
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
       hour12: false,
     });
     const parts = fmt.formatToParts(new Date(utcMs));
@@ -89,10 +91,16 @@ function civilPartsInTz(utcMs: number, timeZone: string): {
     const date = `${get("year")}-${get("month")}-${get("day")}`;
     const hour = Number(get("hour") === "24" ? "0" : get("hour"));
     const minute = Number(get("minute"));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(hour)) {
+    const second = Number(get("second") || "0");
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(hour) ||
+      !Number.isFinite(minute)
+    ) {
       return null;
     }
-    return { date, minuteOfDay: hour * 60 + minute };
+    const sec = Number.isFinite(second) ? Math.max(0, Math.min(59, second)) : 0;
+    return { date, minuteOfDay: hour * 60 + minute + sec / 60 };
   } catch {
     return null;
   }
@@ -129,9 +137,16 @@ export function persistWarmSlotLocally(
   }
 }
 
+/**
+ * Slots de 15 min que cubren [startMin, endMin) en minutos civiles (pueden
+ * ser fraccionarios). end exclusivo: 12:00:00 no pide el slot 12:00;
+ * 12:00:04 sí (bug previo: sin segundos, 11:59→12:00:04 pedía solo 11:45).
+ */
 function neededSlotStarts(startMin: number, endMin: number): number[] {
   const first = Math.floor(startMin / SLOT_MIN) * SLOT_MIN;
-  const last = Math.floor(Math.max(startMin, endMin - 1) / SLOT_MIN) * SLOT_MIN;
+  const endExclusive = Math.max(startMin, endMin);
+  const last =
+    Math.floor((endExclusive - 1e-6) / SLOT_MIN) * SLOT_MIN;
   const out: number[] = [];
   for (let m = first; m <= last; m += SLOT_MIN) out.push(m);
   return out;
@@ -620,5 +635,6 @@ export const __test = {
   neededSlotStarts,
   localSlotPath,
   isWarmSlotsEnabled,
+  civilPartsInTz,
   SLOT_MIN,
 };

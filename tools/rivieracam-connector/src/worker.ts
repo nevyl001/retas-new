@@ -138,17 +138,17 @@ function hashMeta(meta: Record<string, unknown>): string {
 }
 
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
-  const stat = fs.statSync(filePath);
-  // Stream directo desde disco (sin cargar el MP4 entero en RAM).
-  const body = fs.createReadStream(filePath);
+  // Buffer completo: Node fetch + Readable sin `duplex:'half'` lanza
+  // worker_exception (visto en clips warm_slot_watermark_onepass).
+  // Clips 720p ~7–12 MB caben bien en memoria.
+  const body = fs.readFileSync(filePath);
   const res = await fetch(url, {
     method: "PUT",
     headers: {
       "Content-Type": "video/mp4",
-      "Content-Length": String(stat.size),
+      "Content-Length": String(body.length),
     },
-    // Node fetch tipa BodyInit sin Readable; el runtime lo acepta.
-    body: body as unknown as BodyInit,
+    body,
   });
   return res.ok;
 }
@@ -660,7 +660,10 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
               if (warm.ok && warm.clipPath) {
                 basePath = warm.clipPath;
                 probe = warm.probe;
-                modeUsed = "warm_slot_trim";
+                modeUsed =
+                  prep.slots.length > 1
+                    ? "warm_slot_trim_multi"
+                    : "warm_slot_trim";
                 streamUsed = warm.timings?.source || "warm";
                 timings = {
                   searchMs: 0,
@@ -681,6 +684,15 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
                   warm.timings?.effectiveMBps;
                 (timings as ExtractTimings & Record<string, unknown>).downloadSource =
                   warm.timings?.source;
+              } else if (requiresWatermark) {
+                // Cloud-only: no degradar a NVR si ya resolvimos slots R2.
+                return {
+                  ok: false as const,
+                  errorCode: warm.error || "warm_encode_failed",
+                  errorMessage:
+                    warm.error ||
+                    "No se pudo preparar el clip desde la nube. Reintenta.",
+                };
               }
             }
           }
@@ -896,17 +908,24 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
       }
     } catch (e) {
       unpinArchive(job.id);
+      const errMsg = e instanceof Error ? e.message : String(e);
       const errCode =
         e instanceof Error &&
         (e as Error & { code?: string }).code === "job_timeout"
           ? "job_timeout"
           : "worker_exception";
-      await failJob(
-        cfg,
-        job.id,
-        errCode,
-        e instanceof Error ? e.message : String(e)
+      console.error(
+        JSON.stringify({
+          event: "clip_job_exception",
+          ts: new Date().toISOString(),
+          jobId: job.id,
+          origin,
+          mode: modeUsed,
+          errorCode: errCode,
+          message: errMsg,
+        })
       );
+      await failJob(cfg, job.id, errCode, errMsg);
       logJobMetric({
         jobId: job.id,
         origin,
