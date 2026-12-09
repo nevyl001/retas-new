@@ -896,6 +896,22 @@
   min-width: 0;
 }
 
+.americano-playing__stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.americano-mobile-shell .mode-section-panel--active {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.americano-mobile-shell .americano-screen__rounds-edit {
+  margin-bottom: 0;
+}
+
 .americano-playing__lower {
   display: grid;
   gap: 16px;
