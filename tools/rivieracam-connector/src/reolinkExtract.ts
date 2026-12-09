@@ -420,7 +420,7 @@ export async function extractClip(input: {
   outPath: string;
   stream?: VodStream;
   allowStreamFallback?: boolean;
-  /** Ancho máximo de salida (1280 ≈ 720p). Aplica a main/HEVC sin upscale. */
+  /** Ancho máximo de salida (1920 ≈ 1080p). Aplica a main/HEVC sin upscale. */
   maxOutputWidth?: number;
 }): Promise<ExtractResult> {
   ensureDirs();
@@ -791,7 +791,7 @@ async function extractClipWithStream(input: {
           input.maxOutputWidth && input.maxOutputWidth > 0
             ? input.maxOutputWidth
             : input.stream === "main"
-              ? 1280
+              ? 1920
               : undefined,
       });
       timings.demuxMs += mp4Es.demuxMs || 0;

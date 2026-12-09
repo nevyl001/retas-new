@@ -140,7 +140,7 @@ function hashMeta(meta: Record<string, unknown>): string {
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
   // Buffer completo: Node fetch + Readable sin `duplex:'half'` lanza
   // worker_exception (visto en clips warm_slot_watermark_onepass).
-  // Clips 720p ~7–12 MB caben bien en memoria.
+  // Clips 1080p ~15–20 MB caben bien en memoria.
   const body = fs.readFileSync(filePath);
   const res = await fetch(url, {
     method: "PUT",
@@ -206,8 +206,10 @@ function clipStreamChoice(opts?: { preferHd?: boolean }): VodStream {
     .trim()
     .toLowerCase();
   if (env === "main" || env === "sub") return env;
-  // CLIP_QUALITY=fast: sub por defecto (bloque NVR main ~100–200 MB / 1–5 min).
-  // "false" vía RIVIERACAM_CLIP_FAST_USE_SUB=false restaura main cuando preferHd.
+  // Clips / marca de agua: siempre main (nunca sub 640×360 del preview en vivo).
+  if (opts?.preferHd) return "main";
+  // Scrub/preview sin HD: sub por defecto (rápido). Forzar main con
+  // RIVIERACAM_CLIP_FAST_USE_SUB=false.
   const fastSub = String(process.env.RIVIERACAM_CLIP_FAST_USE_SUB ?? "true")
     .trim()
     .toLowerCase();
@@ -218,12 +220,11 @@ function clipStreamChoice(opts?: { preferHd?: boolean }): VodStream {
   ) {
     return "sub";
   }
-  // Descargas HD del jugador (balanced): main recortado a ~720p.
-  return opts?.preferHd ? "main" : "sub";
+  return "main";
 }
 
-/** Ancho objetivo ≈720p (sin upscale si la fuente es menor). */
-const CLIP_HD_MAX_WIDTH = 1280;
+/** Ancho objetivo ≈1080p (sin upscale si la fuente es menor). */
+const CLIP_HD_MAX_WIDTH = 1920;
 
 function staleClaimMinutes(): number {
   const raw = Number(
@@ -714,7 +715,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
               endUtcMs: endMs,
               outPath: baseTarget,
               stream: preferredStream,
-              allowStreamFallback: !scrub && preferredStream === "main",
+              // Clips HD: nunca degradar a sub (640×360). Scrub sí puede usar sub.
+              allowStreamFallback:
+                !scrub && !preferHdExport && preferredStream === "main",
               maxOutputWidth: preferHdExport ? CLIP_HD_MAX_WIDTH : undefined,
             });
             timings = extracted.timings;

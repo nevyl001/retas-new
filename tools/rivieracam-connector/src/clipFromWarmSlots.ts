@@ -1,6 +1,7 @@
 /**
  * Recorta un clip de jugador desde slots warm de 15 min (disco local o R2)
- * en lugar de bajar el bloque horario completo del NVR (main ~minutes).
+ * en lugar de bajar el bloque horario completo del NVR.
+ * Los slots warm se graban desde stream main (≤1080p); nunca sub/preview.
  */
 import fs from "fs";
 import path from "path";

@@ -465,7 +465,10 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
       startUtcMs: Number.isFinite(fromUtcMs) ? fromUtcMs : undefined,
       endUtcMs: Number.isFinite(toUtcMs) ? toUtcMs : undefined,
       outPath: rawPath,
-      stream: "sub",
+      // Replay / clips: siempre main HD; sub (640×360) solo es preview en vivo.
+      stream: "main",
+      allowStreamFallback: false,
+      maxOutputWidth: 1920,
     });
 
     if (!extracted.ok || !extracted.clipPath) {

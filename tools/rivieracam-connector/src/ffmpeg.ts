@@ -49,33 +49,26 @@ function preferVideoToolbox(): boolean {
   return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
-/** Args de encode: VideoToolbox Apple Silicon; libx264 ultrafast como fallback. */
+/** Args de encode: VideoToolbox 1080p nítido; libx264 veryfast CRF20 como fallback. */
 export function x264EncodeArgs(_quality: ClipQuality = resolveClipQuality()): string[] {
   if (preferVideoToolbox()) {
-    // ~2.8 Mbps → clip 25s ≈ 7–9 MB; maxrate/bufsize estabilizan VT en móviles.
+    // ~6 Mbps → clip 25s ≈ 15–17 MB; High + maxrate estabilizan VT en ~2s (Apple Silicon).
     return [
       "-c:v",
       "h264_videotoolbox",
+      "-profile:v",
+      "high",
       "-b:v",
-      "2800k",
+      "6000k",
       "-maxrate",
-      "3500k",
+      "8000k",
       "-bufsize",
-      "5600k",
+      "12000k",
       "-pix_fmt",
       "yuv420p",
     ];
   }
-  return [
-    "-c:v",
-    "libx264",
-    "-preset",
-    "ultrafast",
-    "-crf",
-    "24",
-    "-pix_fmt",
-    "yuv420p",
-  ];
+  return libx264FallbackArgs(_quality);
 }
 
 export function libx264FallbackArgs(
@@ -85,25 +78,32 @@ export function libx264FallbackArgs(
     "-c:v",
     "libx264",
     "-preset",
-    "ultrafast",
+    "veryfast",
     "-crf",
-    "24",
+    "20",
+    "-profile:v",
+    "high",
     "-pix_fmt",
     "yuv420p",
   ];
 }
 
-/** Altura de salida de clips para celular (siempre 720p o menos). */
-export const CLIP_OUTPUT_MAX_HEIGHT = 720;
+/** Altura máx. de salida de clips (Full HD; no upscale si la fuente es menor). */
+export const CLIP_OUTPUT_MAX_HEIGHT = 1080;
 
-/** Escala a máx 720p solo si la fuente es mayor; no upscale. */
+/** Filtro scale: conserva nativo ≤1080p; limita 4K→1080 con lanczos. */
+export function scaleVfExpression(maxHeight = CLIP_OUTPUT_MAX_HEIGHT): string {
+  return `scale=-2:'min(${maxHeight},ih)':flags=lanczos`;
+}
+
+/** Escala a máx 1080p solo si la fuente es mayor; no upscale. */
 export function scaleFilterForMaxHeight(
   probe: ProbeInfo | null | undefined,
-  maxHeight = 720
+  maxHeight = CLIP_OUTPUT_MAX_HEIGHT
 ): string[] {
   const h = probe?.height;
   if (h != null && h > 0 && h <= maxHeight) return [];
-  return ["-vf", `scale=-2:'min(${maxHeight},ih)'`];
+  return ["-vf", scaleVfExpression(maxHeight)];
 }
 
 async function probeWithArgs(
@@ -335,8 +335,8 @@ export async function makeSafariFaststartMp4(input: {
 }
 
 /**
- * Encode compacto para warm R2 (~50–55 MB / 15 min ≈ 480–520 kbps video).
- * Mantiene 720p máx. y AAC 64k; evita rozar el cupo gratis de 10 GB.
+ * Mezzanine warm R2 desde stream main (≤1080p).
+ * Default ~4.5 Mbps → ~50 MB / 15 min; alimenta el encode final 6 Mbps del clip.
  */
 export async function makeWarmR2Mp4(input: {
   ffmpegPath: string;
@@ -351,10 +351,10 @@ export async function makeWarmR2Mp4(input: {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const pre = await probeFile(ffprobePath, inputPath);
   const hasAudio = Boolean(pre?.audioCodec);
-  const scale = scaleFilterForMaxHeight(pre, 720);
+  const scale = scaleFilterForMaxHeight(pre, CLIP_OUTPUT_MAX_HEIGHT);
   const videoBitrate =
-    String(process.env.RIVIERACAM_R2_WARM_VIDEO_BITRATE || "500k").trim() ||
-    "500k";
+    String(process.env.RIVIERACAM_R2_WARM_VIDEO_BITRATE || "4500k").trim() ||
+    "4500k";
   const vf = scale.length ? ["-vf", scale[1]] : [];
 
   const tryEncode = async (encodeArgs: string[]) => {
@@ -364,7 +364,7 @@ export async function makeWarmR2Mp4(input: {
       inputPath,
       ...vf,
       ...encodeArgs,
-      ...(hasAudio ? ["-c:a", "aac", "-b:a", "64k"] : ["-an"]),
+      ...(hasAudio ? ["-c:a", "aac", "-b:a", "96k"] : ["-an"]),
       "-movflags",
       "+faststart",
       "-threads",
@@ -378,8 +378,34 @@ export async function makeWarmR2Mp4(input: {
     "-c:v",
     preferVideoToolbox() ? "h264_videotoolbox" : "libx264",
     ...(preferVideoToolbox()
-      ? ["-b:v", videoBitrate, "-realtime", "1"]
-      : ["-preset", "veryfast", "-b:v", videoBitrate, "-maxrate", "550k", "-bufsize", "1100k", "-pix_fmt", "yuv420p"]),
+      ? [
+          "-profile:v",
+          "high",
+          "-b:v",
+          videoBitrate,
+          "-maxrate",
+          "6000k",
+          "-bufsize",
+          "9000k",
+          "-pix_fmt",
+          "yuv420p",
+          "-realtime",
+          "1",
+        ]
+      : [
+          "-preset",
+          "veryfast",
+          "-profile:v",
+          "high",
+          "-b:v",
+          videoBitrate,
+          "-maxrate",
+          "6000k",
+          "-bufsize",
+          "9000k",
+          "-pix_fmt",
+          "yuv420p",
+        ]),
   ]);
 
   if (res.code !== 0 || !fs.existsSync(outputPath) || fs.statSync(outputPath).size < 1000) {
@@ -388,12 +414,14 @@ export async function makeWarmR2Mp4(input: {
       "libx264",
       "-preset",
       "veryfast",
+      "-profile:v",
+      "high",
       "-b:v",
       videoBitrate,
       "-maxrate",
-      "550k",
+      "6000k",
       "-bufsize",
-      "1100k",
+      "9000k",
       "-pix_fmt",
       "yuv420p",
     ]);
@@ -603,7 +631,7 @@ export async function makeBrowserMp4FromElementary(input: {
   windowStartUtcMs?: number;
   windowEndUtcMs?: number;
   workDir: string;
-  /** Ancho máximo de salida (p. ej. 1280 ≈ 720p). Se aplica a H.264 y HEVC. */
+  /** Ancho máximo de salida (p. ej. 1920 ≈ 1080p). Se aplica a H.264 y HEVC. */
   maxOutputWidth?: number;
 }): Promise<{
   ok: boolean;
@@ -754,15 +782,18 @@ export async function makeBrowserMp4FromElementary(input: {
 
     const tEnc = Date.now();
     const quality = resolveClipQuality();
-    // Preferir altura 720; si maxOutputWidth está set, escala por ancho.
+    // Preferir altura ≤1080 (lanczos); si maxOutputWidth está set, escala por ancho.
     const vfArgs =
       maxOutputWidth && maxOutputWidth > 0
-        ? ["-vf", `scale='min(${maxOutputWidth},iw)':-2`]
-        : scaleFilterForMaxHeight({ height: undefined }, 720);
+        ? ["-vf", `scale='min(${maxOutputWidth},iw)':-2:flags=lanczos`]
+        : scaleFilterForMaxHeight(
+            { height: undefined },
+            CLIP_OUTPUT_MAX_HEIGHT
+          );
     const hasSideAudio = Boolean(
       aacSidePath && fs.existsSync(aacSidePath) && fs.statSync(aacSidePath).size > 32
     );
-    const args = [
+    const baseBeforeEncode = [
       "-y",
       "-fflags",
       "+genpts",
@@ -782,7 +813,8 @@ export async function makeBrowserMp4FromElementary(input: {
       "-map",
       "0:v:0",
       ...(hasSideAudio ? ["-map", "1:a:0"] : []),
-      ...x264EncodeArgs(quality),
+    ];
+    const baseAfterEncode = [
       "-video_track_timescale",
       "90000",
       ...(hasSideAudio
@@ -794,7 +826,27 @@ export async function makeBrowserMp4FromElementary(input: {
       "0",
       outputPath,
     ];
-    const res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    let res = await runCmd(
+      ffmpegPath,
+      [...baseBeforeEncode, ...x264EncodeArgs(quality), ...baseAfterEncode],
+      { timeoutMs: 600_000 }
+    );
+    if (
+      preferVideoToolbox() &&
+      (res.code !== 0 ||
+        !fs.existsSync(outputPath) ||
+        fs.statSync(outputPath).size < 1000)
+    ) {
+      res = await runCmd(
+        ffmpegPath,
+        [
+          ...baseBeforeEncode,
+          ...libx264FallbackArgs(quality),
+          ...baseAfterEncode,
+        ],
+        { timeoutMs: 600_000 }
+      );
+    }
     // Limpieza temprana del AAC lateral si el encode ya terminó.
     if (aacSidePath) {
       try {
@@ -1073,8 +1125,7 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  // Probe local solo para audio; el layout del sello se calcula sobre la salida 720p
-  // (no sobre 1080p fuente) para que el PNG no quede sobredimensionado.
+  // Probe local para audio + layout del sello sobre la salida ≤1080p (no upscale).
   const pre = remote ? null : await probeFile(ffprobePath, inputPath);
   if (!remote && !pre) {
     return {
@@ -1086,9 +1137,9 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  // Dimensiones de salida reales (scale no hace upscale): min(720, ih).
-  const srcW = pre?.width && pre.width > 0 ? pre.width : 1280;
-  const srcH = pre?.height && pre.height > 0 ? pre.height : 720;
+  // Dimensiones de salida reales (scale no hace upscale): min(1080, ih).
+  const srcW = pre?.width && pre.width > 0 ? pre.width : 1920;
+  const srcH = pre?.height && pre.height > 0 ? pre.height : 1080;
   const outH = Math.min(CLIP_OUTPUT_MAX_HEIGHT, srcH);
   const outW = Math.max(2, Math.round((srcW * outH) / srcH / 2) * 2);
   const layout = computeWatermarkLayout(outW, outH);
@@ -1104,8 +1155,8 @@ export async function applyWatermarkToMp4(input: {
   const logoChain = logoSized
     ? `[1:v]format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`
     : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`;
-  // Siempre escala a 720p (sin upscale) y estampa el sello sobre el frame escalado.
-  const filterComplex = `[0:v]scale=-2:'min(${CLIP_OUTPUT_MAX_HEIGHT},ih)'[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
+  // Escala a máx 1080p (lanczos, sin upscale) y estampa el sello sobre el frame escalado.
+  const filterComplex = `[0:v]${scaleVfExpression(CLIP_OUTPUT_MAX_HEIGHT)}[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
 
   // -ss ANTES de -i: seek rápido / HTTP Range (no lee todo el bloque de 15 min).
   const ss =
