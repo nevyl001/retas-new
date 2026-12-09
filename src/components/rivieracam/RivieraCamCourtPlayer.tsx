@@ -288,7 +288,6 @@ export function RivieraCamCourtPlayer({
   const [clipJobStatus, setClipJobStatus] = useState<string | null>(null);
   const [clipStartedAtMs, setClipStartedAtMs] = useState<number | null>(null);
   const [clipElapsedSec, setClipElapsedSec] = useState(0);
-  const [clipReadyInSec, setClipReadyInSec] = useState<number | null>(null);
   const [clipFileName, setClipFileName] = useState<string | null>(null);
   const [clipDownloading, setClipDownloading] = useState(false);
   const [clipSharing, setClipSharing] = useState(false);
@@ -1015,8 +1014,7 @@ export function RivieraCamCourtPlayer({
         setClipFileName(name);
       }
       setClipPhase("ready");
-      setClipReadyInSec(tookSec);
-      setClipStageMsg(`Listo en ${tookSec}s`);
+      setClipStageMsg("Listo para descargar");
       if (pendingShareOnReadyRef.current) {
         pendingShareOnReadyRef.current = false;
         void executeShareForJobRef.current?.(jobId);
@@ -2483,7 +2481,6 @@ export function RivieraCamCourtPlayer({
     setClipPhase("preparing");
     setClipStartedAtMs(exportStartedAt);
     setClipElapsedSec(0);
-    setClipReadyInSec(null);
     setClipJobStatus("queued");
     setClipStageMsg(formatClipProgressMessage(0, "queued"));
     clipFileNameRef.current = null;
@@ -2530,8 +2527,7 @@ export function RivieraCamCourtPlayer({
       );
       setClipJobId(res.jobId);
       setClipPhase("ready");
-      setClipReadyInSec(took);
-      setClipStageMsg(`Listo en ${took}s`);
+      setClipStageMsg("Listo para descargar");
       upsertSessionClip({
         id: res.jobId,
         rangeLabel,
@@ -2544,6 +2540,8 @@ export function RivieraCamCourtPlayer({
       if (pendingShareOnReadyRef.current) {
         pendingShareOnReadyRef.current = false;
         void executeShareForJob(res.jobId);
+      } else {
+        void downloadSignedClipJob(res.jobId, res.fileName || undefined);
       }
       return;
     }
@@ -2578,16 +2576,20 @@ export function RivieraCamCourtPlayer({
     if (!targetJobId || clipDownloading) return;
     setClipDownloading(true);
     try {
+      // URL firmada con Content-Disposition: attachment — sin fetch()/Blob
+      // (en iOS Safari el Blob bloquea la UI; el gestor nativo baja directo).
       const signed = await fetchClipDownloadUrl(targetJobId);
-      if (signed.status === "ready" && signed.downloadUrl) {
-        const a = document.createElement("a");
-        a.href = signed.downloadUrl;
-        a.download =
+      if (signed?.status === "ready" && signed.downloadUrl) {
+        const fileName =
           signed.fileName ||
           fallbackName ||
           clipFileName ||
-          "riviera-open-jugada.mp4";
+          "riviera-open-clip.mp4";
+        const a = document.createElement("a");
+        a.href = signed.downloadUrl;
+        a.setAttribute("download", fileName);
         a.rel = "noopener";
+        a.target = "_blank";
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -3821,11 +3823,7 @@ export function RivieraCamCourtPlayer({
                   onClick={() => void handleSaveSignedClip()}
                 >
                   <TablerIcon name="download" size={16} />
-                  {clipDownloading
-                    ? "Generando enlace…"
-                    : clipReadyInSec != null
-                      ? `Descargar MP4 · ${clipReadyInSec}s`
-                      : "Descargar MP4"}
+                  {clipDownloading ? "Generando enlace…" : "Descargar MP4"}
                 </button>
               ) : clipPhase === "error" ? (
                 <button
@@ -3916,9 +3914,7 @@ export function RivieraCamCourtPlayer({
                           : item.status === "downloaded"
                           ? "Descargado"
                           : item.status === "ready"
-                            ? item.readyInSec != null
-                              ? `Listo en ${item.readyInSec}s`
-                              : "Listo en HD"
+                            ? "Listo"
                             : item.status === "error"
                               ? "Error al exportar"
                               : "Preparando…"}

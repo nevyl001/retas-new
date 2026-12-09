@@ -190,6 +190,11 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       windowEndAt: "2026-12-03T16:00:00.000Z",
       windowSec: 900,
     });
+    mockFetchClipDownloadUrl.mockResolvedValue({
+      status: "ready",
+      downloadUrl: "https://signed.example/clip.mp4?download=riviera-open-clip.mp4",
+      fileName: "riviera-open-clip.mp4",
+    });
     jest
       .spyOn(HTMLMediaElement.prototype, "play")
       .mockImplementation(() => Promise.resolve());

@@ -1176,8 +1176,8 @@ body.rcam-fs-open .rcam-top,
 .rcam-player__stage:-webkit-full-screen .rcam-stage-watermark {
   left: 50%;
   right: auto;
-  /* Dentro del marco del video: tercio inferior visible al grabar */
-  bottom: max(7%, 0.7rem);
+  /* Pegado al borde inferior del video (visible al grabar pantalla) */
+  bottom: max(2.5%, 0.4rem);
   z-index: 14;
   opacity: 0.9;
   transform: translateX(-50%);
@@ -3204,7 +3204,7 @@ body.rcam-fs-open .rcam-top,
   .rcam-stage-watermark {
     left: 50%;
     right: auto;
-    bottom: 8%;
+    bottom: 4%;
     padding: 0;
     gap: 0.28rem;
     transform: translateX(-50%);
@@ -3213,7 +3213,7 @@ body.rcam-fs-open .rcam-top,
   .rcam-player__stage--expanded .rcam-stage-watermark,
   .rcam-player__stage:fullscreen .rcam-stage-watermark,
   .rcam-player__stage:-webkit-full-screen .rcam-stage-watermark {
-    bottom: max(8%, 0.65rem);
+    bottom: max(2.5%, 0.35rem);
   }
 
   .rcam-stage-watermark__logo {

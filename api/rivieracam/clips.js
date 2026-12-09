@@ -260,11 +260,15 @@ async function handleClipsRequest(req, res, deps = {}) {
         return;
       }
 
-      // Firmar URL únicamente al hacer clic en Descargar (300 s, Content-Disposition sanitizado).
+      // Firmar URL únicamente al descargar. `download` fuerza
+      // Content-Disposition: attachment para que iOS/Android bajen nativo
+      // sin fetch()/Blob en el navegador.
+      const attachmentName =
+        String(fileName || "").trim() || "riviera-open-clip.mp4";
       const { data: signed, error } = await admin.storage
         .from("rivieracam-clips")
         .createSignedUrl(clip.storage_path, SIGNED_URL_TTL_SEC, {
-          download: fileName,
+          download: attachmentName,
         });
       if (error || !signed?.signedUrl) {
         safeLogError("clips/sign", error);

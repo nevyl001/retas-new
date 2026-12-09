@@ -244,10 +244,16 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
       const usedVt = Boolean(wm.ffmpegArgs?.includes("h264_videotoolbox"));
       if (usedVt) {
         assert.ok(wm.ffmpegArgs?.includes("-b:v"));
+        assert.ok(wm.ffmpegArgs?.includes("2800k"));
       } else {
         assert.ok(wm.ffmpegArgs?.includes("-crf"));
-        assert.ok(wm.ffmpegArgs?.includes("28") || wm.ffmpegArgs?.includes("23"));
+        assert.ok(wm.ffmpegArgs?.includes("24") || wm.ffmpegArgs?.includes("ultrafast"));
       }
+      assert.ok(
+        (wm.ffmpegArgs?.join(" ") || "").includes("scale=-2:'min(720,ih)'") ||
+          (wm.ffmpegArgs?.join(" ") || "").includes("scale=-2:720"),
+        "salida debe escalar a máx 720p"
+      );
       assert.ok(wm.ffmpegArgs?.includes("+faststart"));
       const fc = wm.ffmpegArgs?.join(" ") || "";
       assert.ok(

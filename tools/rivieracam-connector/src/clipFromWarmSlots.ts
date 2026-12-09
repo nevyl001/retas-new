@@ -210,17 +210,20 @@ export async function extractClipFromWarmSlots(input: {
     concurrency,
     async (startMin): Promise<SlotReady> => {
       const local = localSlotPath(input.channel, date, startMin);
-      if (fs.existsSync(local) && fs.statSync(local).size > 1000) {
+      // 1) Reusar MP4 local del warm-cache / tmp del conector (0 ms de red).
+      if (fs.existsSync(local) && fs.statSync(local).size > 100_000) {
         return { startMin, path: local, ok: true, cacheHit: true };
       }
       if (!isR2Configured()) {
         return { startMin, path: local, ok: false, error: "missing_local_no_r2" };
       }
       const key = buildWarmObjectKey(input.channel, date, startMin);
-      // Preferir URL firmada + HTTP Range (-ss antes de -i) sin bajar 60+ MB.
+      // 2) URL firmada + HTTP Range: FFmpeg hará -ss antes de -i (sin bajar 60 MB).
+      //    En paralelo, rellena caché local para el siguiente clip del mismo slot.
       if (isR2RangeSeekEnabled()) {
         const signed = await presignR2GetUrl(key, 600);
         if (signed.ok) {
+          void downloadFileFromR2(key, local).catch(() => undefined);
           return {
             startMin,
             path: signed.url,
@@ -230,6 +233,7 @@ export async function extractClipFromWarmSlots(input: {
           };
         }
       }
+      // 3) Fallback: bajar el slot completo a disco y reutilizarlo.
       const dl = await downloadFileFromR2(key, local);
       if (!dl.ok) {
         return { startMin, path: local, ok: false, error: dl.error };

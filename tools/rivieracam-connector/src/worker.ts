@@ -138,14 +138,17 @@ function hashMeta(meta: Record<string, unknown>): string {
 }
 
 async function uploadPut(url: string, filePath: string): Promise<boolean> {
-  const body = fs.readFileSync(filePath);
+  const stat = fs.statSync(filePath);
+  // Stream directo desde disco (sin cargar el MP4 entero en RAM).
+  const body = fs.createReadStream(filePath);
   const res = await fetch(url, {
     method: "PUT",
     headers: {
       "Content-Type": "video/mp4",
-      "Content-Length": String(body.length),
+      "Content-Length": String(stat.size),
     },
-    body,
+    // Node fetch tipa BodyInit sin Readable; el runtime lo acepta.
+    body: body as unknown as BodyInit,
   });
   return res.ok;
 }
@@ -544,6 +547,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             height?: number;
           } | null | undefined;
 
+          // Prefetch de URL de subida en paralelo con el encode (ahorra 0.5–2 s).
+          const uploadUrlPromise = getUploadUrl(cfg, job.id);
+
           // HLS local es 360p sin audio (-an). No usarlo para descargas del jugador
           // (requieren AAC audible). Sí sirve para scrub interno reciente.
           const preferHdExport = requiresWatermark;
@@ -762,8 +768,9 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             tFfmpegDoneMs = Date.now();
           }
 
+          // Subida inmediata al terminar FFmpeg (URL ya pedida en paralelo).
           const tUp = Date.now();
-          const up = await getUploadUrl(cfg, job.id);
+          const up = await uploadUrlPromise;
           if (!up) {
             return {
               ok: false as const,

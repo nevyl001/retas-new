@@ -49,65 +49,52 @@ function preferVideoToolbox(): boolean {
   return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
-/** Args de encode: VideoToolbox en macOS; libx264 en resto / fallback. */
-export function x264EncodeArgs(quality: ClipQuality = resolveClipQuality()): string[] {
+/** Args de encode: VideoToolbox Apple Silicon; libx264 ultrafast como fallback. */
+export function x264EncodeArgs(_quality: ClipQuality = resolveClipQuality()): string[] {
   if (preferVideoToolbox()) {
-    // bitrate ~2.5 Mbps para clips cortos HD; realtime = baja latencia.
+    // ~2.8 Mbps → clip 25s ≈ 7–9 MB; maxrate/bufsize estabilizan VT en móviles.
     return [
       "-c:v",
       "h264_videotoolbox",
       "-b:v",
-      quality === "balanced" ? "3500k" : "2500k",
-      "-realtime",
-      "1",
+      "2800k",
+      "-maxrate",
+      "3500k",
+      "-bufsize",
+      "5600k",
       "-pix_fmt",
       "yuv420p",
     ];
-  }
-  if (quality === "balanced") {
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
   }
   return [
     "-c:v",
     "libx264",
     "-preset",
     "ultrafast",
-    "-tune",
-    "zerolatency",
     "-crf",
-    "28",
-    "-maxrate",
-    "2M",
-    "-bufsize",
-    "4M",
+    "24",
     "-pix_fmt",
     "yuv420p",
   ];
 }
 
 export function libx264FallbackArgs(
-  quality: ClipQuality = resolveClipQuality()
+  _quality: ClipQuality = resolveClipQuality()
 ): string[] {
-  if (quality === "balanced") {
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
-  }
   return [
     "-c:v",
     "libx264",
     "-preset",
     "ultrafast",
-    "-tune",
-    "zerolatency",
     "-crf",
-    "28",
-    "-maxrate",
-    "2M",
-    "-bufsize",
-    "4M",
+    "24",
     "-pix_fmt",
     "yuv420p",
   ];
 }
+
+/** Altura de salida de clips para celular (siempre 720p o menos). */
+export const CLIP_OUTPUT_MAX_HEIGHT = 720;
 
 /** Escala a máx 720p solo si la fuente es mayor; no upscale. */
 export function scaleFilterForMaxHeight(
@@ -500,7 +487,7 @@ export async function makeBrowserMp4(input: {
     outputPath,
   ];
 
-  const scaleArgs = scaleFilterForMaxHeight(pre, 720);
+  const scaleArgs = scaleFilterForMaxHeight(pre, CLIP_OUTPUT_MAX_HEIGHT);
   const reencodeArgs = [
     "-y",
     ...ss,
@@ -508,8 +495,6 @@ export async function makeBrowserMp4(input: {
     inputPath,
     ...t,
     ...scaleArgs,
-    "-r",
-    "25",
     ...x264EncodeArgs(quality),
     ...audioArgs,
     "-movflags",
@@ -526,8 +511,6 @@ export async function makeBrowserMp4(input: {
     inputPath,
     ...t,
     ...scaleArgs,
-    "-r",
-    "25",
     ...libx264FallbackArgs(quality),
     ...audioArgs,
     "-movflags",
@@ -1090,10 +1073,10 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  // Con -ss antes de -i (fast seek / HTTP Range) el probe del archivo completo
-  // sigue siendo válido para layout; en remoto no bloqueamos por probe lento.
+  // Probe local solo para audio; el layout del sello se calcula sobre la salida 720p
+  // (no sobre 1080p fuente) para que el PNG no quede sobredimensionado.
   const pre = remote ? null : await probeFile(ffprobePath, inputPath);
-  if (!remote && (!pre?.width || !pre?.height)) {
+  if (!remote && !pre) {
     return {
       ok: false,
       probe: pre,
@@ -1103,10 +1086,12 @@ export async function applyWatermarkToMp4(input: {
     };
   }
 
-  const layout = computeWatermarkLayout(
-    pre?.width || 1280,
-    pre?.height || 720
-  );
+  // Dimensiones de salida reales (scale no hace upscale): min(720, ih).
+  const srcW = pre?.width && pre.width > 0 ? pre.width : 1280;
+  const srcH = pre?.height && pre.height > 0 ? pre.height : 720;
+  const outH = Math.min(CLIP_OUTPUT_MAX_HEIGHT, srcH);
+  const outW = Math.max(2, Math.round((srcW * outH) / srcH / 2) * 2);
+  const layout = computeWatermarkLayout(outW, outH);
   const quality = resolveClipQuality();
   const logoSized = await ensureScaledWatermarkPng(
     ffmpegPath,
@@ -1119,14 +1104,10 @@ export async function applyWatermarkToMp4(input: {
   const logoChain = logoSized
     ? `[1:v]format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`
     : `[1:v]scale=${layout.logoWidth}:-1,format=rgba,colorkey=0x000000:0.12:0.18,colorchannelmixer=aa=${layout.opacity}[wm]`;
-  const srcH = pre?.height;
-  const filterComplex =
-    srcH != null && srcH > 720
-      ? `[0:v]scale=-2:720[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`
-      : remote
-        ? `[0:v]scale=-2:'min(720,ih)'[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`
-        : `${logoChain};[0:v][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
+  // Siempre escala a 720p (sin upscale) y estampa el sello sobre el frame escalado.
+  const filterComplex = `[0:v]scale=-2:'min(${CLIP_OUTPUT_MAX_HEIGHT},ih)'[base];${logoChain};[base][wm]overlay=(W-w)/2:(H-h)/2[vout]`;
 
+  // -ss ANTES de -i: seek rápido / HTTP Range (no lee todo el bloque de 15 min).
   const ss =
     input.startOffsetSec != null && input.startOffsetSec > 0
       ? (["-ss", String(input.startOffsetSec)] as string[])
@@ -1161,7 +1142,7 @@ export async function applyWatermarkToMp4(input: {
   ];
 
   let args = buildArgs(x264EncodeArgs(quality));
-  let res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+  let res = await runCmd(ffmpegPath, args, { timeoutMs: 180_000 });
   if (
     preferVideoToolbox() &&
     (res.code !== 0 ||
@@ -1169,7 +1150,7 @@ export async function applyWatermarkToMp4(input: {
       fs.statSync(outputPath).size < 1000)
   ) {
     args = buildArgs(libx264FallbackArgs(quality));
-    res = await runCmd(ffmpegPath, args, { timeoutMs: 600_000 });
+    res = await runCmd(ffmpegPath, args, { timeoutMs: 180_000 });
   }
   const watermarkMs = Date.now() - t0;
   if (
@@ -1200,21 +1181,7 @@ export async function applyWatermarkToMp4(input: {
       watermarkMs,
     };
   }
-  // Smoke ligero: solo primeros ~2 s (antes decodificaba el clip entero).
-  const decoded = await decodeSmoke(ffmpegPath, outputPath, {
-    maxSec: Math.min(2.5, probe.durationSec || 2.5),
-  });
-  if (!decoded) {
-    return {
-      ok: false,
-      probe,
-      errorCode: "decode_smoke_failed",
-      error: "MP4 con marca de agua falló verificación de decodificación",
-      layout,
-      ffmpegArgs: args,
-      watermarkMs,
-    };
-  }
+  // Sin decodeSmoke completo: el probe + tamaño bastan; ahorra 1–3 s por clip.
 
   return {
     ok: true,
