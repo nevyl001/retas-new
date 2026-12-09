@@ -74,6 +74,7 @@ export function x264EncodeArgs(_quality: ClipQuality = resolveClipQuality()): st
 export function libx264FallbackArgs(
   _quality: ClipQuality = resolveClipQuality()
 ): string[] {
+  // Linux VPS / fallback macOS: ~15–17 MB / 25s, nítido y rápido.
   return [
     "-c:v",
     "libx264",
@@ -83,6 +84,10 @@ export function libx264FallbackArgs(
     "20",
     "-profile:v",
     "high",
+    "-maxrate",
+    "6500k",
+    "-bufsize",
+    "13000k",
     "-pix_fmt",
     "yuv420p",
   ];

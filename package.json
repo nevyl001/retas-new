@@ -53,6 +53,8 @@
     "connector:live:stop": "node tools/rivieracam-connector/bin/rivieracam-connector.js live:stop",
     "connector:live:doctor": "node tools/rivieracam-connector/bin/rivieracam-connector.js live:doctor",
     "connector:extract:pilot": "node tools/rivieracam-connector/bin/rivieracam-connector.js extract:pilot",
+    "connector:hub": "node tools/rivieracam-connector/bin/rivieracam-connector.js hub:start",
+    "connector:hub:doctor": "node tools/rivieracam-connector/bin/rivieracam-connector.js hub:doctor",
     "e2e:public-player-profile": "node scripts/validate-career-totals-ui.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",

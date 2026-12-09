@@ -107,16 +107,19 @@ function civilPartsInTz(utcMs: number, timeZone: string): {
   }
 }
 
-function localSlotPath(channel: number, date: string, startMin: number): string {
+function localSlotPath(
+  channel: number,
+  date: string,
+  startMin: number,
+  clubSlug?: string
+): string {
   const h = Math.floor(startMin / 60);
   const m = startMin % 60;
   const slot = `${String(h).padStart(2, "0")}-${String(m).padStart(2, "0")}`;
-  return path.join(
-    warmSlotsCacheDir(),
-    `ch${channel}`,
-    date,
-    `${slot}.mp4`
-  );
+  const parts = [warmSlotsCacheDir()];
+  if (clubSlug) parts.push(String(clubSlug).trim().toLowerCase());
+  parts.push(`ch${channel}`, date, `${slot}.mp4`);
+  return path.join(...parts);
 }
 
 /** Persiste una copia local tras el warm-up R2 (sin peticiones a Supabase). */
@@ -124,12 +127,13 @@ export function persistWarmSlotLocally(
   channel: number,
   date: string,
   startMin: number,
-  sourcePath: string
+  sourcePath: string,
+  clubSlug?: string
 ): string | null {
   if (!isWarmSlotsEnabled() || !fs.existsSync(sourcePath)) return null;
   try {
     ensureDirs();
-    const dest = localSlotPath(channel, date, startMin);
+    const dest = localSlotPath(channel, date, startMin, clubSlug);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(sourcePath, dest);
     return dest;
@@ -182,6 +186,8 @@ export async function extractClipFromWarmSlots(input: {
   startUtcMs: number;
   endUtcMs: number;
   timeZone?: string;
+  /** Prefijo R2 / caché multi-club (hub VPS). */
+  clubSlug?: string;
   outPath: string;
   /**
    * Solo resuelve rutas locales/R2 (sin encode). Útil para aplicar
@@ -195,6 +201,7 @@ export async function extractClipFromWarmSlots(input: {
     return { ok: false, error: "warm_slots_disabled" };
   }
   const tz = input.timeZone || "America/Mexico_City";
+  const slug = input.clubSlug?.trim() || undefined;
   const startCivil = civilPartsInTz(input.startUtcMs, tz);
   const endCivil = civilPartsInTz(input.endUtcMs, tz);
   if (!startCivil || !endCivil || startCivil.date !== endCivil.date) {
@@ -225,7 +232,7 @@ export async function extractClipFromWarmSlots(input: {
     slotStarts,
     concurrency,
     async (startMin): Promise<SlotReady> => {
-      const local = localSlotPath(input.channel, date, startMin);
+      const local = localSlotPath(input.channel, date, startMin, slug);
       // 1) Reusar MP4 local del warm-cache / tmp del conector (0 ms de red).
       if (fs.existsSync(local) && fs.statSync(local).size > 100_000) {
         return { startMin, path: local, ok: true, cacheHit: true };
@@ -233,7 +240,7 @@ export async function extractClipFromWarmSlots(input: {
       if (!isR2Configured()) {
         return { startMin, path: local, ok: false, error: "missing_local_no_r2" };
       }
-      const key = buildWarmObjectKey(input.channel, date, startMin);
+      const key = buildWarmObjectKey(input.channel, date, startMin, slug);
       // 2) URL firmada + HTTP Range: FFmpeg hará -ss antes de -i (sin bajar 60 MB).
       //    En paralelo, rellena caché local para el siguiente clip del mismo slot.
       if (isR2RangeSeekEnabled()) {

@@ -12,6 +12,7 @@ import {
   stopLivePush,
 } from "./livePush";
 import { runDoctor, runLoop } from "./worker";
+import { runHubDoctor, runHubLoop } from "./hub";
 import { loadConnectorSecrets } from "./loadSecrets";
 import {
   hydrateUploadedFromMeta,
@@ -52,28 +53,32 @@ async function tryHydrateR2Meta(): Promise<void> {
 }
 
 function usage(): void {
-  console.log(`rivieracam-connector — puente local Riviera Cam (macOS)
+  console.log(`rivieracam-connector — puente local + hub VPS multi-club
 
 Instalar (raíz del repo):
   npm run connector:build
-  # ffmpeg requerido: brew install ffmpeg
+  # ffmpeg requerido (brew / apt)
 
-Uso:
+Uso local (1 club / LAN):
   npm run connector:start
   npm run connector:doctor
-  npm run connector:extract:pilot -- -c <alias> --channel <n> --from <ISO> --to <ISO> [--out path]
-  node tools/rivieracam-connector/bin/rivieracam-connector.js register --api <url> --token <token> --club <uuid> --connector <uuid> [--alias riviera-piloto-17]
-  node tools/rivieracam-connector/bin/rivieracam-connector.js live:start
-  node tools/rivieracam-connector/bin/rivieracam-connector.js live:stop
-  node tools/rivieracam-connector/bin/rivieracam-connector.js live:doctor
+  npm run connector:live:start | live:stop | live:doctor
+  node tools/rivieracam-connector/bin/rivieracam-connector.js register --api <url> --token <token> --club <uuid> --connector <uuid>
   node tools/rivieracam-connector/bin/rivieracam-connector.js stop
 
-Variables (nombres):
-  RIVIERACAM_CONNECTOR_API_BASE
-  RIVIERACAM_CONNECTOR_TOKEN
-  RIVIERACAM_RECORDER_ALIAS
+Hub VPS (multi-club, RTSP remoto):
+  npm run connector:hub
+  npm run connector:hub:doctor
+  # Ver tools/rivieracam-connector/HUB.md
+
+Variables locales:
+  RIVIERACAM_CONNECTOR_API_BASE / RIVIERACAM_CONNECTOR_TOKEN / RIVIERACAM_RECORDER_ALIAS
   REOLINK_CLI_PATH / FFMPEG_PATH / FFPROBE_PATH
   CF_STREAM_RTMPS_URL / CF_STREAM_KEY / CF_STREAM_LIVE_INPUT_ID
+
+Variables hub:
+  SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY
+  RIVIERACAM_S3_* (R2) / RIVIERACAM_CONNECTOR_API_BASE
 `);
 }
 
@@ -252,6 +257,23 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     });
     await runLoop(cfg);
     return 0;
+  }
+  if (cmd === "hub:start" || cmd === "hub") {
+    ensureDirs();
+    const pidFile = path.join(connectorHome(), "hub.pid");
+    fs.writeFileSync(pidFile, String(process.pid));
+    process.on("exit", () => {
+      try {
+        fs.rmSync(pidFile, { force: true });
+      } catch {
+        /* ignore */
+      }
+    });
+    await runHubLoop();
+    return 0;
+  }
+  if (cmd === "hub:doctor") {
+    return runHubDoctor();
   }
   if (cmd === "stop") return cmdStop();
   if (cmd === "extract:pilot") return cmdExtractPilot(argv);

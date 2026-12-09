@@ -250,6 +250,7 @@ describe("pipeline real ffmpeg — duración real ±1 s y marca de agua obligato
         assert.ok(wm.ffmpegArgs?.includes("-crf"));
         assert.ok(wm.ffmpegArgs?.includes("20"));
         assert.ok(wm.ffmpegArgs?.includes("veryfast"));
+        assert.ok(wm.ffmpegArgs?.includes("6500k"));
       }
       assert.ok(
         (wm.ffmpegArgs?.join(" ") || "").includes(

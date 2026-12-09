@@ -92,24 +92,30 @@ function getClient(): { client: S3Client; cfg: R2Config } | null {
   return { client, cfg };
 }
 
-export function clubSlug(): string {
-  const raw = String(process.env.RIVIERACAM_CLUB_SLUG || "padelito")
+export function normalizeClubSlug(raw: string | null | undefined): string {
+  const s = String(raw || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return raw || "padelito";
+  return s || "padelito";
+}
+
+export function clubSlug(): string {
+  return normalizeClubSlug(process.env.RIVIERACAM_CLUB_SLUG || "padelito");
 }
 
 export function buildWarmObjectKey(
   channel: number,
   date: string,
-  startMin: number
+  startMin: number,
+  slug?: string
 ): string {
   const h = Math.floor(startMin / 60);
   const m = startMin % 60;
   const slot = `${String(h).padStart(2, "0")}-${String(m).padStart(2, "0")}`;
-  return `${clubSlug()}/ch${Number(channel) || 0}/${date}/${slot}.mp4`;
+  const prefix = slug != null ? normalizeClubSlug(slug) : clubSlug();
+  return `${prefix}/ch${Number(channel) || 0}/${date}/${slot}.mp4`;
 }
 
 export async function r2ObjectExists(objectKey: string): Promise<boolean> {
