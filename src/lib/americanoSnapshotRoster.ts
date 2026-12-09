@@ -142,7 +142,20 @@ export function rosterFromAmericanoSnapshot(
   return collectAmericanoPlayersFromSnapshot(snap);
 }
 
-/** Clasificación recalculada desde rondas (FAV → DIF → PG), no el array guardado. */
+function totalGamesPlayed(
+  rows: ReadonlyArray<{ stats: { gamesPlayed?: number } }>
+): number {
+  return rows.reduce((sum, row) => sum + (row.stats.gamesPlayed ?? 0), 0);
+}
+
+/**
+ * Clasificación desde rondas (FAV → DIF → PG).
+ *
+ * Si el `ranking` persistido refleja MÁS partidos que las rondas del blob
+ * (caso típico: última ronda ya sumada en metadata local al finalizar, pero
+ * algún marcador aún no aterrizó en `rounds` del servidor), se usa el ranking
+ * guardado para no publicar un podio/clasificación truncada.
+ */
 export function resolveAmericanoRankingFromSnapshot(
   snap: AmericanoDinamicoSnapshotV1
 ): AmericanoSnapshotPlayer[] {
@@ -158,9 +171,18 @@ export function resolveAmericanoRankingFromSnapshot(
         }));
   }
   const ranked = computeAmericanoLiveRanking(roster, rebuilt.rounds);
-  return ranked.map((p) => ({
+  const fromRounds = ranked.map((p) => ({
     id: p.id,
     name: p.name,
     stats: { ...p.stats },
   }));
+
+  if (
+    snap.ranking.length > 0 &&
+    totalGamesPlayed(snap.ranking) > totalGamesPlayed(fromRounds)
+  ) {
+    return [...snap.ranking];
+  }
+
+  return fromRounds;
 }

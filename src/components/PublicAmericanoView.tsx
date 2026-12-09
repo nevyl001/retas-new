@@ -347,8 +347,39 @@ export const PublicAmericanoView: React.FC<PublicAmericanoViewProps> = ({
     }
     const roster = rosterFromAmericanoSnapshot(snapshot);
     const rebuilt = rebuildAmericanoFromSnapshot(snapshot);
-    return computeAmericanoLiveStatsMap(roster, rebuilt?.rounds ?? []);
-  }, [snapshot]);
+    const fromRounds = computeAmericanoLiveStatsMap(
+      roster,
+      rebuilt?.rounds ?? []
+    );
+    // Alinea FAV/CON/PJ con el ranking resuelto cuando éste trae la última
+    // ronda y el blob de rounds todavía no.
+    const patched = new Map(fromRounds);
+    for (const row of rankedRows) {
+      const live = patched.get(row.id);
+      const rowPj = row.stats.gamesPlayed ?? 0;
+      if (!live) {
+        patched.set(row.id, {
+          pj: rowPj,
+          pg: 0,
+          pe: 0,
+          pp: 0,
+          ptsFav: row.stats.pointsFor,
+          ptsCon: row.stats.pointsAgainst,
+          puntos: 0,
+        });
+        continue;
+      }
+      if (rowPj > live.pj) {
+        patched.set(row.id, {
+          ...live,
+          pj: rowPj,
+          ptsFav: row.stats.pointsFor,
+          ptsCon: row.stats.pointsAgainst,
+        });
+      }
+    }
+    return patched;
+  }, [snapshot, rankedRows]);
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
 

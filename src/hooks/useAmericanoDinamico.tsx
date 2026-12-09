@@ -764,8 +764,92 @@ export function useAmericanoDinamico(
 
     const total = totalRoundsRef.current;
     if (idx + 1 >= total) {
-      setPhase("finished");
-      return true;
+      const template = rosterTemplateFromRef(baseRosterRef, playersRef.current);
+      const rebuilt = rebuildStateFromRounds(prevRounds, template);
+
+      if (!resolvedTournamentId) {
+        setPlayers(rebuilt.players);
+        setRounds(rebuilt.rounds);
+        setPhase("finished");
+        return true;
+      }
+
+      setRoundSyncPending(true);
+      setRoundSyncError(null);
+      try {
+        // Sella la última ronda en el servidor antes de marcar finished:
+        // re-envía cada marcador (idempotente) y luego el blob completo para
+        // que la vista pública no pierda los puntos del cierre.
+        for (const match of cur.matches) {
+          if (
+            typeof match.scoreA !== "number" ||
+            typeof match.scoreB !== "number"
+          ) {
+            continue;
+          }
+          const result = await persistAmericanoDinamicoMatchScore({
+            tournamentId: resolvedTournamentId,
+            matchId: match.id,
+            scoreA: match.scoreA,
+            scoreB: match.scoreB,
+            force: false,
+          });
+          if (result.status === "conflict") {
+            reconcileMatchScore(match.id, result.scoreA, result.scoreB);
+          } else if (result.status !== "ok") {
+            console.warn(
+              "[americano-live] flush final match score:",
+              match.id,
+              result
+            );
+          }
+        }
+
+        const roster = template.map((p) => ({ id: p.id, name: p.name }));
+        const sealedRounds = roundsRef.current;
+        const sealedRebuilt = rebuildStateFromRounds(sealedRounds, template);
+        const sealedRanking = computeAmericanoLiveRanking(
+          template,
+          sealedRebuilt.rounds
+        );
+        const ok = await persistAmericanoDinamicoSnapshot(
+          resolvedTournamentId,
+          {
+            version: 1,
+            savedAt: new Date().toISOString(),
+            tournamentPhase: "finished",
+            totalRounds: total,
+            plannedCourts:
+              courtsRef.current > 1 ? courtsRef.current : undefined,
+            roster,
+            ranking: sealedRanking.map((p) => ({
+              id: p.id,
+              name: p.name,
+              stats: { ...p.stats },
+            })),
+            rounds: sealedRebuilt.rounds.map(buildAmericanoSnapshotRound),
+          }
+        );
+        if (!ok) {
+          setRoundSyncError(
+            "No se pudo publicar el cierre del americano. Verifica tu conexión e intenta de nuevo."
+          );
+          return false;
+        }
+
+        setPlayers(sealedRebuilt.players);
+        setRounds(sealedRebuilt.rounds);
+        setPhase("finished");
+        return true;
+      } catch (e) {
+        console.warn("[americano-live] finalize last round:", e);
+        setRoundSyncError(
+          "No se pudo publicar el cierre del americano. Verifica tu conexión e intenta de nuevo."
+        );
+        return false;
+      } finally {
+        setRoundSyncPending(false);
+      }
     }
 
     const template = rosterTemplateFromRef(baseRosterRef, playersRef.current);
@@ -843,7 +927,7 @@ export function useAmericanoDinamico(
     } finally {
       setRoundSyncPending(false);
     }
-  }, [phase, resolvedTournamentId]);
+  }, [phase, resolvedTournamentId, reconcileMatchScore]);
 
   /**
    * Regenera la ronda actual si aún no tiene marcadores (corrige banca /

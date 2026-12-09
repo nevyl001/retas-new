@@ -15,19 +15,24 @@ function createEmptyStats() {
   };
 }
 
+function matchHasValidScore(match: {
+  scoreA?: number | null;
+  scoreB?: number | null;
+}): boolean {
+  return (
+    typeof match.scoreA === "number" &&
+    typeof match.scoreB === "number" &&
+    !Number.isNaN(match.scoreA) &&
+    !Number.isNaN(match.scoreB) &&
+    match.scoreA >= 0 &&
+    match.scoreB >= 0
+  );
+}
+
 /** Rondas con todos los marcadores confirmados (≥ 0). */
 export function isAmericanoRoundFullyScored(round: AmericanoRound): boolean {
   return (
-    round.matches.length > 0 &&
-    round.matches.every(
-      (m) =>
-        typeof m.scoreA === "number" &&
-        typeof m.scoreB === "number" &&
-        !Number.isNaN(m.scoreA) &&
-        !Number.isNaN(m.scoreB) &&
-        m.scoreA >= 0 &&
-        m.scoreB >= 0
-    )
+    round.matches.length > 0 && round.matches.every(matchHasValidScore)
   );
 }
 
@@ -37,6 +42,11 @@ export function filterScoredAmericanoRounds(
   return rounds.filter(isAmericanoRoundFullyScored);
 }
 
+/**
+ * Reconstruye jugadores/rondas aplicando CADA partido con marcador válido.
+ * No exige que la ronda entera esté cerrada: al guardar una cancha ya suma
+ * (misma regla que el caption del ranking en vivo).
+ */
 export function rebuildAmericanoLiveState(
   roster: AmericanoPlayer[],
   rounds: AmericanoRound[]
@@ -75,8 +85,8 @@ export function rebuildAmericanoLiveState(
   });
 
   rebuiltRounds.forEach((round) => {
-    if (!isAmericanoRoundFullyScored(round)) return;
     round.matches.forEach((match) => {
+      if (!matchHasValidScore(match)) return;
       applyAmericanoResult(match, match.scoreA!, match.scoreB!);
     });
   });
@@ -90,15 +100,14 @@ export function rosterSeedMap(
   return new Map(roster.map((p, i) => [p.id, i]));
 }
 
-/** Clasificación en vivo desde rondas puntuadas (no influye en emparejamientos). */
+/** Clasificación en vivo desde partidos con marcador (no influye en emparejamientos). */
 export function computeAmericanoLiveRanking(
   roster: AmericanoPlayer[],
   rounds: AmericanoRound[]
 ): AmericanoPlayer[] {
   if (roster.length === 0) return [];
-  const scored = filterScoredAmericanoRounds(rounds);
-  const { players } = rebuildAmericanoLiveState(roster, scored);
-  return getAmericanoRanking(players, scored, {
+  const { players } = rebuildAmericanoLiveState(roster, rounds);
+  return getAmericanoRanking(players, rounds, {
     seedById: rosterSeedMap(roster),
   });
 }
@@ -107,7 +116,6 @@ export function computeAmericanoLiveStatsMap(
   roster: AmericanoPlayer[],
   rounds: AmericanoRound[]
 ): Map<string, UnifiedStandingStats> {
-  const scored = filterScoredAmericanoRounds(rounds);
-  const { players } = rebuildAmericanoLiveState(roster, scored);
-  return buildAmericanoPlayerStandingStats(players, scored);
+  const { players } = rebuildAmericanoLiveState(roster, rounds);
+  return buildAmericanoPlayerStandingStats(players, rounds);
 }

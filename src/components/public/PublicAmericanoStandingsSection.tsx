@@ -153,9 +153,19 @@ export const PublicAmericanoStandingsSection: React.FC<{
                     ? " am-pub-standings__row--top-3"
                     : "";
             const live = liveStatsMap?.get(row.id);
-            const fav = live?.ptsFav ?? row.stats.pointsFor;
-            const con = live?.ptsCon ?? row.stats.pointsAgainst;
-            const pj = live?.pj ?? row.stats.gamesPlayed;
+            const rowPj = row.stats.gamesPlayed ?? 0;
+            const livePj = live?.pj ?? 0;
+            // Si el ranking persistido trae más partidos que el mapa en vivo
+            // (última ronda sellada en metadata, rounds aún incompletos),
+            // preferimos FAV/CON/PJ del row para no truncar la clasificación.
+            const preferRow = rowPj > livePj;
+            const fav = preferRow
+              ? row.stats.pointsFor
+              : (live?.ptsFav ?? row.stats.pointsFor);
+            const con = preferRow
+              ? row.stats.pointsAgainst
+              : (live?.ptsCon ?? row.stats.pointsAgainst);
+            const pj = preferRow ? rowPj : (live?.pj ?? rowPj);
             const pg = live?.pg ?? 0;
             const label = showWinner
               ? `${pos}. ${row.name}, ganador. Ver desempeño`
