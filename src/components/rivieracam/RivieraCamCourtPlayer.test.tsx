@@ -447,7 +447,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     const previewVenue = document.querySelector(".rcam-studio-preview__venue");
     expect(previewVenue?.textContent || "").not.toMatch(/Fondo derecho/i);
     // Por defecto el panel derecho abre EN VIVO
-    expect(previewVenue?.textContent || "").toMatch(/EN VIVO/i);
+    expect(
+      document.querySelector(".rcam-studio-preview__live-tag")?.textContent || ""
+    ).toMatch(/EN VIVO/i);
 
     // En vivo / Hoy / Ayer (sin calendario)
     const fechaGroup = screen.getByRole("group", { name: /Fecha y directo/i });

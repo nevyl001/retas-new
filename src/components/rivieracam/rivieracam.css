@@ -2069,11 +2069,12 @@ body.rcam-fs-open .rcam-top,
 .rcam-studio-preview {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65rem;
   min-width: 0;
   order: 1;
 }
 
+/* Caps de marketing: solo escritorio (evita 3 columnas aplastadas en móvil) */
 .rcam-studio-preview__bar {
   display: none;
 }
@@ -2082,19 +2083,19 @@ body.rcam-fs-open .rcam-top,
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   background:
     radial-gradient(85% 65% at 50% 28%, rgba(255, 255, 255, 0.045), transparent 68%),
-    linear-gradient(180deg, #111114 0%, #09090b 100%);
+    linear-gradient(180deg, #121214 0%, #09090b 100%);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 1.25rem 1.35rem;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 24px 60px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 18px 48px rgba(0, 0, 0, 0.55);
 }
 
 .rcam-studio-preview__grid {
@@ -2119,23 +2120,41 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-studio-preview__venue {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--rcam-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: rgba(250, 250, 250, 0.88);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rcam-studio-preview__live-tag {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.38rem;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  background: rgba(9, 9, 11, 0.78);
   color: #10b981;
+  font-size: 0.68rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .rcam-studio-preview__live-tag .rcam-status-dot {
+  width: 7px;
+  height: 7px;
   background: #10b981;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18), 0 0 10px rgba(16, 185, 129, 0.55);
 }
 
 .rcam-studio-preview--live .rcam-studio-preview__stage {
@@ -2148,12 +2167,22 @@ body.rcam-fs-open .rcam-top,
   left: 0;
   right: 0;
   z-index: 4;
-  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: nowrap;
+  padding: 0.7rem 0.75rem;
   background: linear-gradient(
     180deg,
-    rgba(9, 9, 11, 0.72) 0%,
+    rgba(9, 9, 11, 0.78) 0%,
+    rgba(9, 9, 11, 0.28) 62%,
     rgba(9, 9, 11, 0) 100%
   );
+}
+
+/* Fecha larga solo en escritorio; en móvil ensucia el frame */
+.rcam-studio-preview__date--live {
+  display: none;
 }
 
 .rcam-studio-preview__live {
@@ -2165,7 +2194,7 @@ body.rcam-fs-open .rcam-top,
 .rcam-studio-preview__live .rcam-player__frame {
   width: 100%;
   height: 100%;
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -2176,26 +2205,54 @@ body.rcam-fs-open .rcam-top,
   background: #09090b;
 }
 
+/* Evita doble badge (LivePlayer + chrome del studio) */
+.rcam-studio-preview__live .rcam-live-badge {
+  display: none;
+}
+
+/* Watermark más discreto sobre el directo en móvil */
+.rcam-studio-preview__live .rcam-stage-watermark {
+  bottom: 14%;
+  opacity: 0.55;
+  gap: 0.22rem;
+}
+
+.rcam-studio-preview__live .rcam-stage-watermark__logo {
+  width: 34px;
+  height: 34px;
+}
+
+.rcam-studio-preview__live .rcam-stage-watermark__brand {
+  font-size: 0.62rem;
+}
+
+.rcam-studio-preview__live .rcam-stage-watermark__sub {
+  font-size: 0.55rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .rcam-studio-preview__live-controls {
   position: absolute;
-  right: 0.75rem;
-  bottom: 0.75rem;
+  right: 0.65rem;
+  bottom: 0.65rem;
   z-index: 5;
   display: flex;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .rcam-studio-preview__ctrl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 2.35rem;
+  height: 2.35rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(9, 9, 11, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 9, 11, 0.72);
   color: #fff;
   cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .rcam-studio-preview__ctrl:hover,
@@ -2310,7 +2367,7 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-studio-preview__bar {
-  display: grid;
+  /* display lo controla el bloque móvil (none) y @media lg (grid) */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
 }
@@ -2322,8 +2379,8 @@ body.rcam-fs-open .rcam-top,
   padding: 0.75rem 0.85rem;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: var(--rcam-surface);
-  color: var(--rcam-accent);
+  background: #121214;
+  color: #ffffff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
@@ -2342,8 +2399,8 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-studio-preview__cap span {
   font-size: 0.72rem;
-  color: var(--rcam-muted);
-  line-height: 1.3;
+  color: rgba(212, 212, 216, 0.88);
+  line-height: 1.35;
 }
 
 /* —— Barra inferior fija en móvil (<1024px) —— */
@@ -3312,9 +3369,37 @@ body.rcam-fs-open .rcam-top,
     display: grid;
   }
 
+  .rcam-studio-preview__date--live {
+    display: inline-flex;
+  }
+
+  .rcam-studio-preview__live-tag {
+    margin-left: 0;
+  }
+
+  .rcam-studio-preview--live .rcam-studio-preview__top {
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+  }
+
+  .rcam-studio-preview__live .rcam-stage-watermark {
+    bottom: 12%;
+    opacity: 0.72;
+  }
+
+  .rcam-studio-preview__live .rcam-stage-watermark__logo {
+    width: 44px;
+    height: 44px;
+  }
+
   .rcam-studio-preview__stage {
     flex: 1 1 auto;
     min-height: 0;
+    border-radius: 18px;
+  }
+
+  .rcam-studio-preview__live .rcam-player__frame {
+    border-radius: 18px;
   }
 
   .rcam-mobile-bar {

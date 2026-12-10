@@ -3155,13 +3155,13 @@ export function RivieraCamCourtPlayer({
                     <>
                       <div className="rcam-studio-preview__top">
                         <span className="rcam-studio-preview__venue rcam-tabular">
-                          {club.name} · {court.name} ·{" "}
-                          <span className="rcam-studio-preview__live-tag">
-                            <span className="rcam-status-dot" aria-hidden="true" />
-                            EN VIVO
-                          </span>
+                          {club.name} · {court.name}
                         </span>
-                        <span className="rcam-studio-preview__date rcam-tabular">
+                        <span className="rcam-studio-preview__live-tag">
+                          <span className="rcam-status-dot" aria-hidden="true" />
+                          EN VIVO
+                        </span>
+                        <span className="rcam-studio-preview__date rcam-studio-preview__date--live rcam-tabular">
                           {liveClockLabel}
                         </span>
                       </div>
