@@ -169,7 +169,7 @@ describe("RetaAbiertaPublicPage helpers & UI refinements", () => {
     ).toHaveLength(6);
   });
 
-  test("si el usuario ya tiene inscripción local, muestra estado confirmado y Cancelar discreto", async () => {
+  test("con inscripción local sigue permitiendo sumar jugadores y ofrece cancelar", async () => {
     mockLoadAllCancellationTokens.mockReturnValue([
       {
         entryId: "e2",
@@ -188,15 +188,20 @@ describe("RetaAbiertaPublicPage helpers & UI refinements", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Tu asistencia está confirmada")
+        screen.getByRole("button", { name: /Quiero jugar.*Quedan 6 lugares/i })
       ).toBeInTheDocument();
     });
 
     expect(
-      screen.getByRole("button", { name: /Cancelar mi asistencia/i })
+      screen.getByRole("button", {
+        name: /Cancelar una asistencia de este dispositivo/i,
+      })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Quiero jugar/i })
+      screen.queryByText("Tu asistencia está confirmada")
     ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /Lugar disponible/i })
+    ).toHaveLength(6);
   });
 });

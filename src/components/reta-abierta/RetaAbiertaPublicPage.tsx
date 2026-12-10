@@ -663,7 +663,8 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
     !dto.is_finished &&
     (dto.spots_left > 0 || dto.waitlist_enabled);
 
-  const isUserRegisteredLocally = useMemo(() => {
+  /** Tokens locales solo sirven para cancelar; no bloquean sumar más jugadores. */
+  const hasLocalCancellationTokens = useMemo(() => {
     void tokenVersion;
     if (joinManageToken || joinEntryId) return true;
     return loadAllCancellationTokens(slug).length > 0;
@@ -673,8 +674,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
     canJoin &&
     step === "overview" &&
     (dto?.spots_left ?? 0) > 0 &&
-    !isDueloMode &&
-    !isUserRegisteredLocally;
+    !isDueloMode;
 
   // Realtime: si el lado elegido se llena mientras el usuario confirma, avisar al instante.
   useEffect(() => {
@@ -1319,7 +1319,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                     {Array.from({ length: Math.max(dto.spots_left, 0) }).map(
                       (_, i) => (
                         <li key={`open-${i}`}>
-                          {canJoin && !isUserRegisteredLocally ? (
+                          {canJoin ? (
                             <button
                               type="button"
                               className="ra-public__slot ra-public__slot--interactive"
@@ -1395,33 +1395,17 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
               </p>
             ) : null}
 
-            {(confirmed.length > 0 || waitlist.length > 0) &&
-            dto.status === "open" &&
+            {dto.status === "open" &&
             !dto.is_finished &&
-            isUserRegisteredLocally ? (
+            hasLocalCancellationTokens ? (
               <div className="ra-actions ra-actions--enrolled">
-                <div className="ra-enrolled-pill" role="status">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                    <path d="m9 11 3 3L22 4" />
-                  </svg>
-                  <span>Tu asistencia está confirmada</span>
-                </div>
                 <button
                   type="button"
                   className="ra-link-quiet"
                   onClick={beginCancelFlow}
                   disabled={busy || Boolean(joiningSide)}
                 >
-                  Cancelar mi asistencia
+                  Cancelar una asistencia de este dispositivo
                 </button>
               </div>
             ) : null}
