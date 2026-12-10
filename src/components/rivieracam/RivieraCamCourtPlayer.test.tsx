@@ -449,8 +449,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     // Por defecto el panel derecho abre EN VIVO
     expect(previewVenue?.textContent || "").toMatch(/EN VIVO/i);
 
-    // Solo Hoy / Ayer (sin calendario)
-    const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
+    // En vivo / Hoy / Ayer (sin calendario)
+    const fechaGroup = screen.getByRole("group", { name: /Fecha y directo/i });
+    expect(within(fechaGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
     fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Hoy$/i }));
@@ -750,8 +751,11 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    const fechaGroup = await screen.findByRole("group", { name: /^Fecha$/i });
-    expect(within(fechaGroup).getAllByRole("button")).toHaveLength(2);
+    const fechaGroup = await screen.findByRole("group", {
+      name: /Fecha y directo/i,
+    });
+    expect(within(fechaGroup).getAllByRole("button")).toHaveLength(3);
+    expect(within(fechaGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Calendario|Elegir fecha/i })
     ).toBeNull();

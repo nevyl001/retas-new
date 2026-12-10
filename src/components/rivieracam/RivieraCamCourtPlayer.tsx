@@ -1141,7 +1141,9 @@ export function RivieraCamCourtPlayer({
     };
   }, [clipJobId, clipPhase]);
 
-  const goLive = useCallback((opts?: { watchLayout?: boolean }) => {
+  const studioPreviewRef = useRef<HTMLElement | null>(null);
+
+  const goLive = useCallback((opts?: { watchLayout?: boolean; scroll?: boolean }) => {
     scrubGenRef.current += 1;
     if (prepPollRef.current != null) {
       window.clearTimeout(prepPollRef.current);
@@ -1161,6 +1163,19 @@ export function RivieraCamCourtPlayer({
     setPlaybackRate(1);
     setGapNotice(null);
     setPaused(false);
+    window.requestAnimationFrame(() => {
+      if (opts?.scroll) {
+        studioPreviewRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }
+      const v = liveVideoRef.current;
+      if (v) {
+        v.muted = true;
+        void v.play().catch(() => undefined);
+      }
+    });
   }, [onConfirmLive]);
 
   const liveUnavailable = liveUi.phase === "blocked";
@@ -2804,7 +2819,7 @@ export function RivieraCamCourtPlayer({
 
           return (
             <div className="rcam-match-schedule" aria-label="Elige tu partido">
-              <div className="rcam-match-schedule__card">
+              <div className="rcam-match-schedule__card rcam-match-schedule__card--selector">
                 <div className="rcam-match-schedule__head">
                   <div className="rcam-match-schedule__head-copy">
                     <p className="rcam-match-schedule__eyebrow">
@@ -2845,12 +2860,28 @@ export function RivieraCamCourtPlayer({
                       </div>
                     ) : null}
 
-                    <div className="rcam-date-chips" role="group" aria-label="Fecha">
+                    <div className="rcam-date-chips" role="group" aria-label="Fecha y directo">
+                      {camera?.offersLive ? (
+                        <button
+                          type="button"
+                          className={`rcam-pill rcam-pill--live${
+                            mode === "live" ? " rcam-pill--live-active" : ""
+                          }`}
+                          aria-pressed={mode === "live"}
+                          onClick={() => goLive({ scroll: true })}
+                        >
+                          <span className="rcam-status-dot" aria-hidden="true" />
+                          En vivo
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className={`rcam-pill${
-                          selectedDate === today ? " rcam-pill--active" : ""
+                          mode === "history" && selectedDate === today
+                            ? " rcam-pill--active"
+                            : ""
                         }`}
+                        aria-pressed={mode === "history" && selectedDate === today}
                         onClick={() => pickDate(today)}
                       >
                         Hoy
@@ -2858,8 +2889,13 @@ export function RivieraCamCourtPlayer({
                       <button
                         type="button"
                         className={`rcam-pill${
-                          selectedDate === yesterday ? " rcam-pill--active" : ""
+                          mode === "history" && selectedDate === yesterday
+                            ? " rcam-pill--active"
+                            : ""
                         }`}
+                        aria-pressed={
+                          mode === "history" && selectedDate === yesterday
+                        }
                         onClick={() => pickDate(yesterday)}
                       >
                         Ayer
@@ -3104,6 +3140,7 @@ export function RivieraCamCourtPlayer({
               </div>
 
               <aside
+                ref={studioPreviewRef}
                 className={`rcam-studio-preview${
                   scheduleShowsLive ? " rcam-studio-preview--live" : ""
                 }`}
@@ -3283,30 +3320,73 @@ export function RivieraCamCourtPlayer({
 
               <div className="rcam-mobile-bar" role="region" aria-label="Resumen de partido">
                 <div className="rcam-mobile-bar__summary rcam-tabular">
-                  <span className="rcam-mobile-bar__label">
-                    {dateChipLabel} · {matchSummary.startLabel} – {matchSummary.endLabel}
-                  </span>
-                  <span
-                    className={`rcam-mobile-bar__state${
-                      hasFullCloudRange ? " is-cloud" : ""
-                    }`}
-                  >
-                    <span className="rcam-status-dot" aria-hidden="true" />
-                    <span>
-                      {previewBadgeLabel} · {matchSummary.actualDurationMin} min
-                    </span>
-                  </span>
+                  {scheduleShowsLive ? (
+                    <>
+                      <span className="rcam-mobile-bar__label">
+                        {club.name} · {court.name}
+                      </span>
+                      <span className="rcam-mobile-bar__state is-live">
+                        <span className="rcam-status-dot" aria-hidden="true" />
+                        <span>En vivo · Tiempo real</span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="rcam-mobile-bar__label">
+                        {dateChipLabel} · {matchSummary.startLabel} –{" "}
+                        {matchSummary.endLabel}
+                      </span>
+                      <span
+                        className={`rcam-mobile-bar__state${
+                          hasFullCloudRange ? " is-cloud" : ""
+                        }`}
+                      >
+                        <span className="rcam-status-dot" aria-hidden="true" />
+                        <span>
+                          {previewBadgeLabel} · {matchSummary.actualDurationMin}{" "}
+                          min
+                        </span>
+                      </span>
+                    </>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
-                  aria-label={`Ver partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
-                  onClick={confirmSelectedMatch}
-                  disabled={!canConfirmMatch}
-                >
-                  <TablerIcon name="player-play" size={16} />
-                  <span>{canConfirmMatch ? "Ver partido" : "No disponible"}</span>
-                </button>
+                <div className="rcam-mobile-bar__actions">
+                  {camera?.offersLive && !scheduleShowsLive ? (
+                    <button
+                      type="button"
+                      className="rcam-mobile-bar__live"
+                      aria-label="Ir a transmisión en vivo"
+                      onClick={() => goLive({ scroll: true })}
+                    >
+                      <span className="rcam-status-dot" aria-hidden="true" />
+                      En vivo
+                    </button>
+                  ) : null}
+                  {scheduleShowsLive ? (
+                    <button
+                      type="button"
+                      className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
+                      aria-label="Ver transmisión en vivo"
+                      onClick={() => goLive({ scroll: true })}
+                    >
+                      <span className="rcam-status-dot" aria-hidden="true" />
+                      <span>En vivo</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
+                      aria-label={`Ver partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
+                      onClick={confirmSelectedMatch}
+                      disabled={!canConfirmMatch}
+                    >
+                      <TablerIcon name="player-play" size={16} />
+                      <span>
+                        {canConfirmMatch ? "Ver partido" : "No disponible"}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           );
