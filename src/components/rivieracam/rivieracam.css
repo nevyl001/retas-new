@@ -2182,7 +2182,7 @@ body.rcam-fs-open .rcam-top,
 
 /* Fecha larga solo en escritorio; en móvil ensucia el frame */
 .rcam-studio-preview__date--live {
-  display: none;
+  display: none !important;
 }
 
 .rcam-studio-preview__live {
@@ -2426,6 +2426,23 @@ body.rcam-fs-open .rcam-top,
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
+}
+
+.rcam-mobile-bar--live {
+  justify-content: flex-start;
+}
+
+.rcam-mobile-bar__summary--tap {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
 }
 
 .rcam-mobile-bar__label {
@@ -3370,7 +3387,7 @@ body.rcam-fs-open .rcam-top,
   }
 
   .rcam-studio-preview__date--live {
-    display: inline-flex;
+    display: inline-flex !important;
   }
 
   .rcam-studio-preview__live-tag {
