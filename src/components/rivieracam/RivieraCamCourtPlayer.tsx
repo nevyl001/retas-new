@@ -1389,7 +1389,6 @@ export function RivieraCamCourtPlayer({
       assignmentId,
       camera?.offersDvr,
       timeZone,
-      liveUi,
       coverage,
       onDateChange,
       histUrl,
