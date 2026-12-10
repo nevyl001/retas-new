@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   RetaAbiertaPublicPage,
   formatPublicPrice,
@@ -119,7 +119,7 @@ describe("RetaAbiertaPublicPage helpers & UI refinements", () => {
     expect(d.text).toBe("¡La cancha te espera!");
   });
 
-  test("muestra precio formateado, evita repetir club, unifica cupos y oculta Cancelar si no está inscrito", async () => {
+  test("muestra precio formateado, evita repetir club, unifica cupos y permite cancelar asistencia desde cualquier dispositivo", async () => {
     mockFetchOpenRegistrationPublic.mockResolvedValue({
       ok: true,
       dto: BASE_DTO,
@@ -155,18 +155,22 @@ describe("RetaAbiertaPublicPage helpers & UI refinements", () => {
     expect(screen.queryByText(/6 disponibles/i)).not.toBeInTheDocument();
     expect(screen.getByText(/2 de 8/)).toBeInTheDocument();
 
-    // CTA principal sin botón competidor de "Cancelar mi asistencia"
+    // CTA principal + acción secundaria discreta de cancelar siempre accesible (móvil/escritorio)
     expect(
       screen.getByRole("button", { name: /Quiero jugar.*Quedan 6 lugares/i })
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Cancelar mi asistencia/i })
-    ).not.toBeInTheDocument();
+    const cancelBtn = screen.getByRole("button", {
+      name: /Cancelar mi asistencia/i,
+    });
+    expect(cancelBtn).toBeInTheDocument();
 
-    // Lugares disponibles interactivos
+    // Al pulsar cancelar sin tokens locales igual lista los jugadores inscritos para quitar uno
+    fireEvent.click(cancelBtn);
     expect(
-      screen.getAllByRole("button", { name: /Lugar disponible/i })
-    ).toHaveLength(6);
+      screen.getByRole("heading", { name: /¿A quién quieres cancelar\?/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Roman León")).toBeInTheDocument();
+    expect(screen.getByText("Felipe Lira")).toBeInTheDocument();
   });
 
   test("con inscripción local sigue permitiendo sumar jugadores y ofrece cancelar", async () => {
@@ -194,7 +198,7 @@ describe("RetaAbiertaPublicPage helpers & UI refinements", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /Cancelar una asistencia de este dispositivo/i,
+        name: /Cancelar mi asistencia/i,
       })
     ).toBeInTheDocument();
     expect(

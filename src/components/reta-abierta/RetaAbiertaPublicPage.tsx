@@ -663,17 +663,31 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
     !dto.is_finished &&
     (dto.spots_left > 0 || dto.waitlist_enabled);
 
-  /** Tokens locales solo sirven para cancelar; no bloquean sumar más jugadores. */
-  const hasLocalCancellationTokens = useMemo(() => {
-    void tokenVersion;
-    if (joinManageToken || joinEntryId) return true;
-    return loadAllCancellationTokens(slug).length > 0;
-  }, [slug, tokenVersion, joinManageToken, joinEntryId]);
+  const canCancelFromPublic =
+    Boolean(dto) &&
+    dto?.status === "open" &&
+    !dto?.is_finished &&
+    (confirmed.length > 0 || waitlist.length > 0);
 
   const stickyCta =
     canJoin &&
     step === "overview" &&
     (dto?.spots_left ?? 0) > 0 &&
+    !isDueloMode;
+
+  const stickyWaitlistCta =
+    !stickyCta &&
+    step === "overview" &&
+    canJoin &&
+    (dto?.spots_left ?? 0) === 0 &&
+    Boolean(dto?.waitlist_enabled) &&
+    !isDueloMode;
+
+  const stickyCancelOnlyCta =
+    !stickyCta &&
+    !stickyWaitlistCta &&
+    step === "overview" &&
+    canCancelFromPublic &&
     !isDueloMode;
 
   // Realtime: si el lado elegido se llena mientras el usuario confirma, avisar al instante.
@@ -1395,9 +1409,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
               </p>
             ) : null}
 
-            {dto.status === "open" &&
-            !dto.is_finished &&
-            hasLocalCancellationTokens ? (
+            {isDuelo && canCancelFromPublic ? (
               <div className="ra-actions ra-actions--enrolled">
                 <button
                   type="button"
@@ -1405,7 +1417,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   onClick={beginCancelFlow}
                   disabled={busy || Boolean(joiningSide)}
                 >
-                  Cancelar una asistencia de este dispositivo
+                  Cancelar mi asistencia
                 </button>
               </div>
             ) : null}
@@ -1414,10 +1426,10 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
 
         {step === "cancel_pick" && (
           <section className="ra-public__sheet" aria-label="Elegir jugador">
-            <h2>¿Qué jugador eres?</h2>
+            <h2>¿A quién quieres cancelar?</h2>
             <p className="ra-public__hint">
-              Selecciona tu nombre en la lista. Después te pediremos tu Riviera
-              ID para confirmar.
+              Selecciona al jugador en la lista y confirma su Riviera ID para
+              liberar el lugar.
             </p>
             <ul className="ra-public__players ra-cancel-list">
               {cancelCandidates.map((c) => {
@@ -1452,7 +1464,7 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                         {rivId ? (
                           <span className="ra-player-card__sub">{rivId}</span>
                         ) : null}
-                        <span className="ra-cancel-option__cta">Soy yo</span>
+                        <span className="ra-cancel-option__cta">Quitar</span>
                       </div>
                     </button>
                   </li>
@@ -1481,16 +1493,16 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
 
         {step === "cancel_confirm" && cancelTarget && (
           <section className="ra-public__sheet" aria-label="Confirmar cancelación">
-            <h2>Confirma tu Riviera ID</h2>
+            <h2>Confirma el Riviera ID</h2>
             <div className="ra-confirm-card">
               <strong>{resolveCancelLabel(cancelTarget)}</strong>
               <p className="ra-public__hint">
-                Escribe tu Riviera ID para salirte de esta convocatoria y
+                Escribe el Riviera ID del jugador para cancelar su asistencia y
                 liberar el lugar.
               </p>
             </div>
             <label className="ra-label" htmlFor="ra-cancel-riviera-id">
-              Tu Riviera ID
+              Riviera ID
             </label>
             <input
               id="ra-cancel-riviera-id"
@@ -1751,15 +1763,21 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                   </span>
                 </span>
               </button>
+              {canCancelFromPublic ? (
+                <button
+                  type="button"
+                  className="ra-link-quiet ra-link-quiet--sticky"
+                  onClick={beginCancelFlow}
+                  disabled={busy || Boolean(joiningSide)}
+                >
+                  Cancelar mi asistencia
+                </button>
+              ) : null}
             </div>
           </div>
         ) : null}
 
-        {!stickyCta &&
-        step === "overview" &&
-        canJoin &&
-        dto.spots_left === 0 &&
-        dto.waitlist_enabled ? (
+        {stickyWaitlistCta ? (
           <div className="ra-public__sticky">
             <div className="ra-public__sticky-inner">
               <button
@@ -1768,6 +1786,31 @@ export const RetaAbiertaPublicPage: React.FC<{ slug: string }> = ({ slug }) => {
                 onClick={() => beginJoinForSide(null)}
               >
                 Unirme a lista de espera
+              </button>
+              {canCancelFromPublic ? (
+                <button
+                  type="button"
+                  className="ra-link-quiet ra-link-quiet--sticky"
+                  onClick={beginCancelFlow}
+                  disabled={busy || Boolean(joiningSide)}
+                >
+                  Cancelar mi asistencia
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {stickyCancelOnlyCta ? (
+          <div className="ra-public__sticky">
+            <div className="ra-public__sticky-inner">
+              <button
+                type="button"
+                className="ra-link-quiet ra-link-quiet--sticky"
+                onClick={beginCancelFlow}
+                disabled={busy || Boolean(joiningSide)}
+              >
+                Cancelar mi asistencia
               </button>
             </div>
           </div>
