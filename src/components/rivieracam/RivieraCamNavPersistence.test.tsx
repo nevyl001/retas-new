@@ -299,9 +299,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.queryByText(/Preparando el tramo seleccionado/i)).toBeNull();
     expect(scrollSpy).toHaveBeenCalled();
 
-    // CERO peticiones de video o directo mientras el jugador elige
+    // Replay (R2) no se pide hasta «Ver mi partido»; el directo sí arranca en el panel derecho
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).toHaveBeenCalled();
 
     // Cloud-only: rango completo disponible en R2
     await waitFor(() => {

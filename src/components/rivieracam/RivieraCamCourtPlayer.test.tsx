@@ -325,7 +325,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     // Tras cambiar fecha vuelve al selector; reabrir replay y luego directo
     await unlockReplayStudio();
-    fireEvent.click(screen.getByRole("button", { name: /En vivo/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Volver a En vivo/i }));
     await waitFor(() => {
       expect(
         screen.queryByRole("group", { name: /Velocidad de reproducción/i })
@@ -446,12 +446,19 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(crumb?.textContent || "").not.toMatch(/Fondo derecho/i);
     const previewVenue = document.querySelector(".rcam-studio-preview__venue");
     expect(previewVenue?.textContent || "").not.toMatch(/Fondo derecho/i);
-    expect(previewVenue?.textContent || "").toMatch(/09:45–11:15/);
+    // Por defecto el panel derecho abre EN VIVO
+    expect(previewVenue?.textContent || "").toMatch(/EN VIVO/i);
 
     // Solo Hoy / Ayer (sin calendario)
     const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
+    fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Hoy$/i }));
+    await waitFor(() => {
+      expect(
+        document.querySelector(".rcam-studio-preview__venue")?.textContent || ""
+      ).toMatch(/09:45–11:15/);
+    });
     expect(
       screen.queryByRole("button", { name: /Elegir fecha en calendario/i })
     ).toBeNull();
@@ -651,7 +658,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     expect(emptyBtn).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+    // EN VIVO por defecto en el panel derecho (no pide MP4 de replay)
+    expect(mockLoadLiveSession).toHaveBeenCalled();
     unmount();
 
     // Escenario B: cobertura parcial cloud-only → CTA bloqueado (sin NVR)
@@ -708,7 +716,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    expect(mockLoadLiveSession).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).toHaveBeenCalled();
     expect(onConfirmReplay).not.toHaveBeenCalled();
   });
 

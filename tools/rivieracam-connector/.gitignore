@@ -3,3 +3,11 @@ dist/
 *.log
 
 .secrets/
+live-bridge/*.yaml
+!live-bridge/*.yaml.example
+live-bridge/*.yml
+!live-bridge/*.yml.example
+live-bridge/*.plist
+!live-bridge/*.plist.example
+**/go2rtc.yaml
+**/cloudflared-config.yml

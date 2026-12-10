@@ -19,6 +19,8 @@ export type CameraEndpoint = {
   recordingEnabled: boolean;
   connectorId: string | null;
   connectorToken: string | null;
+  liveStreamUrl: string | null;
+  liveEnabled: boolean;
   updatedAt: string | null;
 };
 
@@ -41,6 +43,8 @@ type Row = {
   recording_enabled?: boolean;
   connector_id?: string | null;
   connector_token?: string | null;
+  live_stream_url?: string | null;
+  live_enabled?: boolean | null;
   updated_at?: string | null;
 };
 
@@ -69,6 +73,8 @@ export function parseEndpointRow(row: Row): CameraEndpoint | null {
     recordingEnabled: row.recording_enabled !== false,
     connectorId: row.connector_id?.trim() || null,
     connectorToken: row.connector_token?.trim() || null,
+    liveStreamUrl: row.live_stream_url?.trim() || null,
+    liveEnabled: row.live_enabled === true,
     updatedAt: row.updated_at || null,
   };
 }
@@ -97,6 +103,8 @@ export async function fetchActiveEndpoints(
       "recording_enabled",
       "connector_id",
       "connector_token",
+      "live_stream_url",
+      "live_enabled",
       "updated_at",
     ].join(",")
   );

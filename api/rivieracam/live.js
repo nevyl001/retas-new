@@ -62,24 +62,89 @@ function isConnectorLive(cam) {
 }
 
 /**
- * Origen de medios por cámara.
- * Prioridad: túnel HTTPS del puente (NVR → HLS local) cuando live_playback_id
- * está publicado. CF Stream es opcional y no debe ocultar un directo funcional
- * si el UID quedó huérfano sin claves / sin contrato Stream.
+ * go2rtc vía túnel: HLS + WebRTC a partir de live_stream_url.
+ * Acepta URL completa (.../api/stream.m3u8?src=) o base https://host.
  */
-function resolveCameraMedia(cam) {
+function deriveGo2rtcPlayUrls(liveUrl) {
+  try {
+    const u = new URL(String(liveUrl || "").trim());
+    if (u.protocol !== "https:") return null;
+    const src = u.searchParams.get("src");
+    if (src) {
+      const q = `src=${encodeURIComponent(src)}`;
+      return {
+        kind: "go2rtc",
+        hlsUrl: `${u.origin}/api/stream.m3u8?${q}`,
+        webrtcUrl: `${u.origin}/api/webrtc?${q}`,
+        origin: u.origin,
+      };
+    }
+    const path = u.pathname.replace(/\/$/, "") || "";
+    if (/\/api\/stream\.m3u8$/i.test(path)) {
+      return {
+        kind: "go2rtc",
+        hlsUrl: u.toString(),
+        webrtcUrl: null,
+        origin: u.origin,
+      };
+    }
+    const origin = `${u.origin}${path}`.replace(/\/$/, "");
+    return {
+      kind: "tunnel",
+      hlsUrl: `${origin}/index.m3u8`,
+      webrtcUrl: null,
+      origin,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Origen de medios por cámara.
+ * Prioridad: endpoint.live_stream_url (go2rtc $0) → live_playback_id túnel
+ * → CF Stream. No usar RIVIERACAM_LIVE_HLS_URL global.
+ */
+function resolveCameraMedia(cam, endpoint) {
+  if (endpoint?.live_enabled) {
+    const raw = String(endpoint.live_stream_url || "").trim();
+    if (isHttpsUrl(raw)) {
+      const derived = deriveGo2rtcPlayUrls(raw);
+      if (derived) return derived;
+    }
+  }
   const input = String(cam.live_input_id || "").trim();
   const playback = String(cam.live_playback_id || "").trim();
   if (isHttpsUrl(playback)) {
-    return { kind: "tunnel", origin: playback.replace(/\/$/, "") };
+    return {
+      kind: "tunnel",
+      origin: playback.replace(/\/$/, ""),
+      hlsUrl: `${playback.replace(/\/$/, "")}/index.m3u8`,
+      webrtcUrl: null,
+    };
   }
   if (isCfLiveUid(input)) {
-    return { kind: "cloudflare", uid: input };
+    return { kind: "cloudflare", uid: input, hlsUrl: null, webrtcUrl: null };
   }
   if (isHttpsUrl(input)) {
-    return { kind: "tunnel", origin: input.replace(/\/$/, "") };
+    return {
+      kind: "tunnel",
+      origin: input.replace(/\/$/, ""),
+      hlsUrl: `${input.replace(/\/$/, "")}/index.m3u8`,
+      webrtcUrl: null,
+    };
   }
   return { kind: "none" };
+}
+
+async function loadCameraEndpoint(admin, cameraId) {
+  if (!cameraId) return null;
+  const { data } = await admin
+    .from("rivieracam_camera_endpoints")
+    .select("camera_id, live_stream_url, live_enabled")
+    .eq("camera_id", cameraId)
+    .maybeSingle();
+  return data || null;
 }
 
 async function loadAssignment(admin, assignmentId) {
@@ -267,6 +332,8 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const endpoint = await loadCameraEndpoint(admin, asg.camera_id || cam.id);
+
     const { data: lim } = await admin
       .from("rivieracam_clip_limits")
       .select("max_clip_sec")
@@ -277,8 +344,10 @@ module.exports = async function handler(req, res) {
     );
     const latencyMs = cam.live_latency_ms || DEFAULT_LATENCY_MS;
 
-    const media = resolveCameraMedia(cam);
-    const origin = media.kind === "tunnel" ? media.origin : null;
+    const media = resolveCameraMedia(cam, endpoint);
+    const origin =
+      media.kind === "tunnel" || media.kind === "go2rtc" ? media.origin : null;
+    const go2rtcAlwaysOn = media.kind === "go2rtc" && Boolean(endpoint?.live_enabled);
 
     let grant =
       access.kind === "admin_grant"
@@ -297,9 +366,9 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Proxy de segmentos/playlist: solo túnel local. CF Stream no se proxifica.
+    // Proxy de segmentos/playlist: solo túnel local legacy. go2rtc/CF no se proxifican.
     if (file != null) {
-      if (!origin) {
+      if (!origin || media.kind === "go2rtc") {
         json(res, 404, { ok: false, error: "no_hls_origin" });
         return;
       }
@@ -322,8 +391,8 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: "needs_media_service",
         message:
-          "Falta origen HLS en esta cámara (Cloudflare Stream Live Input o túnel del puente). No uses RIVIERACAM_LIVE_HLS_URL global.",
-        piece: "Cloudflare Stream Live Input (recomendado) o túnel HTTPS del puente",
+          "Falta origen HLS en esta cámara (go2rtc live_stream_url, Cloudflare Stream o túnel del puente).",
+        piece: "go2rtc + cloudflared (recomendado $0) o Cloudflare Stream",
         latencyMs,
         maxClipSec,
         cameraName: cam.name,
@@ -332,7 +401,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    if (!isConnectorLive(cam)) {
+    if (!go2rtcAlwaysOn && !isConnectorLive(cam)) {
       json(res, 200, {
         ok: true,
         status: "offline",
@@ -347,6 +416,7 @@ module.exports = async function handler(req, res) {
     }
 
     let hlsUrl = null;
+    let webrtcUrl = null;
     let mediaMode = null;
 
     if (media.kind === "cloudflare") {
@@ -373,15 +443,30 @@ module.exports = async function handler(req, res) {
         json(res, 503, { ok: false, error: "service_unavailable" });
         return;
       }
+    } else if (media.kind === "go2rtc") {
+      hlsUrl = media.hlsUrl;
+      webrtcUrl = media.webrtcUrl || null;
+      mediaMode = "go2rtc_tunnel";
+      try {
+        const probe = await fetch(hlsUrl, {
+          headers: { Accept: "*/*" },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!probe.ok) {
+          safeLogError("live_go2rtc_probe", {
+            message: "go2rtc_probe_failed_serving_direct",
+            status: probe.status,
+          });
+        }
+      } catch (err) {
+        safeLogError("live_go2rtc_probe", err);
+      }
     } else {
-      // Túnel del puente: el reproductor carga el origen HTTPS directo
-      // (path-secret). El proxy vía Vercel falla a menudo porque el egress
-      // serverless no alcanza trycloudflare/localhost.run aunque el móvil sí.
-      // La sesión (o grant admin) ya autorizó el acceso; no reexpone el NVR.
+      // Túnel del puente legacy: origen HTTPS directo (path-secret).
       let probeOk = false;
       let probeStatus = null;
       try {
-        const probe = await fetch(`${origin}/index.m3u8`, {
+        const probe = await fetch(media.hlsUrl || `${origin}/index.m3u8`, {
           headers: { Accept: "*/*" },
           signal: AbortSignal.timeout(8000),
         });
@@ -393,14 +478,11 @@ module.exports = async function handler(req, res) {
       } catch {
         probeStatus = "unreachable";
       }
-      // Sin heartbeat fresco ya salimos arriba. Si el probe desde Vercel falla,
-      // igual devolvemos la URL directa para que el navegador del jugador pruebe.
-      hlsUrl = `${origin}/index.m3u8`;
+      hlsUrl = media.hlsUrl || `${origin}/index.m3u8`;
       mediaMode = probeOk
         ? "local_tunnel_direct"
         : "local_tunnel_direct_unprobed";
       if (!probeOk) {
-        // Señal interna para soporte; el cliente sigue recibiendo hlsUrl.
         safeLogError("live_tunnel_probe", {
           message: "tunnel_probe_failed_serving_direct",
           probeStatus,
@@ -435,6 +517,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       status: "live",
       hlsUrl,
+      webrtcUrl: webrtcUrl || undefined,
       latencyMs,
       maxClipSec,
       cameraName: cam.name,

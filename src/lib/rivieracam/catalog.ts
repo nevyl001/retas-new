@@ -483,6 +483,7 @@ export type LiveSessionResult =
   | {
       status: "live";
       hlsUrl: string;
+      webrtcUrl?: string | null;
       latencyMs: number;
       maxClipSec: number;
       cameraName?: string;
@@ -508,6 +509,7 @@ export async function loadLiveSession(
       ok?: boolean;
       status?: string;
       hlsUrl?: string;
+      webrtcUrl?: string | null;
       latencyMs?: number;
       maxClipSec?: number;
       message?: string;
@@ -522,6 +524,7 @@ export async function loadLiveSession(
       return {
         status: "live",
         hlsUrl: data.hlsUrl,
+        webrtcUrl: data.webrtcUrl || null,
         latencyMs,
         maxClipSec,
         cameraName: data.cameraName,
