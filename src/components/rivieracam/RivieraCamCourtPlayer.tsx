@@ -195,8 +195,11 @@ export function RivieraCamCourtPlayer({
     | { phase: "blocked"; message: string; maxClipSec: number }
   >({ phase: "loading" });
   const [liveReceiving, setLiveReceiving] = useState(false);
-  /** Live API/túnel caído → replay R2 de Hoy con badge de reintento. */
+  /** Live API/túnel caído → replay R2 (Hoy/Ayer) o schedule sin grabaciones. */
   const [liveOfflineFallback, setLiveOfflineFallback] = useState(false);
+  const [liveOfflineBadgeKind, setLiveOfflineBadgeKind] = useState<
+    "today" | "yesterday" | "none" | null
+  >(null);
   const liveOfflineFallbackRef = useRef(false);
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [cloudSlots, setCloudSlots] = useState<CloudSlot[]>([]);
@@ -572,6 +575,7 @@ export function RivieraCamCourtPlayer({
         attempt = 0;
         liveOfflineFallbackRef.current = false;
         setLiveOfflineFallback(false);
+        setLiveOfflineBadgeKind(null);
         setLiveUi({
           phase: "live",
           hlsUrl: live.hlsUrl,
@@ -1168,6 +1172,7 @@ export function RivieraCamCourtPlayer({
     confirmedWatchKeyRef.current = null;
     liveOfflineFallbackRef.current = false;
     setLiveOfflineFallback(false);
+    setLiveOfflineBadgeKind(null);
     setLiveReceiving(false);
     setLiveUi({ phase: "loading" });
     setReplaySession(opts?.watchLayout ? "watch" : "schedule");
@@ -1525,9 +1530,20 @@ export function RivieraCamCourtPlayer({
   ]);
 
   const startReplayAt = useCallback(
-    (minutes: number, r2Key?: string | null, opts?: { preserveMatchWindow?: boolean }) => {
+    (
+      minutes: number,
+      r2Key?: string | null,
+      opts?: {
+        preserveMatchWindow?: boolean;
+        date?: string;
+        coverageOverride?: CoverageSegment[];
+        cloudSlotsOverride?: CloudSlot[];
+      }
+    ) => {
       const clampedTarget = clampTimelineMin(minutes);
       const safeTarget = Math.min(RIVIERACAM_TIMELINE_END_MIN - 1, clampedTarget);
+      const playDate = opts?.date || selectedDate;
+      if (playDate !== selectedDate) onDateChange(playDate);
       if (safeTarget !== selectedMin) onMinutesChange(safeTarget);
       if (!opts?.preserveMatchWindow) {
         setActiveMatchStartMin(clampAuthorizedSlotStart(safeTarget));
@@ -1536,26 +1552,36 @@ export function RivieraCamCourtPlayer({
       setReplaySession("watch");
       setHistVideoError(null);
       const slot = clampAuthorizedSlotStart(safeTarget);
-      const key = r2Key || r2KeyForMinute(slot);
+      const slotsForKey = opts?.cloudSlotsOverride || cloudSlots;
+      const key =
+        r2Key ||
+        slotsForKey.find((s) => s.startMin === slot)?.r2Key ||
+        null;
       if (!key) {
         setHistUrl(null);
         setPrepMessage("No disponible");
         setGapNotice("No disponible");
         return;
       }
-      void loadHistoryAt(selectedDate, safeTarget, coverage, {
-        cloudOnly: true,
-        allowNvr: false,
-        r2Key: key,
-      });
+      void loadHistoryAt(
+        playDate,
+        safeTarget,
+        opts?.coverageOverride || coverage,
+        {
+          cloudOnly: true,
+          allowNvr: false,
+          r2Key: key,
+        }
+      );
     },
     [
       selectedMin,
       onMinutesChange,
+      onDateChange,
       coverage,
+      cloudSlots,
       loadHistoryAt,
       selectedDate,
-      r2KeyForMinute,
     ]
   );
 
@@ -1580,70 +1606,179 @@ export function RivieraCamCourtPlayer({
     );
   }, []);
 
-  /** Live caído → Hoy + último bloque R2 (nunca NVR). */
-  const fallBackFromLiveOffline = useCallback(() => {
-    if (liveOfflineFallbackRef.current) return;
-    if (!assignmentId || !camera?.offersDvr) return;
-    if (selectedDate !== today) {
-      onDateChange(today);
-      return;
-    }
-    if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
-
-    const latestMin = pickLatestCloudStart(cloudSlots);
-    if (latestMin == null) return;
-    const latest = buildCloudTurnSlots(cloudSlots)[0];
-    const key = latest?.r2Key || r2KeyForMinute(latestMin);
-    if (!key) return;
-
-    const bestDur =
-      longestFullCloudMatchDuration({
-        startMin: latestMin,
-        cloudSlots,
-        coverage,
-      }) ?? matchDurationMin;
-
+  const returnToScheduleLiveOffline = useCallback(() => {
     liveOfflineFallbackRef.current = true;
     setLiveOfflineFallback(true);
+    setLiveOfflineBadgeKind("none");
+    setReplaySession("schedule");
     setMode("history");
-    updateMatchDurationMin(bestDur);
-    setActiveMatchStartMin(latestMin);
-    confirmedWatchKeyRef.current = `${assignmentId}|${today}|${latestMin}|${bestDur}`;
-    onConfirmReplay?.({
-      date: today,
-      minutes: latestMin,
-      durationMin: bestDur,
-    });
-    startReplayAt(latestMin, key, { preserveMatchWindow: true });
+    setHistUrl(null);
+    setHistWindowStartMs(null);
+    setHistWindowEndMs(null);
+    setHistVideoReady(false);
+    setHistVideoError(null);
+    setPrepMessage(null);
+    setPrepProgress(0);
+    setPrepCanRetry(false);
+    confirmedWatchKeyRef.current = null;
+    if (selectedDate !== today) onDateChange(today);
+    onReturnToSchedule?.();
+  }, [selectedDate, today, onDateChange, onReturnToSchedule]);
+
+  /** Live caído → último R2 de Hoy; si Hoy vacío → Ayer; si ambos vacíos → schedule. Nunca NVR. */
+  const fallBackFromLiveOffline = useCallback(async () => {
+    if (liveOfflineFallbackRef.current) return;
+    if (!assignmentId || !camera?.offersDvr) {
+      returnToScheduleLiveOffline();
+      return;
+    }
+
+    liveOfflineFallbackRef.current = true;
+
+    const playLatestOnDate = (
+      date: string,
+      slots: CloudSlot[],
+      segs: CoverageSegment[],
+      badge: "today" | "yesterday"
+    ): boolean => {
+      const latestMin = pickLatestCloudStart(slots);
+      if (latestMin == null) return false;
+      const latest = buildCloudTurnSlots(slots)[0];
+      const key = latest?.r2Key || null;
+      if (!key) return false;
+      const bestDur =
+        longestFullCloudMatchDuration({
+          startMin: latestMin,
+          cloudSlots: slots,
+          coverage: segs,
+        }) ?? matchDurationMin;
+
+      setLiveOfflineFallback(true);
+      setLiveOfflineBadgeKind(badge);
+      setMode("history");
+      updateMatchDurationMin(bestDur);
+      setActiveMatchStartMin(latestMin);
+      confirmedWatchKeyRef.current = `${assignmentId}|${date}|${latestMin}|${bestDur}`;
+      onConfirmReplay?.({
+        date,
+        minutes: latestMin,
+        durationMin: bestDur,
+      });
+      startReplayAt(latestMin, key, {
+        preserveMatchWindow: true,
+        date,
+        coverageOverride: segs,
+        cloudSlotsOverride: slots,
+      });
+      return true;
+    };
+
+    try {
+      let todaySlots = cloudSlots;
+      let todaySegs = coverage;
+      if (
+        selectedDate !== today ||
+        (coverageStatus !== "ready" && coverageStatus !== "gap")
+      ) {
+        const todayDetail = await loadCoverageDetail(
+          court.id,
+          assignmentId,
+          today
+        );
+        todaySlots = Array.isArray(todayDetail.cloudSlots)
+          ? todayDetail.cloudSlots
+          : [];
+        todaySegs = todayDetail.segments || [];
+      }
+
+      if (playLatestOnDate(today, todaySlots, todaySegs, "today")) return;
+
+      const yDetail = await loadCoverageDetail(
+        court.id,
+        assignmentId,
+        yesterday
+      );
+      const ySlots = Array.isArray(yDetail.cloudSlots) ? yDetail.cloudSlots : [];
+      const ySegs = yDetail.segments || [];
+      if (playLatestOnDate(yesterday, ySlots, ySegs, "yesterday")) return;
+
+      returnToScheduleLiveOffline();
+    } catch {
+      liveOfflineFallbackRef.current = false;
+      returnToScheduleLiveOffline();
+    }
   }, [
     assignmentId,
     camera?.offersDvr,
-    selectedDate,
-    today,
-    onDateChange,
-    coverageStatus,
+    returnToScheduleLiveOffline,
     cloudSlots,
     coverage,
-    r2KeyForMinute,
+    selectedDate,
+    today,
+    yesterday,
+    coverageStatus,
+    court.id,
     matchDurationMin,
     updateMatchDurationMin,
     onConfirmReplay,
     startReplayAt,
   ]);
 
-  // Si el directo no responde: en watch → última R2 de Hoy; en schedule → sale del preview vivo sin abandonar el selector.
+  // Si el directo no responde: watch → Hoy/Ayer R2 o schedule; schedule → badge sin forzar player vacío.
   useEffect(() => {
     if (mode !== "live") return;
     if (liveUi.phase !== "blocked") return;
     if (replaySession === "watch") {
-      fallBackFromLiveOffline();
+      void fallBackFromLiveOffline();
       return;
     }
     if (replaySession === "schedule") {
-      liveOfflineFallbackRef.current = false;
-      setLiveOfflineFallback(true);
-      setMode("history");
-      if (selectedDate !== today) onDateChange(today);
+      void (async () => {
+        if (liveOfflineFallbackRef.current) return;
+        liveOfflineFallbackRef.current = true;
+        try {
+          const todayDetail =
+            selectedDate === today &&
+            (coverageStatus === "ready" || coverageStatus === "gap")
+              ? {
+                  cloudSlots,
+                }
+              : await loadCoverageDetail(court.id, assignmentId, today);
+          const todaySlots = Array.isArray(todayDetail.cloudSlots)
+            ? todayDetail.cloudSlots
+            : [];
+          if (pickLatestCloudStart(todaySlots) != null) {
+            setLiveOfflineFallback(true);
+            setLiveOfflineBadgeKind("today");
+            setMode("history");
+            if (selectedDate !== today) onDateChange(today);
+            return;
+          }
+          const yDetail = await loadCoverageDetail(
+            court.id,
+            assignmentId,
+            yesterday
+          );
+          const ySlots = Array.isArray(yDetail.cloudSlots)
+            ? yDetail.cloudSlots
+            : [];
+          if (pickLatestCloudStart(ySlots) != null) {
+            setLiveOfflineFallback(true);
+            setLiveOfflineBadgeKind("yesterday");
+            setMode("history");
+            onDateChange(yesterday);
+            return;
+          }
+          setLiveOfflineFallback(true);
+          setLiveOfflineBadgeKind("none");
+          setMode("history");
+          if (selectedDate !== today) onDateChange(today);
+        } catch {
+          setLiveOfflineFallback(true);
+          setLiveOfflineBadgeKind("none");
+          setMode("history");
+        }
+      })();
     }
   }, [
     mode,
@@ -1654,6 +1789,9 @@ export function RivieraCamCourtPlayer({
     coverageStatus,
     selectedDate,
     today,
+    yesterday,
+    court.id,
+    assignmentId,
     onDateChange,
   ]);
 
@@ -2878,9 +3016,14 @@ export function RivieraCamCourtPlayer({
           {liveOfflineFallback ? (
             <div className="rcam-live-offline-badge" role="status">
               <span className="rcam-live-offline-badge__text">
-                {replaySession === "watch"
-                  ? "En vivo fuera de línea · Mostrando última grabación"
-                  : "En vivo fuera de línea"}
+                {liveOfflineBadgeKind === "yesterday"
+                  ? "En vivo fuera de línea · Mostrando grabación de ayer"
+                  : liveOfflineBadgeKind === "none"
+                    ? "En vivo fuera de línea · Sin grabaciones recientes"
+                    : liveOfflineBadgeKind === "today" &&
+                        replaySession === "watch"
+                      ? "En vivo fuera de línea · Mostrando última grabación"
+                      : "En vivo fuera de línea"}
               </span>
               <button
                 type="button"

@@ -55,6 +55,8 @@
     "connector:extract:pilot": "node tools/rivieracam-connector/bin/rivieracam-connector.js extract:pilot",
     "connector:hub": "node tools/rivieracam-connector/bin/rivieracam-connector.js hub:start",
     "connector:hub:doctor": "node tools/rivieracam-connector/bin/rivieracam-connector.js hub:doctor",
+    "connector:live-bridge": "npm run connector:build && node tools/rivieracam-connector/dist/liveBridgeSupervisor.js",
+    "connector:live-bridge:doctor": "npm run connector:build && node tools/rivieracam-connector/dist/liveBridgeDoctor.js",
     "e2e:public-player-profile": "node scripts/validate-career-totals-ui.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",

@@ -142,17 +142,21 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(deepUrl);
 
-    // Llega el catálogo con retraso → aterriza directo en Right Cam (fuera de línea)
+    // Llega el catálogo con retraso → Right Cam; vivo offline y sin R2 → schedule con badge
     await act(async () => {
       catalogDef.resolve(CATALOG_OK);
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Guardar jugada")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
+      ).toBeInTheDocument();
     });
+    expect(
+      screen.getByText(/En vivo fuera de línea · Sin grabaciones recientes/i)
+    ).toBeInTheDocument();
     expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
     expect(screen.getByText("Cancha 1")).toBeInTheDocument();
-    expect(screen.getByText("Right Cam")).toBeInTheDocument();
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
     const landedParams = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe("/rivieracam");

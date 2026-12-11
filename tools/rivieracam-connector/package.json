@@ -3,6 +3,12 @@
   "private": true,
   "version": "0.0.0",
   "description": "Tipos Node aislados del CRA root (@types/node@16) para tsc del conector.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "doctor": "npm run build && node dist/liveBridgeDoctor.js",
+    "live-bridge": "npm run build && node dist/liveBridgeSupervisor.js",
+    "test": "npm run build && node --test dist/**/*.test.js"
+  },
   "devDependencies": {
     "@types/node": "20.19.43"
   }
