@@ -19,7 +19,10 @@ import {
 } from "../../lib/rivieracam/coverageUtils";
 import type { MatchDurationMin } from "../../lib/rivieracam/studioUtils";
 import { RivieraCamClubLogoFrame } from "./RivieraCamClubLogoFrame";
-import { RivieraCamCourtPlayer } from "./RivieraCamCourtPlayer";
+import {
+  RivieraCamCourtPlayer,
+  type StudioChromeState,
+} from "./RivieraCamCourtPlayer";
 import { RivieraCamPadelBackdrop } from "./RivieraCamPadelBackdrop";
 import { TablerIcon } from "../ui/TablerIcon";
 
@@ -73,7 +76,7 @@ function runViewTransition(update: () => void): void {
   update();
 }
 
-/** Miniatura premium de cancha (sin ángulos de cámara). */
+/** Plano arquitectónico minimalista de cancha cenital. */
 function CourtGraphic() {
   const uid = React.useId().replace(/:/g, "");
   const floorId = `rcamCourtFloor-${uid}`;
@@ -83,91 +86,103 @@ function CourtGraphic() {
     <div className="rcam-court-ph" aria-hidden="true">
       <svg className="rcam-court-ph__svg" viewBox="0 0 320 180" fill="none">
         <defs>
-          <radialGradient id={glowId} cx="50%" cy="42%" r="58%">
-            <stop offset="0%" stopColor="#1c1c21" stopOpacity="0.88" />
-            <stop offset="55%" stopColor="#121215" stopOpacity="0.96" />
+          <radialGradient id={glowId} cx="50%" cy="46%" r="54%">
+            <stop offset="0%" stopColor="#1b1b1f" stopOpacity="0.92" />
+            <stop offset="60%" stopColor="#111114" stopOpacity="0.96" />
             <stop offset="100%" stopColor="#09090b" stopOpacity="1" />
           </radialGradient>
           <linearGradient id={floorId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#151519" />
-            <stop offset="100%" stopColor="#0c0c0e" />
+            <stop offset="0%" stopColor="#141417" />
+            <stop offset="100%" stopColor="#0b0b0d" />
           </linearGradient>
           <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.58" />
-            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.94" />
-            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.52" />
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.28" />
           </linearGradient>
         </defs>
         <rect width="320" height="180" fill={`url(#${glowId})`} />
         <rect
-          x="28"
-          y="18"
-          width="264"
-          height="144"
-          rx="4"
+          x="36"
+          y="22"
+          width="248"
+          height="136"
+          rx="3"
           fill={`url(#${floorId})`}
           stroke={`url(#${lineId})`}
-          strokeWidth="1.75"
+          strokeWidth="1.2"
         />
-        {/* Cristal / muro perimetral suave */}
         <rect
-          x="34"
-          y="24"
-          width="252"
-          height="132"
-          rx="2"
-          stroke="rgba(244,244,245,0.2)"
-          strokeWidth="1"
+          x="42"
+          y="28"
+          width="236"
+          height="124"
+          rx="1.5"
+          stroke="rgba(255,255,255,0.12)"
+          strokeWidth="0.9"
         />
-        {/* Red */}
         <line
           x1="160"
-          y1="24"
+          y1="22"
           x2="160"
-          y2="156"
-          stroke={`url(#${lineId})`}
-          strokeWidth="2.25"
-        />
-        {/* Cuadros de saque */}
-        <rect
-          x="64"
-          y="40"
-          width="192"
-          height="44"
-          stroke="rgba(244,244,245,0.34)"
-          strokeWidth="1.35"
-        />
-        <rect
-          x="64"
-          y="96"
-          width="192"
-          height="44"
-          stroke="rgba(244,244,245,0.34)"
-          strokeWidth="1.35"
+          y2="158"
+          stroke="rgba(255,255,255,0.52)"
+          strokeWidth="1.6"
+          strokeDasharray="3 2"
         />
         <line
           x1="160"
-          y1="40"
+          y1="16"
+          x2="160"
+          y2="24"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="1.2"
+        />
+        <line
+          x1="160"
+          y1="156"
+          x2="160"
+          y2="164"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="1.2"
+        />
+        <rect
+          x="74"
+          y="42"
+          width="172"
+          height="42"
+          stroke="rgba(255,255,255,0.24)"
+          strokeWidth="1.05"
+        />
+        <rect
+          x="74"
+          y="96"
+          width="172"
+          height="42"
+          stroke="rgba(255,255,255,0.24)"
+          strokeWidth="1.05"
+        />
+        <line
+          x1="160"
+          y1="42"
           x2="160"
           y2="84"
-          stroke="rgba(244,244,245,0.22)"
+          stroke="rgba(255,255,255,0.18)"
           strokeWidth="1"
         />
         <line
           x1="160"
           y1="96"
           x2="160"
-          y2="140"
-          stroke="rgba(244,244,245,0.22)"
+          y2="138"
+          stroke="rgba(255,255,255,0.18)"
           strokeWidth="1"
         />
-        {/* Destello inferior */}
-        <ellipse
+        <circle
           cx="160"
-          cy="158"
-          rx="88"
-          ry="10"
-          fill="rgba(255,255,255,0.045)"
+          cy="90"
+          r="2.5"
+          fill="rgba(255,255,255,0.45)"
         />
       </svg>
     </div>
@@ -220,6 +235,40 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [selectedDurationMin, setSelectedDurationMin] =
     useState<MatchDurationMin>(90);
   const [courtEntrySeq, setCourtEntrySeq] = useState(0);
+  const [studioHeaderMeta, setStudioHeaderMeta] = useState<{
+    session: "schedule" | "watch";
+    slotRange: string;
+    statusLabel: string;
+    statusTone: "ready" | "warn" | "idle";
+  } | null>(null);
+  const studioBackHandlerRef = useRef<(() => void) | null>(null);
+  const handleStudioChromeChange = useCallback(
+    (next: StudioChromeState | null) => {
+      studioBackHandlerRef.current = next ? next.onBackToSchedule : null;
+      if (!next) {
+        setStudioHeaderMeta(null);
+        return;
+      }
+      setStudioHeaderMeta((prev) => {
+        if (
+          prev &&
+          prev.session === next.session &&
+          prev.slotRange === next.slotRange &&
+          prev.statusLabel === next.statusLabel &&
+          prev.statusTone === next.statusTone
+        ) {
+          return prev;
+        }
+        return {
+          session: next.session,
+          slotRange: next.slotRange,
+          statusLabel: next.statusLabel,
+          statusTone: next.statusTone,
+        };
+      });
+    },
+    []
+  );
   const menuRef = useRef<HTMLDivElement>(null);
   const courtCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const clubCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -642,6 +691,132 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const vtClubMedia = clubId ? `rcam-club-media-${clubId}` : undefined;
   const vtClubName = clubId ? `rcam-club-name-${clubId}` : undefined;
   const courtHasCameras = (court?.cameras?.length || 0) > 0;
+  const inCourtStudio =
+    (view === "live" || view === "find" || view === "player") &&
+    Boolean(club) &&
+    Boolean(court);
+  const inWatchHeader =
+    inCourtStudio &&
+    courtHasCameras &&
+    (studioHeaderMeta?.session === "watch" ||
+      view === "player" ||
+      view === "live");
+
+  const globalStatus: {
+    label: string;
+    tone: "ready" | "warn" | "idle";
+  } = (() => {
+    if (catalogUi.phase === "loading") {
+      return { label: "Conectando…", tone: "idle" };
+    }
+    if (catalogUi.phase === "error") {
+      return { label: "Sin conexión", tone: "warn" };
+    }
+    if (inCourtStudio && studioHeaderMeta) {
+      return {
+        label: studioHeaderMeta.statusLabel,
+        tone: studioHeaderMeta.statusTone,
+      };
+    }
+    if (inCourtStudio && !courtHasCameras) {
+      return { label: "Próximamente", tone: "idle" };
+    }
+    return { label: "Sistema en línea", tone: "ready" };
+  })();
+
+  const handleHeaderBrandClick = () => {
+    if (view !== "clubs") {
+      changeClub();
+    }
+  };
+
+  const renderBreadcrumbNav = () => {
+    if (catalogUi.phase !== "ready" || view === "clubs") return null;
+    if (view === "courts" && club) {
+      return (
+        <nav
+          className="rcam-top__crumbs rcam-breadcrumb"
+          aria-label="Navegación"
+        >
+          <button
+            type="button"
+            className="rcam-crumb-btn"
+            onClick={changeClub}
+          >
+            ← Clubes
+          </button>
+          <span className="rcam-crumb-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="rcam-crumb-current">{club.name}</span>
+        </nav>
+      );
+    }
+    if (inCourtStudio && club && court) {
+      return (
+        <nav
+          className="rcam-top__crumbs rcam-breadcrumb"
+          aria-label="Navegación"
+        >
+          {inWatchHeader ? (
+            <>
+              <button
+                type="button"
+                className="rcam-crumb-btn rcam-crumb-btn--back"
+                onClick={() => {
+                  if (studioBackHandlerRef.current) {
+                    studioBackHandlerRef.current();
+                  } else {
+                    returnToSchedule();
+                  }
+                }}
+              >
+                ← Cambiar horario
+              </button>
+              <span className="rcam-crumb-sep" aria-hidden="true">
+                /
+              </span>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="rcam-crumb-btn"
+                onClick={changeClub}
+              >
+                Clubes
+              </button>
+              <span className="rcam-crumb-sep" aria-hidden="true">
+                /
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            className="rcam-crumb-btn"
+            onClick={goBackToCourts}
+          >
+            {club.name}
+          </button>
+          <span className="rcam-crumb-sep" aria-hidden="true">
+            /
+          </span>
+          <strong className="rcam-crumb-current">{court.name}</strong>
+          {studioHeaderMeta?.slotRange ? (
+            <>
+              <span className="rcam-crumb-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="rcam-breadcrumb__slot rcam-tabular">
+                {studioHeaderMeta.slotRange}
+              </span>
+            </>
+          ) : null}
+        </nav>
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="rcam rcam--app">
@@ -649,45 +824,66 @@ export const RivieraCamExperience: React.FC<Props> = ({
         <RivieraCamPadelBackdrop />
       ) : null}
       <header className="rcam-top rcam-top--sticky">
-        <div className="rcam-top__brand">
-          <img
-            className="rcam-top__logo"
-            src="/logo-riviera.png"
-            alt=""
-            width={160}
-            height={44}
-          />
-          <span className="rcam-top__product">Riviera Cam</span>
-          <span className="rcam-top__badge">Replay Studio</span>
-        </div>
-        <div className="rcam-top__player" ref={menuRef}>
+        <div className="rcam-top__bar">
           <button
             type="button"
-            className="rcam-top__player-btn"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
+            className="rcam-top__brand"
+            onClick={handleHeaderBrandClick}
+            disabled={view === "clubs"}
+            aria-label={view === "clubs" ? "Riviera Cam" : "Ir a clubes"}
           >
-            <TablerIcon name="user-circle" size={16} />
-            <span>{playerName}</span>
-            <TablerIcon name="chevron-down" size={14} />
+            <img
+              className="rcam-top__logo"
+              src="/logo-riviera.png"
+              alt=""
+              width={160}
+              height={44}
+            />
+            <span className="rcam-top__product">Riviera Cam</span>
+            <span className="rcam-top__badge">Replay Studio</span>
           </button>
-          {menuOpen ? (
-            <div className="rcam-top__menu" role="menu">
+
+          {renderBreadcrumbNav()}
+
+          <div className="rcam-top__right">
+            <span
+              className={`rcam-top__status rcam-top__status--${globalStatus.tone}`}
+              role="status"
+            >
+              <span className="rcam-top__status-dot" aria-hidden="true" />
+              <span className="rcam-top__status-text">{globalStatus.label}</span>
+            </span>
+
+            <div className="rcam-top__player" ref={menuRef}>
               <button
                 type="button"
-                role="menuitem"
-                className="rcam-top__menu-item"
-                disabled={loggingOut}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onLogout();
-                }}
+                className="rcam-top__player-btn"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
               >
-                {loggingOut ? "Cerrando…" : "Cerrar sesión"}
+                <TablerIcon name="user-circle" size={16} />
+                <span>@ {playerName}</span>
+                <TablerIcon name="chevron-down" size={14} />
               </button>
+              {menuOpen ? (
+                <div className="rcam-top__menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rcam-top__menu-item"
+                    disabled={loggingOut}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    {loggingOut ? "Cerrando…" : "Cerrar sesión"}
+                  </button>
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </div>
         </div>
       </header>
 
@@ -741,51 +937,67 @@ export const RivieraCamExperience: React.FC<Props> = ({
               className="rcam-club-grid"
               data-count={String(Math.min(clubs.length, 3))}
             >
-              {clubs.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="rcam-club-card"
-                  ref={(el) => {
-                    clubCardRefs.current[c.id] = el;
-                  }}
-                  aria-label={`${c.name}. ${formatClubCourtCount(c)}`}
-                  onClick={() => enterClub(c)}
-                >
-                  <div
-                    className="rcam-club-card__row"
-                    style={
-                      {
-                        viewTransitionName: `rcam-club-media-${c.id}`,
-                      } as React.CSSProperties
-                    }
+              {clubs.map((c) => {
+                const clubReady =
+                  (c.cameraCount ?? 0) > 0 ||
+                  (c.courts || []).some((ct) => (ct.cameras?.length || 0) > 0);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="rcam-club-card"
+                    ref={(el) => {
+                      clubCardRefs.current[c.id] = el;
+                    }}
+                    aria-label={`${c.name}. ${formatClubCourtCount(c)}`}
+                    onClick={() => enterClub(c)}
                   >
-                    <RivieraCamClubLogoFrame
-                      logoUrl={c.logoUrl}
-                      clubName={c.name}
-                      size="card"
-                    />
-                    <div className="rcam-club-card__copy">
+                    <div
+                      className="rcam-club-card__row"
+                      style={
+                        {
+                          viewTransitionName: `rcam-club-media-${c.id}`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <RivieraCamClubLogoFrame
+                        logoUrl={c.logoUrl}
+                        clubName={c.name}
+                        size="card"
+                      />
+                      <div className="rcam-club-card__copy">
+                        <span
+                          className="rcam-club-card__name"
+                          style={
+                            {
+                              viewTransitionName: `rcam-club-name-${c.id}`,
+                            } as React.CSSProperties
+                          }
+                        >
+                          {c.name}
+                        </span>
+                        <span className="rcam-club-card__meta">
+                          <span
+                            className={`rcam-club-card__dot${
+                              clubReady ? " is-ready" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{clubReady ? "Disponible" : "Próximamente"}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{formatClubCourtCount(c)}</span>
+                        </span>
+                      </div>
                       <span
-                        className="rcam-club-card__name"
-                        style={
-                          {
-                            viewTransitionName: `rcam-club-name-${c.id}`,
-                          } as React.CSSProperties
-                        }
+                        className="rcam-club-card__arrow-circle"
+                        aria-hidden="true"
                       >
-                        {c.name}
-                      </span>
-                      <span className="rcam-club-card__meta">
-                        {formatClubCourtCount(c)}
+                        <span className="rcam-club-card__arrow">→</span>
                       </span>
                     </div>
-                    <span className="rcam-club-card__arrow" aria-hidden="true">
-                      →
-                    </span>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </section>
         ) : null}
@@ -807,30 +1019,23 @@ export const RivieraCamExperience: React.FC<Props> = ({
                   size="header"
                 />
               </div>
-              <div className="rcam-club-head__copy">
-                <div className="rcam-club-head__title-row">
-                  <h1
-                    className="rcam-club-head__name"
-                    style={
-                      {
-                        viewTransitionName: vtClubName,
-                      } as React.CSSProperties
-                    }
-                  >
-                    {club.name}
-                  </h1>
-                  <button
-                    type="button"
-                    className="rcam-back rcam-back--inline"
-                    onClick={changeClub}
-                  >
-                    Cambiar club
-                  </button>
+                <div className="rcam-club-head__copy">
+                  <div className="rcam-club-head__title-row">
+                    <h1
+                      className="rcam-club-head__name"
+                      style={
+                        {
+                          viewTransitionName: vtClubName,
+                        } as React.CSSProperties
+                      }
+                    >
+                      {club.name}
+                    </h1>
+                  </div>
+                  <p className="rcam-club-head__meta">
+                    {formatClubCourtCount(club)}
+                  </p>
                 </div>
-                <p className="rcam-club-head__meta">
-                  {formatClubCourtCount(club)}
-                </p>
-              </div>
             </div>
 
             {club.courts.length === 0 ? (
@@ -895,10 +1100,12 @@ export const RivieraCamExperience: React.FC<Props> = ({
                             {ready ? "Replay disponible" : "Grabación en camino"}
                           </span>
                         </div>
-                        <span className="rcam-court-card__cta" aria-hidden="true">
-                          Abrir
-                          <span className="rcam-court-card__cta-arrow">→</span>
-                        </span>
+                        {ready ? (
+                          <span className="rcam-court-card__cta" aria-hidden="true">
+                            Ver grabaciones
+                            <span className="rcam-court-card__cta-arrow">→</span>
+                          </span>
+                        ) : null}
                       </div>
                     </button>
                   );
@@ -955,6 +1162,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
             }
             entryKey={courtEntrySeq}
             initialLive={view === "live"}
+            hasGlobalHeader
+            onStudioChromeChange={handleStudioChromeChange}
             onBack={goBackToCourts}
             onDateChange={selectFindDate}
             onMinutesChange={selectFindMinutes}

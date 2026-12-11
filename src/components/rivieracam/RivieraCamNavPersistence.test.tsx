@@ -290,10 +290,11 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
 
     const { unmount } = render(<RivieraCamPage />);
 
-    // 1. Tocar Padelito Warehouse y luego Cancha 1 (o Ver replay →) -> abre selector «¿A qué hora jugaste?»
+    // 1. Tocar Padelito Warehouse y luego Cancha 1 (o Ver grabaciones →) -> abre selector «¿A qué hora jugaste?»
     const clubBtn = await screen.findByRole("button", { name: /Padelito Warehouse/i });
     fireEvent.click(clubBtn);
     const courtBtn = await screen.findByRole("button", { name: /Cancha 1/i });
+    expect(courtBtn).toHaveTextContent(/Ver grabaciones/i);
     fireEvent.click(courtBtn);
 
     expect(
@@ -303,7 +304,7 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.queryByText(/Preparando el tramo seleccionado/i)).toBeNull();
     expect(scrollSpy).toHaveBeenCalled();
 
-    // Replay (R2) no se pide hasta «Ver mi partido»; el directo sí arranca en el panel derecho
+    // Replay (R2) no se pide hasta «Cargar partido»; el directo sí arranca en el panel derecho
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).toHaveBeenCalled();
 
@@ -315,8 +316,8 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     });
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
 
-    // 2. Confirmar «Ver mi partido» -> recién ahora monta reproductor y pide video
-    const watchBtn = screen.getByRole("button", { name: /Ver mi partido/i });
+    // 2. Confirmar «Cargar partido» -> recién ahora monta reproductor y pide video
+    const watchBtn = screen.getByRole("button", { name: /Cargar partido/i });
     expect(watchBtn).not.toBeDisabled();
     fireEvent.click(watchBtn);
 

@@ -81,10 +81,20 @@ type SessionClipEntry = {
   rangeLabel: string;
   durationSec: number;
   fileName: string | null;
-  status: "preparing" | "ready" | "downloaded" | "error";
+  status: "saved" | "preparing" | "ready" | "downloaded" | "error";
+  startMs?: number;
+  endMs?: number;
   startedAtMs?: number;
   readyInSec?: number;
   jobStatus?: string | null;
+};
+
+export type StudioChromeState = {
+  session: "schedule" | "watch";
+  slotRange: string;
+  statusLabel: string;
+  statusTone: "ready" | "warn" | "idle";
+  onBackToSchedule: () => void;
 };
 
 type Props = {
@@ -99,6 +109,8 @@ type Props = {
   sessionView?: "find" | "player" | "live";
   entryKey?: number;
   initialLive?: boolean;
+  hasGlobalHeader?: boolean;
+  onStudioChromeChange?: (chrome: StudioChromeState | null) => void;
   onBack: () => void;
   onDateChange: (date: string) => void;
   onMinutesChange: (minutes: number) => void;
@@ -150,6 +162,8 @@ export function RivieraCamCourtPlayer({
   sessionView,
   entryKey = 0,
   initialLive = false,
+  hasGlobalHeader = false,
+  onStudioChromeChange,
   onBack,
   onDateChange,
   onMinutesChange,
@@ -833,6 +847,9 @@ export function RivieraCamCourtPlayer({
       angleResumeKeyRef.current = null;
       confirmedWatchKeyRef.current = null;
       if (entryChanged) {
+        liveOfflineFallbackRef.current = false;
+        setLiveOfflineFallback(false);
+        setLiveOfflineBadgeKind(null);
         userPickedDateRef.current = false;
         userSelectedTimeRef.current = false;
         fallbackDateAppliedRef.current = null;
@@ -842,7 +859,12 @@ export function RivieraCamCourtPlayer({
           new URLSearchParams(window.location.search).has("hora");
       }
       setReplaySession("schedule");
-      setMode(effectiveSessionView === "player" ? "history" : "live");
+      setMode(
+        effectiveSessionView === "player" ||
+          (!entryChanged && liveOfflineFallbackRef.current)
+          ? "history"
+          : "live"
+      );
       setHistUrl(null);
       setHistWindowStartMs(null);
       setHistWindowEndMs(null);
@@ -2748,13 +2770,19 @@ export function RivieraCamCourtPlayer({
     return { startMs, endMs };
   };
 
-  const requestClipExport = async () => {
-    if (!assignmentId) return;
-    if (clipPhase === "preparing") return;
-    const resolved = resolveExportMarks();
+  const resolveValidatedClipRange = (overrideRange?: {
+    startMs: number;
+    endMs: number;
+  }): {
+    startMs: number;
+    endMs: number;
+    durationSec: number;
+    rangeLabel: string;
+  } | null => {
+    const resolved = overrideRange ?? resolveExportMarks();
     if (!resolved) {
       setClipValidationMsg("Marca el fin de la jugada o elige Últimos 25s");
-      return;
+      return null;
     }
     const clamped = clampUiClipRange(
       resolved.startMs,
@@ -2763,7 +2791,7 @@ export function RivieraCamCourtPlayer({
     );
     if (clamped.durationSec < 2) {
       setClipValidationMsg(clamped.message || "Rango inválido");
-      return;
+      return null;
     }
     if (clamped.clamped) {
       setMarkEndUtcMs(clamped.endMs);
@@ -2774,13 +2802,80 @@ export function RivieraCamCourtPlayer({
     } else {
       setClipValidationMsg(null);
     }
-    const exportStart = clamped.startMs;
-    const exportEnd = clamped.endMs;
-    const check = validateUiClipMarks(exportStart, exportEnd, maxClipSec);
+    const check = validateUiClipMarks(clamped.startMs, clamped.endMs, maxClipSec);
     if (!check.ok) {
       setClipValidationMsg(check.message);
-      return;
+      return null;
     }
+    const durationSec = Math.max(
+      1,
+      Math.round((clamped.endMs - clamped.startMs) / 1000)
+    );
+    const rangeLabel = `${formatClockHms(clamped.startMs, timeZone)} → ${formatClockHms(
+      clamped.endMs,
+      timeZone
+    )}`;
+    return {
+      startMs: clamped.startMs,
+      endMs: clamped.endMs,
+      durationSec,
+      rangeLabel,
+    };
+  };
+
+  const upsertSessionClip = (entry: SessionClipEntry) => {
+    setSessionClips((prev) => {
+      const filtered = prev.filter((c) => {
+        if (c.id === entry.id) return false;
+        if (
+          entry.status !== "saved" &&
+          c.status === "saved" &&
+          c.startMs != null &&
+          c.endMs != null &&
+          entry.startMs != null &&
+          entry.endMs != null &&
+          Math.abs(c.startMs - entry.startMs) < 1000 &&
+          Math.abs(c.endMs - entry.endMs) < 1000
+        ) {
+          return false;
+        }
+        return true;
+      });
+      return [entry, ...filtered].slice(0, 8);
+    });
+  };
+
+  const saveClipToSession = () => {
+    const valid = resolveValidatedClipRange();
+    if (!valid) return;
+    const savedId = `saved-${Math.round(valid.startMs / 1000)}-${Math.round(
+      valid.endMs / 1000
+    )}`;
+    upsertSessionClip({
+      id: savedId,
+      rangeLabel: valid.rangeLabel,
+      durationSec: valid.durationSec,
+      fileName: null,
+      status: "saved",
+      startMs: valid.startMs,
+      endMs: valid.endMs,
+    });
+    setShareFeedback("Clip guardado en la sesión");
+    window.setTimeout(() => setShareFeedback(null), 2800);
+  };
+
+  const requestClipExport = async (overrideRange?: {
+    startMs: number;
+    endMs: number;
+  }) => {
+    if (!assignmentId) return;
+    if (clipPhase === "preparing") return;
+    const valid = resolveValidatedClipRange(overrideRange);
+    if (!valid) return;
+    const exportStart = valid.startMs;
+    const exportEnd = valid.endMs;
+    const rangeLabel = valid.rangeLabel;
+    const durationSec = valid.durationSec;
     const exportStartedAt = Date.now();
     setClipPhase("preparing");
     setClipStartedAtMs(exportStartedAt);
@@ -2791,20 +2886,6 @@ export function RivieraCamCourtPlayer({
     setClipFileName(null);
     setClipJobId(null);
     const origin = mode === "live" ? "live_mark" : "history_mark";
-    const rangeLabel = `${formatClockHms(exportStart, timeZone)} → ${formatClockHms(
-      exportEnd,
-      timeZone
-    )}`;
-    const durationSec = Math.max(
-      1,
-      Math.round((exportEnd - exportStart) / 1000)
-    );
-    const upsertSessionClip = (entry: SessionClipEntry) => {
-      setSessionClips((prev) => {
-        const filtered = prev.filter((c) => c.id !== entry.id);
-        return [entry, ...filtered].slice(0, 8);
-      });
-    };
 
     const res = await createPlayerClip({
       assignmentId,
@@ -2838,6 +2919,8 @@ export function RivieraCamCourtPlayer({
         durationSec,
         fileName: res.fileName || null,
         status: "ready",
+        startMs: exportStart,
+        endMs: exportEnd,
         readyInSec: took,
         startedAtMs: exportStartedAt,
       });
@@ -2868,9 +2951,23 @@ export function RivieraCamCourtPlayer({
       durationSec,
       fileName: res.fileName || null,
       status: "preparing",
+      startMs: exportStart,
+      endMs: exportEnd,
       startedAtMs: exportStartedAt,
       jobStatus: res.jobStatus || "queued",
     });
+  };
+
+  const exportSessionClipEntry = (entry: SessionClipEntry) => {
+    if (entry.status === "ready" || entry.status === "downloaded") {
+      void downloadSignedClipJob(entry.id, entry.fileName);
+      return;
+    }
+    if (entry.status === "saved" && entry.startMs != null && entry.endMs != null) {
+      setMarkStartUtcMs(entry.startMs);
+      setMarkEndUtcMs(entry.endMs);
+      void requestClipExport({ startMs: entry.startMs, endMs: entry.endMs });
+    }
   };
 
   const downloadSignedClipJob = async (
@@ -2972,107 +3069,179 @@ export function RivieraCamCourtPlayer({
   const playheadPercent =
     ((matchPlayheadClamped - activeMatchStartMin) / matchTimelineSpan) * 100;
 
+  const latestAvailableSlotMin = useMemo(
+    () => pickLatestCloudStart(cloudSlots),
+    [cloudSlots]
+  );
+
+  const backToScheduleRef = useRef(backToSchedule);
+  backToScheduleRef.current = backToSchedule;
+
+  const studioSlotRange = `${minutesToLabel(activeMatchStartMin)}–${minutesToLabel(
+    activeMatchEndMin
+  )}`;
+  const scheduleSummaryForHeader = useMemo(
+    () =>
+      summarizeMatchWindow({
+        startMin: selectedSlotStart,
+        durationMin: matchDurationMin,
+        cloudSlots,
+        coverage,
+      }),
+    [selectedSlotStart, matchDurationMin, cloudSlots, coverage]
+  );
+
+  let headerStatusLabel = "Disponible en nube";
+  let headerStatusTone: "ready" | "warn" | "idle" = "ready";
+  if (mode === "live" && liveReceiving) {
+    headerStatusLabel = "En vivo";
+    headerStatusTone = "ready";
+  } else if (liveOfflineFallback) {
+    headerStatusLabel =
+      replaySession === "watch"
+        ? "Modo replay · En vivo offline"
+        : "En vivo offline";
+    headerStatusTone = "warn";
+  } else if (replaySession === "watch") {
+    if (preparingHist) {
+      headerStatusLabel = "Cargando partido…";
+      headerStatusTone = "warn";
+    } else if (mode === "live") {
+      headerStatusLabel = "Conectando en vivo…";
+      headerStatusTone = "warn";
+    } else {
+      headerStatusLabel = "Replay en nube";
+      headerStatusTone = "ready";
+    }
+  } else if (coverageStatus === "connector_offline" && cloudSlots.length === 0) {
+    headerStatusLabel = "Puente desconectado";
+    headerStatusTone = "warn";
+  } else if (coverageStatus === "searching" || coverageStatus === "pending") {
+    headerStatusLabel = "Consultando horarios…";
+    headerStatusTone = "warn";
+  } else if (scheduleSummaryForHeader.allCloudReady) {
+    headerStatusLabel = "Disponible en nube";
+    headerStatusTone = "ready";
+  } else {
+    headerStatusLabel = "Sin grabación";
+    headerStatusTone = "idle";
+  }
+
+  useEffect(() => {
+    if (!onStudioChromeChange) return;
+    onStudioChromeChange({
+      session: replaySession,
+      slotRange: studioSlotRange,
+      statusLabel: headerStatusLabel,
+      statusTone: headerStatusTone,
+      onBackToSchedule: () => backToScheduleRef.current(),
+    });
+  }, [
+    onStudioChromeChange,
+    replaySession,
+    studioSlotRange,
+    headerStatusLabel,
+    headerStatusTone,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onStudioChromeChange?.(null);
+    };
+  }, [onStudioChromeChange]);
+
   return (
     <section className="rcam-player rcam-player--court" aria-label="Cancha">
-      <div className="rcam-studio-topbar">
-        <div className="rcam-studio-topbar__left">
-          {replaySession === "watch" ? (
-            <button
-              type="button"
-              className="rcam-back"
-              onClick={backToSchedule}
-            >
-              ← Cambiar horario
-            </button>
-          ) : (
-            <button type="button" className="rcam-back" onClick={onBack}>
-              ← Canchas
-            </button>
-          )}
-          <p className="rcam-breadcrumb">
-            <span>{club.name}</span>
-            <span aria-hidden="true"> · </span>
-            <strong>{court.name}</strong>
-            {replaySession === "watch" && mode === "live" && camera ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span>{camera.angleLabel || camera.name}</span>
-              </>
-            ) : replaySession === "watch" || replaySession === "schedule" ? (
-              <>
-                <span className="rcam-breadcrumb__break" aria-hidden="true">
-                  {" "}
-                  ·{" "}
-                </span>
-                <span className="rcam-breadcrumb__slot rcam-tabular">
-                  {minutesToLabel(activeMatchStartMin)}–{minutesToLabel(activeMatchEndMin)}
-                </span>
-              </>
-            ) : null}
-          </p>
-        </div>
-
-        <div className="rcam-studio-topbar__right">
-          {liveOfflineFallback ? (
-            <div className="rcam-live-offline-badge" role="status">
-              <span className="rcam-live-offline-badge__text">
-                {liveOfflineBadgeKind === "yesterday"
-                  ? "En vivo fuera de línea · Mostrando grabación de ayer"
-                  : liveOfflineBadgeKind === "none"
-                    ? "En vivo fuera de línea · Sin grabaciones recientes"
-                    : liveOfflineBadgeKind === "today" &&
-                        replaySession === "watch"
-                      ? "En vivo fuera de línea · Mostrando última grabación"
-                      : "En vivo fuera de línea"}
-              </span>
+      {!hasGlobalHeader ? (
+        <div className="rcam-studio-topbar">
+          <div className="rcam-studio-topbar__left">
+            {replaySession === "watch" ? (
               <button
                 type="button"
-                className="rcam-live-offline-badge__retry"
-                onClick={() =>
-                  goLive({
-                    watchLayout: replaySession === "watch",
-                  })
-                }
+                className="rcam-back"
+                onClick={backToSchedule}
               >
-                Reintentar vivo
+                ← Cambiar horario
               </button>
-            </div>
-          ) : null}
-          {replaySession === "watch" && mode === "history" && !liveOfflineFallback ? (
-            <button
-              type="button"
-              className="rcam-live-return"
-              onClick={() => goLive()}
-            >
-              <span className="rcam-status-dot" aria-hidden="true" />
-              Volver a En vivo
-            </button>
-          ) : null}
-          {replaySession === "watch" && cams.length > 1 && onAngleChange ? (
-            <div
-              className="rcam-angle-switch"
-              role="group"
-              aria-label="Ángulo de cámara"
-            >
-              {cams.map((c) =>
-                c.assignmentId ? (
-                  <button
-                    key={c.assignmentId}
-                    type="button"
-                    className={`rcam-angle-switch__btn${
-                      c.assignmentId === assignmentId ? " is-active" : ""
-                    }`}
-                    aria-pressed={c.assignmentId === assignmentId}
-                    onClick={() => handleSwitchAngle(c.assignmentId as string)}
-                  >
-                    {c.angleLabel || c.name}
-                  </button>
-                ) : null
-              )}
-            </div>
-          ) : null}
+            ) : (
+              <button type="button" className="rcam-back" onClick={onBack}>
+                ← Canchas
+              </button>
+            )}
+            <p className="rcam-breadcrumb">
+              <span>{club.name}</span>
+              <span aria-hidden="true"> · </span>
+              <strong>{court.name}</strong>
+              {replaySession === "watch" && mode === "live" && camera ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>{camera.angleLabel || camera.name}</span>
+                </>
+              ) : replaySession === "watch" || replaySession === "schedule" ? (
+                <>
+                  <span className="rcam-breadcrumb__break" aria-hidden="true">
+                    {" "}
+                    ·{" "}
+                  </span>
+                  <span className="rcam-breadcrumb__slot rcam-tabular">
+                    {minutesToLabel(activeMatchStartMin)}–{minutesToLabel(activeMatchEndMin)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+          </div>
+
+          <div className="rcam-studio-topbar__right">
+            {replaySession === "watch" && cams.length > 1 && onAngleChange ? (
+              <div
+                className="rcam-angle-switch"
+                role="group"
+                aria-label="Ángulo de cámara"
+              >
+                {cams.map((c) =>
+                  c.assignmentId ? (
+                    <button
+                      key={c.assignmentId}
+                      type="button"
+                      className={`rcam-angle-switch__btn${
+                        c.assignmentId === assignmentId ? " is-active" : ""
+                      }`}
+                      aria-pressed={c.assignmentId === assignmentId}
+                      onClick={() => handleSwitchAngle(c.assignmentId as string)}
+                    >
+                      {c.angleLabel || c.name}
+                    </button>
+                  ) : null
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : replaySession === "watch" && cams.length > 1 && onAngleChange ? (
+        <div className="rcam-watch-subbar">
+          <div
+            className="rcam-angle-switch"
+            role="group"
+            aria-label="Ángulo de cámara"
+          >
+            {cams.map((c) =>
+              c.assignmentId ? (
+                <button
+                  key={c.assignmentId}
+                  type="button"
+                  className={`rcam-angle-switch__btn${
+                    c.assignmentId === assignmentId ? " is-active" : ""
+                  }`}
+                  aria-pressed={c.assignmentId === assignmentId}
+                  onClick={() => handleSwitchAngle(c.assignmentId as string)}
+                >
+                  {c.angleLabel || c.name}
+                </button>
+              ) : null
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {replaySession === "schedule" ? (
         (() => {
@@ -3208,20 +3377,37 @@ export function RivieraCamCourtPlayer({
                       </div>
                     ) : null}
 
-                    <div className="rcam-date-chips" role="group" aria-label="Fecha y directo">
-                      {camera?.offersLive ? (
+                    {camera?.offersLive ? (
+                      <div
+                        className="rcam-mode-switch"
+                        role="group"
+                        aria-label="Modo de visualización"
+                      >
                         <button
                           type="button"
-                          className={`rcam-pill rcam-pill--live${
-                            mode === "live" ? " rcam-pill--live-active" : ""
+                          className={`rcam-mode-btn rcam-mode-btn--live${
+                            mode === "live" ? " is-active" : ""
                           }`}
                           aria-pressed={mode === "live"}
                           onClick={() => goLive({ scroll: true })}
                         >
                           <span className="rcam-status-dot" aria-hidden="true" />
-                          En vivo
+                          <span>En vivo</span>
                         </button>
-                      ) : null}
+                        <button
+                          type="button"
+                          className={`rcam-mode-btn${
+                            mode === "history" ? " is-active" : ""
+                          }`}
+                          aria-pressed={mode === "history"}
+                          onClick={() => pickDate(selectedDate)}
+                        >
+                          <span>Grabación pasada</span>
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <div className="rcam-date-chips" role="group" aria-label="Fecha">
                       <button
                         type="button"
                         className={`rcam-pill${
@@ -3454,45 +3640,18 @@ export function RivieraCamCourtPlayer({
                     onClick={() => confirmSelectedMatch()}
                     disabled={!canConfirmMatch}
                   >
-                    <TablerIcon name="player-play" size={18} />
                     {canConfirmMatch ? (
                       <>
-                        <span>Ver mi partido</span>
-                        <span className="rcam-cta__range rcam-tabular">
-                          · {matchSummary.startLabel} – {matchSummary.endLabel}
+                        <span>
+                          Cargar partido ({matchSummary.startLabel} –{" "}
+                          {matchSummary.endLabel})
                         </span>
+                        <span aria-hidden="true">→</span>
                       </>
                     ) : (
-                      <span>No disponible</span>
+                      <span>Horario sin grabación disponible</span>
                     )}
                   </button>
-                  {canConfirmShorter && bestCloudDuration != null ? (
-                    <button
-                      type="button"
-                      className="rcam-match-schedule__secondary-btn"
-                      onClick={() => confirmSelectedMatch(bestCloudDuration)}
-                    >
-                      Ver {bestCloudDuration} min disponibles
-                    </button>
-                  ) : null}
-                  {coverageStatus === "error" ? (
-                    <button
-                      type="button"
-                      className="rcam-match-schedule__secondary-btn"
-                      onClick={() => setCoverageRetryKey((k) => k + 1)}
-                    >
-                      Reintentar inventario
-                    </button>
-                  ) : null}
-                  {newestRecordedDate && newestRecordedDate !== selectedDate ? (
-                    <button
-                      type="button"
-                      className="rcam-match-schedule__secondary-btn"
-                      onClick={() => pickDate(newestRecordedDate)}
-                    >
-                      Ir al último día grabado
-                    </button>
-                  ) : null}
                 </div>
               </div>
 
@@ -3571,46 +3730,63 @@ export function RivieraCamCourtPlayer({
                             </button>
                           </div>
                         </div>
-                      ) : (
-                        <div className="rcam-studio-preview__center">
-                          <p className="rcam-studio-preview__meta">
-                            {liveUi.phase === "blocked"
-                              ? liveUi.message ||
-                                "Transmisión en vivo no disponible en este momento"
-                              : "Conectando al directo…"}
+                      ) : liveUi.phase === "blocked" ? (
+                        <div className="rcam-empty-stage" role="status">
+                          <span className="rcam-empty-stage__icon" aria-hidden="true">
+                            <TablerIcon name="wifi-off" size={22} />
+                          </span>
+                          <p className="rcam-empty-stage__title">
+                            Transmisión en vivo no disponible
                           </p>
-                          {liveUi.phase === "blocked" && assignmentId ? (
-                            <button
-                              type="button"
-                              className="rcam__btn rcam__btn--primary"
-                              onClick={() => {
-                                const id = assignmentId;
-                                setLiveUi({ phase: "loading" });
-                                void loadLiveSession(id).then((live) => {
-                                  if (live.status === "live") {
-                                    setLiveUi({
-                                      phase: "live",
-                                      hlsUrl: live.hlsUrl,
-                                      webrtcUrl: live.webrtcUrl || null,
-                                      latencyMs: live.latencyMs,
-                                      maxClipSec: live.maxClipSec,
-                                      clipWindow: live.clipWindow || null,
-                                    });
-                                  } else {
-                                    setLiveUi({
-                                      phase: "blocked",
-                                      message:
-                                        live.message ||
-                                        "Transmisión en vivo no disponible en este momento",
-                                      maxClipSec: live.maxClipSec,
-                                    });
-                                  }
-                                });
-                              }}
-                            >
-                              Reintentar
-                            </button>
+                          <p className="rcam-empty-stage__desc">
+                            {liveUi.message ||
+                              "No fue posible conectar con el flujo en vivo de esta cancha."}
+                          </p>
+                          {assignmentId ? (
+                            <div className="rcam-empty-stage__actions">
+                              <button
+                                type="button"
+                                className="rcam__btn rcam__btn--secondary"
+                                onClick={() => {
+                                  const id = assignmentId;
+                                  setLiveUi({ phase: "loading" });
+                                  void loadLiveSession(id).then((live) => {
+                                    if (live.status === "live") {
+                                      setLiveUi({
+                                        phase: "live",
+                                        hlsUrl: live.hlsUrl,
+                                        webrtcUrl: live.webrtcUrl || null,
+                                        latencyMs: live.latencyMs,
+                                        maxClipSec: live.maxClipSec,
+                                        clipWindow: live.clipWindow || null,
+                                      });
+                                    } else {
+                                      setLiveUi({
+                                        phase: "blocked",
+                                        message:
+                                          live.message ||
+                                          "Transmisión en vivo no disponible en este momento",
+                                        maxClipSec: live.maxClipSec,
+                                      });
+                                    }
+                                  });
+                                }}
+                              >
+                                <TablerIcon name="refresh" size={16} />
+                                <span>Reintentar conexión</span>
+                              </button>
+                            </div>
                           ) : null}
+                        </div>
+                      ) : (
+                        <div className="rcam-empty-stage" role="status">
+                          <span className="rcam-spinner" aria-hidden="true" />
+                          <p className="rcam-empty-stage__title">
+                            Conectando al directo…
+                          </p>
+                          <p className="rcam-empty-stage__desc">
+                            Estableciendo señal de video con la cancha.
+                          </p>
                         </div>
                       )}
                     </>
@@ -3625,38 +3801,150 @@ export function RivieraCamCourtPlayer({
                           {club.name} · {court.name} · {matchSummary.startLabel}–
                           {matchSummary.endLabel}
                         </span>
-                        <button
-                          type="button"
-                          className="rcam-live-return"
-                          onClick={() => goLive()}
-                        >
-                          <span className="rcam-status-dot" aria-hidden="true" />
-                          Volver a En vivo
-                        </button>
+                        {liveOfflineFallback ? (
+                          <span className="rcam-studio-preview__offline-pill">
+                            En vivo fuera de línea
+                          </span>
+                        ) : null}
                         <span className="rcam-studio-preview__date rcam-tabular">
                           {formatLongCivilDate(selectedDate)}
                         </span>
                       </div>
 
-                      <div className="rcam-studio-preview__center">
-                        <span
-                          className={`rcam-studio-preview__pill${
-                            hasFullCloudRange ? " is-cloud" : ""
-                          }`}
-                        >
-                          <span className="rcam-status-dot" aria-hidden="true" />
-                          {previewBadgeLabel}
-                        </span>
-                        <p className="rcam-studio-preview__clock rcam-tabular">
-                          {matchSummary.startLabel} – {matchSummary.endLabel}
-                        </p>
-                        <p className="rcam-studio-preview__meta rcam-tabular">
-                          {matchSummary.actualDurationMin} min ·{" "}
-                          {hasFullCloudRange
-                            ? `${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques en la nube`
-                            : "No disponible"}
-                        </p>
-                      </div>
+                      {hasFullCloudRange ? (
+                        <div className="rcam-studio-preview__center">
+                          <span className="rcam-studio-preview__pill is-cloud">
+                            <span className="rcam-status-dot" aria-hidden="true" />
+                            Disponible
+                          </span>
+                          <p className="rcam-studio-preview__clock rcam-tabular">
+                            {matchSummary.startLabel} – {matchSummary.endLabel}
+                          </p>
+                          <p className="rcam-studio-preview__meta rcam-tabular">
+                            {matchSummary.actualDurationMin} min ·{" "}
+                            {matchSummary.cloudReadyCount}/{matchSummary.totalBlocks}{" "}
+                            bloques en la nube
+                          </p>
+                        </div>
+                      ) : (
+                        (() => {
+                          const isNetworkOrOffline =
+                            (coverageStatus === "connector_offline" &&
+                              cloudSlots.length === 0) ||
+                            coverageStatus === "error" ||
+                            (liveOfflineFallback &&
+                              liveOfflineBadgeKind === "none" &&
+                              cloudSlots.length === 0);
+                          const emptyTitle =
+                            liveOfflineFallback &&
+                            liveOfflineBadgeKind === "none" &&
+                            cloudSlots.length === 0
+                              ? "En vivo fuera de línea · Sin grabaciones recientes"
+                              : isSearchingTurn
+                                ? "Consultando grabaciones…"
+                                : coverageStatus === "connector_offline" &&
+                                    cloudSlots.length === 0
+                                  ? "Puente del club desconectado"
+                                  : coverageStatus === "error"
+                                    ? "No se pudo verificar la conexión"
+                                    : hasAnyCloud
+                                      ? "Grabación parcial en este horario"
+                                      : dayHasNoRecordings
+                                        ? "Sin grabaciones en este día"
+                                        : "Horario sin grabación disponible";
+                          const emptyDesc = isSearchingTurn
+                            ? "Verificando los bloques disponibles de esta cancha en la nube."
+                            : coverageStatus === "connector_offline" &&
+                                cloudSlots.length === 0
+                              ? "El enlace local de la cancha está fuera de línea en este momento."
+                              : coverageStatus === "error"
+                                ? coverageMessage ||
+                                  "Error al consultar el inventario de grabaciones."
+                                : hasAnyCloud && bestCloudDuration != null
+                                  ? `Solo hay ${bestCloudDuration} min completos desde las ${matchSummary.startLabel} (${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques).`
+                                  : hasAnyCloud
+                                    ? `Solo ${matchSummary.cloudReadyCount}/${matchSummary.totalBlocks} bloques subidos para ${matchSummary.startLabel}–${matchSummary.endLabel}.`
+                                    : `No encontramos bloques listos para ${matchSummary.startLabel}–${matchSummary.endLabel}.`;
+                          const canJumpSlot =
+                            latestAvailableSlotMin != null &&
+                            latestAvailableSlotMin !== selectedSlotStart;
+                          const canJumpDate =
+                            newestRecordedDate != null &&
+                            newestRecordedDate !== selectedDate;
+                          return (
+                            <div className="rcam-empty-stage" role="status">
+                              {isSearchingTurn ? (
+                                <span className="rcam-spinner" aria-hidden="true" />
+                              ) : (
+                                <span
+                                  className="rcam-empty-stage__icon"
+                                  aria-hidden="true"
+                                >
+                                  <TablerIcon
+                                    name={
+                                      isNetworkOrOffline ? "wifi-off" : "video-off"
+                                    }
+                                    size={22}
+                                  />
+                                </span>
+                              )}
+                              <p className="rcam-empty-stage__title">
+                                {emptyTitle}
+                              </p>
+                              <p className="rcam-empty-stage__desc rcam-tabular">
+                                {emptyDesc}
+                              </p>
+                              {!isSearchingTurn ? (
+                                <div className="rcam-empty-stage__actions">
+                                  {canConfirmShorter && bestCloudDuration != null ? (
+                                    <button
+                                      type="button"
+                                      className="rcam__btn rcam__btn--secondary"
+                                      onClick={() =>
+                                        updateMatchDurationMin(bestCloudDuration)
+                                      }
+                                    >
+                                      Ajustar a {bestCloudDuration} min disponibles
+                                    </button>
+                                  ) : canJumpSlot && latestAvailableSlotMin != null ? (
+                                    <button
+                                      type="button"
+                                      className="rcam__btn rcam__btn--secondary"
+                                      onClick={() =>
+                                        selectScheduleMinutes(latestAvailableSlotMin)
+                                      }
+                                    >
+                                      Ir al último horario disponible
+                                    </button>
+                                  ) : canJumpDate && newestRecordedDate ? (
+                                    <button
+                                      type="button"
+                                      className="rcam__btn rcam__btn--secondary"
+                                      onClick={() => pickDate(newestRecordedDate)}
+                                    >
+                                      Ir al último horario disponible
+                                    </button>
+                                  ) : isNetworkOrOffline ? (
+                                    <button
+                                      type="button"
+                                      className="rcam__btn rcam__btn--secondary"
+                                      onClick={() => {
+                                        setCoverageRetryKey((k) => k + 1);
+                                        if (liveOfflineFallback) {
+                                          goLive();
+                                        }
+                                      }}
+                                    >
+                                      <TablerIcon name="refresh" size={16} />
+                                      <span>Reintentar conexión</span>
+                                    </button>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })()
+                      )}
 
                       <div className="rcam-stage-watermark" aria-hidden="true">
                         <img
@@ -3744,17 +4032,6 @@ export function RivieraCamCourtPlayer({
                       </span>
                     </div>
                     <div className="rcam-mobile-bar__actions">
-                      {camera?.offersLive ? (
-                        <button
-                          type="button"
-                          className="rcam-mobile-bar__live"
-                          aria-label="Ir a transmisión en vivo"
-                          onClick={() => goLive({ scroll: true })}
-                        >
-                          <span className="rcam-status-dot" aria-hidden="true" />
-                          En vivo
-                        </button>
-                      ) : null}
                       <button
                         type="button"
                         className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
@@ -3762,9 +4039,8 @@ export function RivieraCamCourtPlayer({
                         onClick={() => confirmSelectedMatch()}
                         disabled={!canConfirmMatch}
                       >
-                        <TablerIcon name="player-play" size={16} />
                         <span>
-                          {canConfirmMatch ? "Ver partido" : "No disponible"}
+                          {canConfirmMatch ? "Ver partido →" : "No disponible"}
                         </span>
                       </button>
                     </div>
@@ -3930,14 +4206,17 @@ export function RivieraCamCourtPlayer({
 
             {!showingLiveVideo && !showingHistVideo ? (
               <div className="rcam-player__frame rcam-player__frame--status">
-                <div className="rcam-stage-loader">
+                <div className="rcam-stage-loader" role="status">
                   <div className="rcam-stage-loader__badge">
                     <span className="rcam-status-dot" aria-hidden="true" />
                     {preparingHist ? "Cargando partido" : "Replay Studio"}
                   </div>
-                  <p className="rcam-player__pending-title">
-                    {prepMessage || "Preparando el tramo seleccionado…"}
-                  </p>
+                  <div className="rcam-stage-loader__head">
+                    <span className="rcam-spinner" aria-hidden="true" />
+                    <p className="rcam-player__pending-title">
+                      {prepMessage || "Preparando el tramo seleccionado…"}
+                    </p>
+                  </div>
                   {preparingHist ? (
                     <div
                       className="rcam-stage-loader__track"
@@ -3949,8 +4228,8 @@ export function RivieraCamCourtPlayer({
                       />
                     </div>
                   ) : null}
-                  <div className="rcam-stage-loader__actions">
-                    {prepCanRetry ? (
+                  {prepCanRetry ? (
+                    <div className="rcam-stage-loader__actions">
                       <button
                         type="button"
                         className="rcam__btn rcam__btn--primary"
@@ -3958,15 +4237,8 @@ export function RivieraCamCourtPlayer({
                       >
                         Reintentar
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="rcam__btn rcam__btn--ghost"
-                      onClick={backToSchedule}
-                    >
-                      Cambiar horario
-                    </button>
-                  </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -4015,6 +4287,7 @@ export function RivieraCamCourtPlayer({
             </p>
           ) : null}
 
+          <div className="rcam-transport-dock">
           <div className="rcam-hud" aria-label="Controles de reproducción">
             <div className="rcam-hud__row rcam-hud__row--primary">
               <div className="rcam-hud__transport">
@@ -4100,7 +4373,7 @@ export function RivieraCamCourtPlayer({
               )}
 
               <div className="rcam-hud__right">
-                {!liveUnavailable ? (
+                {!liveUnavailable && camera?.offersLive ? (
                   <button
                     type="button"
                     className={`rcam-ctrl rcam-ctrl--live${
@@ -4109,7 +4382,7 @@ export function RivieraCamCourtPlayer({
                     onClick={() => goLive({ watchLayout: true })}
                   >
                     <span className="rcam-ctrl__live-dot" aria-hidden="true" />
-                    En vivo
+                    {mode === "history" ? "Volver a En vivo" : "En vivo"}
                   </button>
                 ) : null}
                 <button
@@ -4227,6 +4500,7 @@ export function RivieraCamCourtPlayer({
                 ))}
               </div>
             </div>
+          </div>
           </div>
           </div>
 
@@ -4388,29 +4662,39 @@ export function RivieraCamCourtPlayer({
               </p>
             ) : null}
 
+            <button
+              type="button"
+              className="rcam__btn rcam__btn--primary rcam-clip-panel__save"
+              onClick={saveClipToSession}
+            >
+              <span aria-hidden="true">+</span>
+              <span>Guardar clip en sesión</span>
+            </button>
+
             <div className="rcam-clip-panel__actions">
               {clipPhase === "ready" && clipJobId ? (
                 <button
                   type="button"
-                  className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
+                  className="rcam__btn rcam__btn--secondary rcam-clip-panel__download"
                   disabled={clipDownloading}
                   onClick={() => void handleSaveSignedClip()}
                 >
                   <TablerIcon name="download" size={16} />
-                  {clipDownloading ? "Generando enlace…" : "Descargar MP4"}
+                  <span>{clipDownloading ? "Generando enlace…" : "Descargar MP4"}</span>
                 </button>
               ) : clipPhase === "error" ? (
                 <button
                   type="button"
-                  className="rcam__btn rcam__btn--ghost rcam-clip-panel__download"
+                  className="rcam__btn rcam__btn--secondary rcam-clip-panel__download"
                   onClick={() => void requestClipExport()}
                 >
-                  Reintentar
+                  <TablerIcon name="refresh" size={16} />
+                  <span>Reintentar</span>
                 </button>
               ) : (
                 <button
                   type="button"
-                  className="rcam__btn rcam__btn--primary rcam-clip-panel__download"
+                  className="rcam__btn rcam__btn--secondary rcam-clip-panel__download"
                   disabled={clipPhase === "preparing"}
                   onClick={() => void requestClipExport()}
                 >
@@ -4423,7 +4707,7 @@ export function RivieraCamCourtPlayer({
                       </span>
                     </span>
                   ) : (
-                    "Descargar MP4"
+                    <span>Descargar MP4</span>
                   )}
                 </button>
               )}
@@ -4435,7 +4719,7 @@ export function RivieraCamCourtPlayer({
                 onClick={() => void handleShareClip()}
               >
                 <TablerIcon name="share" size={16} />
-                {clipSharing ? "Compartiendo…" : "Compartir"}
+                <span>{clipSharing ? "Compartiendo…" : "Compartir"}</span>
               </button>
             </div>
           </div>
@@ -4459,10 +4743,15 @@ export function RivieraCamCourtPlayer({
             </div>
 
             {sessionClips.length === 0 ? (
-              <p className="rcam-session-clips__empty">
-                Aún no has guardado jugadas. Usa los botones de 15s, 25s o 45s
-                después de un gran punto.
-              </p>
+              <div className="rcam-session-clips__empty">
+                <span className="rcam-session-clips__empty-icon" aria-hidden="true">
+                  <TablerIcon name="movie" size={18} />
+                </span>
+                <p>
+                  Aún no has guardado jugadas. Ajusta el recorte arriba y pulsa{" "}
+                  <strong>+ Guardar clip en sesión</strong>.
+                </p>
+              </div>
             ) : (
               <ul className="rcam-session-clips__list">
                 {sessionClips.map((item) => (
@@ -4486,25 +4775,32 @@ export function RivieraCamCourtPlayer({
                               item.jobStatus
                             )
                           : item.status === "downloaded"
-                          ? "Descargado"
-                          : item.status === "ready"
-                            ? "Listo"
-                            : item.status === "error"
-                              ? "Error al exportar"
-                              : "Preparando…"}
+                            ? "Descargado"
+                            : item.status === "ready"
+                              ? "Listo"
+                              : item.status === "saved"
+                                ? "Guardado"
+                                : item.status === "error"
+                                  ? "Error al exportar"
+                                  : "Preparando…"}
                       </span>
                     </div>
-                    {item.status === "ready" || item.status === "downloaded" ? (
+                    {item.status === "ready" ||
+                    item.status === "downloaded" ||
+                    item.status === "saved" ? (
                       <button
                         type="button"
                         className="rcam-session-clips__btn"
-                        disabled={clipDownloading}
-                        onClick={() =>
-                          void downloadSignedClipJob(item.id, item.fileName)
+                        disabled={
+                          clipDownloading ||
+                          (item.status === "saved" && clipPhase === "preparing")
                         }
+                        onClick={() => exportSessionClipEntry(item)}
                       >
                         <TablerIcon name="download" size={14} />
-                        <span>Bajar</span>
+                        <span>
+                          {item.status === "saved" ? "Exportar" : "Bajar"}
+                        </span>
                       </button>
                     ) : null}
                   </li>

@@ -120,7 +120,7 @@ function makeCloudSlots(
 }
 
 async function unlockReplayStudio() {
-  const btn = await screen.findByRole("button", { name: /Ver mi partido/i });
+  const btn = await screen.findByRole("button", { name: /Cargar partido/i });
   await waitFor(() => expect(btn).not.toBeDisabled());
   fireEvent.click(btn);
   await screen.findByRole("button", { name: "1x" });
@@ -451,9 +451,13 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       document.querySelector(".rcam-studio-preview__live-tag")?.textContent || ""
     ).toMatch(/EN VIVO/i);
 
-    // En vivo / Hoy / Ayer (sin calendario)
-    const fechaGroup = screen.getByRole("group", { name: /Fecha y directo/i });
-    expect(within(fechaGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+    // Selector de modo unificado ([ En vivo ] vs [ Grabación pasada ]) + Fecha (Hoy / Ayer)
+    const modoGroup = screen.getByRole("group", { name: /Modo de visualización/i });
+    expect(within(modoGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+    expect(
+      within(modoGroup).getByRole("button", { name: /Grabación pasada/i })
+    ).toBeInTheDocument();
+    const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
     fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Hoy$/i }));
@@ -599,12 +603,18 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     expect(video.playbackRate).toBe(2);
 
-    // Clip 1-tap con preset 15s + +5s nudge -> descarga directo (20s)
+    // Clip 1-tap con preset 15s + +5s nudge -> guardar en sesión y exportar (20s)
     Object.defineProperty(video, "currentTime", { value: 60, configurable: true });
     fireEvent.click(screen.getByRole("button", { name: /Últimos 15s/i }));
     expect(screen.getByText(/· 15s$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ampliar 5 segundos/i }));
     expect(screen.getByText(/· 20s$/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Guardar clip en sesión/i })
+    );
+    expect(screen.getByText(/Clip guardado en la sesión/i)).toBeInTheDocument();
+    expect(screen.getByText(/20s · Guardado/i)).toBeInTheDocument();
 
     mockCreatePlayerClip.mockResolvedValueOnce({
       status: "ready",
@@ -651,12 +661,13 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     );
 
     const emptyBtn = await screen.findByRole("button", {
-      name: /No disponible|Ver mi partido/i,
+      name: /Horario sin grabación disponible|Cargar partido/i,
     });
     await waitFor(() => {
       expect(
-        screen.getAllByText(/Sin grabaciones disponibles para este día|No disponible/i)
-          .length
+        screen.getAllByText(
+          /Sin grabaciones disponibles para este día|Horario sin grabación disponible|No disponible/i
+        ).length
       ).toBeGreaterThan(0);
     });
     expect(emptyBtn).toBeDisabled();
@@ -712,10 +723,13 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       expect(screen.getByText(/09:15 → 10:45/i)).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(screen.getAllByText(/No disponible/i).length).toBeGreaterThan(0);
+      expect(
+        screen.getAllByText(/Grabación parcial en este horario|No disponible/i)
+          .length
+      ).toBeGreaterThan(0);
     });
     const blockedCta = screen.getByRole("button", {
-      name: /No disponible|Ver mi partido/i,
+      name: /Horario sin grabación disponible|Cargar partido/i,
     });
     expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
@@ -753,11 +767,17 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    const fechaGroup = await screen.findByRole("group", {
-      name: /Fecha y directo/i,
+    const modoGroup = await screen.findByRole("group", {
+      name: /Modo de visualización/i,
     });
-    expect(within(fechaGroup).getAllByRole("button")).toHaveLength(3);
-    expect(within(fechaGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+    expect(within(modoGroup).getAllByRole("button")).toHaveLength(2);
+    expect(within(modoGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+    expect(
+      within(modoGroup).getByRole("button", { name: /Grabación pasada/i })
+    ).toBeInTheDocument();
+
+    const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
+    expect(within(fechaGroup).getAllByRole("button")).toHaveLength(2);
     expect(
       screen.queryByRole("button", { name: /Calendario|Elegir fecha/i })
     ).toBeNull();

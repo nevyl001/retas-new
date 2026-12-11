@@ -158,12 +158,12 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     });
     expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
 
-    // Volver a canchas → Cambiar club → entrar a Padelito Warehouse → abrir su Cancha 1
+    // Volver a canchas → ← Clubes → entrar a Padelito Warehouse → abrir su Cancha 1
     fireEvent.click(screen.getByRole("button", { name: "← Volver a canchas" }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Cambiar club" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "← Clubes" })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar club" }));
+    fireEvent.click(screen.getByRole("button", { name: "← Clubes" }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Padelito Warehouse/i })).toBeInTheDocument();
     });
@@ -171,6 +171,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Cancha 1/i })).toBeInTheDocument();
     });
+    expect(screen.getByText(/Próximamente/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
       expect(
