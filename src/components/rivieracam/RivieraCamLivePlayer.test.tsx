@@ -26,6 +26,7 @@ jest.mock("hls.js", () => {
     },
     ErrorTypes: {
       NETWORK_ERROR: "networkError",
+      MEDIA_ERROR: "mediaError",
     },
   });
   return {
@@ -47,6 +48,7 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
       destroy: mockHlsDestroy,
       on: mockHlsOn,
       startLoad: jest.fn(),
+      recoverMediaError: jest.fn(),
     }));
     (Hls.isSupported as unknown as jest.Mock).mockReturnValue(true);
     mockHlsOn.mockImplementation((event: string, cb: () => void) => {
@@ -159,7 +161,8 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
     expect(video.hasAttribute("muted")).toBe(false);
   });
 
-  it("en Safari/iOS usa HLS nativo (video.src) y no monta hls.js ni WebRTC", async () => {
+  it("en Safari/iOS (sin MSE) usa HLS nativo (video.src) y no monta hls.js ni WebRTC", async () => {
+    (Hls.isSupported as unknown as jest.Mock).mockReturnValue(false);
     jest
       .spyOn(HTMLMediaElement.prototype, "canPlayType")
       .mockImplementation((type: string) =>
@@ -186,6 +189,28 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
     expect(Hls).not.toHaveBeenCalled();
     expect(rtcSpy).not.toHaveBeenCalled();
     expect(mockHlsLoadSource).not.toHaveBeenCalled();
+  });
+
+  it("con MSE (Chrome/Safari desktop) usa hls.js aunque canPlayType(mpegurl) sea maybe", async () => {
+    (Hls.isSupported as unknown as jest.Mock).mockReturnValue(true);
+    jest
+      .spyOn(HTMLMediaElement.prototype, "canPlayType")
+      .mockImplementation((type: string) =>
+        type === "application/vnd.apple.mpegurl" ? "maybe" : ""
+      );
+    globalThis.RTCPeerConnection = undefined as unknown as typeof RTCPeerConnection;
+
+    const hlsUrl = "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
+
+    render(<RivieraCamLivePlayer hlsUrl={hlsUrl} muted={true} />);
+
+    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
+    await waitFor(() => {
+      expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
+    });
+    expect(Hls).toHaveBeenCalled();
+    expect(video.getAttribute("src")).toBeNull();
+    expect(String(video.src || "")).not.toContain("stream.m3u8");
   });
 
   it("desmutea WebRTC sin recargar HLS cuando go2rtc ya entrega Opus activo", async () => {
