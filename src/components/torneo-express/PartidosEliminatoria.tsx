@@ -21,6 +21,7 @@ import {
   type TeCourtCheckPartido,
 } from "../../lib/torneoExpress/courtCheckScope";
 import {
+  findAllPartidoCourtSlotConflicts,
   findPartidoCourtSlotConflict,
   planScheduleSlotChange,
   PARTIDO_CANCHA_OCUPADA_MSG,
@@ -154,6 +155,37 @@ function EliminatoriaPartidoCard({
     setEditing(false);
   };
 
+  const proposeSwap = (swap: Extract<ScheduleSlotChangePlan, { kind: "swap" }>) => {
+    const conflict =
+      courtCheckScope.find((p) => p.id === swap.swapWithId) ?? schedulePartido;
+    setHorarioError(null);
+    setPendingSlot({
+      programadoEn: swap.programado_en,
+      cancha: swap.cancha,
+    });
+    setSwapPrompt(
+      formatCourtSwapPrompt({
+        occupiedProgramadoEn: swap.programado_en,
+        freedProgramadoEn: swap.swapProgramadoEn,
+        conflict,
+        ownMatchup: `${localLabel} / ${visitLabel}`,
+      })
+    );
+  };
+
+  const buildManualSwap = (
+    next: string,
+    cancha: string,
+    otherId: string
+  ): Extract<ScheduleSlotChangePlan, { kind: "swap" }> => ({
+    kind: "swap",
+    programado_en: next,
+    cancha,
+    swapWithId: otherId,
+    swapProgramadoEn: partidoScheduleIso(schedulePartido),
+    swapCancha: normalizeCanchaForSave(canchaDraftFromStored(partido.cancha)),
+  });
+
   const persistSlot = (programadoEn: string, cancha: string) => {
     if (!onSaveProgramacion) return;
     setHorarioError(null);
@@ -162,6 +194,16 @@ function EliminatoriaPartidoCard({
     void onSaveProgramacion(partido.id, programadoEn, cancha)
       .then(() => closeEdit())
       .catch((e) => {
+        const singles = findAllPartidoCourtSlotConflicts(
+          partido.id,
+          programadoEn,
+          cancha,
+          courtCheckScope
+        );
+        if (singles.length === 1) {
+          proposeSwap(buildManualSwap(programadoEn, cancha, singles[0]!.id));
+          return;
+        }
         setHorarioError(
           e instanceof Error ? e.message : "No se pudo guardar día, hora y cancha"
         );
@@ -178,6 +220,12 @@ function EliminatoriaPartidoCard({
       return;
     }
     const cancha = normalizeCanchaForSave(draftCancha);
+    const singles = findAllPartidoCourtSlotConflicts(
+      partido.id,
+      next,
+      cancha,
+      courtCheckScope
+    );
     let plan: ScheduleSlotChangePlan;
     try {
       plan = planScheduleSlotChange(
@@ -187,6 +235,10 @@ function EliminatoriaPartidoCard({
         courtCheckScope
       );
     } catch (e) {
+      if (singles.length === 1) {
+        proposeSwap(buildManualSwap(next, cancha, singles[0]!.id));
+        return;
+      }
       const hit = findPartidoCourtSlotConflict(
         partido.id,
         next,
@@ -209,23 +261,11 @@ function EliminatoriaPartidoCard({
       return;
     }
     if (plan.kind === "swap") {
-      const swap = plan;
-      const conflict =
-        courtCheckScope.find((p) => p.id === swap.swapWithId) ??
-        schedulePartido;
-      setHorarioError(null);
-      setPendingSlot({
-        programadoEn: swap.programado_en,
-        cancha: swap.cancha,
-      });
-      setSwapPrompt(
-        formatCourtSwapPrompt({
-          occupiedProgramadoEn: swap.programado_en,
-          freedProgramadoEn: swap.swapProgramadoEn,
-          conflict,
-          ownMatchup: `${localLabel} / ${visitLabel}`,
-        })
-      );
+      proposeSwap(plan);
+      return;
+    }
+    if (singles.length === 1) {
+      proposeSwap(buildManualSwap(next, cancha, singles[0]!.id));
       return;
     }
     persistSlot(plan.programado_en, plan.cancha);

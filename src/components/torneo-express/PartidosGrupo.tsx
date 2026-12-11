@@ -25,6 +25,7 @@ import {
 } from "../../lib/torneoExpress/partidoSets";
 import { findPartidoEnVivoId } from "../../lib/torneoExpress/partidoEnVivo";
 import {
+  findAllPartidoCourtSlotConflicts,
   findConflictingPartidoIds,
   findPartidoCourtSlotConflict,
   planScheduleSlotChange,
@@ -198,6 +199,38 @@ function PartidoHorarioField({
     onClose?.();
   };
 
+  const proposeSwap = (swap: Extract<ScheduleSlotChangePlan, { kind: "swap" }>) => {
+    setHorarioError(null);
+    setPendingSlot({
+      programadoEn: swap.programado_en,
+      cancha: swap.cancha,
+    });
+    const conflict =
+      courtCheckScope.find((p) => p.id === swap.swapWithId) ?? partido;
+    setSwapPrompt(
+      formatCourtSwapPrompt({
+        occupiedProgramadoEn: swap.programado_en,
+        freedProgramadoEn: swap.swapProgramadoEn,
+        conflict,
+        pairLabels,
+        ownMatchup,
+      })
+    );
+  };
+
+  const buildManualSwap = (
+    next: string,
+    cancha: string,
+    otherId: string
+  ): Extract<ScheduleSlotChangePlan, { kind: "swap" }> => ({
+    kind: "swap",
+    programado_en: next,
+    cancha,
+    swapWithId: otherId,
+    swapProgramadoEn: partidoScheduleIso(partido),
+    swapCancha: normalizeCanchaForSave(canchaDraftFromStored(partido.cancha)),
+  });
+
   const persistSlot = (programadoEn: string, cancha: string) => {
     if (!onSaveProgramacion) return;
     setHorarioError(null);
@@ -206,6 +239,16 @@ function PartidoHorarioField({
     void onSaveProgramacion(partido.id, programadoEn, cancha)
       .then(() => closeEdit())
       .catch((e) => {
+        const singles = findAllPartidoCourtSlotConflicts(
+          partido.id,
+          programadoEn,
+          cancha,
+          courtCheckScope
+        );
+        if (singles.length === 1) {
+          proposeSwap(buildManualSwap(programadoEn, cancha, singles[0]!.id));
+          return;
+        }
         setHorarioError(
           e instanceof Error ? e.message : "No se pudo guardar día, hora y cancha"
         );
@@ -222,11 +265,22 @@ function PartidoHorarioField({
       return;
     }
     const cancha = normalizeCanchaForSave(draftCancha);
+    const singles = findAllPartidoCourtSlotConflicts(
+      partido.id,
+      next,
+      cancha,
+      courtCheckScope
+    );
 
     let plan: ScheduleSlotChangePlan;
     try {
       plan = planScheduleSlotChange(partido, next, cancha, courtCheckScope);
     } catch (e) {
+      // Un solo ocupante → siempre ofrecer intercambio (no solo el error).
+      if (singles.length === 1) {
+        proposeSwap(buildManualSwap(next, cancha, singles[0]!.id));
+        return;
+      }
       setSwapPrompt(null);
       setPendingSlot(null);
       const hit = findPartidoCourtSlotConflict(
@@ -235,12 +289,10 @@ function PartidoHorarioField({
         cancha,
         courtCheckScope
       );
+      const fallback =
+        e instanceof Error ? e.message : PARTIDO_CANCHA_OCUPADA_MSG;
       setHorarioError(
-        hit
-          ? formatCourtOccupiedError(hit, pairLabels)
-          : e instanceof Error
-            ? e.message
-            : PARTIDO_CANCHA_OCUPADA_MSG
+        hit ? formatCourtOccupiedError(hit, pairLabels) : fallback
       );
       return;
     }
@@ -251,23 +303,13 @@ function PartidoHorarioField({
     }
 
     if (plan.kind === "swap") {
-      const swap = plan;
-      setHorarioError(null);
-      setPendingSlot({
-        programadoEn: swap.programado_en,
-        cancha: swap.cancha,
-      });
-      const conflict =
-        courtCheckScope.find((p) => p.id === swap.swapWithId) ?? partido;
-      setSwapPrompt(
-        formatCourtSwapPrompt({
-          occupiedProgramadoEn: swap.programado_en,
-          freedProgramadoEn: swap.swapProgramadoEn,
-          conflict,
-          pairLabels,
-          ownMatchup,
-        })
-      );
+      proposeSwap(plan);
+      return;
+    }
+
+    // Scope incompleto: plan dijo update pero hay un choque local → ofrecer swap.
+    if (singles.length === 1) {
+      proposeSwap(buildManualSwap(next, cancha, singles[0]!.id));
       return;
     }
 

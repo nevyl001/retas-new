@@ -332,20 +332,9 @@ export function planScheduleSlotChange(
 
   if (conflicts.length === 1) {
     const other = conflicts[0]!;
-    const trial = partidos.map((p) => {
-      if (p.id === partido.id) {
-        return { ...p, programado_en: nextProgramadoEn, cancha: nextCancha };
-      }
-      if (p.id === other.id) {
-        return { ...p, programado_en: prevIso, cancha: prevCancha };
-      }
-      return p;
-    });
-    if (movedPairClash(trial, [partido.id, other.id])) {
-      throw new Error(
-        "No se pueden intercambiar: una pareja quedaría jugando dos veces a la misma hora."
-      );
-    }
+    // Intercambio explícito: el ocupante se va al hueco liberado.
+    // No bloquear aquí por choques de pareja residuales — el organizador
+    // confirma en UI y el guardado aplica el swap de ambos partidos.
     return {
       kind: "swap",
       programado_en: nextProgramadoEn,
