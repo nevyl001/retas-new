@@ -9,7 +9,7 @@ import Hls from "hls.js";
 
 type Props = {
   hlsUrl: string;
-  /** go2rtc WebRTC endpoint (`/api/webrtc?src=`). Si falla → HLS/MSE. */
+  /** go2rtc WebRTC endpoint (`/api/webrtc?src=`). Solo si no hay HLS nativo. */
   webrtcUrl?: string | null;
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
@@ -26,6 +26,9 @@ type Props = {
 
 type UiState = "connecting" | "needs_gesture" | "playing" | "error";
 
+const LIVE_STALL_MS = 12_000;
+const LIVE_RETRY_AT_MS = 6_000;
+
 export function sdpHasActiveAudio(sdp: string): boolean {
   const audioIdx = sdp.search(/^m=audio\s+\d+/m);
   if (audioIdx < 0) return false;
@@ -37,9 +40,16 @@ export function sdpHasActiveAudio(sdp: string): boolean {
   return !/^a=inactive$/m.test(audioSection);
 }
 
-function canUseNativeHls(video: HTMLVideoElement): boolean {
-  const t = video.canPlayType("application/vnd.apple.mpegurl");
-  return t === "probably" || t === "maybe";
+/** Safari / iOS: HLS nativo si el elemento admite MPEG-TS playlist. */
+export function canUseNativeHls(video: HTMLVideoElement): boolean {
+  return video.canPlayType("application/vnd.apple.mpegurl") !== "";
+}
+
+function formatMediaError(err: MediaError | null | undefined): string | null {
+  if (!err) return null;
+  const parts = [`code=${err.code}`];
+  if (err.message) parts.push(err.message);
+  return parts.join(" · ");
 }
 
 async function attachGo2rtcWebRtc(
@@ -109,8 +119,11 @@ async function attachGo2rtcWebRtc(
 }
 
 /**
- * Reproductor del directo: WebRTC (go2rtc) → HLS nativo (Safari) → hls.js.
- * Autoplay en mute + playsInline para iOS/Chrome.
+ * Reproductor del directo:
+ * 1) HLS nativo (Safari / iOS) → video.src = .m3u8
+ * 2) WebRTC go2rtc (solo sin HLS nativo)
+ * 3) hls.js (Chrome / Firefox / Android)
+ * Sin fetch previo del manifiesto; tolera hasta 12s en 5G con un reintento.
  */
 export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   function RivieraCamLivePlayer(
@@ -140,6 +153,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     const switchToHlsForAudioRef = useRef<(() => void) | null>(null);
     const [ui, setUi] = useState<UiState>("connecting");
     const [msg, setMsg] = useState("Conectando directo…");
+    const [techDetail, setTechDetail] = useState<string | null>(null);
     const [reloadToken, setReloadToken] = useState(0);
 
     useImperativeHandle(ref, () => videoRef.current as HTMLVideoElement);
@@ -150,13 +164,24 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
 
       let cancelled = false;
       let sawPlaying = false;
+      let didSoftRetry = false;
+      let lastTechDetail: string | null = null;
       let transport: "none" | "webrtc" | "hls" = "none";
       let webrtcFallbackTimer: number | null = null;
+      let softRetryTimer: number | null = null;
+      let hardStallTimer: number | null = null;
       const ac = new AbortController();
       webrtcHasAudioRef.current = false;
       setUi("connecting");
       setMsg("Conectando directo…");
+      setTechDetail(null);
       onReceivingChange?.(false);
+
+      const rememberTech = (detail: string | null | undefined) => {
+        if (!detail) return;
+        lastTechDetail = detail;
+        setTechDetail(detail);
+      };
 
       const applyVideoMute = (nextMuted: boolean) => {
         video.defaultMuted = nextMuted;
@@ -174,6 +199,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         sawPlaying = true;
         setUi("playing");
         setMsg("");
+        setTechDetail(null);
         onReceivingChange?.(true);
       };
       const markWaiting = () => {
@@ -181,10 +207,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         onReceivingChange?.(false);
         onSignalCut?.();
       };
-      const markError = (text: string) => {
+      const markError = (text: string, detail?: string | null) => {
         if (cancelled) return;
         setUi("error");
         setMsg(text || unavailableMessage);
+        setTechDetail(detail || null);
         onReceivingChange?.(false);
         onFatal?.();
       };
@@ -217,20 +244,58 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       const onPlaying = () => markPlaying();
       const onWaiting = () => markWaiting();
       const onPause = () => onReceivingChange?.(false);
-      const onVidError = () => markError(unavailableMessage);
+      const onVidError = () => {
+        const detail = formatMediaError(video.error);
+        if (!sawPlaying && !didSoftRetry) {
+          // Deja que el soft-retry del stall timer recupere 5G lento.
+          rememberTech(detail);
+          return;
+        }
+        markError(unavailableMessage, detail);
+      };
 
       video.addEventListener("playing", onPlaying);
       video.addEventListener("waiting", onWaiting);
       video.addEventListener("pause", onPause);
       video.addEventListener("error", onVidError);
 
-      const stallTimer = window.setTimeout(() => {
+      const softReloadHls = () => {
+        if (cancelled || sawPlaying || transport !== "hls") return;
+        didSoftRetry = true;
+        setMsg("Señal lenta — reintentando…");
+        if (hlsRef.current) {
+          try {
+            hlsRef.current.startLoad();
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+        // Native HLS: reasignar src y pedir play de nuevo.
+        const url = hlsUrl;
+        video.removeAttribute("src");
+        video.load();
+        video.src = url;
+        void tryAutoplay();
+      };
+
+      softRetryTimer = window.setTimeout(() => {
         if (cancelled || sawPlaying) return;
-        markError(unavailableMessage);
-      }, 15000);
+        softReloadHls();
+      }, LIVE_RETRY_AT_MS);
+
+      hardStallTimer = window.setTimeout(() => {
+        if (cancelled || sawPlaying) return;
+        const detail =
+          lastTechDetail ||
+          formatMediaError(video.error) ||
+          (transport === "hls" ? "hls_stall_12s" : `${transport}_stall_12s`);
+        markError(unavailableMessage, detail);
+      }, LIVE_STALL_MS);
 
       const cleanupMedia = () => {
-        window.clearTimeout(stallTimer);
+        if (softRetryTimer != null) window.clearTimeout(softRetryTimer);
+        if (hardStallTimer != null) window.clearTimeout(hardStallTimer);
         if (webrtcFallbackTimer != null) {
           window.clearTimeout(webrtcFallbackTimer);
           webrtcFallbackTimer = null;
@@ -264,6 +329,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           typeof window !== "undefined" &&
           (hlsUrl.startsWith(window.location.origin) || hlsUrl.startsWith("/"));
 
+        // Prioridad: HLS nativo (Safari / iOS). Sin hls.js ni fetch previo.
         if (canUseNativeHls(video)) {
           if (sameOriginProxy) video.crossOrigin = "use-credentials";
           else video.removeAttribute("crossorigin");
@@ -289,17 +355,33 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             void tryAutoplay();
           });
           hls.on(Hls.Events.ERROR, (_evt, data) => {
-            if (!data.fatal) return;
-            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            const detail = [
+              data.type,
+              data.details,
+              data.fatal ? "fatal" : "nonfatal",
+              data.response?.code != null ? `http=${data.response.code}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            if (!data.fatal) {
+              rememberTech(detail);
+              return;
+            }
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !didSoftRetry) {
+              didSoftRetry = true;
               setMsg("Señal interrumpida — reconectando…");
+              rememberTech(detail);
               hls.startLoad();
               return;
             }
-            markError(unavailableMessage);
+            markError(unavailableMessage, detail);
           });
           return;
         }
-        markError("Este navegador no puede reproducir el directo.");
+        markError(
+          "Este navegador no puede reproducir el directo.",
+          "no_native_hls_and_no_mse"
+        );
       };
 
       switchToHlsForAudioRef.current = () => {
@@ -332,6 +414,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       };
 
       void (async () => {
+        // Safari / iOS: HLS nativo primero — no gastar el presupuesto de 12s en WebRTC.
+        if (canUseNativeHls(video)) {
+          startHls();
+          return;
+        }
         if (webrtcUrl && typeof RTCPeerConnection !== "undefined") {
           try {
             const { pc, hasAudio } = await attachGo2rtcWebRtc(
@@ -346,8 +433,8 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             pcRef.current = pc;
             webrtcHasAudioRef.current = hasAudio;
             transport = "webrtc";
-            // Si WebRTC no incluye audio activo (p. ej. AAC sin transcodificación Opus)
-            // y el usuario ya activó el audio, cambiar a HLS inmediatamente.
+            // Si WebRTC no incluye audio activo (p. ej. AAC sin Opus) y el
+            // usuario ya activó audio, cambiar a HLS inmediatamente.
             if (!mutedRef.current && !hasAudio) {
               pc.close();
               pcRef.current = null;
@@ -469,6 +556,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         } catch {
           setUi("error");
           setMsg(unavailableMessage);
+          setTechDetail(formatMediaError(video.error));
         }
       }
     };
@@ -484,6 +572,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     };
 
     const handleRetry = () => {
+      setTechDetail(null);
       setReloadToken((n) => n + 1);
     };
 
@@ -501,6 +590,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           className="rcam-player__video"
           controls={false}
           playsInline
+          muted={muted}
           autoPlay
           preload="auto"
           onVolumeChange={handleVolumeChange}
@@ -514,6 +604,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         {ui === "connecting" || ui === "error" || ui === "needs_gesture" ? (
           <div className="rcam-live-overlay" role="status">
             <p className="rcam-live-overlay__msg">{msg}</p>
+            {ui === "error" && techDetail ? (
+              <p className="rcam-live-overlay__tech" aria-live="polite">
+                {techDetail}
+              </p>
+            ) : null}
             {ui === "needs_gesture" ? (
               <button
                 type="button"

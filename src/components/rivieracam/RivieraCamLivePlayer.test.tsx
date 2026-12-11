@@ -159,6 +159,35 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
     expect(video.hasAttribute("muted")).toBe(false);
   });
 
+  it("en Safari/iOS usa HLS nativo (video.src) y no monta hls.js ni WebRTC", async () => {
+    jest
+      .spyOn(HTMLMediaElement.prototype, "canPlayType")
+      .mockImplementation((type: string) =>
+        type === "application/vnd.apple.mpegurl" ? "maybe" : ""
+      );
+    const rtcSpy = jest.fn();
+    globalThis.RTCPeerConnection = rtcSpy as unknown as typeof RTCPeerConnection;
+
+    const hlsUrl = "https://stream.example.com/api/stream.m3u8?src=right_cam";
+    const webrtcUrl = "https://stream.example.com/api/webrtc?src=right_cam";
+
+    render(
+      <RivieraCamLivePlayer
+        hlsUrl={hlsUrl}
+        webrtcUrl={webrtcUrl}
+        muted={true}
+      />
+    );
+
+    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
+    await waitFor(() => {
+      expect(video.getAttribute("src") || video.src).toContain("stream.m3u8");
+    });
+    expect(Hls).not.toHaveBeenCalled();
+    expect(rtcSpy).not.toHaveBeenCalled();
+    expect(mockHlsLoadSource).not.toHaveBeenCalled();
+  });
+
   it("desmutea WebRTC sin recargar HLS cuando go2rtc ya entrega Opus activo", async () => {
     const mockClose = jest.fn();
     const mockPc = {

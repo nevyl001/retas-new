@@ -1632,25 +1632,10 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
+  // No desmontar el LivePlayer: él muestra el error + detalle técnico + Reintentar.
+  // Solo marcamos que dejó de recibir fotogramas.
   const markLiveStreamFatal = useCallback(() => {
     setLiveReceiving(false);
-    setLiveUi((prev) =>
-      prev.phase === "live"
-        ? {
-            phase: "blocked",
-            message:
-              "No se pudo contactar el servicio de directo. Reintenta en unos segundos.",
-            maxClipSec: prev.maxClipSec,
-          }
-        : prev.phase === "loading"
-          ? {
-              phase: "blocked",
-              message:
-                "No se pudo contactar el servicio de directo. Reintenta en unos segundos.",
-              maxClipSec: MAX_CLIP_SEC,
-            }
-          : prev
-    );
   }, []);
 
   // Duración inteligente: si 90/120 no está completo en R2 pero un tramo más corto sí, baja sola.
@@ -3111,7 +3096,7 @@ export function RivieraCamCourtPlayer({
                 }
                 onSeeking={(e) => handleVideoSeekingGuard(e, "live")}
                 showBrandWatermark
-                unavailableMessage="Señal en vivo fuera de línea en este momento"
+                unavailableMessage="No se pudo contactar el servicio de directo. Reintenta en unos segundos."
               />
             ) : liveUi.phase === "blocked" ? (
               <div className="rcam-live-offline-stage" role="status">

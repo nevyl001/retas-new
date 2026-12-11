@@ -1516,6 +1516,18 @@ body.rcam-fs-open .rcam-mobile-subbar,
   font-size: 0.92rem;
   color: var(--rcam-text);
   font-weight: 600;
+  text-align: center;
+}
+
+.rcam-live-overlay__tech {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.55);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-align: center;
+  word-break: break-word;
 }
 
 /* Loader / Estado vacío en escenario */
