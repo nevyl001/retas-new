@@ -14,13 +14,15 @@ Expone el **substream** Reolink (`h264Preview_01_sub`) como HLS/WebRTC sin abrir
 ## Arranque
 
 ```bash
-cp live-bridge/env.example .secrets/env   # editar NVR + Supabase (+ túnel opcional)
-chmod +x live-bridge/run-live-bridge.sh
-./live-bridge/run-live-bridge.sh
-# o desde tools/rivieracam-connector:
+cp live-bridge/env.example .env   # editar NVR + Supabase (+ túnel opcional)
+chmod +x live-bridge/run-live-bridge.sh install-macos.sh
+./live-bridge/install-macos.sh    # LaunchAgent com.rivieraopen.rivieracam-live-bridge
+# o manual:
 npm run live-bridge
 npm run doctor
 ```
+
+La grabación R2 (bloques 15 min) va en `com.rivieraopen.rivieracam-connector-live` con comando `start` — **sin** HLS `:8787` ni túnel. El directo solo lo maneja este live-bridge.
 
 ## NVR local o remoto (DDNS / IP)
 
