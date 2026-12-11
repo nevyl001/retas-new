@@ -1097,4 +1097,58 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       screen.getByText(/Selecciona un horario para revivir tu partido/i)
     ).toBeInTheDocument();
   });
+
+  it("acopla escenario y dock unificado en replay watch y cicla velocidad en 1 toque móvil", async () => {
+    render(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={COURT}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate="2026-12-03"
+        selectedMin={9 * 60 + 45}
+        onBack={jest.fn()}
+        onDateChange={jest.fn()}
+        onMinutesChange={jest.fn()}
+      />
+    );
+
+    await unlockReplayStudio();
+
+    const stageDock = screen.getByTestId("rcam-watch-stage-dock");
+    const dockScope = within(stageDock);
+    const video = dockScope.getByLabelText(
+      "Grabación histórica"
+    ) as HTMLVideoElement;
+    expect(dockScope.getByRole("slider")).toBeInTheDocument();
+    expect(dockScope.getByText("09:45:00")).toBeInTheDocument();
+    expect(dockScope.getByText(/^09:45\s*–\s*11:15$/)).toBeInTheDocument();
+    expect(
+      dockScope.getByRole("button", { name: /Retroceder 10 segundos/i })
+    ).toBeInTheDocument();
+    expect(
+      dockScope.getByRole("button", { name: /Pausar/i })
+    ).toBeInTheDocument();
+    expect(
+      dockScope.getByRole("button", { name: /Adelantar 10 segundos/i })
+    ).toBeInTheDocument();
+
+    const cycleBtn = dockScope.getByRole("button", {
+      name: /Cambiar velocidad de reproducción/i,
+    });
+    expect(cycleBtn).toHaveTextContent("1x");
+    fireEvent.click(cycleBtn);
+    expect(cycleBtn).toHaveTextContent("1.5x");
+    expect(video.playbackRate).toBe(1.5);
+    fireEvent.click(cycleBtn);
+    expect(cycleBtn).toHaveTextContent("2x");
+    expect(video.playbackRate).toBe(2);
+    fireEvent.click(cycleBtn);
+    expect(cycleBtn).toHaveTextContent("0.5x");
+    expect(video.playbackRate).toBe(0.5);
+    fireEvent.click(cycleBtn);
+    expect(cycleBtn).toHaveTextContent("1x");
+    expect(video.playbackRate).toBe(1);
+  });
 });

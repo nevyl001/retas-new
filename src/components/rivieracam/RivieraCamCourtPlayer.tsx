@@ -1910,6 +1910,13 @@ export function RivieraCamCourtPlayer({
     v.playbackRate = playbackRate;
   }, [activeMode, playbackRate, histUrl]);
 
+  const cyclePlaybackRate = () => {
+    const idx = HISTORICAL_PLAYBACK_RATES.indexOf(playbackRate);
+    const next =
+      HISTORICAL_PLAYBACK_RATES[(idx + 1) % HISTORICAL_PLAYBACK_RATES.length];
+    setPlaybackRate(next);
+  };
+
   useEffect(() => {
     const readFsEl = () => {
       const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -3782,6 +3789,10 @@ export function RivieraCamCourtPlayer({
         <div className="rcam-watch-layout">
           <div className="rcam-watch-primary">
           <div
+            className="rcam-watch-stage-dock"
+            data-testid="rcam-watch-stage-dock"
+          >
+          <div
             className={`rcam-player__stage${
               expandedPlayback ? " rcam-player__stage--expanded" : ""
             }`}
@@ -3991,17 +4002,18 @@ export function RivieraCamCourtPlayer({
             ) : null}
           </div>
 
-          {audioTrackMissing && showingHistVideo ? (
-            <p className="rcam-cta__msg" role="status">
-              Este archivo en la nube no trae audio. Regenera el bloque o
-              descarga un clip nuevo cuando haya sonido disponible.
-            </p>
-          ) : null}
-
           <div className="rcam-transport-dock">
           <div className="rcam-hud" aria-label="Controles de reproducción">
             <div className="rcam-hud__row rcam-hud__row--primary">
               <div className="rcam-hud__transport">
+                <button
+                  type="button"
+                  className="rcam-ctrl"
+                  onClick={() => seekBy(-10)}
+                  aria-label="Retroceder 10 segundos"
+                >
+                  <span aria-hidden="true">↺</span> −10s
+                </button>
                 <button
                   type="button"
                   className="rcam-ctrl rcam-ctrl--main"
@@ -4012,15 +4024,7 @@ export function RivieraCamCourtPlayer({
                     name={paused ? "player-play" : "player-pause"}
                     size={16}
                   />
-                  <span>{paused ? "Reproducir" : "Pausar"}</span>
-                </button>
-                <button
-                  type="button"
-                  className="rcam-ctrl"
-                  onClick={() => seekBy(-10)}
-                  aria-label="Retroceder 10 segundos"
-                >
-                  −10s
+                  <span>{paused ? "Play" : "Pausar"}</span>
                 </button>
                 <button
                   type="button"
@@ -4034,7 +4038,7 @@ export function RivieraCamCourtPlayer({
                       : "Adelantar 10 segundos"
                   }
                 >
-                  +10s
+                  +10s <span aria-hidden="true">↻</span>
                 </button>
               </div>
 
@@ -4069,10 +4073,21 @@ export function RivieraCamCourtPlayer({
                   ))}
                 </div>
               ) : (
-                <span />
+                <span className="rcam-speed-spacer" />
               )}
 
               <div className="rcam-hud__right">
+                {histUrl ? (
+                  <button
+                    type="button"
+                    className="rcam-ctrl rcam-ctrl--speed-cycle rcam-tabular"
+                    aria-label="Cambiar velocidad de reproducción"
+                    title={`Velocidad ${playbackRate}x (toca para cambiar)`}
+                    onClick={cyclePlaybackRate}
+                  >
+                    {playbackRate}x
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="rcam-ctrl rcam-ctrl--icon"
@@ -4124,72 +4139,88 @@ export function RivieraCamCourtPlayer({
               </p>
             ) : null}
 
-            <div
-              ref={timelineTrackRef}
-              className={`rcam-timeline${
-                hoverScrub?.locked ? " rcam-timeline--locked" : ""
-              }`}
-              role="slider"
-              aria-valuemin={activeMatchStartMin}
-              aria-valuemax={maxCloudMin}
-              aria-valuenow={Math.round(matchPlayheadClamped)}
-              aria-label="Línea de tiempo del partido"
-              tabIndex={0}
-              onClick={onTimelineClick}
-              onMouseDown={onTimelineMouseDown}
-              onPointerDown={onTimelinePointerDown}
-              onPointerMove={onTimelinePointerMove}
-              onMouseMove={onTimelinePointerMove}
-              onPointerUp={onTimelinePointerUp}
-              onTouchStart={onTimelineTouchStart}
-              onTouchMove={onTimelineTouchMove}
-              onPointerCancel={onTimelinePointerLeave}
-              onPointerLeave={onTimelinePointerLeave}
-              onKeyDown={onTimelineKeyDown}
-            >
-              {hoverScrub ? (
-                <div
-                  className="rcam-timeline__tooltip rcam-tabular"
-                  style={{ left: `${hoverScrub.ratio * 100}%` }}
-                  role="status"
-                  aria-live="off"
-                >
-                  {formatDecimalMinuteToHms(hoverScrub.decimalMin)}
-                </div>
-              ) : null}
-              <div className="rcam-timeline__track">
-                <div className="rcam-timeline__segs" aria-hidden="true">
-                  {matchTimeline.segments.map((seg) => {
-                    const left =
-                      ((seg.startMin - activeMatchStartMin) / matchTimelineSpan) *
-                      100;
-                    const width =
-                      ((seg.endMin - seg.startMin) / matchTimelineSpan) * 100;
-                    return (
-                      <span
-                        key={`${seg.startMin}-${seg.endMin}-${seg.kind}`}
-                        className={`rcam-timeline__seg rcam-timeline__seg--${seg.kind}`}
-                        style={{ left: `${left}%`, width: `${width}%` }}
-                      />
-                    );
-                  })}
-                </div>
-                <span
-                  className="rcam-timeline__needle"
-                  style={{ left: `${playheadPercent}%` }}
-                />
-              </div>
+            <div className="rcam-scrubber-bar">
+              <span className="rcam-scrubber-bar__now rcam-tabular">
+                {formatDecimalMinuteToHms(matchPlayheadClamped)}
+              </span>
               <div
-                className="rcam-timeline__hours rcam-tabular"
-                aria-hidden="true"
+                ref={timelineTrackRef}
+                className={`rcam-timeline${
+                  hoverScrub?.locked ? " rcam-timeline--locked" : ""
+                }`}
+                role="slider"
+                aria-valuemin={activeMatchStartMin}
+                aria-valuemax={maxCloudMin}
+                aria-valuenow={Math.round(matchPlayheadClamped)}
+                aria-label="Línea de tiempo del partido"
+                tabIndex={0}
+                onClick={onTimelineClick}
+                onMouseDown={onTimelineMouseDown}
+                onPointerDown={onTimelinePointerDown}
+                onPointerMove={onTimelinePointerMove}
+                onMouseMove={onTimelinePointerMove}
+                onPointerUp={onTimelinePointerUp}
+                onTouchStart={onTimelineTouchStart}
+                onTouchMove={onTimelineTouchMove}
+                onPointerCancel={onTimelinePointerLeave}
+                onPointerLeave={onTimelinePointerLeave}
+                onKeyDown={onTimelineKeyDown}
               >
-                {matchTimeline.ticks.map((t) => (
-                  <span key={t.min}>{t.label}</span>
-                ))}
+                {hoverScrub ? (
+                  <div
+                    className="rcam-timeline__tooltip rcam-tabular"
+                    style={{ left: `${hoverScrub.ratio * 100}%` }}
+                    role="status"
+                    aria-live="off"
+                  >
+                    {formatDecimalMinuteToHms(hoverScrub.decimalMin)}
+                  </div>
+                ) : null}
+                <div className="rcam-timeline__track">
+                  <div className="rcam-timeline__segs" aria-hidden="true">
+                    {matchTimeline.segments.map((seg) => {
+                      const left =
+                        ((seg.startMin - activeMatchStartMin) / matchTimelineSpan) *
+                        100;
+                      const width =
+                        ((seg.endMin - seg.startMin) / matchTimelineSpan) * 100;
+                      return (
+                        <span
+                          key={`${seg.startMin}-${seg.endMin}-${seg.kind}`}
+                          className={`rcam-timeline__seg rcam-timeline__seg--${seg.kind}`}
+                          style={{ left: `${left}%`, width: `${width}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span
+                    className="rcam-timeline__needle"
+                    style={{ left: `${playheadPercent}%` }}
+                  />
+                </div>
+                <div
+                  className="rcam-timeline__hours rcam-tabular"
+                  aria-hidden="true"
+                >
+                  {matchTimeline.ticks.map((t) => (
+                    <span key={t.min}>{t.label}</span>
+                  ))}
+                </div>
               </div>
+              <span className="rcam-scrubber-bar__range rcam-tabular">
+                {minutesToLabel(activeMatchStartMin)} – {minutesToLabel(activeMatchEndMin)}
+              </span>
             </div>
           </div>
           </div>
+          </div>
+
+          {audioTrackMissing && showingHistVideo ? (
+            <p className="rcam-cta__msg" role="status">
+              Este archivo en la nube no trae audio. Regenera el bloque o
+              descarga un clip nuevo cuando haya sonido disponible.
+            </p>
+          ) : null}
           </div>
 
           <div className="rcam-watch-sidebar">

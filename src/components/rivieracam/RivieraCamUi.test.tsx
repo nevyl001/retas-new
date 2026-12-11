@@ -171,6 +171,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Cancha 1/i })).toBeInTheDocument();
     });
+    expect(screen.getByRole("button", { name: "Regresar a clubes" })).toBeInTheDocument();
     expect(screen.getByText(/Próximamente/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Cancha 1/i }));
     await waitFor(() => {
@@ -178,6 +179,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
         screen.getByText(/grabaciones de esta cancha estarán disponibles/i)
       ).toBeInTheDocument();
     });
+    expect(screen.getByRole("button", { name: "Regresar a canchas" })).toBeInTheDocument();
   });
 
   it("AdminRivieraCamPanel muestra plural correcto (1 cancha / 2 canchas), vista previa en vivo y conserva logo anterior al cancelar", async () => {

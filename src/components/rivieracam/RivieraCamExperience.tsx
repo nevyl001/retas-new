@@ -820,6 +820,65 @@ export const RivieraCamExperience: React.FC<Props> = ({
     return null;
   };
 
+  const renderMobileSubbar = () => {
+    if (catalogUi.phase !== "ready" || view === "clubs") return null;
+    if (view === "courts" && club) {
+      return (
+        <nav className="rcam-mobile-subbar" aria-label="Navegación móvil">
+          <button
+            type="button"
+            className="rcam-mobile-subbar__back"
+            aria-label="Regresar a clubes"
+            onClick={changeClub}
+          >
+            ← Clubes
+          </button>
+          <p className="rcam-mobile-subbar__context rcam-tabular">{club.name}</p>
+        </nav>
+      );
+    }
+    if (inCourtStudio && club && court) {
+      const slotSuffix =
+        studioHeaderMeta?.mode !== "live" && studioHeaderMeta?.slotRange
+          ? ` · ${studioHeaderMeta.slotRange}`
+          : "";
+      return (
+        <nav className="rcam-mobile-subbar" aria-label="Navegación móvil">
+          {inReplayWatchHeader ? (
+            <button
+              type="button"
+              className="rcam-mobile-subbar__back"
+              aria-label="Regresar a horarios"
+              onClick={() => {
+                if (studioBackHandlerRef.current) {
+                  studioBackHandlerRef.current();
+                } else {
+                  returnToSchedule();
+                }
+              }}
+            >
+              ← Horarios
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="rcam-mobile-subbar__back"
+              aria-label="Regresar a canchas"
+              onClick={goBackToCourts}
+            >
+              ← Canchas
+            </button>
+          )}
+          <p className="rcam-mobile-subbar__context rcam-tabular">
+            {club.name} · {court.name}
+            {slotSuffix}
+          </p>
+        </nav>
+      );
+    }
+    return null;
+  };
+
   return (
     <div className="rcam rcam--app">
       {view === "clubs" || view === "courts" || catalogUi.phase !== "ready" ? (
@@ -888,6 +947,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
           </div>
         </div>
       </header>
+
+      {renderMobileSubbar()}
 
       <main className="rcam-main">
         {catalogUi.phase === "loading" ? (
