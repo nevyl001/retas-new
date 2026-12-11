@@ -212,8 +212,10 @@ export function RivieraCamCourtPlayer({
   );
   const [histWindowEndMs, setHistWindowEndMs] = useState<number | null>(null);
   const histWindowStartRef = useRef<number | null>(null);
+  const histUrlRef = useRef<string | null>(null);
   const histWindowEndRef = useRef<number | null>(null);
   histWindowStartRef.current = histWindowStartMs;
+  histUrlRef.current = histUrl;
   histWindowEndRef.current = histWindowEndMs;
   const pendingAutoPlayRateRef = useRef<HistoricalPlaybackRate | null>(null);
   const userSelectedTimeRef = useRef(false);
@@ -1289,7 +1291,7 @@ export function RivieraCamCourtPlayer({
       const winStart = histWindowStartRef.current;
       const winEnd = histWindowEndRef.current;
       if (
-        histUrl &&
+        histUrlRef.current &&
         winStart != null &&
         winEnd != null &&
         Number.isFinite(atMs) &&
@@ -1317,7 +1319,7 @@ export function RivieraCamCourtPlayer({
       }
 
       setMode("history");
-      setPrepMessage("Cargando replay…");
+      setPrepMessage("Preparando el tramo seleccionado…");
       setPrepProgress(8);
       setPrepCanRetry(false);
       setHistUrl(null);
@@ -1392,11 +1394,27 @@ export function RivieraCamCourtPlayer({
           setGapNotice("No disponible");
           return;
         }
+        // Firma R2 / warm en curso: seguir preguntando (sin caer a NVR).
+        if (
+          (result.status === "searching" || result.status === "preparing") &&
+          tries < 40
+        ) {
+          setPrepMessage(
+            ("message" in result && result.message) ||
+              "Preparando el tramo seleccionado…"
+          );
+          setPrepCanRetry(false);
+          prepPollRef.current = window.setTimeout(() => {
+            void attempt(tries + 1);
+          }, 2500);
+          return;
+        }
         setPrepMessage(
-          ("message" in result && result.message) || "No disponible"
+          ("message" in result && result.message) ||
+            "No se pudo cargar el tramo. Prueba Reintentar o otro horario."
         );
         setPrepProgress(0);
-        setPrepCanRetry(false);
+        setPrepCanRetry(true);
       };
       // Solo Head/sign R2 del slot warm (sin extracción NVR).
       void attempt(0);
@@ -1407,7 +1425,6 @@ export function RivieraCamCourtPlayer({
       timeZone,
       coverage,
       onDateChange,
-      histUrl,
       r2KeyForMinute,
     ]
   );
