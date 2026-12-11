@@ -3178,10 +3178,8 @@ export function RivieraCamCourtPlayer({
                 aria-pressed={!muted}
                 onClick={() => {
                   const next = !muted;
-                  setMuted(next);
-                  mutedPrefRef.current = next;
-                  setNeedsUnmuteGesture(false);
                   const v = liveVideoRef.current;
+                  // Debe mutar el DOM dentro del gesto del usuario (autoplay policy).
                   if (v) {
                     v.defaultMuted = next;
                     v.muted = next;
@@ -3195,6 +3193,9 @@ export function RivieraCamCourtPlayer({
                       }
                     }
                   }
+                  mutedPrefRef.current = next;
+                  setNeedsUnmuteGesture(false);
+                  setMuted(next);
                 }}
               >
                 <TablerIcon name={muted ? "volume-off" : "volume"} size={16} />

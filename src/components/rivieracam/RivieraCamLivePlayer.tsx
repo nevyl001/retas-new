@@ -102,9 +102,9 @@ async function attachGo2rtcWebRtc(
   }
   const answer = await res.text();
   await pc.setRemoteDescription({ type: "answer", sdp: answer });
-  const hasAudio =
-    sdpHasActiveAudio(answer) ||
-    pc.getReceivers().some((r) => r.track?.kind === "audio");
+  // Solo SDP activo: addTransceiver('audio') siempre crea un receiver vacío,
+  // así que getReceivers().kind==='audio' NO implica audio real de go2rtc.
+  const hasAudio = sdpHasActiveAudio(answer);
   return { pc, hasAudio };
 }
 
@@ -388,6 +388,21 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hlsUrl, webrtcUrl, reloadToken, unavailableMessage]);
 
+    const mediaHasLiveAudio = (video: HTMLVideoElement): boolean => {
+      const stream = video.srcObject as MediaStream | null;
+      if (stream) {
+        return stream
+          .getAudioTracks()
+          .some((t) => t.readyState === "live" && t.enabled !== false);
+      }
+      const list = (
+        video as HTMLVideoElement & {
+          audioTracks?: { length: number };
+        }
+      ).audioTracks;
+      return Boolean(list && list.length > 0);
+    };
+
     useEffect(() => {
       const video = videoRef.current;
       if (!video) return;
@@ -399,7 +414,18 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       }
       video.removeAttribute("muted");
       video.volume = 1;
+      // WebRTC sin Opus en SDP → HLS (AAC). No uses getReceivers vacío como “sí hay audio”.
       if (pcRef.current && !webrtcHasAudioRef.current) {
+        switchToHlsForAudioRef.current?.();
+        return;
+      }
+      // SDP decía audio pero el MediaStream no trae pista live → HLS de respaldo.
+      if (
+        pcRef.current &&
+        webrtcHasAudioRef.current &&
+        video.srcObject &&
+        !mediaHasLiveAudio(video)
+      ) {
         switchToHlsForAudioRef.current?.();
         return;
       }
@@ -423,6 +449,12 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         video.volume = 1;
         if (pcRef.current && !webrtcHasAudioRef.current) {
           switchToHlsForAudioRef.current?.();
+        } else if (
+          pcRef.current &&
+          video.srcObject &&
+          !mediaHasLiveAudio(video)
+        ) {
+          switchToHlsForAudioRef.current?.();
         }
         await video.play();
         onMutedChangeRef.current?.(false);
@@ -438,6 +470,16 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           setUi("error");
           setMsg(unavailableMessage);
         }
+      }
+    };
+
+    const handleVolumeChange = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      const nextMuted = video.muted || video.volume === 0;
+      if (nextMuted !== mutedRef.current) {
+        mutedRef.current = nextMuted;
+        onMutedChangeRef.current?.(nextMuted);
       }
     };
 
@@ -461,6 +503,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           playsInline
           autoPlay
           preload="auto"
+          onVolumeChange={handleVolumeChange}
           onLoadedMetadata={onSeekableUpdate}
           onDurationChange={onSeekableUpdate}
           onProgress={onSeekableUpdate}

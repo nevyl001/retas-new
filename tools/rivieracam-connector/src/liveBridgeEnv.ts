@@ -148,6 +148,9 @@ export function buildHlsUrl(publicBase: string, streamName: string): string {
 }
 
 export function renderGo2rtcYaml(cfg: LiveBridgeEnv): string {
+  // Una sola fuente ffmpeg: copia H264, AAC para HLS/MSE y Opus para WebRTC.
+  // El NVR ya manda AAC 16 kHz, pero WHEP/Chrome no lo usa sin Opus.
+  const rtsp = `rtsp://${cfg.nvrUser}:${cfg.nvrPass}@${cfg.nvrHost}:${cfg.nvrRtspPort}${cfg.rtspPath}`;
   return `# Generado por liveBridgeSupervisor — no editar a mano si usas .secrets/env
 api:
   listen: ":1984"
@@ -162,7 +165,6 @@ ffmpeg:
 
 streams:
   ${cfg.streamName}:
-    - rtsp://${cfg.nvrUser}:${cfg.nvrPass}@${cfg.nvrHost}:${cfg.nvrRtspPort}${cfg.rtspPath}
-    - ffmpeg:${cfg.streamName}#audio=opus
+    - ffmpeg:${rtsp}#video=copy#audio=aac#audio=opus
 `;
 }

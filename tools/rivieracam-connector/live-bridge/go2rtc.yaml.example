@@ -19,12 +19,9 @@ ffmpeg:
 
 streams:
   # src= en live_stream_url → padelito_ch0
-  # Ejemplo LAN:
-  #   rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub
-  # Ejemplo DDNS / IP pública (mismo path, otro host/puerto):
-  #   rtsp://USER:PASS@nvr.tudominio.com:554/h264Preview_01_sub
+  # H264 copy + AAC (HLS) + Opus (WebRTC). Sin Opus, Chrome ve video sin sonido.
   padelito_ch0:
-    - rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub
+    - ffmpeg:rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub#video=copy#audio=aac#audio=opus
     - ffmpeg:padelito_ch0#audio=opus
 
 # CORS / orígenes web (Replay Studio)

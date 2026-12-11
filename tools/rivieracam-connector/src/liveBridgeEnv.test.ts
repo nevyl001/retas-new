@@ -49,7 +49,10 @@ describe("liveBridgeEnv", () => {
     });
     assert.match(yaml, /nvr\.example\.com:8554/);
     assert.match(yaml, /padelito_ch0:/);
-    assert.match(yaml, /ffmpeg:padelito_ch0#audio=opus/);
+    assert.match(
+      yaml,
+      /ffmpeg:rtsp:\/\/u:p@nvr\.example\.com:8554\/h264Preview_01_sub#video=copy#audio=aac#audio=opus/
+    );
   });
 
   it("resolveLiveBridgeEnv lee process.env", () => {
