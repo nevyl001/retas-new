@@ -236,8 +236,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
     useState<MatchDurationMin>(90);
   const [courtEntrySeq, setCourtEntrySeq] = useState(0);
   const [studioHeaderMeta, setStudioHeaderMeta] = useState<{
+    mode: "live" | "replay";
     session: "schedule" | "watch";
-    slotRange: string;
+    slotRange: string | null;
     statusLabel: string;
     statusTone: "ready" | "warn" | "idle";
   } | null>(null);
@@ -252,6 +253,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
       setStudioHeaderMeta((prev) => {
         if (
           prev &&
+          prev.mode === next.mode &&
           prev.session === next.session &&
           prev.slotRange === next.slotRange &&
           prev.statusLabel === next.statusLabel &&
@@ -260,6 +262,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           return prev;
         }
         return {
+          mode: next.mode,
           session: next.session,
           slotRange: next.slotRange,
           statusLabel: next.statusLabel,
@@ -678,9 +681,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
           clubId: club.id,
           courtId: court.id,
           cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
-          date: selectedDate,
-          minutes: clampTimelineMin(selectedMin),
-          duration: selectedDurationMin,
+          date: null,
+          minutes: null,
+          duration: null,
         },
         "push"
       );
@@ -695,12 +698,11 @@ export const RivieraCamExperience: React.FC<Props> = ({
     (view === "live" || view === "find" || view === "player") &&
     Boolean(club) &&
     Boolean(court);
-  const inWatchHeader =
+  const inReplayWatchHeader =
     inCourtStudio &&
     courtHasCameras &&
-    (studioHeaderMeta?.session === "watch" ||
-      view === "player" ||
-      view === "live");
+    studioHeaderMeta?.mode !== "live" &&
+    (studioHeaderMeta?.session === "watch" || view === "player");
 
   const globalStatus: {
     label: string;
@@ -758,7 +760,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           className="rcam-top__crumbs rcam-breadcrumb"
           aria-label="Navegación"
         >
-          {inWatchHeader ? (
+          {inReplayWatchHeader ? (
             <>
               <button
                 type="button"
@@ -802,7 +804,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
             /
           </span>
           <strong className="rcam-crumb-current">{court.name}</strong>
-          {studioHeaderMeta?.slotRange ? (
+          {studioHeaderMeta?.mode !== "live" && studioHeaderMeta?.slotRange ? (
             <>
               <span className="rcam-crumb-sep" aria-hidden="true">
                 ·

@@ -323,9 +323,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
 
-    // Tras cambiar fecha vuelve al selector; reabrir replay y luego directo
+    // Tras cambiar fecha vuelve al selector; reabrir replay y luego pasar a En vivo
     await unlockReplayStudio();
-    fireEvent.click(screen.getByRole("button", { name: /Volver a En vivo/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /En vivo/i }));
     await waitFor(() => {
       expect(
         screen.queryByRole("group", { name: /Velocidad de reproducción/i })
@@ -446,16 +446,17 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(crumb?.textContent || "").not.toMatch(/Fondo derecho/i);
     const previewVenue = document.querySelector(".rcam-studio-preview__venue");
     expect(previewVenue?.textContent || "").not.toMatch(/Fondo derecho/i);
-    // Por defecto el panel derecho abre EN VIVO
+    // Replay Studio limpio sin directo superpuesto; selector de modo protagonista En vivo / Grabaciones pasadas
+    expect(screen.queryByTestId("mock-live-video")).not.toBeInTheDocument();
+    expect(screen.queryByText("EN VIVO")).not.toBeInTheDocument();
+    const modoGroup = screen.getByRole("tablist", {
+      name: /Modo de visualización de la cancha/i,
+    });
     expect(
-      document.querySelector(".rcam-studio-preview__live-tag")?.textContent || ""
-    ).toMatch(/EN VIVO/i);
-
-    // Selector de modo unificado ([ En vivo ] vs [ Grabación pasada ]) + Fecha (Hoy / Ayer)
-    const modoGroup = screen.getByRole("group", { name: /Modo de visualización/i });
-    expect(within(modoGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+      within(modoGroup).getByRole("tab", { name: /En vivo/i })
+    ).toBeInTheDocument();
     expect(
-      within(modoGroup).getByRole("button", { name: /Grabación pasada/i })
+      within(modoGroup).getByRole("tab", { name: /Grabaciones pasadas/i })
     ).toBeInTheDocument();
     const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
@@ -672,8 +673,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     expect(emptyBtn).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    // EN VIVO por defecto en el panel derecho (no pide MP4 de replay)
-    expect(mockLoadLiveSession).toHaveBeenCalled();
+    // Sin grabación no dispara replay ni directo automático
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
     unmount();
 
     // Escenario B: cobertura parcial cloud-only → CTA bloqueado (sin NVR)
@@ -733,7 +735,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
     expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    expect(mockLoadLiveSession).toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
     expect(onConfirmReplay).not.toHaveBeenCalled();
   });
 
@@ -767,13 +769,15 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    const modoGroup = await screen.findByRole("group", {
-      name: /Modo de visualización/i,
+    const modoGroup = await screen.findByRole("tablist", {
+      name: /Modo de visualización de la cancha/i,
     });
-    expect(within(modoGroup).getAllByRole("button")).toHaveLength(2);
-    expect(within(modoGroup).getByRole("button", { name: /En vivo/i })).toBeInTheDocument();
+    expect(within(modoGroup).getAllByRole("tab")).toHaveLength(2);
     expect(
-      within(modoGroup).getByRole("button", { name: /Grabación pasada/i })
+      within(modoGroup).getByRole("tab", { name: /En vivo/i })
+    ).toBeInTheDocument();
+    expect(
+      within(modoGroup).getByRole("tab", { name: /Grabaciones pasadas/i })
     ).toBeInTheDocument();
 
     const fechaGroup = screen.getByRole("group", { name: /^Fecha$/i });
@@ -997,5 +1001,95 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("mantiene En vivo como Broadcast Theater puro y separa Grabaciones pasadas", async () => {
+    const onConfirmLive = jest.fn();
+    mockLoadLiveSession.mockResolvedValueOnce({
+      status: "offline",
+      message: "Sin señal directa",
+      latencyMs: 6000,
+      maxClipSec: 120,
+    });
+    mockLoadLiveSession.mockResolvedValue({
+      status: "live",
+      hlsUrl: "https://example.com/live.m3u8",
+      latencyMs: 6000,
+      maxClipSec: 120,
+      clipWindow: {
+        earliestUtc: new Date(Date.now() - 60000).toISOString(),
+        latestUtc: new Date().toISOString(),
+        windowSec: 60,
+        gapCount: 0,
+      },
+    });
+
+    render(
+      <RivieraCamCourtPlayer
+        club={CLUB}
+        court={COURT}
+        camera={CAMERA}
+        assignmentId="asg-1"
+        timeZone="America/Mexico_City"
+        selectedDate={FIXED_TODAY}
+        selectedMin={18 * 60 + 30}
+        sessionView="live"
+        onBack={jest.fn()}
+        onDateChange={jest.fn()}
+        onMinutesChange={jest.fn()}
+        onConfirmLive={onConfirmLive}
+      />
+    );
+
+    // 1. Offline en En vivo: permanece en Theater sin saltar a ayer
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Señal en vivo fuera de línea en este momento/i)
+      ).toBeInTheDocument();
+    });
+    expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Descargar MP4/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/18:30–20:00/i)).not.toBeInTheDocument();
+
+    // 2. Reintentar señal en vivo vuelve a consultar directo y monta Theater limpio
+    fireEvent.click(
+      screen.getByRole("button", { name: /Reintentar señal en vivo/i })
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("mock-live-video")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/EN VIVO · Padelito Warehouse · Cancha 1/i)
+    ).toBeInTheDocument();
+
+    // Toggle audio y barra mínima sin timeline/clips/Pausar
+    const audioBtn = screen.getByRole("button", { name: /Activar audio/i });
+    fireEvent.click(audioBtn);
+    expect(
+      screen.getByRole("button", { name: /Silenciar/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Pantalla completa$/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Pausar/i })
+    ).not.toBeInTheDocument();
+
+    // 3. Ver grabaciones pasadas cambia explícitamente al selector de horario
+    fireEvent.click(
+      screen.getByRole("button", { name: /Ver grabaciones pasadas/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
+      ).toBeInTheDocument();
+    });
   });
 });

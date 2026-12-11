@@ -142,19 +142,26 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(deepUrl);
 
-    // Llega el catálogo con retraso → Right Cam; vivo offline y sin R2 → schedule con badge
+    // Llega el catálogo con retraso → Right Cam; En vivo offline permanece en Theater sin saltar a replay
     await act(async () => {
       catalogDef.resolve(CATALOG_OK);
     });
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
+        screen.getByText(/Señal en vivo fuera de línea en este momento/i)
       ).toBeInTheDocument();
     });
     expect(
-      screen.getByText(/En vivo fuera de línea · Sin grabaciones recientes/i)
+      screen.getByRole("button", { name: /Reintentar señal en vivo/i })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Explorar grabaciones pasadas/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /¿A qué hora jugaste\?/i })
+    ).not.toBeInTheDocument();
+    expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
     expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
     expect(screen.getByText("Cancha 1")).toBeInTheDocument();
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
@@ -163,9 +170,19 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(landedParams.get("club")).toBe("club-padelito");
     expect(landedParams.get("cancha")).toBe("court-pad-1");
     expect(landedParams.get("camara")).toBe("asg-right");
+
+    // Al pulsar «Explorar grabaciones pasadas» abre el selector sin cargar fechas viejas a ciegas
+    fireEvent.click(
+      screen.getByRole("button", { name: /Explorar grabaciones pasadas/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
+      ).toBeInTheDocument();
+    });
   });
 
-  it("reconectar el directo durante una marca de clip no desmonta la pantalla ni crea otro clip", async () => {
+  it("reconectar el directo no desmonta la pantalla y mantiene ocultos el selector, clips y timeline", async () => {
     jest.useFakeTimers();
     try {
       const deepUrl =
@@ -217,9 +234,32 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       });
 
       const videoEl = screen.getByTestId("mock-live-video");
-      fireEvent.click(screen.getByRole("button", { name: "Marcar inicio" }));
+      // En vivo puro: cero controles de replay, estudio de clips ni timeline
       expect(
-        screen.getByRole("button", { name: "Marcar fin" })
+        screen.queryByRole("heading", { name: /¿A qué hora jugaste\?/i })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Marcar inicio" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("slider", { name: /Línea de tiempo del partido/i })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Pausar/i })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Cambiar horario/i })
+      ).not.toBeInTheDocument();
+
+      // Barra mínima del directo
+      expect(
+        screen.getByRole("button", { name: /Activar audio/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /^Pantalla completa$/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Ver grabaciones pasadas/i })
       ).toBeInTheDocument();
 
       // Simula dos ciclos de reconexión en segundo plano (offline transitorio → live)
@@ -230,12 +270,10 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
         jest.advanceTimersByTime(8200);
       });
 
-      // Mismo nodo de video montado; marca de inicio intacta y 0 clips creados
+      // Mismo nodo de video montado y 0 consultas a replay / clips
       expect(screen.getByTestId("mock-live-video")).toBe(videoEl);
-      expect(
-        screen.getByRole("button", { name: "Marcar inicio" })
-      ).toHaveClass("is-marked");
       expect(mockCreatePlayerClip).not.toHaveBeenCalled();
+      expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
@@ -304,9 +342,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.queryByText(/Preparando el tramo seleccionado/i)).toBeNull();
     expect(scrollSpy).toHaveBeenCalled();
 
-    // Replay (R2) no se pide hasta «Cargar partido»; el directo sí arranca en el panel derecho
+    // En el selector «¿A qué hora jugaste?» ni Replay ni En vivo disparan video sin acción del usuario
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
-    expect(mockLoadLiveSession).toHaveBeenCalled();
+    expect(mockLoadLiveSession).not.toHaveBeenCalled();
 
     // Cloud-only: rango completo disponible en R2
     await waitFor(() => {

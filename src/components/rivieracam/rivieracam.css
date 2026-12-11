@@ -1218,13 +1218,15 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-watch-layout .rcam-player__stage.rcam-player__stage--expanded,
-.rcam-player__stage--expanded {
+.rcam-player__stage--expanded,
+.rcam-live-theater__stage.rcam-player__stage--expanded {
   position: fixed;
   inset: 0;
   z-index: 90;
   width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
+  aspect-ratio: auto;
   border-radius: 0;
   border: none;
   display: flex;
@@ -1234,13 +1236,15 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-watch-layout .rcam-player__stage:fullscreen,
-.rcam-player__stage:fullscreen {
+.rcam-player__stage:fullscreen,
+.rcam-live-theater__stage:fullscreen {
   position: fixed;
   inset: 0;
   z-index: 90;
   width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
+  aspect-ratio: auto;
   border-radius: 0;
   border: none;
   display: flex;
@@ -1250,13 +1254,15 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-watch-layout .rcam-player__stage:-webkit-full-screen,
-.rcam-player__stage:-webkit-full-screen {
+.rcam-player__stage:-webkit-full-screen,
+.rcam-live-theater__stage:-webkit-full-screen {
   position: fixed;
   inset: 0;
   z-index: 90;
   width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
+  aspect-ratio: auto;
   border-radius: 0;
   border: none;
   display: flex;
@@ -1268,7 +1274,8 @@ body.rcam-fs-open .rcam-top,
 /* El marco se ajusta al video real para que el sello quede SOBRE la imagen,
    no en el letterbox negro debajo (crítico en grabación de pantalla móvil). */
 .rcam-player__stage--expanded .rcam-player__frame,
-.rcam-player__stage--expanded .rcam-player__frame--video {
+.rcam-player__stage--expanded .rcam-player__frame--video,
+.rcam-live-theater__stage.rcam-player__stage--expanded .rcam-player__frame {
   position: relative;
   width: auto;
   height: auto;
@@ -1281,7 +1288,8 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-player__stage:fullscreen .rcam-player__frame,
-.rcam-player__stage:fullscreen .rcam-player__frame--video {
+.rcam-player__stage:fullscreen .rcam-player__frame--video,
+.rcam-live-theater__stage:fullscreen .rcam-player__frame {
   position: relative;
   width: auto;
   height: auto;
@@ -1294,7 +1302,8 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-player__stage:-webkit-full-screen .rcam-player__frame,
-.rcam-player__stage:-webkit-full-screen .rcam-player__frame--video {
+.rcam-player__stage:-webkit-full-screen .rcam-player__frame--video,
+.rcam-live-theater__stage:-webkit-full-screen .rcam-player__frame {
   position: relative;
   width: auto;
   height: auto;
@@ -1307,7 +1316,9 @@ body.rcam-fs-open .rcam-top,
 }
 
 .rcam-player__stage--expanded .rcam-player__video,
-.rcam-player__stage:fullscreen .rcam-player__video {
+.rcam-player__stage:fullscreen .rcam-player__video,
+.rcam-live-theater__stage.rcam-player__stage--expanded .rcam-player__video,
+.rcam-live-theater__stage:fullscreen .rcam-player__video {
   width: auto;
   height: auto;
   max-width: 100vw;
@@ -1315,7 +1326,8 @@ body.rcam-fs-open .rcam-top,
   object-fit: contain;
 }
 
-.rcam-player__stage:-webkit-full-screen .rcam-player__video {
+.rcam-player__stage:-webkit-full-screen .rcam-player__video,
+.rcam-live-theater__stage:-webkit-full-screen .rcam-player__video {
   width: auto;
   height: auto;
   max-width: 100vw;
@@ -1325,7 +1337,10 @@ body.rcam-fs-open .rcam-top,
 
 .rcam-player__stage--expanded .rcam-stage-watermark,
 .rcam-player__stage:fullscreen .rcam-stage-watermark,
-.rcam-player__stage:-webkit-full-screen .rcam-stage-watermark {
+.rcam-player__stage:-webkit-full-screen .rcam-stage-watermark,
+.rcam-live-theater__stage.rcam-player__stage--expanded .rcam-stage-watermark,
+.rcam-live-theater__stage:fullscreen .rcam-stage-watermark,
+.rcam-live-theater__stage:-webkit-full-screen .rcam-stage-watermark {
   left: 50%;
   right: auto;
   /* Pegado al borde inferior del video (visible al grabar pantalla) */
@@ -3923,7 +3938,10 @@ body.rcam-fs-open .rcam-top,
 
   .rcam-player__stage--expanded .rcam-stage-watermark,
   .rcam-player__stage:fullscreen .rcam-stage-watermark,
-  .rcam-player__stage:-webkit-full-screen .rcam-stage-watermark {
+  .rcam-player__stage:-webkit-full-screen .rcam-stage-watermark,
+  .rcam-live-theater__stage.rcam-player__stage--expanded .rcam-stage-watermark,
+  .rcam-live-theater__stage:fullscreen .rcam-stage-watermark,
+  .rcam-live-theater__stage:-webkit-full-screen .rcam-stage-watermark {
     bottom: max(2.5%, 0.35rem);
   }
 
@@ -3952,6 +3970,210 @@ body.rcam-fs-open .rcam-top,
     min-width: 3rem;
     padding: 0 0.52rem;
   }
+
+  .rcam-court-modebar__switch {
+    width: 100%;
+  }
+
+  .rcam-court-modebar__btn {
+    flex: 1 1 0;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.8rem;
+  }
+
+  .rcam-live-theater__pill {
+    top: 0.55rem;
+    left: 0.55rem;
+    padding: 0.28rem 0.58rem;
+    font-size: 0.66rem;
+  }
+
+  .rcam-live-theater__bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rcam-live-theater__controls {
+    justify-content: space-between;
+  }
+
+  .rcam-live-theater__replay-cta {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Cabecera de modo en cancha y Live Broadcast Theater */
+.rcam-court-modebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.rcam-court-modebar__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111113;
+}
+
+.rcam-court-modebar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.4rem 0.95rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8e8e93;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.rcam-court-modebar__btn:hover:not(.is-active):not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rcam-court-modebar__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rcam-court-modebar__btn.is-active {
+  background: #ffffff;
+  color: #09090b;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.rcam-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+  flex-shrink: 0;
+}
+
+.rcam-court-modebar__btn.is-active .rcam-live-dot {
+  background: #10b981;
+  box-shadow: none;
+}
+
+.rcam-live-theater {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.rcam-live-theater__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #09090b;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rcam-live-theater__stage .rcam-live-badge {
+  display: none;
+}
+
+.rcam-live-theater__stage .rcam-player__frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border: 0;
+}
+
+.rcam-live-theater__pill {
+  position: absolute;
+  top: 0.85rem;
+  left: 0.9rem;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 9, 11, 0.82);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.rcam-live-offline-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1.5rem;
+  gap: 0.65rem;
+}
+
+.rcam-live-offline-stage__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 0.4rem;
+}
+
+.rcam-live-theater__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.12);
+  background: #111113;
+}
+
+.rcam-live-theater__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rcam-live-theater__replay-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
