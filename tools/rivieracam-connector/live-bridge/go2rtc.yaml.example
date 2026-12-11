@@ -1,6 +1,10 @@
 # go2rtc — substream Reolink para EN VIVO (no uses el main 4K aquí).
 # Copia a: tools/rivieracam-connector/.secrets/go2rtc.yaml
-# y reemplaza USER/PASS/IP. Nunca commits del YAML real.
+# o deja que run-live-bridge.sh lo genere desde .secrets/env.
+#
+# Host NVR: LAN (192.168.100.17) o remoto DDNS/IP pública.
+# Puertos tipicos: RTSP 554 (o custom), media/gateway 9000.
+# Variables: NVR_HOST, NVR_RTSP_PORT, NVR_USER, NVR_PASS, GO2RTC_STREAM_NAME
 
 api:
   listen: ":1984"
@@ -15,6 +19,10 @@ ffmpeg:
 
 streams:
   # src= en live_stream_url → padelito_ch0
+  # Ejemplo LAN:
+  #   rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub
+  # Ejemplo DDNS / IP pública (mismo path, otro host/puerto):
+  #   rtsp://USER:PASS@nvr.tudominio.com:554/h264Preview_01_sub
   padelito_ch0:
     - rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub
 

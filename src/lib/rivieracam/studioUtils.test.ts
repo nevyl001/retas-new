@@ -11,7 +11,9 @@ import {
   formatClipDurationLabel,
   formatDecimalMinuteToHms,
   isForwardSeekBlockedAtEdge,
+  longestFullCloudMatchDuration,
   pickFirstCloudStartInRange,
+  pickLatestCloudStart,
   pickPreferredCloudOrRecordedStart,
   readMediaSeekableBounds,
   resolveRecordedStartMinute,
@@ -254,5 +256,56 @@ describe("studioUtils", () => {
         } as unknown as TimeRanges,
       })
     ).toEqual({ minSec: 0, maxSec: 346 });
+  });
+
+  test("pickLatestCloudStart elige el bloque R2 más reciente", () => {
+    expect(
+      pickLatestCloudStart([
+        {
+          startMin: 18 * 60,
+          endMin: 18 * 60 + 15,
+          label: "18:00",
+          r2Key: "k-early",
+          kind: "cloud",
+        },
+        {
+          startMin: 19 * 60 + 45,
+          endMin: 20 * 60,
+          label: "19:45",
+          r2Key: "k-late",
+          kind: "cloud",
+        },
+      ])
+    ).toBe(19 * 60 + 45);
+    expect(pickLatestCloudStart([])).toBeNull();
+  });
+
+  test("longestFullCloudMatchDuration baja a 60 cuando 90 no está completo en R2", () => {
+    const hourBlocks = [0, 15, 30, 45].map((q) => ({
+      startMin: 18 * 60 + q,
+      endMin: 18 * 60 + q + 15,
+      label: `18:${String(q).padStart(2, "0")}`,
+      r2Key: `k-${q}`,
+      kind: "cloud" as const,
+    }));
+    expect(
+      longestFullCloudMatchDuration({
+        startMin: 18 * 60,
+        cloudSlots: hourBlocks,
+        coverage: hourBlocks.map((b) => ({
+          startMin: b.startMin,
+          endMin: b.endMin,
+          kind: "cloud" as const,
+          r2Key: b.r2Key,
+        })),
+      })
+    ).toBe(60);
+    expect(
+      longestFullCloudMatchDuration({
+        startMin: 18 * 60,
+        cloudSlots: hourBlocks.slice(0, 2),
+        coverage: [],
+      })
+    ).toBeNull();
   });
 });

@@ -20,11 +20,11 @@ describe("hub slot clock", () => {
     assert.equal(snapSlotStart(59), 45);
   });
 
-  it("workerBackoffMs 30→60→120", () => {
-    assert.equal(workerBackoffMs(0), 30_000);
-    assert.equal(workerBackoffMs(1), 60_000);
-    assert.equal(workerBackoffMs(2), 120_000);
-    assert.equal(workerBackoffMs(9), 120_000);
+  it("workerBackoffMs 15→30→60", () => {
+    assert.equal(workerBackoffMs(0), 15_000);
+    assert.equal(workerBackoffMs(1), 30_000);
+    assert.equal(workerBackoffMs(2), 60_000);
+    assert.equal(workerBackoffMs(9), 60_000);
   });
 
   it("slotLabel formatea HH-MM", () => {

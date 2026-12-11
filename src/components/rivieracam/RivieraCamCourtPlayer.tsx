@@ -60,7 +60,10 @@ import {
   formatClockHms,
   formatDecimalMinuteToHms,
   isForwardSeekBlockedAtEdge,
+  buildCloudTurnSlots,
+  longestFullCloudMatchDuration,
   pickFirstCloudStartInRange,
+  pickLatestCloudStart,
   pickPreferredCloudOrRecordedStart,
   readMediaSeekableBounds,
   shareOrCopyClipUrl,
@@ -192,6 +195,9 @@ export function RivieraCamCourtPlayer({
     | { phase: "blocked"; message: string; maxClipSec: number }
   >({ phase: "loading" });
   const [liveReceiving, setLiveReceiving] = useState(false);
+  /** Live API/túnel caído → replay R2 de Hoy con badge de reintento. */
+  const [liveOfflineFallback, setLiveOfflineFallback] = useState(false);
+  const liveOfflineFallbackRef = useRef(false);
   const [coverage, setCoverage] = useState<CoverageSegment[]>([]);
   const [cloudSlots, setCloudSlots] = useState<CloudSlot[]>([]);
   const coverageRef = useRef<CoverageSegment[]>([]);
@@ -226,10 +232,13 @@ export function RivieraCamCourtPlayer({
   const [internalDurationMin, setInternalDurationMin] =
     useState<MatchDurationMin>(selectedDurationMin ?? 90);
   const matchDurationMin = selectedDurationMin ?? internalDurationMin;
-  const updateMatchDurationMin = (next: MatchDurationMin) => {
-    setInternalDurationMin(next);
-    onDurationChange?.(next);
-  };
+  const updateMatchDurationMin = useCallback(
+    (next: MatchDurationMin) => {
+      setInternalDurationMin(next);
+      onDurationChange?.(next);
+    },
+    [onDurationChange]
+  );
   const [activeMatchStartMin, setActiveMatchStartMin] = useState<number>(() =>
     clampAuthorizedSlotStart(selectedMin)
   );
@@ -561,6 +570,8 @@ export function RivieraCamCourtPlayer({
       if (cancelled) return;
       if (live.status === "live") {
         attempt = 0;
+        liveOfflineFallbackRef.current = false;
+        setLiveOfflineFallback(false);
         setLiveUi({
           phase: "live",
           hlsUrl: live.hlsUrl,
@@ -1155,6 +1166,10 @@ export function RivieraCamCourtPlayer({
     playbackAbortRef.current?.abort();
     playbackAbortRef.current = null;
     confirmedWatchKeyRef.current = null;
+    liveOfflineFallbackRef.current = false;
+    setLiveOfflineFallback(false);
+    setLiveReceiving(false);
+    setLiveUi({ phase: "loading" });
     setReplaySession(opts?.watchLayout ? "watch" : "schedule");
     setMode("live");
     onConfirmLive?.();
@@ -1543,6 +1558,115 @@ export function RivieraCamCourtPlayer({
       r2KeyForMinute,
     ]
   );
+
+  const markLiveStreamFatal = useCallback(() => {
+    setLiveReceiving(false);
+    setLiveUi((prev) =>
+      prev.phase === "live"
+        ? {
+            phase: "blocked",
+            message:
+              "No se pudo contactar el servicio de directo. Reintenta en unos segundos.",
+            maxClipSec: prev.maxClipSec,
+          }
+        : prev.phase === "loading"
+          ? {
+              phase: "blocked",
+              message:
+                "No se pudo contactar el servicio de directo. Reintenta en unos segundos.",
+              maxClipSec: MAX_CLIP_SEC,
+            }
+          : prev
+    );
+  }, []);
+
+  /** Live caído → Hoy + último bloque R2 (nunca NVR). */
+  const fallBackFromLiveOffline = useCallback(() => {
+    if (liveOfflineFallbackRef.current) return;
+    if (!assignmentId || !camera?.offersDvr) return;
+    if (selectedDate !== today) {
+      onDateChange(today);
+      return;
+    }
+    if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
+
+    const latestMin = pickLatestCloudStart(cloudSlots);
+    if (latestMin == null) return;
+    const latest = buildCloudTurnSlots(cloudSlots)[0];
+    const key = latest?.r2Key || r2KeyForMinute(latestMin);
+    if (!key) return;
+
+    const bestDur =
+      longestFullCloudMatchDuration({
+        startMin: latestMin,
+        cloudSlots,
+        coverage,
+      }) ?? matchDurationMin;
+
+    liveOfflineFallbackRef.current = true;
+    setLiveOfflineFallback(true);
+    setMode("history");
+    updateMatchDurationMin(bestDur);
+    setActiveMatchStartMin(latestMin);
+    confirmedWatchKeyRef.current = `${assignmentId}|${today}|${latestMin}|${bestDur}`;
+    onConfirmReplay?.({
+      date: today,
+      minutes: latestMin,
+      durationMin: bestDur,
+    });
+    startReplayAt(latestMin, key, { preserveMatchWindow: true });
+  }, [
+    assignmentId,
+    camera?.offersDvr,
+    selectedDate,
+    today,
+    onDateChange,
+    coverageStatus,
+    cloudSlots,
+    coverage,
+    r2KeyForMinute,
+    matchDurationMin,
+    updateMatchDurationMin,
+    onConfirmReplay,
+    startReplayAt,
+  ]);
+
+  // Si el directo no responde (API/túnel/NVR), pasa a última grabación R2 de Hoy.
+  useEffect(() => {
+    if (mode !== "live") return;
+    if (liveUi.phase !== "blocked") return;
+    fallBackFromLiveOffline();
+  }, [mode, liveUi.phase, fallBackFromLiveOffline, cloudSlots, coverageStatus, selectedDate]);
+
+  // Duración inteligente: si 90/120 no está completo en R2 pero un tramo más corto sí, baja sola.
+  useEffect(() => {
+    if (replaySession !== "schedule") return;
+    if (coverageStatus !== "ready" && coverageStatus !== "gap") return;
+    if (!cloudSlots.length) return;
+    const current = summarizeMatchWindow({
+      startMin: selectedSlotStart,
+      durationMin: matchDurationMin,
+      cloudSlots,
+      coverage,
+    });
+    if (current.allCloudReady) return;
+    const best = longestFullCloudMatchDuration({
+      startMin: selectedSlotStart,
+      cloudSlots,
+      coverage,
+    });
+    if (best != null && best !== matchDurationMin) {
+      updateMatchDurationMin(best);
+    }
+  }, [
+    replaySession,
+    coverageStatus,
+    cloudSlots,
+    coverage,
+    selectedSlotStart,
+    matchDurationMin,
+    updateMatchDurationMin,
+  ]);
 
   const backToSchedule = useCallback(() => {
     scrubGenRef.current += 1;
@@ -2732,7 +2856,21 @@ export function RivieraCamCourtPlayer({
         </div>
 
         <div className="rcam-studio-topbar__right">
-          {replaySession === "watch" && mode === "history" ? (
+          {liveOfflineFallback && replaySession === "watch" ? (
+            <div className="rcam-live-offline-badge" role="status">
+              <span className="rcam-live-offline-badge__text">
+                En vivo fuera de línea · Mostrando última grabación
+              </span>
+              <button
+                type="button"
+                className="rcam-live-offline-badge__retry"
+                onClick={() => goLive({ watchLayout: true })}
+              >
+                Reintentar vivo
+              </button>
+            </div>
+          ) : null}
+          {replaySession === "watch" && mode === "history" && !liveOfflineFallback ? (
             <button
               type="button"
               className="rcam-live-return"
@@ -2775,9 +2913,18 @@ export function RivieraCamCourtPlayer({
             matchSummary.cloudReadyCount === 0;
           const hasFullCloudRange = matchSummary.allCloudReady;
           const hasAnyCloud = matchSummary.cloudReadyCount > 0;
+          const bestCloudDuration = longestFullCloudMatchDuration({
+            startMin: selectedSlotStart,
+            cloudSlots,
+            coverage,
+          });
           const canConfirmMatch = Boolean(
             assignmentId && camera?.offersDvr && hasFullCloudRange
           );
+          const canConfirmShorter =
+            !canConfirmMatch &&
+            bestCloudDuration != null &&
+            bestCloudDuration !== matchDurationMin;
           const dateChipLabel =
             selectedDate === yesterday ? "Ayer" : "Hoy";
           const dayHasNoRecordings =
@@ -2814,18 +2961,33 @@ export function RivieraCamCourtPlayer({
               ? "Disponible"
               : "No disponible";
 
-          const confirmSelectedMatch = () => {
-            if (!canConfirmMatch) return;
+          const confirmSelectedMatch = (durationOverride?: MatchDurationMin) => {
+            const duration = durationOverride ?? matchDurationMin;
+            const summaryForConfirm =
+              duration === matchDurationMin
+                ? matchSummary
+                : summarizeMatchWindow({
+                    startMin: selectedSlotStart,
+                    durationMin: duration,
+                    cloudSlots,
+                    coverage,
+                  });
+            if (!assignmentId || !camera?.offersDvr || !summaryForConfirm.allCloudReady) {
+              return;
+            }
             const targetMin = selectedSlotStart;
             const targetKey = r2KeyForMinute(targetMin);
             if (!targetKey) return;
+            if (duration !== matchDurationMin) {
+              updateMatchDurationMin(duration);
+            }
             setMode("history");
             setActiveMatchStartMin(selectedSlotStart);
-            confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${targetMin}|${matchDurationMin}`;
+            confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${targetMin}|${duration}`;
             onConfirmReplay?.({
               date: selectedDate,
               minutes: targetMin,
-              durationMin: matchDurationMin,
+              durationMin: duration,
             });
             startReplayAt(targetMin, targetKey, {
               preserveMatchWindow: true,
@@ -3121,7 +3283,7 @@ export function RivieraCamCourtPlayer({
                   <button
                     type="button"
                     className="rcam__btn rcam__btn--primary rcam-match-schedule__cta"
-                    onClick={confirmSelectedMatch}
+                    onClick={() => confirmSelectedMatch()}
                     disabled={!canConfirmMatch}
                   >
                     <TablerIcon name="player-play" size={18} />
@@ -3136,6 +3298,15 @@ export function RivieraCamCourtPlayer({
                       <span>No disponible</span>
                     )}
                   </button>
+                  {canConfirmShorter && bestCloudDuration != null ? (
+                    <button
+                      type="button"
+                      className="rcam-match-schedule__secondary-btn"
+                      onClick={() => confirmSelectedMatch(bestCloudDuration)}
+                    >
+                      Ver {bestCloudDuration} min disponibles
+                    </button>
+                  ) : null}
                   {coverageStatus === "error" ? (
                     <button
                       type="button"
@@ -3190,6 +3361,7 @@ export function RivieraCamCourtPlayer({
                             hlsUrl={liveUi.hlsUrl}
                             webrtcUrl={liveUi.webrtcUrl}
                             onReceivingChange={setLiveReceiving}
+                            onFatal={markLiveStreamFatal}
                             showBrandWatermark
                             unavailableMessage="Transmisión en vivo no disponible en este momento"
                           />
@@ -3419,7 +3591,7 @@ export function RivieraCamCourtPlayer({
                         type="button"
                         className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
                         aria-label={`Ver partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
-                        onClick={confirmSelectedMatch}
+                        onClick={() => confirmSelectedMatch()}
                         disabled={!canConfirmMatch}
                       >
                         <TablerIcon name="player-play" size={16} />
@@ -3452,6 +3624,7 @@ export function RivieraCamCourtPlayer({
                   liveUi.phase === "live" ? liveUi.webrtcUrl : null
                 }
                 onReceivingChange={setLiveReceiving}
+                onFatal={markLiveStreamFatal}
                 onSeekableUpdate={() =>
                   syncVideoMediaMetrics(liveVideoRef.current, "live")
                 }

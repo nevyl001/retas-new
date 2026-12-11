@@ -2261,6 +2261,48 @@ body.rcam-fs-open .rcam-top,
   outline: none;
 }
 
+.rcam-live-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: min(100%, 28rem);
+  padding: 0.28rem 0.35rem 0.28rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121214;
+  color: #ffffff;
+  flex-wrap: wrap;
+}
+
+.rcam-live-offline-badge__text {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.82);
+  line-height: 1.25;
+}
+
+.rcam-live-offline-badge__retry {
+  appearance: none;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border-radius: 999px;
+  padding: 0.22rem 0.62rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rcam-live-offline-badge__retry:hover,
+.rcam-live-offline-badge__retry:focus-visible {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.18);
+  outline: none;
+}
+
 .rcam-live-return {
   display: inline-flex;
   align-items: center;

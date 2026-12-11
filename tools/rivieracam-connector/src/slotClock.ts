@@ -81,14 +81,14 @@ export function slotLabel(startMin: number): string {
 }
 
 /**
- * Backoff exponencial 30s → 60s → 120s (cap).
- * attempt 0 → 30s, 1 → 60s, 2+ → 120s.
+ * Reconexión silenciosa al NVR: 15s → 30s → 60s (cap).
+ * attempt 0 → 15s, 1 → 30s, 2+ → 60s.
  */
 export function workerBackoffMs(attempt: number): number {
   const a = Math.max(0, Math.floor(attempt));
-  if (a <= 0) return 30_000;
-  if (a === 1) return 60_000;
-  return 120_000;
+  if (a <= 0) return 15_000;
+  if (a === 1) return 30_000;
+  return 60_000;
 }
 
 export function msUntilNextSlotBoundary(

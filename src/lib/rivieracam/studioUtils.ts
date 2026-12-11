@@ -626,6 +626,37 @@ export function summarizeMatchWindow(params: {
   };
 }
 
+/** Último (más reciente) bloque R2 del día; cloud-only, sin NVR. */
+export function pickLatestCloudStart(
+  cloudSlots: CloudSlot[] | null | undefined
+): number | null {
+  const latest = buildCloudTurnSlots(cloudSlots)[0];
+  if (!latest) return null;
+  return clampAuthorizedSlotStart(latest.startMin);
+}
+
+/**
+ * Mayor duración estándar (60/90/120) con todos los bloques en R2 para ese inicio.
+ * Null si ninguna duración está completa en la nube.
+ */
+export function longestFullCloudMatchDuration(params: {
+  startMin: number;
+  cloudSlots: CloudSlot[];
+  coverage: CoverageSegment[];
+}): MatchDurationMin | null {
+  let best: MatchDurationMin | null = null;
+  for (const durationMin of MATCH_DURATIONS) {
+    const summary = summarizeMatchWindow({
+      startMin: params.startMin,
+      durationMin,
+      cloudSlots: params.cloudSlots,
+      coverage: params.coverage,
+    });
+    if (summary.allCloudReady) best = durationMin;
+  }
+  return best;
+}
+
 /**
  * Segmentos y etiquetas cada 15 min acotados exactamente al turno del partido [matchStartMin, matchEndMin].
  * Recorta el tramo disponible exactamente hasta `loadedSlotEnd.actualEndMin` cuando el último chunk

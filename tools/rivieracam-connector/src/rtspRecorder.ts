@@ -14,6 +14,7 @@ import {
   r2ObjectExists,
   uploadFileToR2,
 } from "./r2Client";
+import { applyNvrHostToRtspUrl } from "./nvrHost";
 import { ensureDirs, tempDir } from "./paths";
 import { runCmd } from "./runCmd";
 import { currentOpenSlot, slotLabel } from "./slotClock";
@@ -42,10 +43,11 @@ export async function recordRtspSlot(input: {
   durationSec?: number;
 }): Promise<RtspRecordResult> {
   const { hub, endpoint } = input;
-  const rtsp = endpoint.rtspMainUrl;
-  if (!rtsp) {
+  const rtspRaw = endpoint.rtspMainUrl;
+  if (!rtspRaw) {
     return { ok: false, error: "missing_rtsp_main_url" };
   }
+  const rtsp = applyNvrHostToRtspUrl(rtspRaw);
   if (!isR2Configured()) {
     return { ok: false, error: "r2_not_configured" };
   }
