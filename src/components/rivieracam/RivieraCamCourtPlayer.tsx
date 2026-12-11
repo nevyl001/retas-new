@@ -3085,6 +3085,12 @@ export function RivieraCamCourtPlayer({
             </div>
 
             {liveUi.phase === "live" ? (
+              <span className="rcam-live-theater__quality rcam-tabular">
+                1080p HD
+              </span>
+            ) : null}
+
+            {liveUi.phase === "live" ? (
               <RivieraCamLivePlayer
                 ref={liveVideoRef}
                 hlsUrl={liveUi.hlsUrl}
@@ -3216,13 +3222,26 @@ export function RivieraCamCourtPlayer({
                 </span>
               </button>
             </div>
+          </div>
+
+          <div className="rcam-live-theater__footer">
+            <div className="rcam-live-theater__info">
+              <div className="rcam-live-theater__venue">
+                <h2 className="rcam-live-theater__court">{court.name}</h2>
+                <p className="rcam-live-theater__club">{club.name}</p>
+              </div>
+              <span className="rcam-live-theater__avail">
+                <span className="rcam-live-dot" aria-hidden="true" />
+                <span>Disponible para juego</span>
+              </span>
+            </div>
 
             <button
               type="button"
               className="rcam__btn rcam__btn--secondary rcam-live-theater__replay-cta"
               onClick={switchToReplay}
             >
-              <span>Ver grabaciones pasadas</span>
+              <span>Ver grabaciones pasadas · Buscar horarios</span>
               <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -3246,8 +3265,6 @@ export function RivieraCamCourtPlayer({
             !canConfirmMatch &&
             bestCloudDuration != null &&
             bestCloudDuration !== matchDurationMin;
-          const dateChipLabel =
-            selectedDate === yesterday ? "Ayer" : "Hoy";
           const dayHasNoRecordings =
             cloudSlots.length === 0 &&
             ((recordedDates != null && !recordedDates.includes(selectedDate)) ||
@@ -3275,12 +3292,6 @@ export function RivieraCamCourtPlayer({
           } else {
             summaryDetail = emptyReason;
           }
-
-          const previewBadgeLabel = isSearchingTurn
-            ? "Buscando horario…"
-            : hasFullCloudRange
-              ? "Disponible"
-              : "No disponible";
 
           const confirmSelectedMatch = (durationOverride?: MatchDurationMin) => {
             const duration = durationOverride ?? matchDurationMin;
@@ -3405,7 +3416,7 @@ export function RivieraCamCourtPlayer({
                       >
                         <span className="rcam-status-dot" aria-hidden="true" />
                         {selectedSlotHasCloud
-                          ? "Disponible"
+                          ? "Grabación disponible"
                           : isSearchingTurn
                             ? "Buscando…"
                             : "No disponible"}
@@ -3562,7 +3573,7 @@ export function RivieraCamCourtPlayer({
                     {canConfirmMatch ? (
                       <>
                         <span>
-                          Cargar partido ({matchSummary.startLabel} –{" "}
+                          Cargar grabación ({matchSummary.startLabel} –{" "}
                           {matchSummary.endLabel})
                         </span>
                         <span aria-hidden="true">→</span>
@@ -3593,21 +3604,42 @@ export function RivieraCamCourtPlayer({
                     </span>
                   </div>
 
+                  <p className="rcam-studio-preview__mobile-hint">
+                    Selecciona un horario para revivir tu partido
+                  </p>
+
                       {hasFullCloudRange ? (
-                        <div className="rcam-studio-preview__center">
-                          <span className="rcam-studio-preview__pill is-cloud">
-                            <span className="rcam-status-dot" aria-hidden="true" />
-                            Disponible
-                          </span>
-                          <p className="rcam-studio-preview__clock rcam-tabular">
-                            {matchSummary.startLabel} – {matchSummary.endLabel}
-                          </p>
-                          <p className="rcam-studio-preview__meta rcam-tabular">
-                            {matchSummary.actualDurationMin} min ·{" "}
-                            {matchSummary.cloudReadyCount}/{matchSummary.totalBlocks}{" "}
-                            bloques en la nube
-                          </p>
-                        </div>
+                        <>
+                          <div className="rcam-studio-preview__center">
+                            <span className="rcam-studio-preview__pill is-cloud">
+                              <span className="rcam-status-dot" aria-hidden="true" />
+                              Grabación disponible
+                            </span>
+                            <p className="rcam-studio-preview__clock rcam-tabular">
+                              {matchSummary.startLabel} – {matchSummary.endLabel}
+                            </p>
+                            <p className="rcam-studio-preview__meta rcam-tabular">
+                              {matchSummary.actualDurationMin} min ·{" "}
+                              {matchSummary.cloudReadyCount}/{matchSummary.totalBlocks}{" "}
+                              bloques en la nube
+                            </p>
+                          </div>
+                          <div className="rcam-stage-watermark" aria-hidden="true">
+                            <img
+                              src="/logo-riviera.png"
+                              alt=""
+                              className="rcam-stage-watermark__logo"
+                            />
+                            <div className="rcam-stage-watermark__text">
+                              <span className="rcam-stage-watermark__brand">
+                                Vive los mejores puntos
+                              </span>
+                              <span className="rcam-stage-watermark__sub">
+                                en Riviera Open
+                              </span>
+                            </div>
+                          </div>
+                        </>
                       ) : (
                         (() => {
                           const isNetworkOrOffline =
@@ -3716,22 +3748,6 @@ export function RivieraCamCourtPlayer({
                           );
                         })()
                       )}
-
-                      <div className="rcam-stage-watermark" aria-hidden="true">
-                        <img
-                          src="/logo-riviera.png"
-                          alt=""
-                          className="rcam-stage-watermark__logo"
-                        />
-                        <div className="rcam-stage-watermark__text">
-                          <span className="rcam-stage-watermark__brand">
-                            Vive los mejores puntos
-                          </span>
-                          <span className="rcam-stage-watermark__sub">
-                            en Riviera Open
-                          </span>
-                        </div>
-                      </div>
                 </div>
 
                 <div className="rcam-studio-preview__bar">
@@ -3758,43 +3774,6 @@ export function RivieraCamCourtPlayer({
                   </div>
                 </div>
               </aside>
-
-              <div
-                className="rcam-mobile-bar"
-                role="region"
-                aria-label="Resumen de partido"
-              >
-                <div className="rcam-mobile-bar__summary rcam-tabular">
-                  <span className="rcam-mobile-bar__label">
-                    {dateChipLabel} · {matchSummary.startLabel} –{" "}
-                    {matchSummary.endLabel}
-                  </span>
-                  <span
-                    className={`rcam-mobile-bar__state${
-                      hasFullCloudRange ? " is-cloud" : ""
-                    }`}
-                  >
-                    <span className="rcam-status-dot" aria-hidden="true" />
-                    <span>
-                      {previewBadgeLabel} · {matchSummary.actualDurationMin}{" "}
-                      min
-                    </span>
-                  </span>
-                </div>
-                <div className="rcam-mobile-bar__actions">
-                  <button
-                    type="button"
-                    className="rcam__btn rcam__btn--primary rcam-mobile-bar__cta"
-                    aria-label={`Ver partido ${matchSummary.startLabel} a ${matchSummary.endLabel}`}
-                    onClick={() => confirmSelectedMatch()}
-                    disabled={!canConfirmMatch}
-                  >
-                    <span>
-                      {canConfirmMatch ? "Ver partido →" : "No disponible"}
-                    </span>
-                  </button>
-                </div>
-              </div>
             </div>
           );
         })()

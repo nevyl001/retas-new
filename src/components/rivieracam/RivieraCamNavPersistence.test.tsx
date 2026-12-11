@@ -162,8 +162,8 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
       screen.queryByRole("heading", { name: /¿A qué hora jugaste\?/i })
     ).not.toBeInTheDocument();
     expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
-    expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
-    expect(screen.getByText("Cancha 1")).toBeInTheDocument();
+    expect(screen.getAllByText("Padelito Warehouse").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cancha 1").length).toBeGreaterThan(0);
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
     const landedParams = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe("/rivieracam");
@@ -354,8 +354,8 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     });
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
 
-    // 2. Confirmar «Cargar partido» -> recién ahora monta reproductor y pide video
-    const watchBtn = screen.getByRole("button", { name: /Cargar partido/i });
+    // 2. Confirmar «Cargar grabación» -> recién ahora monta reproductor y pide video
+    const watchBtn = screen.getByRole("button", { name: /Cargar grabación/i });
     expect(watchBtn).not.toBeDisabled();
     fireEvent.click(watchBtn);
 

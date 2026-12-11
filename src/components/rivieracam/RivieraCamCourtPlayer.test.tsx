@@ -120,7 +120,7 @@ function makeCloudSlots(
 }
 
 async function unlockReplayStudio() {
-  const btn = await screen.findByRole("button", { name: /Cargar partido/i });
+  const btn = await screen.findByRole("button", { name: /Cargar grabación/i });
   await waitFor(() => expect(btn).not.toBeDisabled());
   fireEvent.click(btn);
   await screen.findByRole("button", { name: "1x" });
@@ -662,7 +662,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     );
 
     const emptyBtn = await screen.findByRole("button", {
-      name: /Horario sin grabación disponible|Cargar partido/i,
+      name: /Horario sin grabación disponible|Cargar grabación/i,
     });
     await waitFor(() => {
       expect(
@@ -731,7 +731,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       ).toBeGreaterThan(0);
     });
     const blockedCta = screen.getByRole("button", {
-      name: /Horario sin grabación disponible|Cargar partido/i,
+      name: /Horario sin grabación disponible|Cargar grabación/i,
     });
     expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
@@ -1067,6 +1067,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(
       screen.getByText(/EN VIVO · Padelito Warehouse · Cancha 1/i)
     ).toBeInTheDocument();
+    expect(screen.getByText(/1080p HD/i)).toBeInTheDocument();
+    expect(screen.getByText(/Disponible para juego/i)).toBeInTheDocument();
 
     // Toggle audio y barra mínima sin timeline/clips/Pausar
     const audioBtn = screen.getByRole("button", { name: /Activar audio/i });
@@ -1091,5 +1093,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
         screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
       ).toBeInTheDocument();
     });
+    expect(
+      screen.getByText(/Selecciona un horario para revivir tu partido/i)
+    ).toBeInTheDocument();
   });
 });
