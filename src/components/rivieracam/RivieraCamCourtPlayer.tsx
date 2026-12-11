@@ -1631,12 +1631,31 @@ export function RivieraCamCourtPlayer({
     startReplayAt,
   ]);
 
-  // Si el directo no responde (API/túnel/NVR), pasa a última grabación R2 de Hoy.
+  // Si el directo no responde: en watch → última R2 de Hoy; en schedule → sale del preview vivo sin abandonar el selector.
   useEffect(() => {
     if (mode !== "live") return;
     if (liveUi.phase !== "blocked") return;
-    fallBackFromLiveOffline();
-  }, [mode, liveUi.phase, fallBackFromLiveOffline, cloudSlots, coverageStatus, selectedDate]);
+    if (replaySession === "watch") {
+      fallBackFromLiveOffline();
+      return;
+    }
+    if (replaySession === "schedule") {
+      liveOfflineFallbackRef.current = false;
+      setLiveOfflineFallback(true);
+      setMode("history");
+      if (selectedDate !== today) onDateChange(today);
+    }
+  }, [
+    mode,
+    liveUi.phase,
+    replaySession,
+    fallBackFromLiveOffline,
+    cloudSlots,
+    coverageStatus,
+    selectedDate,
+    today,
+    onDateChange,
+  ]);
 
   // Duración inteligente: si 90/120 no está completo en R2 pero un tramo más corto sí, baja sola.
   useEffect(() => {
@@ -2856,15 +2875,21 @@ export function RivieraCamCourtPlayer({
         </div>
 
         <div className="rcam-studio-topbar__right">
-          {liveOfflineFallback && replaySession === "watch" ? (
+          {liveOfflineFallback ? (
             <div className="rcam-live-offline-badge" role="status">
               <span className="rcam-live-offline-badge__text">
-                En vivo fuera de línea · Mostrando última grabación
+                {replaySession === "watch"
+                  ? "En vivo fuera de línea · Mostrando última grabación"
+                  : "En vivo fuera de línea"}
               </span>
               <button
                 type="button"
                 className="rcam-live-offline-badge__retry"
-                onClick={() => goLive({ watchLayout: true })}
+                onClick={() =>
+                  goLive({
+                    watchLayout: replaySession === "watch",
+                  })
+                }
               >
                 Reintentar vivo
               </button>
