@@ -163,5 +163,6 @@ ffmpeg:
 streams:
   ${cfg.streamName}:
     - rtsp://${cfg.nvrUser}:${cfg.nvrPass}@${cfg.nvrHost}:${cfg.nvrRtspPort}${cfg.rtspPath}
+    - ffmpeg:${cfg.streamName}#audio=opus
 `;
 }

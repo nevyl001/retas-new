@@ -1852,7 +1852,12 @@ export function RivieraCamCourtPlayer({
     mutedPrefRef.current = muted;
     if (histVideoRef.current) histVideoRef.current.muted = muted;
     if (liveVideoRef.current) liveVideoRef.current.muted = muted;
-  }, [muted, histUrl, activeMode]);
+  }, [muted, histUrl, activeMode, liveUi.phase]);
+
+  const handleLiveMutedChange = useCallback((nextMuted: boolean) => {
+    mutedPrefRef.current = nextMuted;
+    setMuted(nextMuted);
+  }, []);
 
   useEffect(() => {
     setLoadedMediaMaxSec(null);
@@ -3084,6 +3089,8 @@ export function RivieraCamCourtPlayer({
                 ref={liveVideoRef}
                 hlsUrl={liveUi.hlsUrl}
                 webrtcUrl={liveUi.webrtcUrl}
+                muted={muted}
+                onMutedChange={handleLiveMutedChange}
                 onReceivingChange={setLiveReceiving}
                 onFatal={markLiveStreamFatal}
                 onSeekableUpdate={() =>
@@ -3170,9 +3177,16 @@ export function RivieraCamCourtPlayer({
                   setNeedsUnmuteGesture(false);
                   const v = liveVideoRef.current;
                   if (v) {
+                    v.defaultMuted = next;
                     v.muted = next;
-                    if (!next && v.paused) {
-                      void v.play().catch(() => undefined);
+                    if (next) {
+                      v.setAttribute("muted", "");
+                    } else {
+                      v.removeAttribute("muted");
+                      v.volume = 1;
+                      if (v.paused) {
+                        void v.play().catch(() => undefined);
+                      }
                     }
                   }
                 }}

@@ -25,6 +25,7 @@ streams:
   #   rtsp://USER:PASS@nvr.tudominio.com:554/h264Preview_01_sub
   padelito_ch0:
     - rtsp://USER:PASS@192.168.100.17:554/h264Preview_01_sub
+    - ffmpeg:padelito_ch0#audio=opus
 
 # CORS / orígenes web (Replay Studio)
 # go2rtc 1.9+ usa api.origin; además cloudflared/HTTPS sirve el origen público.
