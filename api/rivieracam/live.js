@@ -344,10 +344,11 @@ module.exports = async function handler(req, res) {
     );
     const latencyMs = cam.live_latency_ms || DEFAULT_LATENCY_MS;
 
-    const media = resolveCameraMedia(cam, endpoint);
-    const origin =
+    let media = resolveCameraMedia(cam, endpoint);
+    let origin =
       media.kind === "tunnel" || media.kind === "go2rtc" ? media.origin : null;
-    const go2rtcAlwaysOn = media.kind === "go2rtc" && Boolean(endpoint?.live_enabled);
+    const go2rtcAlwaysOn =
+      media.kind === "go2rtc" && Boolean(endpoint?.live_enabled);
 
     let grant =
       access.kind === "admin_grant"
@@ -444,22 +445,69 @@ module.exports = async function handler(req, res) {
         return;
       }
     } else if (media.kind === "go2rtc") {
-      hlsUrl = media.hlsUrl;
-      webrtcUrl = media.webrtcUrl || null;
-      mediaMode = "go2rtc_tunnel";
+      let go2rtcOk = false;
       try {
-        const probe = await fetch(hlsUrl, {
+        const probe = await fetch(media.hlsUrl, {
           headers: { Accept: "*/*" },
           signal: AbortSignal.timeout(8000),
         });
-        if (!probe.ok) {
+        if (probe.ok) {
+          const bodyText = await probe.text();
+          // go2rtc a veces responde 200 con playlist vacía si el RTSP no entrega.
+          go2rtcOk = /^\s*#EXTM3U/m.test(bodyText) && bodyText.length > 16;
+        } else {
           safeLogError("live_go2rtc_probe", {
-            message: "go2rtc_probe_failed_serving_direct",
+            message: "go2rtc_probe_http_failed",
             status: probe.status,
           });
         }
       } catch (err) {
         safeLogError("live_go2rtc_probe", err);
+      }
+
+      if (go2rtcOk) {
+        hlsUrl = media.hlsUrl;
+        webrtcUrl = media.webrtcUrl || null;
+        mediaMode = "go2rtc_tunnel";
+      } else {
+        // Fallback al HLS del connector (live_playback_id) si el túnel go2rtc
+        // está caído o la playlist viene vacía — no dejar al jugador en negro.
+        const fallback = resolveCameraMedia(cam, null);
+        if (fallback.kind === "tunnel" && fallback.hlsUrl) {
+          media = fallback;
+          origin = fallback.origin;
+          hlsUrl = fallback.hlsUrl;
+          webrtcUrl = null;
+          mediaMode = "go2rtc_fallback_connector_tunnel";
+          safeLogError("live_go2rtc_fallback", {
+            message: "go2rtc_unhealthy_using_connector_hls",
+          });
+        } else if (fallback.kind === "cloudflare") {
+          media = fallback;
+          // cloudflare branch handled below by reusing signed URL path
+          try {
+            const signed = await buildSignedCloudflareHlsUrl(fallback.uid);
+            if (signed) {
+              hlsUrl = signed.hlsUrl;
+              mediaMode = "go2rtc_fallback_cloudflare";
+            }
+          } catch (err) {
+            safeLogError("live_go2rtc_fallback_cf", err);
+          }
+        } else {
+          json(res, 200, {
+            ok: true,
+            status: "offline",
+            message:
+              "La señal de la cámara no está disponible ahora (NVR/túnel). Reintenta en unos segundos.",
+            reason: "go2rtc_unhealthy_no_fallback",
+            latencyMs,
+            maxClipSec,
+            cameraName: cam.name,
+            courtName: court.name,
+          });
+          return;
+        }
       }
     } else {
       // Túnel del puente legacy: origen HTTPS directo (path-secret).

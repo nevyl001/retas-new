@@ -554,7 +554,7 @@ export async function loadLiveSession(
   } catch {
     return {
       status: "error",
-      message: "Reconectando…",
+      message: "No se pudo contactar el servicio de directo. Reintenta en unos segundos.",
       latencyMs: 8000,
       maxClipSec: MAX_CLIP_SEC,
     };
