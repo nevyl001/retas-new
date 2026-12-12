@@ -125,11 +125,6 @@ function firstPlaylistUri(body: string): string | null {
   return null;
 }
 
-function mapUri(body: string): string | null {
-  const m = /#EXT-X-MAP:.*?URI="([^"]+)"/.exec(body);
-  return m ? m[1] : null;
-}
-
 export async function probeLocalStream(
   streamName: string,
   timeoutMs = 8000
@@ -137,7 +132,7 @@ export async function probeLocalStream(
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const masterUrl = `http://127.0.0.1:1984/api/stream.m3u8?src=${encodeURIComponent(streamName)}&mp4`;
+    const masterUrl = `http://127.0.0.1:1984/api/stream.m3u8?src=${encodeURIComponent(streamName)}`;
     const res = await fetch(masterUrl, { method: "GET", signal: ac.signal });
     const body = await res.text();
     const bytes = body.length;
@@ -148,7 +143,7 @@ export async function probeLocalStream(
     let mediaBody = body;
     let mediaUrl = masterUrl;
     const child = firstPlaylistUri(body);
-    if (child && !mapUri(body)) {
+    if (child && /\.m3u8(\?|$)/i.test(child)) {
       mediaUrl = new URL(child, masterUrl).toString();
       const mediaRes = await fetch(mediaUrl, {
         method: "GET",
@@ -160,22 +155,25 @@ export async function probeLocalStream(
       }
     }
 
-    const initRel = mapUri(mediaBody);
-    if (!initRel || !/init\.mp4/i.test(initRel)) {
+    const segment = firstPlaylistUri(mediaBody);
+    if (!segment || !/seg_\d+\.ts/i.test(segment)) {
       return { ok: false, status: res.status, bytes };
     }
-    const initUrl = new URL(initRel, mediaUrl).toString();
-    let initStatus = 0;
-    let initBytes = 0;
+    const segmentUrl = new URL(segment, mediaUrl).toString();
+    let segmentStatus = 0;
+    let segmentBytes = 0;
     for (let i = 0; i < 8; i += 1) {
-      const initRes = await fetch(initUrl, { method: "GET", signal: ac.signal });
-      initStatus = initRes.status;
-      initBytes = (await initRes.arrayBuffer()).byteLength;
-      if (initStatus === 200 && initBytes > 0) break;
+      const segmentRes = await fetch(segmentUrl, {
+        method: "GET",
+        signal: ac.signal,
+      });
+      segmentStatus = segmentRes.status;
+      segmentBytes = (await segmentRes.arrayBuffer()).byteLength;
+      if (segmentStatus === 200 && segmentBytes > 0) break;
       await new Promise((r) => setTimeout(r, 400));
     }
-    const ok = initStatus === 200 && initBytes > 0;
-    return { ok, status: ok ? 200 : initStatus, bytes: ok ? bytes : 0 };
+    const ok = segmentStatus === 200 && segmentBytes > 0;
+    return { ok, status: ok ? 200 : segmentStatus, bytes: ok ? bytes : 0 };
   } catch {
     return { ok: false, status: null, bytes: 0 };
   } finally {

@@ -153,7 +153,7 @@ export function resolveLiveBridgeEnv(
 
 export function buildHlsUrl(publicBase: string, streamName: string): string {
   const base = publicBase.replace(/\/$/, "");
-  return `${base}/api/stream.m3u8?src=${encodeURIComponent(streamName)}&mp4`;
+  return `${base}/api/stream.m3u8?src=${encodeURIComponent(streamName)}`;
 }
 
 export function renderGo2rtcYaml(cfg: LiveBridgeEnv): string {
@@ -161,8 +161,11 @@ export function renderGo2rtcYaml(cfg: LiveBridgeEnv): string {
   const rtsp = `rtsp://${cfg.nvrUser}:${cfg.nvrPass}@${cfg.nvrHost}:${cfg.nvrRtspPort}${cfg.rtspPath}`;
   return `# Generado por liveBridgeSupervisor — no editar a mano si usas .secrets/env
 api:
-  listen: ":1984"
+  listen: "127.0.0.1:1985"
   origin: "*"
+
+rtsp:
+  listen: ":8554"
 
 webrtc:
   listen: ":8555"

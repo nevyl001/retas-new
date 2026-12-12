@@ -6,6 +6,7 @@
  */
 import { spawn, execFileSync, execSync, type ChildProcess } from "child_process";
 import fs from "fs";
+import http from "http";
 import net from "net";
 import path from "path";
 import {
@@ -15,6 +16,11 @@ import {
   type LiveBridgeEnv,
 } from "./liveBridgeEnv";
 import { probeLocalStream, syncLiveStreamUrl } from "./liveBridgeSync";
+import {
+  hlsRingPlaylistPath,
+  startHlsRingFfmpeg,
+  startHlsRingServer,
+} from "./liveHlsRing";
 
 function findBin(name: string, fallbacks: string[]): string | null {
   for (const c of fallbacks) {
@@ -78,8 +84,13 @@ class LiveBridgeSupervisor {
   private cfg: LiveBridgeEnv;
   private go2rtcBin: string;
   private cloudflaredBin: string;
+  private ffmpegBin: string;
   private goProc: ChildProcess | null = null;
   private cfProc: ChildProcess | null = null;
+  private ringProc: ChildProcess | null = null;
+  private ringServer: http.Server | null = null;
+  private lastRingStartAt = 0;
+  private ringLog: string;
   private nvrWasDown = false;
   private lastPublicBase: string | null = null;
   private lastSyncedUrl: string | null = null;
@@ -109,12 +120,19 @@ class LiveBridgeSupervisor {
   private goLog: string;
   private cfLog: string;
 
-  constructor(cfg: LiveBridgeEnv, go2rtcBin: string, cloudflaredBin: string) {
+  constructor(
+    cfg: LiveBridgeEnv,
+    go2rtcBin: string,
+    cloudflaredBin: string,
+    ffmpegBin: string
+  ) {
     this.cfg = cfg;
     this.go2rtcBin = go2rtcBin;
     this.cloudflaredBin = cloudflaredBin;
+    this.ffmpegBin = ffmpegBin;
     this.goLog = path.join(cfg.logDir, "go2rtc.log");
     this.cfLog = path.join(cfg.logDir, "cloudflared-live.log");
+    this.ringLog = path.join(cfg.logDir, "hls-ring.log");
     this.ephemeralMode = !(cfg.cloudflareTunnelToken && cfg.livePublicUrl);
     if (!this.ephemeralMode && cfg.livePublicUrl) {
       this.lastPublicBase = cfg.livePublicUrl;
@@ -290,6 +308,92 @@ class LiveBridgeSupervisor {
     return Date.now() - this.lastFailedProbeAt < this.retryCooldownMs;
   }
 
+  private stopRingFfmpeg(): void {
+    this.killProc(this.ringProc);
+    this.ringProc = null;
+    const marker = `rtsp://127.0.0.1:8554/${this.cfg.streamName}`;
+    for (const proc of this.listProcesses()) {
+      if (!/ffmpeg/i.test(proc.command)) continue;
+      if (!proc.command.includes(marker)) continue;
+      if (!proc.command.includes("rivieracam-hls")) continue;
+      try {
+        process.kill(proc.pid, "SIGTERM");
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private startRingServer(): void {
+    if (this.ringServer) return;
+    const server = startHlsRingServer(this.cfg.streamName);
+    server.on("error", (err) => {
+      console.log(
+        JSON.stringify({
+          event: "hls_ring_server_error",
+          message: err instanceof Error ? err.message : String(err),
+        })
+      );
+      if (this.ringServer === server) this.ringServer = null;
+      try {
+        server.close();
+      } catch {
+        /* ignore */
+      }
+    });
+    server.on("listening", () => {
+      console.log(
+        JSON.stringify({
+          event: "hls_ring_server_listening",
+          port: 1984,
+        })
+      );
+    });
+    this.ringServer = server;
+  }
+
+  private startRingFfmpeg(): void {
+    if (this.alive(this.ringProc)) return;
+    if (
+      this.lastRingStartAt > 0 &&
+      Date.now() - this.lastRingStartAt < 4000
+    ) {
+      return;
+    }
+    this.stopRingFfmpeg();
+    this.lastRingStartAt = Date.now();
+    const child = startHlsRingFfmpeg(
+      this.ffmpegBin,
+      this.cfg.streamName,
+      this.ringLog
+    );
+    child.on("exit", (code) => {
+      try {
+        fs.appendFileSync(this.ringLog, `\n[exit ${code}]\n`);
+      } catch {
+        /* ignore */
+      }
+      if (this.ringProc === child) this.ringProc = null;
+    });
+    this.ringProc = child;
+    console.log(
+      JSON.stringify({
+        event: "hls_ring_ffmpeg_started",
+        pid: child.pid,
+        stream: this.cfg.streamName,
+      })
+    );
+  }
+
+  private ringPlaylistStale(): boolean {
+    try {
+      const st = fs.statSync(hlsRingPlaylistPath(this.cfg.streamName));
+      return Date.now() - st.mtimeMs > 12_000;
+    } catch {
+      return this.lastRingStartAt > 0 && Date.now() - this.lastRingStartAt > 12_000;
+    }
+  }
+
   startGo2rtc(): void {
     if (!this.acquireSingletonLock()) return;
     if (
@@ -331,6 +435,12 @@ class LiveBridgeSupervisor {
         nvr: `${this.cfg.nvrHost}:${this.cfg.nvrRtspPort}`,
       })
     );
+    setTimeout(() => {
+      if (this.stopping) return;
+      this.lastRingStartAt = 0;
+      this.stopRingFfmpeg();
+      this.startRingFfmpeg();
+    }, 1500);
   }
 
   startCloudflared(): void {
@@ -503,6 +613,13 @@ class LiveBridgeSupervisor {
       console.log(JSON.stringify({ event: "watchdog_restart", proc: "go2rtc" }));
       this.startGo2rtc();
     }
+    this.startRingServer();
+    if (!this.alive(this.ringProc) || this.ringPlaylistStale()) {
+      console.log(
+        JSON.stringify({ event: "watchdog_restart", proc: "hls_ring" })
+      );
+      this.startRingFfmpeg();
+    }
     if (!this.alive(this.cfProc)) {
       console.log(
         JSON.stringify({ event: "watchdog_restart", proc: "cloudflared" })
@@ -571,8 +688,10 @@ class LiveBridgeSupervisor {
     fs.mkdirSync(this.cfg.logDir, { recursive: true });
     this.acquireSingletonLock();
     this.stopForeignGo2rtc();
+    this.startRingServer();
     this.startGo2rtc();
     await new Promise((r) => setTimeout(r, 800));
+    this.startRingFfmpeg();
     this.startCloudflared();
     void this.warmupHls("startup", 10);
 
@@ -580,6 +699,12 @@ class LiveBridgeSupervisor {
       this.stopping = true;
       this.killProc(this.goProc);
       this.killProc(this.cfProc);
+      this.stopRingFfmpeg();
+      try {
+        this.ringServer?.close();
+      } catch {
+        /* ignore */
+      }
       process.exit(0);
     };
     process.on("SIGINT", onStop);
@@ -619,6 +744,10 @@ async function main(): Promise<void> {
     "/opt/homebrew/bin/cloudflared",
     "/usr/local/bin/cloudflared",
   ]);
+  const ffmpeg = findBin("ffmpeg", [
+    "/opt/homebrew/bin/ffmpeg",
+    "/usr/local/bin/ffmpeg",
+  ]);
 
   if (!go2rtc) {
     console.error("Falta go2rtc (brew install go2rtc)");
@@ -628,6 +757,10 @@ async function main(): Promise<void> {
     console.error("Falta cloudflared (brew install cloudflared)");
     process.exit(1);
   }
+  if (!ffmpeg) {
+    console.error("Falta ffmpeg (brew install ffmpeg)");
+    process.exit(1);
+  }
   if (!cfg.supabaseUrl || !cfg.supabaseServiceRoleKey) {
     console.error(
       "Falta SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY en .secrets/env o .env"
@@ -635,7 +768,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const supervisor = new LiveBridgeSupervisor(cfg, go2rtc, cloudflared);
+  const supervisor = new LiveBridgeSupervisor(cfg, go2rtc, cloudflared, ffmpeg);
   await supervisor.run();
 }
 

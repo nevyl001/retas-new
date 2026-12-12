@@ -44,12 +44,29 @@ export function isHlsStreamUrl(url: string): boolean {
   return /\.m3u8(\?|#|$)/i.test(url) || url.includes(".m3u8");
 }
 
-/** go2rtc sirve fMP4 (init.mp4 + .m4s) cuando la playlist pide `mp4`. */
-export function withGo2rtcMp4(url: string): string {
+/** URL limpia del buffer HLS: sin `mp4`, para MPEG-TS estándar. */
+export function cleanLiveStreamUrl(url: string): string {
   const raw = String(url || "").trim();
   if (!raw.includes("/api/stream.m3u8")) return raw;
-  if (/[?&]mp4(?:=|&|$)/.test(raw)) return raw;
-  return raw.includes("?") ? `${raw}&mp4` : `${raw}?mp4`;
+  try {
+    const absolute = /^[a-z][a-z0-9+.-]*:/i.test(raw);
+    const parsed = new URL(raw, "https://live-padelito.rivieraopen.com");
+    parsed.searchParams.delete("mp4");
+    const href = parsed.toString();
+    if (absolute) return href;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return raw
+      .replace(/([?&])mp4(?:=[^&]*)?/gi, "$1")
+      .replace(/[?&]$/, "")
+      .replace(/\?&/, "?")
+      .replace(/&&+/g, "&");
+  }
+}
+
+/** @deprecated Usar cleanLiveStreamUrl. Se conserva el nombre por llamadas previas. */
+export function withGo2rtcMp4(url: string): string {
+  return cleanLiveStreamUrl(url);
 }
 
 /**
@@ -135,7 +152,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       if (!video || !hlsUrl) return;
 
       // URL intacta: no reescribir a /api/webrtc, /stream.html ni proxy.
-      const streamUrl = withGo2rtcMp4(hlsUrl);
+      const streamUrl = cleanLiveStreamUrl(hlsUrl);
 
       let cancelled = false;
       let sawPlaying = false;
@@ -155,7 +172,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       const rememberTech = (detail: string | null | undefined) => {
         if (!detail) return;
         lastTechDetail = detail;
-        console.error("[RivieraCamLive]", detail);
+        console.warn("[RivieraCamLive]", detail);
       };
 
       const applyVideoMute = (nextMuted: boolean) => {
@@ -198,7 +215,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         if (cancelled) return;
         const withUrl = [detail, streamUrl].filter(Boolean).join(" · ");
         if (withUrl) {
-          console.error("[RivieraCamLive]", withUrl);
+          console.warn("[RivieraCamLive]", withUrl);
         }
         setUi("error");
         setMsg(text || unavailableMessage);
@@ -342,28 +359,28 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             .filter(Boolean)
             .join(" · ");
           if (!data.fatal) {
-            rememberTech(detail);
             return;
           }
           // Manifiesto vacío (HTTP 200, 0 bytes) → manifestParsingError: reintentar hasta el stall de 25s.
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             didSoftRetry = true;
             setMsg("Señal interrumpida — reconectando…");
-            rememberTech(detail);
+            console.warn("[RivieraCamLive]", detail);
             window.setTimeout(() => {
-              if (cancelled || hlsRef.current !== hls || sawPlaying) return;
+              if (cancelled || hlsRef.current !== hls) return;
               try {
+                hls.loadSource(streamUrl);
                 hls.startLoad();
               } catch {
                 markError(unavailableMessage, detail);
               }
-            }, 700);
+            }, 1500);
             return;
           }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             didSoftRetry = true;
             setMsg("Señal interrumpida — reconectando…");
-            rememberTech(detail);
+            console.warn("[RivieraCamLive]", detail);
             try {
               hls.recoverMediaError();
             } catch {

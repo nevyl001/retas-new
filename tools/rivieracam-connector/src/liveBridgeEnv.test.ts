@@ -22,7 +22,7 @@ describe("liveBridgeEnv", () => {
   it("buildHlsUrl arma path go2rtc", () => {
     assert.equal(
       buildHlsUrl("https://abc.trycloudflare.com", "padelito_ch0"),
-      "https://abc.trycloudflare.com/api/stream.m3u8?src=padelito_ch0&mp4"
+      "https://abc.trycloudflare.com/api/stream.m3u8?src=padelito_ch0"
     );
   });
 
@@ -49,6 +49,8 @@ describe("liveBridgeEnv", () => {
     });
     assert.match(yaml, /nvr\.example\.com:8554/);
     assert.match(yaml, /padelito_ch0:/);
+    assert.match(yaml, /127\.0\.0\.1:1985/);
+    assert.match(yaml, /listen: ":8554"/);
     assert.match(
       yaml,
       /ffmpeg:rtsp:\/\/u:p@nvr\.example\.com:8554\/h264Preview_01_sub#video=copy#audio=aac/
@@ -75,7 +77,7 @@ describe("liveBridgeEnv", () => {
     assert.equal(cfg.cloudflareTunnelToken, "tok_test");
     assert.equal(
       buildHlsUrl(cfg.livePublicUrl!, cfg.streamName || "padelito_ch0"),
-      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0&mp4"
+      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0"
     );
   });
 });

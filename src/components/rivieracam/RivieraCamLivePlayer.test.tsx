@@ -121,7 +121,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
       />
     );
     await waitFor(() => {
-      expect(mockHlsLoadSource).toHaveBeenCalledWith(`${hlsUrl}&mp4`);
+      expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
     });
     expect(rtcSpy).not.toHaveBeenCalled();
     expect(mockHlsAttachMedia).toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
     ) as HTMLVideoElement;
     await waitFor(() => {
       expect(video.getAttribute("src") || video.src).toContain("stream.m3u8");
-      expect(video.getAttribute("src") || video.src).toContain("mp4");
+      expect(video.getAttribute("src") || video.src).not.toContain("mp4");
     });
     expect(Hls).not.toHaveBeenCalled();
     expect(rtcSpy).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
       "Transmisión en vivo"
     ) as HTMLVideoElement;
     await waitFor(() => {
-      expect(mockHlsLoadSource).toHaveBeenCalledWith(`${hlsUrl}&mp4`);
+      expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
     });
     expect(Hls).toHaveBeenCalled();
     expect(video.getAttribute("src")).toBeNull();
@@ -187,7 +187,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
   });
 
   it("oculta watermark y códigos técnicos en error, loguea en console.error y muestra watermark al reproducir", async () => {
-    const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const errSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const captured: {
       onError?: (_evt: unknown, data: Record<string, unknown>) => void;
     } = {};
@@ -207,7 +207,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
     fireEvent.playing(video);
     expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
 
-    // Dispara error fatal HLS -> sin texto técnico en pantalla, con watermark oculto y detalle solo en console.error
+    // Dispara error fatal HLS -> sin texto técnico en pantalla, con watermark oculto y detalle solo en console.warn
     await waitFor(() => {
       expect(captured.onError).toBeTruthy();
     });
