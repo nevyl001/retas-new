@@ -4,7 +4,9 @@ import type { BracketFase } from "./bracketTypes";
  * Quién avanza de la fase de grupos al cuadro.
  *
  * - Regla general: pasan el 1.° y el 2.° de cada grupo; si sobran plazas en el
- *   cuadro entran los mejores 3.os.
+ *   cuadro entran los mejores 3.os y, si aún faltan plazas, los mejores 4.os
+ *   y los puestos siguientes. Así el cuadro se completa en cualquier torneo,
+ *   también cuando los grupos tienen muchas parejas.
  * - 7 grupos: pasan solo los 7 primeros lugares + el mejor 2.° (8 equipos,
  *   cuartos de final limpios).
  */

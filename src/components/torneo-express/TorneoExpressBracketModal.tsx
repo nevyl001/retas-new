@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   calcularBracketInicial,
+  calcularClasificadosFase,
   calcularResumenClasificados,
   grupoBadgeLabel,
   mejoresTercerosNecesarios,
@@ -142,7 +143,14 @@ export const TorneoExpressBracketModal: React.FC<
     for (const opt of FASE_OPCIONES) {
       const maxTer = mejoresTercerosNecesarios(numGrupos, opt.id);
       const terceros = Math.min(cantidadTerceros, maxTer);
-      const total = fijos + terceros;
+      let total = fijos + terceros;
+      try {
+        total = calcularClasificadosFase(bundle, opt.id, {
+          cantidadTerceros: terceros,
+        }).length;
+      } catch {
+        total = fijos + terceros;
+      }
       const preview = previsualizarResolverBracket(numGrupos, opt.id, total);
       out[opt.id] = preview.descripcion;
     }
@@ -236,7 +244,50 @@ export const TorneoExpressBracketModal: React.FC<
   const posicionExtra = resumenClasificados?.posicionExtra ?? 3;
   const etiquetaExtra = etiquetaMejoresExtra(posicionExtra, tercerosIncluidos);
   const etiquetaExtraMax = etiquetaMejoresExtra(posicionExtra, 2);
-  const totalAvanzan = fijosCount + tercerosIncluidos;
+  const clasificadosPrevistos = (() => {
+    if (!bundle || !faseValidacion.ok) return null;
+    try {
+      return calcularClasificadosFase(bundle, fase, {
+        cantidadTerceros: tercerosIncluidos,
+      });
+    } catch {
+      return null;
+    }
+  })();
+  const posteriores = (clasificadosPrevistos ?? []).filter(
+    (q) => q.posEnGrupo > posicionExtra
+  );
+  const etiquetaPosteriores = (() => {
+    if (posteriores.length === 0) return "";
+    const puestos = Array.from(
+      new Set(posteriores.map((q) => q.posEnGrupo))
+    );
+    if (puestos.length !== 1) {
+      return posteriores.length === 1
+        ? "siguiente clasificado"
+        : "siguientes clasificados";
+    }
+    const puesto = puestos[0];
+    const nombres: Record<number, [string, string]> = {
+      3: ["tercero", "terceros"],
+      4: ["cuarto", "cuartos"],
+      5: ["quinto", "quintos"],
+      6: ["sexto", "sextos"],
+      7: ["séptimo", "séptimos"],
+      8: ["octavo", "octavos"],
+    };
+    const nombre = nombres[puesto];
+    if (!nombre) {
+      return posteriores.length === 1
+        ? `mejor ${puesto}.º`
+        : `mejores ${puesto}.º`;
+    }
+    return posteriores.length === 1
+      ? `mejor ${nombre[0]}`
+      : `mejores ${nombre[1]}`;
+  })();
+  const totalAvanzan =
+    clasificadosPrevistos?.length ?? fijosCount + tercerosIncluidos;
   const teamCount =
     slots.length > 0
       ? slots.filter((s) => s.type === "team").length
@@ -400,6 +451,19 @@ export const TorneoExpressBracketModal: React.FC<
                             </span>
                             <span className="te-bracket-resumen__chip te-bracket-resumen__chip--tercero">
                               {tercerosIncluidos} {etiquetaExtra}
+                            </span>
+                          </>
+                        ) : null}
+                        {posteriores.length > 0 ? (
+                          <>
+                            <span
+                              className="te-bracket-resumen__plus"
+                              aria-hidden
+                            >
+                              +
+                            </span>
+                            <span className="te-bracket-resumen__chip te-bracket-resumen__chip--tercero">
+                              {posteriores.length} {etiquetaPosteriores}
                             </span>
                           </>
                         ) : null}

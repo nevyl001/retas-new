@@ -1,4 +1,5 @@
 import { buildStandingsForGrupo, puestoResuelto } from "./standings";
+import type { StandingRowExpress } from "./types";
 import type {
   BracketBuildResult,
   BracketFase,
@@ -47,6 +48,20 @@ function compareQualifiers(
   if (b.dif !== a.dif) return b.dif - a.dif;
   if (b.pg !== a.pg) return b.pg - a.pg;
   return a.seed - b.seed;
+}
+
+/**
+ * Filas de un puesto. Si el desempate ya está resuelto, es una sola pareja.
+ * Si sigue empatado, entran todas las que comparten el puesto para no dejar
+ * el cuadro incompleto.
+ */
+function filasEnPuesto(
+  tabla: StandingRowExpress[],
+  posicion: number
+): StandingRowExpress[] {
+  const resuelto = puestoResuelto(tabla, posicion);
+  if (resuelto) return [resuelto];
+  return tabla.filter((row) => row.posicion === posicion);
 }
 
 function groupToken(nombre: string, orden: number): string {
@@ -150,13 +165,22 @@ export function calcularResumenClasificados(
         seed: 0,
       });
     }
-    const extra = regla.posicionExtra === 2 ? segundo : tercero;
-    if (extra) {
+    const extrasDelGrupo =
+      regla.posicionExtra === 2
+        ? segundo
+          ? [segundo]
+          : filasEnPuesto(tabla, 2).filter(
+              (row) => row.parejaId !== primero?.parejaId
+            )
+        : tercero
+          ? [tercero]
+          : filasEnPuesto(tabla, 3);
+    extrasDelGrupo.forEach((extra) => {
       extrasCandidatos.push({
         ...standingToQualifier(extra, regla.posicionExtra, false),
         seed: 0,
       });
-    }
+    });
   });
 
   const mejoresExtraNec = mejoresTercerosNecesarios(numGrupos, fase);
@@ -221,7 +245,44 @@ export function calcularClasificadosFase(
     .slice(0, Math.max(0, Math.min(maxTerceros, resumen.tercerosCandidatos.length)))
     .map((q) => ({ ...q, isMejorTercero: true }));
 
-  const ordenados = [...resumen.fijos, ...terceros].sort((a, b) =>
+  const seleccionados = [...resumen.fijos, ...terceros];
+  const plazas = BRACKET_FASE_SLOTS[fase];
+  const extrasAlMaximo = maxTerceros >= resumen.mejoresTercerosNecesarios;
+  const posteriores: BracketQualifier[] = [];
+
+  if (extrasAlMaximo && seleccionados.length < plazas) {
+    const tomados = new Set(seleccionados.map((q) => q.parejaId));
+    const posiciones = new Set<number>();
+    const tablas = bundle.grupos.map((grupo) => getTablaOrdenada(bundle, grupo));
+    tablas.forEach((tabla) => {
+      tabla.forEach((row) => {
+        if (row.posicion > regla.posicionExtra) posiciones.add(row.posicion);
+      });
+    });
+
+    for (const posicion of Array.from(posiciones).sort((a, b) => a - b)) {
+      if (seleccionados.length + posteriores.length >= plazas) break;
+      const pool: BracketQualifier[] = [];
+      tablas.forEach((tabla) => {
+        filasEnPuesto(tabla, posicion).forEach((row) => {
+          if (tomados.has(row.parejaId)) return;
+          pool.push({
+            ...standingToQualifier(row, row.posicion, true),
+            seed: 0,
+          });
+        });
+      });
+      pool.sort((a, b) => compareQualifiers(a, b, modo));
+      for (const candidato of pool) {
+        if (seleccionados.length + posteriores.length >= plazas) break;
+        if (tomados.has(candidato.parejaId)) continue;
+        tomados.add(candidato.parejaId);
+        posteriores.push(candidato);
+      }
+    }
+  }
+
+  const ordenados = [...seleccionados, ...posteriores].sort((a, b) =>
     compareQualifiers(a, b, modo)
   );
   return ordenados.map((q, i) => ({ ...q, seed: i + 1 }));

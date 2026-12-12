@@ -15,7 +15,8 @@ export interface BracketQualifier {
   grupoId: string;
   grupoNombre: string;
   grupoOrden: number;
-  posEnGrupo: 1 | 2 | 3;
+  /** Puesto dentro del grupo. Puede ser 4.º o posterior cuando el cuadro lo necesita. */
+  posEnGrupo: number;
   isMejorTercero: boolean;
   pj: number;
   pg: number;
@@ -96,7 +97,7 @@ export interface BracketResolverResult {
 
 export function standingToQualifier(
   row: StandingRowExpress,
-  posEnGrupo: 1 | 2 | 3,
+  posEnGrupo: number,
   isMejorTercero: boolean
 ): Omit<BracketQualifier, "seed"> {
   return {

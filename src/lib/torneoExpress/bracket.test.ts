@@ -136,13 +136,14 @@ describe("calcularBracketInicial", () => {
     expect(result.byeCount).toBe(0);
   });
 
-  it("Caso D: 4 grupos, octavos → 8 fijos + 4 terceros + 4 BYE", () => {
+  it("Caso D: 4 grupos, octavos → 8 fijos + 4 terceros + mejores 4.os", () => {
     const bundle = makeBundle({ numGrupos: 4 });
     const result = calcularBracketInicial(bundle, "octavos", {
       cantidadTerceros: 4,
     });
-    expect(qualifierCount(result)).toBe(12);
-    expect(result.byeCount).toBe(4);
+    expect(qualifierCount(result)).toBe(16);
+    expect(result.byeCount).toBe(0);
+    expect(result.qualifiers.filter((q) => q.posEnGrupo === 4)).toHaveLength(4);
   });
 
   it("Caso E: 2 grupos, semifinal → 4 equipos", () => {
@@ -332,5 +333,52 @@ describe("7 grupos: primeros lugares + mejor segundo", () => {
     const q = calcularClasificadosFase(bundle, "cuartos");
     expect(q).toHaveLength(8);
     expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(4);
+  });
+});
+
+describe("grupos con muchas parejas", () => {
+  it("2 grupos de 6, cuartos: pasan 4.os para completar las 8 plazas", () => {
+    const bundle = makeBundle({ numGrupos: 2, parejasPerGrupo: 6 });
+    const q = calcularClasificadosFase(bundle, "cuartos");
+    expect(q).toHaveLength(8);
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(2);
+    expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(2);
+    expect(q.filter((x) => x.posEnGrupo === 3)).toHaveLength(2);
+    expect(q.filter((x) => x.posEnGrupo === 4)).toHaveLength(2);
+    expect(q.some((x) => x.posEnGrupo >= 5)).toBe(false);
+    const result = calcularBracketInicial(bundle, "cuartos");
+    expect(result.slots.filter((s) => s.type === "team")).toHaveLength(8);
+    expect(result.byeCount).toBe(0);
+  });
+
+  it("1 grupo de 6, cuartos: completa con 4.°, 5.° y 6.°", () => {
+    const bundle = makeBundle({ numGrupos: 1, parejasPerGrupo: 6 });
+    const q = calcularClasificadosFase(bundle, "cuartos");
+    expect(q.map((x) => x.posEnGrupo).sort((a, b) => a - b)).toEqual([
+      1, 2, 3, 4, 5, 6,
+    ]);
+  });
+
+  it("3 grupos de 4, cuartos: los mejores terceros bastan y no entran 4.os", () => {
+    const bundle = makeBundle({ numGrupos: 3, parejasPerGrupo: 4 });
+    const q = calcularClasificadosFase(bundle, "cuartos");
+    expect(q).toHaveLength(8);
+    expect(q.some((x) => x.posEnGrupo >= 4)).toBe(false);
+  });
+
+  it("2 grupos de 6, octavos: sigue con 5.os y 6.os hasta agotar parejas", () => {
+    const bundle = makeBundle({ numGrupos: 2, parejasPerGrupo: 6 });
+    const q = calcularClasificadosFase(bundle, "octavos");
+    expect(q).toHaveLength(12);
+    expect(q.filter((x) => x.posEnGrupo >= 4)).toHaveLength(6);
+  });
+
+  it("si el organizador baja los terceros, no se rellenan plazas con puestos posteriores", () => {
+    const bundle = makeBundle({ numGrupos: 2, parejasPerGrupo: 6 });
+    const q = calcularClasificadosFase(bundle, "cuartos", {
+      cantidadTerceros: 0,
+    });
+    expect(q).toHaveLength(4);
+    expect(q.every((x) => x.posEnGrupo <= 2)).toBe(true);
   });
 });

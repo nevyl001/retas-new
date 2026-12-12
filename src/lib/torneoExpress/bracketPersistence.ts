@@ -62,7 +62,7 @@ function parseQualifier(raw: Record<string, unknown>): BracketQualifier {
     grupoId: String(raw.grupoId ?? ""),
     grupoNombre: String(raw.grupoNombre ?? ""),
     grupoOrden: Number(raw.grupoOrden) || 0,
-    posEnGrupo: (Number(raw.posEnGrupo) || 3) as 1 | 2 | 3,
+    posEnGrupo: Number(raw.posEnGrupo) || 3,
     isMejorTercero: Boolean(raw.isMejorTercero),
     pj: Number(raw.pj) || 0,
     pg: Number(raw.pg) || 0,
