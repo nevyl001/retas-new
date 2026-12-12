@@ -32,7 +32,7 @@ export type RtspRecordResult =
 
 /**
  * Graba el slot civil abierto actual hasta su cierre (o durationSec).
- * Usa -rtsp_transport tcp -rw_timeout 15000000.
+ * Usa -rtsp_transport tcp -timeout 15000000.
  */
 export async function recordRtspSlot(input: {
   hub: HubConfig;
@@ -97,7 +97,7 @@ export async function recordRtspSlot(input: {
     "warning",
     "-rtsp_transport",
     "tcp",
-    "-rw_timeout",
+    "-timeout",
     "15000000",
     "-i",
     rtsp,
@@ -122,7 +122,7 @@ export async function recordRtspSlot(input: {
       "warning",
       "-rtsp_transport",
       "tcp",
-      "-rw_timeout",
+      "-timeout",
       "15000000",
       "-i",
       rtsp,

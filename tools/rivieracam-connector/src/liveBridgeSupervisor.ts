@@ -352,9 +352,10 @@ class LiveBridgeSupervisor {
     this.ringServer = server;
   }
 
-  private startRingFfmpeg(): void {
-    if (this.alive(this.ringProc)) return;
+  private startRingFfmpeg(force = false): void {
+    if (!force && this.alive(this.ringProc)) return;
     if (
+      !force &&
       this.lastRingStartAt > 0 &&
       Date.now() - this.lastRingStartAt < 4000
     ) {
@@ -385,12 +386,30 @@ class LiveBridgeSupervisor {
     );
   }
 
-  private ringPlaylistStale(): boolean {
+  private ringPlaylistStale(maxAgeMs = 12_000): boolean {
     try {
       const st = fs.statSync(hlsRingPlaylistPath(this.cfg.streamName));
-      return Date.now() - st.mtimeMs > 12_000;
+      return Date.now() - st.mtimeMs > maxAgeMs;
     } catch {
-      return this.lastRingStartAt > 0 && Date.now() - this.lastRingStartAt > 12_000;
+      return (
+        this.lastRingStartAt > 0 && Date.now() - this.lastRingStartAt > maxAgeMs
+      );
+    }
+  }
+
+  private watchRingPlaylist(): void {
+    if (this.stopping) return;
+    this.startRingServer();
+    if (!this.alive(this.ringProc) || this.ringPlaylistStale(6000)) {
+      console.log(
+        JSON.stringify({
+          event: "hls_ring_watchdog_restart",
+          stale: this.ringPlaylistStale(6000),
+        })
+      );
+      this.lastRingStartAt = 0;
+      this.stopRingFfmpeg();
+      this.startRingFfmpeg(true);
     }
   }
 
@@ -726,6 +745,10 @@ class LiveBridgeSupervisor {
     setTimeout(() => {
       void this.maybeSync("startup");
     }, 3000);
+
+    setInterval(() => {
+      this.watchRingPlaylist();
+    }, 5000);
 
     for (;;) {
       await new Promise((r) => setTimeout(r, this.cfg.reconnectSec * 1000));

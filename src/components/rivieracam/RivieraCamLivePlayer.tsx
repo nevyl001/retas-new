@@ -160,6 +160,9 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       let lastTechDetail: string | null = null;
       let softRetryTimer: number | null = null;
       let hardStallTimer: number | null = null;
+      let progressWatch: number | null = null;
+      let lastMediaTime = -1;
+      let lastAdvanceAt = Date.now();
 
       destroyHlsInstance(hlsRef);
       clearVideoElement(video);
@@ -195,10 +198,22 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           window.clearTimeout(hardStallTimer);
           hardStallTimer = null;
         }
+        if (progressWatch != null) {
+          window.clearInterval(progressWatch);
+          progressWatch = null;
+        }
+      };
+
+      const revealVideo = () => {
+        if (video.readyState < 2) return;
+        video.style.opacity = "1";
+        video.style.visibility = "visible";
+        video.classList.add("rcam-player__video--ready");
       };
 
       const markPlaying = () => {
         if (cancelled) return;
+        revealVideo();
         sawPlaying = true;
         clearStallTimers();
         setUi("playing");
@@ -226,8 +241,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
 
       const onPlaying = () => markPlaying();
       const onTimeUpdate = () => {
+        revealVideo();
         if (video.currentTime > 0) markPlaying();
       };
+      const onReveal = () => revealVideo();
       const onWaiting = () => markWaiting();
       const onPause = () => onReceivingChange?.(false);
       const onVidError = () => {
@@ -254,6 +271,8 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
 
       video.addEventListener("playing", onPlaying);
       video.addEventListener("timeupdate", onTimeUpdate);
+      video.addEventListener("loadeddata", onReveal);
+      video.addEventListener("canplay", onReveal);
       video.addEventListener("waiting", onWaiting);
       video.addEventListener("pause", onPause);
       video.addEventListener("error", onVidError);
@@ -292,10 +311,42 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         markError(unavailableMessage, detail);
       }, LIVE_STALL_MS);
 
+      progressWatch = window.setInterval(() => {
+        if (cancelled) return;
+        revealVideo();
+        const t = video.currentTime;
+        if (Number.isFinite(t) && Math.abs(t - lastMediaTime) > 0.05) {
+          lastMediaTime = t;
+          lastAdvanceAt = Date.now();
+          return;
+        }
+        if (Date.now() - lastAdvanceAt < 8000) return;
+        lastAdvanceAt = Date.now();
+        if (hlsRef.current) {
+          try {
+            hlsRef.current.loadSource(streamUrl);
+            hlsRef.current.startLoad();
+            void video.play().catch(() => {});
+          } catch {
+            /* el siguiente ciclo vuelve a intentar */
+          }
+          return;
+        }
+        try {
+          video.load();
+          video.src = streamUrl;
+          void video.play().catch(() => {});
+        } catch {
+          /* Safari nativo: el siguiente ciclo vuelve a intentar */
+        }
+      }, 1000);
+
       const cleanupMedia = () => {
         clearStallTimers();
         video.removeEventListener("playing", onPlaying);
         video.removeEventListener("timeupdate", onTimeUpdate);
+        video.removeEventListener("loadeddata", onReveal);
+        video.removeEventListener("canplay", onReveal);
         video.removeEventListener("waiting", onWaiting);
         video.removeEventListener("pause", onPause);
         video.removeEventListener("error", onVidError);
@@ -519,6 +570,18 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           playsInline
           muted={muted}
           autoPlay
+          onLoadedData={(e) => {
+            if (e.currentTarget.readyState >= 2) {
+              e.currentTarget.style.opacity = "1";
+              e.currentTarget.style.visibility = "visible";
+            }
+          }}
+          onCanPlay={(e) => {
+            if (e.currentTarget.readyState >= 2) {
+              e.currentTarget.style.opacity = "1";
+              e.currentTarget.style.visibility = "visible";
+            }
+          }}
           preload="auto"
           onVolumeChange={handleVolumeChange}
           onLoadedMetadata={onSeekableUpdate}

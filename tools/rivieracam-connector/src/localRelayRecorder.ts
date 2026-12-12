@@ -108,7 +108,7 @@ async function recordOpenSlot(cfg: ConnectorConfig): Promise<boolean> {
       "warning",
       "-rtsp_transport",
       "tcp",
-      "-rw_timeout",
+      "-timeout",
       "15000000",
       "-i",
       LOCAL_RELAY_RTSP,

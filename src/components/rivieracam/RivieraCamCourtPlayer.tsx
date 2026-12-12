@@ -3732,6 +3732,7 @@ export function RivieraCamCourtPlayer({
                   aria-label="Grabación histórica"
                   playsInline
                   muted={muted}
+                  autoPlay
                   preload="auto"
                   controls={false}
                   onLoadedMetadata={(e) => {
@@ -3759,6 +3760,8 @@ export function RivieraCamCourtPlayer({
                       pendingSeekSecRef.current = null;
                     }
                     if (e.currentTarget.readyState >= 2) {
+                      e.currentTarget.style.opacity = "1";
+                      e.currentTarget.style.visibility = "visible";
                       setHistVideoReady(true);
                       setPrepMessage(null);
                     }

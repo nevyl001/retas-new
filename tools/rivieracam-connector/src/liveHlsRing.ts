@@ -66,13 +66,7 @@ function sendFile(
 function segmentName(pathname: string): string | null {
   const base = path.basename(pathname);
   if (!/^seg_\d+\.ts$/.test(base)) return null;
-  if (
-    pathname === `/${base}` ||
-    pathname === `/api/${base}` ||
-    pathname === `/api/hls/${base}`
-  ) {
-    return base;
-  }
+  if (pathname.endsWith(`/${base}`) || pathname === base) return base;
   return null;
 }
 
@@ -200,19 +194,25 @@ export function startHlsRingFfmpeg(
       "-loglevel",
       "warning",
       "-fflags",
-      "+genpts",
+      "+genpts+discardcorrupt",
       "-rtsp_transport",
       "tcp",
       "-i",
       `rtsp://127.0.0.1:8554/${safe}`,
       "-c:v",
       "copy",
+      "-bsf:v",
+      "dump_extra,setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS",
       "-c:a",
       "aac",
       "-ar",
       "44100",
       "-ac",
       "2",
+      "-af",
+      "asetpts=PTS-STARTPTS",
+      "-avoid_negative_ts",
+      "make_zero",
       "-f",
       "hls",
       "-hls_time",

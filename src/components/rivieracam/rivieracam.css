@@ -2118,6 +2118,13 @@ body.rcam-fs-open .rcam-mobile-subbar,
   height: 100%;
   object-fit: contain;
   background: #000;
+  opacity: 1;
+  visibility: visible;
+}
+
+.rcam-player__video--ready {
+  opacity: 1;
+  visibility: visible;
 }
 
 .rcam-player__video-loading {
