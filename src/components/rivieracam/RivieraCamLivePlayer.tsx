@@ -44,23 +44,15 @@ export function isHlsStreamUrl(url: string): boolean {
   return /\.m3u8(\?|#|$)/i.test(url) || url.includes(".m3u8");
 }
 
-export function isIosMobileBrowser(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  if (/iPad|iPhone|iPod/.test(ua)) return true;
-  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-}
-
 /**
- * HLS nativo en iOS/Safari móvil, o cuando MSE/hls.js no está disponible.
- * En Chrome/Edge/Firefox (MSE) nunca usar video.src con .m3u8.
+ * Safari / iOS móvil: nativo solo si no hay MSE y el video admite HLS.
+ * Chrome/Edge/Brave/Firefox usan hls.js cuando Hls.isSupported().
  */
 export function shouldUseNativeHls(video: HTMLVideoElement): boolean {
-  const canNative =
-    video.canPlayType("application/vnd.apple.mpegurl") !== "";
-  if (!canNative) return false;
-  if (isIosMobileBrowser()) return true;
-  return !Hls.isSupported();
+  return (
+    !Hls.isSupported() &&
+    video.canPlayType("application/vnd.apple.mpegurl") !== ""
+  );
 }
 
 export function canUseNativeHls(video: HTMLVideoElement): boolean {
@@ -134,6 +126,9 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       const video = videoRef.current;
       if (!video || !hlsUrl) return;
 
+      // URL intacta: no reescribir a /api/webrtc, /stream.html ni proxy.
+      const streamUrl = hlsUrl;
+
       let cancelled = false;
       let sawPlaying = false;
       let didSoftRetry = false;
@@ -197,7 +192,8 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         if (cancelled) return;
         setUi("error");
         setMsg(text || unavailableMessage);
-        setTechDetail(detail || null);
+        const withUrl = [detail, streamUrl].filter(Boolean).join(" · ");
+        setTechDetail(withUrl || streamUrl);
         onReceivingChange?.(false);
         onFatal?.();
       };
@@ -268,9 +264,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           }
           return;
         }
-        if (!Hls.isSupported() && shouldUseNativeHls(video)) {
+        if (shouldUseNativeHls(video)) {
+          destroyHlsInstance(hlsRef);
           clearVideoElement(video);
-          video.src = hlsUrl;
+          video.src = streamUrl;
           video.play().catch(() => {});
         }
       };
@@ -308,14 +305,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
 
         const sameOriginProxy =
           typeof window !== "undefined" &&
-          (hlsUrl.startsWith(window.location.origin) || hlsUrl.startsWith("/"));
+          (streamUrl.startsWith(window.location.origin) ||
+            streamUrl.startsWith("/"));
 
         const hls = new Hls({
           lowLatencyMode: false,
           enableWorker: true,
-          manifestLoadingTimeOut: 25_000,
-          levelLoadingTimeOut: 25_000,
-          fragLoadingTimeOut: 25_000,
+          manifestLoadingTimeOut: 25000,
+          levelLoadingTimeOut: 25000,
+          fragLoadingTimeOut: 25000,
           fragLoadingMaxRetry: 6,
           manifestLoadingMaxRetry: 4,
           xhrSetup: (xhr) => {
@@ -323,16 +321,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           },
         });
         hlsRef.current = hls;
-        hls.loadSource(hlsUrl);
+        hls.loadSource(streamUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (cancelled || hlsRef.current !== hls) return;
-          video.setAttribute("playsinline", "");
-          video.playsInline = true;
-          applyVideoMute(mutedRef.current);
-          void video.play().catch(() => {
-            void playMutedOrGesture();
-          });
+          video.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (cancelled || hlsRef.current !== hls) return;
@@ -348,19 +341,21 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             rememberTech(detail);
             return;
           }
+          // Manifiesto vacío (HTTP 200, 0 bytes) → manifestParsingError: reintentar hasta el stall de 25s.
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             networkRecoveries += 1;
-            if (networkRecoveries <= 3) {
-              didSoftRetry = true;
-              setMsg("Señal interrumpida — reconectando…");
-              rememberTech(detail);
+            didSoftRetry = true;
+            setMsg("Señal interrumpida — reconectando…");
+            rememberTech(detail);
+            window.setTimeout(() => {
+              if (cancelled || hlsRef.current !== hls || sawPlaying) return;
               try {
                 hls.startLoad();
               } catch {
                 markError(unavailableMessage, detail);
               }
-              return;
-            }
+            }, 700);
+            return;
           }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             mediaRecoveries += 1;
@@ -384,9 +379,11 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         destroyHlsInstance(hlsRef);
         const sameOriginProxy =
           typeof window !== "undefined" &&
-          (hlsUrl.startsWith(window.location.origin) || hlsUrl.startsWith("/"));
+          (streamUrl.startsWith(window.location.origin) ||
+            streamUrl.startsWith("/"));
         if (sameOriginProxy) video.crossOrigin = "use-credentials";
         else video.removeAttribute("crossorigin");
+        destroyHlsInstance(hlsRef);
         clearVideoElement(video);
         video.setAttribute("playsinline", "");
         video.playsInline = true;
@@ -394,17 +391,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         applyVideoMute(true);
         video.muted = true;
         video.addEventListener("loadedmetadata", onLoadedMetadata);
-        video.src = hlsUrl;
-        void playMutedOrGesture();
+        video.src = streamUrl;
+        video.play().catch(() => {});
       };
 
       const startHls = () => {
-        // Camino A: iOS / Safari móvil (nativo), aunque ManagedMediaSource exista.
         if (shouldUseNativeHls(video)) {
           startNativeHls();
           return;
         }
-        // Camino B: MSE / hls.js. Nunca video.src = .m3u8 aquí.
         if (Hls.isSupported()) {
           startHlsJs();
           return;
