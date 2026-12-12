@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RivieraCamExperience } from "./RivieraCamExperience";
 import { AdminRivieraCamPanel } from "../admin/AdminRivieraCamPanel";
 
@@ -65,6 +65,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.history.replaceState({}, "", "/rivieracam");
     createObjectURL.mockReturnValue("blob:preview-new-logo");
     Object.defineProperty(window, "matchMedia", {
       writable: true,
@@ -180,6 +181,115 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
       ).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Regresar a canchas" })).toBeInTheDocument();
+  });
+
+  it("muestra copy editorial Home, Riviera ID Pass con foto, comunidad activa y diferencia sedes En línea vs Próximamente", async () => {
+    mockLoadCatalog.mockResolvedValue({
+      status: "ok",
+      clubs: [
+        {
+          id: "club-hack",
+          name: "Hackpadel",
+          timeZone: "America/Mexico_City",
+          logoUrl: "/hackpadel-horizontal.png",
+          photoUrl: null,
+          courtCount: 1,
+          cameraCount: 0,
+          courts: [
+            { id: "court-hack-1", name: "Cancha 1", photoUrl: null, cameras: [] },
+          ],
+        },
+        {
+          id: "club-padelito",
+          name: "Padelito Warehouse",
+          timeZone: "America/Mexico_City",
+          logoUrl: "/padelito-square.png",
+          photoUrl: null,
+          courtCount: 1,
+          cameraCount: 1,
+          courts: [
+            {
+              id: "court-padelito-1",
+              name: "Cancha 1",
+              photoUrl: null,
+              cameras: [
+                {
+                  id: "cam-1",
+                  assignmentId: "asg-1",
+                  name: "Fondo derecho",
+                  angleLabel: "Fondo derecho",
+                  isPrimary: true,
+                  offersLive: true,
+                  offersDvr: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <RivieraCamExperience
+        playerName="Nevyl López"
+        playerPass={{
+          jugadorId: "jug-1",
+          rivieraId: "RIV-00000011",
+          fullName: "Nevyl López",
+          handle: "@Nevyl",
+          photoUrl: "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/nevyl.jpg",
+          category: "5ta Fuerza",
+          clubName: "Padelito Warehouse",
+          rating: 3.58,
+          clipsCount: 5,
+          matchesCount: 18,
+        }}
+        communityPlayers={[
+          {
+            id: "c1",
+            name: "Carlos",
+            photoUrl: "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/c1.jpg",
+          },
+          {
+            id: "c2",
+            name: "Omar",
+            photoUrl: "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/c2.jpg",
+          },
+        ]}
+        onLogout={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Revive tus mejores jugadas." })
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/SISTEMA EXCLUSIVO · JUGADORES RIVIERA OPEN/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Exclusivo para jugadores activos en Riviera Open/i)
+    ).toBeInTheDocument();
+
+    const passAside = screen.getByRole("complementary", {
+      name: /Riviera ID Pass/i,
+    });
+    expect(within(passAside).getByAltText("Nevyl López")).toHaveAttribute(
+      "src",
+      "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/nevyl.jpg"
+    );
+    expect(within(passAside).getAllByText(/RIVIERA ID VERIFICADO/i).length).toBeGreaterThan(0);
+    expect(within(passAside).getByText(/5ta Fuerza · Padelito Warehouse/i)).toBeInTheDocument();
+    expect(within(passAside).getByText(/18 partidos · 5 clips/i)).toBeInTheDocument();
+
+    const hackCard = screen.getByRole("button", { name: /Hackpadel/i });
+    const padelitoCard = screen.getByRole("button", { name: /Padelito Warehouse/i });
+    expect(within(hackCard).getByText(/Próximamente · 1 cancha/i)).toBeInTheDocument();
+    expect(within(hackCard).queryByText(/^Entrar$/i)).not.toBeInTheDocument();
+    expect(within(padelitoCard).getByText(/En línea · 1 cancha HD/i)).toBeInTheDocument();
+    expect(within(padelitoCard).getByText(/^Entrar$/i)).toBeInTheDocument();
   });
 
   it("AdminRivieraCamPanel muestra plural correcto (1 cancha / 2 canchas), vista previa en vivo y conserva logo anterior al cancelar", async () => {

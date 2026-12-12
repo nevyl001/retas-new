@@ -1,6 +1,63 @@
+import type {
+  RivieraCamCommunityAvatar,
+  RivieraCamPlayerPass,
+} from "./types";
+
 export type RivieraCamSessionState =
   | { authenticated: false; networkError?: boolean; error?: string }
-  | { authenticated: true; displayName: string; expiresAt: string };
+  | {
+      authenticated: true;
+      displayName: string;
+      expiresAt: string;
+      playerPass?: RivieraCamPlayerPass | null;
+      communityPlayers?: RivieraCamCommunityAvatar[];
+    };
+
+function cleanNullableStr(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  return t ? t : null;
+}
+
+function normalizePlayerPass(raw: unknown): RivieraCamPlayerPass | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const fullName = cleanNullableStr(r.fullName);
+  if (!fullName) return null;
+  const handle =
+    cleanNullableStr(r.handle) || `@${fullName.split(/\s+/)[0] || "Jugador"}`;
+  const ratingRaw = Number(r.rating);
+  return {
+    jugadorId: cleanNullableStr(r.jugadorId),
+    rivieraId: cleanNullableStr(r.rivieraId),
+    fullName,
+    handle,
+    photoUrl: cleanNullableStr(r.photoUrl),
+    category: cleanNullableStr(r.category),
+    clubName: cleanNullableStr(r.clubName),
+    rating: Number.isFinite(ratingRaw) && ratingRaw > 0 ? ratingRaw : null,
+    clipsCount: Math.max(0, Number(r.clipsCount ?? 0) || 0),
+    matchesCount: Math.max(0, Number(r.matchesCount ?? 0) || 0),
+  };
+}
+
+function normalizeCommunityPlayers(raw: unknown): RivieraCamCommunityAvatar[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RivieraCamCommunityAvatar[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const id = cleanNullableStr(r.id);
+    const photoUrl = cleanNullableStr(r.photoUrl);
+    if (!id || !photoUrl) continue;
+    out.push({
+      id,
+      name: cleanNullableStr(r.name) || "Jugador",
+      photoUrl,
+    });
+  }
+  return out;
+}
 
 const PUBLIC_UNAVAILABLE_ES =
   "No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.";
@@ -48,6 +105,8 @@ export async function fetchRivieraCamSession(): Promise<RivieraCamSessionState> 
         authenticated: true,
         displayName: data.displayName,
         expiresAt: String(data.expiresAt || ""),
+        playerPass: normalizePlayerPass(data.playerPass),
+        communityPlayers: normalizeCommunityPlayers(data.communityPlayers),
       };
     }
     return { authenticated: false };
@@ -69,6 +128,8 @@ export async function loginRivieraCam(input: {
   status: number;
   displayName?: string;
   expiresAt?: string;
+  playerPass?: RivieraCamPlayerPass | null;
+  communityPlayers?: RivieraCamCommunityAvatar[];
   error?: string;
 }> {
   const res = await fetch("/api/rivieracam/request", {
@@ -87,6 +148,8 @@ export async function loginRivieraCam(input: {
       status: res.status,
       displayName: String(data.displayName || ""),
       expiresAt: String(data.expiresAt || ""),
+      playerPass: normalizePlayerPass(data.playerPass),
+      communityPlayers: normalizeCommunityPlayers(data.communityPlayers),
     };
   }
   return {

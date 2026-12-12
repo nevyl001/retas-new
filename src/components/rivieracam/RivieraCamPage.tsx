@@ -6,6 +6,10 @@ import {
 } from "../../lib/rivieracam/rivieracamApi";
 import { PATH_SYNC_EVENT } from "../../lib/appRouting";
 import { buildRivieraCamUrl } from "../../lib/rivieracam/navState";
+import type {
+  RivieraCamCommunityAvatar,
+  RivieraCamPlayerPass,
+} from "../../lib/rivieracam/types";
 import { RivieraCamExperience } from "./RivieraCamExperience";
 import "./rivieracam.css";
 
@@ -18,6 +22,12 @@ export const RivieraCamPage: React.FC = () => {
   const [rivieraId, setRivieraId] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [playerPass, setPlayerPass] = useState<RivieraCamPlayerPass | null>(
+    null
+  );
+  const [communityPlayers, setCommunityPlayers] = useState<
+    RivieraCamCommunityAvatar[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,6 +45,18 @@ export const RivieraCamPage: React.FC = () => {
       if (preview) {
         if (!isCancelled?.()) {
           setDisplayName("Cam Jugador A");
+          setPlayerPass({
+            rivieraId: "RIV-00000011",
+            fullName: "Cam Jugador A",
+            handle: "@Jugador",
+            photoUrl: null,
+            category: "5ta Fuerza",
+            clubName: "Padelito Warehouse",
+            rating: 3.45,
+            clipsCount: 4,
+            matchesCount: 12,
+          });
+          setCommunityPlayers([]);
           setStep("authed");
         }
         return;
@@ -43,6 +65,8 @@ export const RivieraCamPage: React.FC = () => {
       if (isCancelled?.()) return;
       if (session.authenticated) {
         setDisplayName(session.displayName);
+        setPlayerPass(session.playerPass ?? null);
+        setCommunityPlayers(session.communityPlayers ?? []);
         setStep("authed");
         return;
       }
@@ -88,6 +112,8 @@ export const RivieraCamPage: React.FC = () => {
         return;
       }
       setDisplayName(res.displayName || "Jugador");
+      setPlayerPass(res.playerPass ?? null);
+      setCommunityPlayers(res.communityPlayers ?? []);
       setStep("authed");
     } finally {
       setSubmitting(false);
@@ -100,6 +126,8 @@ export const RivieraCamPage: React.FC = () => {
     try {
       await logoutRivieraCam();
       setDisplayName("");
+      setPlayerPass(null);
+      setCommunityPlayers([]);
       setStep("welcome");
       setError(null);
       if (typeof window !== "undefined") {
@@ -124,6 +152,8 @@ export const RivieraCamPage: React.FC = () => {
 
   const onSessionExpired = useCallback(() => {
     setDisplayName("");
+    setPlayerPass(null);
+    setCommunityPlayers([]);
     setStep("welcome");
     setError("Tu sesión expiró. Vuelve a entrar.");
   }, []);
@@ -166,6 +196,8 @@ export const RivieraCamPage: React.FC = () => {
     return (
       <RivieraCamExperience
         playerName={displayName || "Jugador"}
+        playerPass={playerPass}
+        communityPlayers={communityPlayers}
         onLogout={onLogout}
         onSessionExpired={onSessionExpired}
         loggingOut={submitting}

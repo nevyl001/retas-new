@@ -5,6 +5,7 @@
 const { createAdminClient } = require("./_lib/supabaseAdmin");
 const { json } = require("./_lib/http");
 const { loadValidSession } = require("./_lib/session");
+const { loadRivieraCamHomeMemberPass } = require("./_lib/playerPass");
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -31,11 +32,17 @@ module.exports = async function handler(req, res) {
       json(res, 200, { ok: true, authenticated: false });
       return;
     }
+    const { playerPass, communityPlayers } =
+      await loadRivieraCamHomeMemberPass(admin, session.jugadorId, {
+        displayNameHint: session.displayName,
+      });
     json(res, 200, {
       ok: true,
       authenticated: true,
       displayName: session.displayName,
       expiresAt: session.expiresAt,
+      playerPass,
+      communityPlayers,
     });
   } catch {
     json(res, 200, { ok: true, authenticated: false });

@@ -10,7 +10,12 @@ import {
 } from "../../lib/rivieracam/navState";
 import { loadRivieraCamCatalog } from "../../lib/rivieracam/catalog";
 import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
-import type { RivieraCamClub, RivieraCamCourt } from "../../lib/rivieracam/types";
+import type {
+  RivieraCamClub,
+  RivieraCamCommunityAvatar,
+  RivieraCamCourt,
+  RivieraCamPlayerPass,
+} from "../../lib/rivieracam/types";
 import { RIVIERACAM_TIMELINE_START_MIN } from "../../lib/rivieracam/types";
 import {
   civilDateInTimeZone,
@@ -35,10 +40,79 @@ type CatalogUi =
 
 type Props = {
   playerName: string;
+  playerPass?: RivieraCamPlayerPass | null;
+  communityPlayers?: RivieraCamCommunityAvatar[];
   onLogout: () => void;
   onSessionExpired?: () => void;
   loggingOut?: boolean;
 };
+
+/** Marca de agua arquitectónica cenital para tarjetas de sedes. */
+function VenueCourtWatermark() {
+  return (
+    <svg
+      className="rcam-venue-card__court-bg"
+      viewBox="0 0 180 110"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="10"
+        y="10"
+        width="160"
+        height="90"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+      <line
+        x1="90"
+        y1="10"
+        x2="90"
+        y2="100"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="3 3"
+      />
+      <line
+        x1="44"
+        y1="10"
+        x2="44"
+        y2="100"
+        stroke="currentColor"
+        strokeWidth="1"
+      />
+      <line
+        x1="136"
+        y1="10"
+        x2="136"
+        y2="100"
+        stroke="currentColor"
+        strokeWidth="1"
+      />
+      <line
+        x1="44"
+        y1="55"
+        x2="136"
+        y2="55"
+        stroke="currentColor"
+        strokeWidth="1"
+      />
+    </svg>
+  );
+}
+
+function buildHandleFromDisplay(name: string): string {
+  const first = (name.trim() || "Jugador").split(/\s+/)[0] || "Jugador";
+  return first.startsWith("@") ? first : `@${first}`;
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "R";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
+}
 
 function syncRivieraCamHistory(
   nav: RivieraCamNav,
@@ -200,11 +274,15 @@ function scrollToTopSafe() {
 
 export const RivieraCamExperience: React.FC<Props> = ({
   playerName,
+  playerPass = null,
+  communityPlayers = [],
   onLogout,
   onSessionExpired,
   loggingOut = false,
 }) => {
   const [catalogUi, setCatalogUi] = useState<CatalogUi>({ phase: "loading" });
+  const [passImgFailed, setPassImgFailed] = useState(false);
+  const [failedCommunityIds, setFailedCommunityIds] = useState<string[]>([]);
   const [clubId, setClubId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<View>("clubs");
@@ -964,7 +1042,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
               {typeof window !== "undefined" &&
               hasRivieraCamNavParams(window.location.search)
                 ? "Riviera Cam"
-                : "Elige tu club"}
+                : "Revive tus mejores jugadas."}
             </h1>
             <p className="rcam-empty__msg" role="alert">
               {catalogUi.message}
@@ -981,7 +1059,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
         {catalogUi.phase === "empty" ? (
           <section className="rcam-empty rcam-empty--on-court" aria-live="polite">
-            <h1 className="rcam-dir__title">Elige tu club</h1>
+            <h1 className="rcam-dir__title">Revive tus mejores jugadas.</h1>
             <p className="rcam-empty__msg">
               Aún no hay clubes disponibles en Riviera Cam
             </p>
@@ -989,81 +1067,242 @@ export const RivieraCamExperience: React.FC<Props> = ({
         ) : null}
 
         {catalogUi.phase === "ready" && view === "clubs" ? (
-          <section className="rcam-dir" aria-label="Directorio de clubes">
-            <div className="rcam-dir__head">
-              <span className="rcam-dir__eyebrow">Revive tu partido</span>
-              <h1 className="rcam-dir__title">Elige tu club</h1>
-              <p className="rcam-dir__sub">
-                Accede a tus grabaciones en HD y guarda tus mejores jugadas en segundos.
-              </p>
-            </div>
-            <div
-              className="rcam-club-grid"
-              data-count={String(Math.min(clubs.length, 3))}
-            >
-              {clubs.map((c) => {
-                const clubReady =
-                  (c.cameraCount ?? 0) > 0 ||
-                  (c.courts || []).some((ct) => (ct.cameras?.length || 0) > 0);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="rcam-club-card"
-                    ref={(el) => {
-                      clubCardRefs.current[c.id] = el;
-                    }}
-                    aria-label={`${c.name}. ${formatClubCourtCount(c)}`}
-                    onClick={() => enterClub(c)}
-                  >
+          (() => {
+            const resolvedName =
+              playerPass?.fullName?.trim() || playerName.trim() || "Jugador";
+            const resolvedHandle =
+              playerPass?.handle?.trim() || buildHandleFromDisplay(resolvedName);
+            const resolvedPhoto =
+              !passImgFailed && playerPass?.photoUrl ? playerPass.photoUrl : null;
+            const metaText =
+              [playerPass?.category, playerPass?.clubName]
+                .filter(Boolean)
+                .join(" · ") || "Miembro Riviera Open";
+            const clipsCount = playerPass?.clipsCount ?? 0;
+            const matchesCount = playerPass?.matchesCount ?? 0;
+            const activitySummary =
+              matchesCount > 0
+                ? `${matchesCount} partidos · ${clipsCount} clips`
+                : `${clipsCount} clips HD`;
+            const visibleCommunity = communityPlayers.slice(0, 5);
+            const fallbackInitials = [
+              initialsFromName(resolvedName),
+              "RO",
+              "CM",
+              "OV",
+            ];
+
+            return (
+              <section className="rcam-home-hero" aria-label="Directorio de clubes">
+                <div className="rcam-home-hero__copy">
+                  <span className="rcam-home-eyebrow">
+                    <span className="rcam-home-eyebrow__dot" aria-hidden="true" />
+                    <span>SISTEMA EXCLUSIVO · JUGADORES RIVIERA OPEN</span>
+                  </span>
+                  <h1 className="rcam-home-title">
+                    Revive tus mejores jugadas.
+                  </h1>
+                  <p className="rcam-home-sub">
+                    Acceso privado vinculado a tu Riviera ID. Entra a tu sede,
+                    mira la cancha en vivo o descarga tus mejores puntos en HD en
+                    segundos.
+                  </p>
+                  <div className="rcam-community-strip">
                     <div
-                      className="rcam-club-card__row"
-                      style={
-                        {
-                          viewTransitionName: `rcam-club-media-${c.id}`,
-                        } as React.CSSProperties
-                      }
+                      className="rcam-community-strip__avatars"
+                      aria-hidden="true"
                     >
-                      <RivieraCamClubLogoFrame
-                        logoUrl={c.logoUrl}
-                        clubName={c.name}
-                        size="card"
-                      />
-                      <div className="rcam-club-card__copy">
-                        <span
-                          className="rcam-club-card__name"
-                          style={
-                            {
-                              viewTransitionName: `rcam-club-name-${c.id}`,
-                            } as React.CSSProperties
-                          }
-                        >
-                          {c.name}
+                      {visibleCommunity.length > 0
+                        ? visibleCommunity.map((member) => {
+                            const broken = failedCommunityIds.includes(member.id);
+                            return !broken ? (
+                              <img
+                                key={member.id}
+                                src={member.photoUrl}
+                                alt=""
+                                loading="lazy"
+                                className="rcam-community-strip__img"
+                                onError={() =>
+                                  setFailedCommunityIds((prev) =>
+                                    prev.includes(member.id)
+                                      ? prev
+                                      : [...prev, member.id]
+                                  )
+                                }
+                              />
+                            ) : (
+                              <span
+                                key={member.id}
+                                className="rcam-community-strip__fallback"
+                              >
+                                {initialsFromName(member.name)}
+                              </span>
+                            );
+                          })
+                        : fallbackInitials.map((ini, idx) => (
+                            <span
+                              key={`${ini}-${idx}`}
+                              className="rcam-community-strip__fallback"
+                            >
+                              {ini}
+                            </span>
+                          ))}
+                    </div>
+                    <p className="rcam-community-strip__label">
+                      Exclusivo para jugadores activos en Riviera Open
+                    </p>
+                  </div>
+                </div>
+
+                <aside
+                  className="rcam-home-hero__pass"
+                  aria-label="Riviera ID Pass"
+                >
+                  <div className="rcam-id-pass">
+                    <div className="rcam-id-pass__portrait">
+                      {resolvedPhoto ? (
+                        <img
+                          src={resolvedPhoto}
+                          alt={resolvedName}
+                          className="rcam-id-pass__img"
+                          onError={() => setPassImgFailed(true)}
+                        />
+                      ) : (
+                        <div className="rcam-id-pass__fallback" aria-hidden="true">
+                          <div className="rcam-id-pass__silhouette" />
+                          <span className="rcam-id-pass__initials">
+                            {initialsFromName(resolvedName)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="rcam-id-pass__scrim" aria-hidden="true" />
+                      <div className="rcam-id-pass__top-pills">
+                        <span className="rcam-id-pass__verified">
+                          <span className="rcam-id-pass__dot" aria-hidden="true" />
+                          <span>RIVIERA ID VERIFICADO</span>
                         </span>
-                        <span className="rcam-club-card__meta">
-                          <span
-                            className={`rcam-club-card__dot${
-                              clubReady ? " is-ready" : ""
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span>{clubReady ? "Disponible" : "Próximamente"}</span>
-                          <span aria-hidden="true"> · </span>
-                          <span>{formatClubCourtCount(c)}</span>
+                        {playerPass?.rivieraId ? (
+                          <span className="rcam-id-pass__code rcam-tabular">
+                            {playerPass.rivieraId}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="rcam-id-pass__body">
+                      <span className="rcam-id-pass__verified rcam-id-pass__verified--inline">
+                        <span className="rcam-id-pass__dot" aria-hidden="true" />
+                        <span>RIVIERA ID VERIFICADO</span>
+                      </span>
+                      <div className="rcam-id-pass__identity">
+                        <strong className="rcam-id-pass__name">
+                          {resolvedName}
+                        </strong>
+                        <span className="rcam-id-pass__handle rcam-tabular">
+                          {resolvedHandle}
+                          {playerPass?.rivieraId
+                            ? ` · ${playerPass.rivieraId}`
+                            : ""}
                         </span>
                       </div>
-                      <span
-                        className="rcam-club-card__arrow-circle"
-                        aria-hidden="true"
-                      >
-                        <span className="rcam-club-card__arrow">→</span>
-                      </span>
+                      <div className="rcam-id-pass__footer">
+                        <span className="rcam-id-pass__meta">{metaText}</span>
+                        <span className="rcam-id-pass__stat rcam-tabular">
+                          {activitySummary}
+                        </span>
+                      </div>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                  </div>
+                </aside>
+
+                <div className="rcam-home-hero__venues">
+                  <h2 className="rcam-venues-kicker">Elige tu sede</h2>
+                  <div
+                    className="rcam-club-grid"
+                    data-count={String(Math.min(clubs.length, 3))}
+                  >
+                    {clubs.map((c) => {
+                      const clubReady =
+                        (c.cameraCount ?? 0) > 0 ||
+                        (c.courts || []).some((ct) => (ct.cameras?.length || 0) > 0);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`rcam-venue-card${
+                            clubReady ? " is-live" : " is-soon"
+                          }`}
+                          ref={(el) => {
+                            clubCardRefs.current[c.id] = el;
+                          }}
+                          aria-label={`${c.name}. ${formatClubCourtCount(c)}`}
+                          onClick={() => enterClub(c)}
+                        >
+                          <VenueCourtWatermark />
+                          <div
+                            className="rcam-venue-card__row"
+                            style={
+                              {
+                                viewTransitionName: `rcam-club-media-${c.id}`,
+                              } as React.CSSProperties
+                            }
+                          >
+                            <RivieraCamClubLogoFrame
+                              logoUrl={c.logoUrl}
+                              clubName={c.name}
+                              size="card"
+                            />
+                            <div className="rcam-venue-card__copy">
+                              <span
+                                className="rcam-venue-card__name"
+                                style={
+                                  {
+                                    viewTransitionName: `rcam-club-name-${c.id}`,
+                                  } as React.CSSProperties
+                                }
+                              >
+                                {c.name}
+                              </span>
+                              <span
+                                className={`rcam-venue-card__meta${
+                                  clubReady ? " is-online" : " is-soon"
+                                }`}
+                              >
+                                {clubReady ? (
+                                  <>
+                                    <span
+                                      className="rcam-venue-card__dot"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="rcam-tabular">
+                                      En línea · {formatClubCourtCount(c)} HD
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="rcam-tabular">
+                                    Próximamente · {formatClubCourtCount(c)}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            {clubReady ? (
+                              <span
+                                className="rcam-venue-card__cta"
+                                aria-hidden="true"
+                              >
+                                <span>Entrar</span>
+                                <span className="rcam-venue-card__arrow">→</span>
+                              </span>
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            );
+          })()
         ) : null}
 
         {catalogUi.phase === "ready" && view === "courts" && club ? (

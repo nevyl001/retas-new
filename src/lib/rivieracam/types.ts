@@ -1,4 +1,25 @@
-/** Tipos compartidos de Riviera Cam (seguros para el build de producción). */
+/** Identidad del miembro conectado con Riviera ID para Home. */
+export type RivieraCamPlayerPass = {
+  jugadorId?: string | null;
+  rivieraId: string | null;
+  fullName: string;
+  handle: string;
+  photoUrl: string | null;
+  category: string | null;
+  clubName: string | null;
+  rating: number | null;
+  clipsCount: number;
+  matchesCount: number;
+};
+
+/** Retrato de miembro verificado en la comunidad Riviera ID. */
+export type RivieraCamCommunityAvatar = {
+  id: string;
+  name: string;
+  photoUrl: string;
+};
+
+/** Compartidos de Riviera Cam (seguros para el build de producción). */
 
 export type RivieraCamCamera = {
   id: string;

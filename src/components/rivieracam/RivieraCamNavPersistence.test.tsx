@@ -128,6 +128,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     // Mientras sesión responde con retraso: no aparece acceso ni «Elige tu club»
     expect(screen.getByRole("status")).toHaveTextContent("Cargando");
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Revive tus mejores jugadas.")
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Riviera ID")).not.toBeInTheDocument();
 
     // Llega la sesión, pero el catálogo todavía tarda
@@ -140,6 +143,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     });
 
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Revive tus mejores jugadas.")
+    ).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(deepUrl);
 
     // Llega el catálogo con retraso → Right Cam; En vivo offline permanece en Theater sin saltar a replay
@@ -169,6 +175,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(screen.getAllByText("Padelito Warehouse").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Cancha 1").length).toBeGreaterThan(0);
     expect(screen.queryByText("Elige tu club")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Revive tus mejores jugadas.")
+    ).not.toBeInTheDocument();
     const landedParams = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe("/rivieracam");
     expect(landedParams.get("club")).toBe("club-padelito");

@@ -4,11 +4,14 @@ import React from "react";
  * Escena arquitectónica monocromática integrada al fondo de /rivieracam:
  * vista desde una esquina interior de cancha de pádel (dos paneles de cristal,
  * cinta superior de red en diagonal sobre el tercio derecho y línea de servicio).
- * Decorativa (aria-hidden, pointer-events: none) con un único reflejo de ~1.4 s.
+ * Decorativa (aria-hidden, pointer-events: none) con iluminación ambiental
+ * orgánica y haces telemétricos lentos (prefers-reduced-motion seguro).
  */
 export const RivieraCamPadelBackdrop: React.FC = () => {
   return (
     <div className="rcam-scene" aria-hidden="true">
+      <div className="rcam-scene__ambient rcam-scene__ambient--emerald" />
+      <div className="rcam-scene__ambient rcam-scene__ambient--white" />
       <svg
         className="rcam-scene__svg"
         viewBox="0 0 1600 900"
@@ -72,9 +75,16 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
 
           {/* Destello estrecho que recorre el canto del cristal hasta la cinta de la red */}
           <linearGradient id="rcamGlintStroke" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.2" />
-            <stop offset="50%" stopColor="#fafafa" stopOpacity="0.92" />
-            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.25" />
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.15" />
+            <stop offset="50%" stopColor="#fafafa" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#d4d4d8" stopOpacity="0.18" />
+          </linearGradient>
+
+          {/* Pulso telemétrico esmeralda sutil para líneas de piso y cristal */}
+          <linearGradient id="rcamTelemetryEmerald" x1="0" y1="0" x2="1" y2="0.4">
+            <stop offset="0%" stopColor="#34d399" stopOpacity="0" />
+            <stop offset="50%" stopColor="#34d399" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
 
           {/* Viñeta izquierda para garantizar contraste sobre título y tarjetas */}
@@ -247,12 +257,12 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           strokeLinecap="round"
         />
 
-        {/* Trazo animado (técnica de trazo/máscara): recorre el canto del cristal y alcanza la cinta de la red en ~1.4 s */}
+        {/* Pulsos telemétricos broadcast continuos (8s-12s) recorriendo canto, piso y red */}
         <path
           className="rcam-scene__glint-edge"
-          d="M 1165 52 L 1165 430"
+          d="M 1165 40 L 1165 575"
           stroke="url(#rcamGlintStroke)"
-          strokeWidth="2.8"
+          strokeWidth="2.4"
           strokeLinecap="round"
           pathLength={100}
           filter="url(#rcamGlintGlow)"
@@ -261,7 +271,16 @@ export const RivieraCamPadelBackdrop: React.FC = () => {
           className="rcam-scene__glint-net"
           d="M 1030 455 Q 1335 404 1640 342"
           stroke="url(#rcamGlintStroke)"
-          strokeWidth="4.2"
+          strokeWidth="3.8"
+          strokeLinecap="round"
+          pathLength={100}
+          filter="url(#rcamGlintGlow)"
+        />
+        <path
+          className="rcam-scene__glint-service"
+          d="M 875 742 L 1620 842"
+          stroke="url(#rcamTelemetryEmerald)"
+          strokeWidth="2.4"
           strokeLinecap="round"
           pathLength={100}
           filter="url(#rcamGlintGlow)"

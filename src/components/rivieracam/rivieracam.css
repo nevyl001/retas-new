@@ -82,7 +82,54 @@
   background: #09090b;
 }
 
+.rcam-scene__ambient {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(64px);
+  transform: translateZ(0);
+}
+
+.rcam-scene__ambient--emerald {
+  width: min(56vw, 680px);
+  height: min(56vw, 680px);
+  top: -10%;
+  right: 4%;
+  background: radial-gradient(
+    circle,
+    rgba(16, 185, 129, 0.04) 0%,
+    transparent 70%
+  );
+  animation: rcam-orb-breathe 10s ease-in-out infinite;
+}
+
+.rcam-scene__ambient--white {
+  width: min(50vw, 580px);
+  height: min(50vw, 580px);
+  bottom: -14%;
+  right: 22%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.032) 0%,
+    transparent 72%
+  );
+  animation: rcam-orb-breathe 10s ease-in-out 5s infinite;
+}
+
+@keyframes rcam-orb-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(-12px, 8px, 0) scale(1.06);
+  }
+}
+
 .rcam-scene__svg {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -91,17 +138,24 @@
 }
 
 .rcam-scene__glint-edge {
-  stroke-dasharray: 24 120;
+  stroke-dasharray: 22 140;
   stroke-dashoffset: 30;
   opacity: 0;
-  animation: rcam-edge-trace 820ms cubic-bezier(0.22, 1, 0.36, 1) 80ms 1 both;
+  animation: rcam-edge-trace 9.5s cubic-bezier(0.22, 1, 0.36, 1) 0.25s infinite;
 }
 
 .rcam-scene__glint-net {
-  stroke-dasharray: 28 120;
-  stroke-dashoffset: 32;
+  stroke-dasharray: 28 140;
+  stroke-dashoffset: 34;
   opacity: 0;
-  animation: rcam-net-trace 820ms cubic-bezier(0.22, 1, 0.36, 1) 660ms 1 both;
+  animation: rcam-net-trace 10s cubic-bezier(0.22, 1, 0.36, 1) 2.2s infinite;
+}
+
+.rcam-scene__glint-service {
+  stroke-dasharray: 20 140;
+  stroke-dashoffset: 30;
+  opacity: 0;
+  animation: rcam-service-trace 11.5s cubic-bezier(0.22, 1, 0.36, 1) 4.4s infinite;
 }
 
 @keyframes rcam-edge-trace {
@@ -109,38 +163,58 @@
     stroke-dashoffset: 30;
     opacity: 0;
   }
-  18% {
+  6% {
     opacity: 0.92;
   }
-  82% {
-    opacity: 0.72;
+  26% {
+    opacity: 0.7;
   }
+  34%,
   100% {
-    stroke-dashoffset: -102;
+    stroke-dashoffset: -108;
     opacity: 0;
   }
 }
 
 @keyframes rcam-net-trace {
   0% {
-    stroke-dashoffset: 32;
+    stroke-dashoffset: 34;
     opacity: 0;
   }
-  20% {
+  8% {
     opacity: 0.9;
   }
-  75% {
-    opacity: 0.5;
+  28% {
+    opacity: 0.52;
   }
+  38%,
   100% {
-    stroke-dashoffset: -105;
+    stroke-dashoffset: -108;
+    opacity: 0;
+  }
+}
+
+@keyframes rcam-service-trace {
+  0% {
+    stroke-dashoffset: 30;
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.72;
+  }
+  26% {
+    opacity: 0.42;
+  }
+  36%,
+  100% {
+    stroke-dashoffset: -108;
     opacity: 0;
   }
 }
 
 @media (max-width: 720px) {
   .rcam-scene__svg {
-    opacity: 0.7;
+    opacity: 0.72;
   }
 }
 
@@ -644,26 +718,349 @@ body.rcam-fs-open .rcam-mobile-subbar,
   z-index: 0;
 }
 
-/* —— Directorio de clubes ("Elige tu club") & Canchas —— */
+/* —— Home Editorial Broadcast ("Revive tus mejores jugadas.") —— */
+.rcam-home-hero {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0.85rem 0 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.35rem;
+}
+
+.rcam-home-hero__copy {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.rcam-home-hero__pass {
+  order: 2;
+  min-width: 0;
+}
+
+.rcam-home-hero__venues {
+  order: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.rcam-home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.34rem 0.78rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(17, 17, 19, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  color: #d4d4d8;
+}
+
+@media (min-width: 640px) {
+  .rcam-home-eyebrow {
+    font-size: 0.68rem;
+    letter-spacing: 0.2em;
+  }
+}
+
+.rcam-home-eyebrow__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+  flex-shrink: 0;
+}
+
+.rcam-home-title {
+  margin: 0;
+  font-family: var(--rcam-font-display);
+  font-size: clamp(2.05rem, 4.7vw, 3.35rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+  color: #ffffff;
+}
+
+.rcam-home-sub {
+  margin: 0;
+  max-width: 52ch;
+  font-size: clamp(0.92rem, 1.28vw, 1.02rem);
+  line-height: 1.48;
+  color: #8e8e93;
+}
+
+.rcam-community-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.72rem;
+  margin-top: 0.15rem;
+}
+
+.rcam-community-strip__avatars {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.rcam-community-strip__img,
+.rcam-community-strip__fallback {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 2px solid #09090b;
+  background: #141416;
+  object-fit: cover;
+  object-position: top center;
+  flex-shrink: 0;
+}
+
+.rcam-community-strip__img + .rcam-community-strip__img,
+.rcam-community-strip__img + .rcam-community-strip__fallback,
+.rcam-community-strip__fallback + .rcam-community-strip__img,
+.rcam-community-strip__fallback + .rcam-community-strip__fallback {
+  margin-left: -10px;
+}
+
+.rcam-community-strip__fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #d4d4d8;
+}
+
+.rcam-community-strip__label {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #8e8e93;
+}
+
+/* —— Tarjeta Riviera ID Pass —— */
+.rcam-id-pass {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.9rem;
+  padding: 0.85rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  background: rgba(17, 17, 19, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.rcam-id-pass__portrait {
+  position: relative;
+  width: 82px;
+  aspect-ratio: 3 / 4;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #141416;
+}
+
+.rcam-id-pass__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.rcam-id-pass__fallback {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(80% 70% at 50% 25%, rgba(52, 211, 153, 0.08), transparent 65%),
+    radial-gradient(100% 90% at 50% 0%, rgba(255, 255, 255, 0.08), #0c0c0f 75%);
+}
+
+.rcam-id-pass__silhouette {
+  position: absolute;
+  bottom: -8%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72%;
+  height: 42%;
+  border-radius: 9999px 9999px 0 0;
+  background: rgba(255, 255, 255, 0.04);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rcam-id-pass__initials {
+  position: relative;
+  z-index: 2;
+  font-family: var(--rcam-font-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.rcam-id-pass__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 9, 11, 0.1) 0%,
+    transparent 45%,
+    rgba(9, 9, 11, 0.72) 100%
+  );
+}
+
+.rcam-id-pass__top-pills {
+  display: none;
+}
+
+.rcam-id-pass__verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  align-self: flex-start;
+  padding: 0.22rem 0.56rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  background: rgba(9, 9, 11, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #34d399;
+  white-space: nowrap;
+}
+
+.rcam-id-pass__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+  flex-shrink: 0;
+}
+
+.rcam-id-pass__code {
+  padding: 0.2rem 0.52rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 9, 11, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: #d4d4d8;
+  white-space: nowrap;
+}
+
+.rcam-id-pass__body {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.rcam-id-pass__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.rcam-id-pass__name {
+  font-family: var(--rcam-font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rcam-id-pass__handle {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #8e8e93;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rcam-id-pass__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  min-width: 0;
+}
+
+.rcam-id-pass__meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #d4d4d8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.rcam-id-pass__stat {
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #8e8e93;
+  white-space: nowrap;
+}
+
+/* —— Directorio de sedes broadcast ("Elige tu sede") —— */
+.rcam-venues-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8e8e93;
+}
+
 .rcam-dir {
   width: 100%;
   max-width: 56rem;
   margin: 0 auto;
   padding: clamp(1.5rem, 4vw, 4rem) 0.5rem 2rem;
-}
-
-.rcam-dir__head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.rcam-dir__eyebrow {
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--rcam-muted);
 }
 
 .rcam-dir__title {
@@ -676,31 +1073,27 @@ body.rcam-fs-open .rcam-mobile-subbar,
   color: #ffffff;
 }
 
-.rcam-dir__sub {
-  margin: 0.15rem 0 0;
-  max-width: 34rem;
-  font-size: 0.94rem;
-  line-height: 1.45;
-  color: var(--rcam-muted);
-}
-
 .rcam-club-grid {
   display: grid;
   grid-template-columns: 1fr;
   align-items: stretch;
-  gap: 0.85rem;
-  margin-top: 1.5rem;
+  gap: 1rem;
+  margin-top: 0;
 }
 
-.rcam-club-card {
+.rcam-venue-card {
+  position: relative;
   display: flex;
   align-items: stretch;
   width: 100%;
   height: 100%;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.15);
   border-radius: 16px;
-  background: #111113;
+  background: rgba(17, 17, 19, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -708,29 +1101,57 @@ body.rcam-fs-open .rcam-mobile-subbar,
   cursor: pointer;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
   transition:
-    border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease;
 }
 
-.rcam-club-card:hover {
-  border-color: rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.03);
-  transform: translateY(-1px);
+.rcam-venue-card.is-live:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(24, 24, 28, 0.92);
+  transform: translateY(-2px);
 }
 
-.rcam-club-card:active {
+.rcam-venue-card.is-live:active {
   transform: scale(0.99);
 }
 
-.rcam-club-card__row {
-  display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+.rcam-venue-card.is-soon {
+  opacity: 0.75;
+}
+
+.rcam-venue-card.is-soon:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.rcam-venue-card__court-bg {
+  position: absolute;
+  right: -12px;
+  bottom: -14px;
+  width: 148px;
+  height: 92px;
+  color: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+  transition:
+    color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rcam-venue-card.is-live:hover .rcam-venue-card__court-bg {
+  color: rgba(52, 211, 153, 0.24);
+  transform: translate(-2px, -2px);
+}
+
+.rcam-venue-card__row {
+  position: relative;
+  z-index: 2;
+  display: flex;
   align-items: center;
-  gap: 0.95rem;
+  gap: 0.85rem;
   width: 100%;
   min-height: 5.5rem;
-  padding: 0.9rem 1.05rem;
+  padding: 0.95rem 1rem;
 }
 
 .rcam-logo-frame {
@@ -748,6 +1169,15 @@ body.rcam-fs-open .rcam-mobile-subbar,
 .rcam-logo-frame--card {
   width: 6.5rem;
   height: 3.35rem;
+}
+
+.rcam-venue-card .rcam-logo-frame--card {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.45rem;
 }
 
 .rcam-logo-frame--header {
@@ -779,17 +1209,18 @@ body.rcam-fs-open .rcam-mobile-subbar,
   color: #fff;
 }
 
-.rcam-club-card__copy {
+.rcam-venue-card__copy {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.22rem;
+  gap: 0.25rem;
   min-width: 0;
+  flex: 1 1 0;
 }
 
-.rcam-club-card__name {
+.rcam-venue-card__name {
   font-family: var(--rcam-font-display);
-  font-size: clamp(1.06rem, 2.2vw, 1.28rem);
+  font-size: clamp(1rem, 1.8vw, 1.15rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -800,54 +1231,62 @@ body.rcam-fs-open .rcam-mobile-subbar,
   overflow: hidden;
 }
 
-.rcam-club-card__meta {
+.rcam-venue-card__meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.42rem;
-  font-size: 0.82rem;
+  gap: 0.4rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--rcam-muted);
 }
 
-.rcam-club-card__dot {
+.rcam-venue-card__meta.is-online {
+  color: #34d399;
+}
+
+.rcam-venue-card__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
   background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
 }
 
-.rcam-club-card__dot.is-soon {
-  background: #8e8e93;
-  box-shadow: none;
-}
-
-.rcam-club-card__arrow-circle {
+.rcam-venue-card__cta {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #141416;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
   color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
   transition:
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+    background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.rcam-club-card__arrow {
-  font-size: 1rem;
-  font-weight: 600;
+.rcam-venue-card__arrow {
+  display: inline-block;
+  font-size: 0.9rem;
   line-height: 1;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.rcam-club-card:hover .rcam-club-card__arrow-circle {
-  border-color: rgba(255, 255, 255, 0.25);
-  background: #1c1c20;
+.rcam-venue-card.is-live:hover .rcam-venue-card__cta {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #09090b;
+}
+
+.rcam-venue-card.is-live:hover .rcam-venue-card__arrow {
   transform: translateX(4px);
 }
 
@@ -3721,9 +4160,8 @@ body.rcam-fs-open .rcam-mobile-subbar,
   }
 }
 
-@media (min-width: 720px) {
-  .rcam-club-grid[data-count="2"],
-  .rcam-club-grid[data-count="3"] {
+@media (min-width: 768px) {
+  .rcam-club-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3741,8 +4179,98 @@ body.rcam-fs-open .rcam-mobile-subbar,
     padding: 0.7rem var(--rcam-px) 0.9rem;
   }
 
-  .rcam-club-grid[data-count="3"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .rcam-home-hero {
+    min-height: calc(100dvh - 5.8rem);
+    align-content: center;
+    align-items: center;
+    padding: 1.5rem 0 2.25rem;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 355px);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "copy pass"
+      "venues pass";
+    column-gap: clamp(2.25rem, 4.8vw, 4.75rem);
+    row-gap: 2.15rem;
+  }
+
+  .rcam-home-hero__copy {
+    grid-area: copy;
+    order: 0;
+    gap: 1rem;
+  }
+
+  .rcam-home-hero__venues {
+    grid-area: venues;
+    order: 0;
+    gap: 0.9rem;
+  }
+
+  .rcam-home-hero__pass {
+    grid-area: pass;
+    order: 0;
+    align-self: center;
+  }
+
+  .rcam-id-pass {
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    border-radius: 20px;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.62);
+  }
+
+  .rcam-id-pass__portrait {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    max-height: 430px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .rcam-id-pass__initials {
+    font-size: 3.25rem;
+  }
+
+  .rcam-id-pass__top-pills {
+    position: absolute;
+    top: 0.85rem;
+    left: 0.85rem;
+    right: 0.85rem;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .rcam-id-pass__scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.16) 0%,
+      transparent 35%,
+      rgba(9, 9, 11, 0.72) 76%,
+      #111113 100%
+    );
+  }
+
+  .rcam-id-pass__verified--inline {
+    display: none;
+  }
+
+  .rcam-id-pass__body {
+    position: relative;
+    z-index: 4;
+    margin-top: -1.65rem;
+    padding: 0 1.15rem 1.1rem;
+    gap: 0.7rem;
+  }
+
+  .rcam-id-pass__name {
+    font-size: 1.24rem;
+  }
+
+  .rcam-club-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .rcam-player--court {
@@ -4652,8 +5180,10 @@ body.rcam-fs-open .rcam-mobile-subbar,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rcam-scene__ambient,
   .rcam-scene__glint-edge,
-  .rcam-scene__glint-net {
+  .rcam-scene__glint-net,
+  .rcam-scene__glint-service {
     animation: none !important;
     opacity: 0;
   }

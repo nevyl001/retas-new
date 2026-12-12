@@ -19,6 +19,7 @@ const {
   createLoginSession,
   buildSessionCookie,
 } = require("./_lib/session");
+const { loadRivieraCamHomeMemberPass } = require("./_lib/playerPass");
 const {
   PUBLIC_UNAVAILABLE,
   logConfigCheck,
@@ -116,12 +117,20 @@ module.exports = async function handler(req, res) {
       return { status: 503, body: { ok: false, error: PUBLIC_UNAVAILABLE } };
     }
 
+    const { playerPass, communityPlayers } =
+      await loadRivieraCamHomeMemberPass(admin, match.jugadorId, {
+        rivieraIdHint: match.rivieraId,
+        displayNameHint: session.displayName,
+      });
+
     return {
       status: 200,
       body: {
         ok: true,
         displayName: session.displayName,
         expiresAt: session.expiresAt,
+        playerPass,
+        communityPlayers,
       },
       session,
     };
