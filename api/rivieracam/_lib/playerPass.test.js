@@ -105,7 +105,7 @@ describe("loadRivieraCamHomeMemberPass", () => {
       jugadorId: "jug-1",
       rivieraId: "RIV-00000011",
       fullName: "Nevyl López",
-      handle: "@Nevyl",
+      handle: "Nevyl",
       photoUrl: "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/nevyl.jpg",
       category: "5ta Fuerza",
       clubName: "Padelito Warehouse",
@@ -137,7 +137,7 @@ describe("loadRivieraCamHomeMemberPass", () => {
       displayNameHint: "Omar Vega",
     });
     assert.equal(res.playerPass.fullName, "Omar Vega");
-    assert.equal(res.playerPass.handle, "@Omar");
+    assert.equal(res.playerPass.handle, "Omar");
     assert.equal(res.playerPass.photoUrl, null);
     assert.deepEqual(res.communityPlayers, []);
   });

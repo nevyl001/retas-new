@@ -816,6 +816,13 @@
   text-overflow: ellipsis;
 }
 
+.rcam-top__menu-name--id {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f4f4f5;
+}
+
 .rcam-top__menu-id {
   font-size: 0.72rem;
   font-weight: 500;
@@ -1227,13 +1234,20 @@ body.rcam-fs-open .rcam-mobile-subbar,
   text-overflow: ellipsis;
 }
 
-.rcam-id-pass__handle {
-  font-size: 0.78rem;
-  font-weight: 500;
+.rcam-id-pass__verified--inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.rcam-id-pass__mobile-code {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
   color: #8e8e93;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .rcam-id-pass__footer {
@@ -4478,9 +4492,9 @@ body.rcam-fs-open .rcam-mobile-subbar,
   .rcam-id-pass__body {
     position: relative;
     z-index: 4;
-    margin-top: -1.65rem;
-    padding: 0 1.15rem 1.1rem;
-    gap: 0.7rem;
+    margin-top: -1.45rem;
+    padding: 0 1.15rem 1.15rem;
+    gap: 0.65rem;
   }
 
   .rcam-id-pass__name {

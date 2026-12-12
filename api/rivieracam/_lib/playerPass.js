@@ -19,8 +19,8 @@ function cleanHttpOrPathUrl(raw) {
 
 function buildHandleFromName(fullName) {
   const clean = cleanText(fullName) || "Jugador";
-  const firstToken = clean.split(/\s+/)[0] || "Jugador";
-  return firstToken.startsWith("@") ? firstToken : `@${firstToken}`;
+  const firstToken = (clean.split(/\s+/)[0] || "Jugador").replace(/^@+/, "");
+  return firstToken || "Jugador";
 }
 
 async function safePromise(fn, fallback) {

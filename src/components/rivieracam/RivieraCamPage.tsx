@@ -48,7 +48,7 @@ export const RivieraCamPage: React.FC = () => {
           setPlayerPass({
             rivieraId: "RIV-00000011",
             fullName: "Cam Jugador A",
-            handle: "@Jugador",
+            handle: "Jugador",
             photoUrl: null,
             category: "5ta Fuerza",
             clubName: "Padelito Warehouse",

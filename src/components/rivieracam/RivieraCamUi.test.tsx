@@ -236,9 +236,9 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
           jugadorId: "jug-1",
           rivieraId: "RIV-00000011",
           fullName: "Nevyl López",
-          handle: "@Nevyl",
+          handle: "Nevyl",
           photoUrl: "https://giswxhmjgjepoobdoljb.supabase.co/storage/v1/nevyl.jpg",
-          category: "5ta Fuerza",
+          category: "5ta_fuerza",
           clubName: "Padelito Warehouse",
           rating: 3.58,
           clipsCount: 5,
@@ -283,6 +283,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     expect(within(passAside).getAllByText(/RIVIERA ID VERIFICADO/i).length).toBeGreaterThan(0);
     expect(within(passAside).getByText(/5ta Fuerza · Padelito Warehouse/i)).toBeInTheDocument();
     expect(within(passAside).getByText(/18 partidos · 5 clips/i)).toBeInTheDocument();
+    expect(within(passAside).queryByText(/@/)).not.toBeInTheDocument();
 
     const hackCard = screen.getByRole("button", { name: /Hackpadel/i });
     const padelitoCard = screen.getByRole("button", { name: /Padelito Warehouse/i });
@@ -291,16 +292,18 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     expect(within(padelitoCard).getByText(/En línea · 1 cancha HD/i)).toBeInTheDocument();
     expect(within(padelitoCard).getByText(/^Entrar$/i)).toBeInTheDocument();
 
-    // Header profesional: marca, telemetría y menú miembro con handle y Riviera ID
+    // Header profesional sin arroba ni repetición de nombre
     expect(screen.getByText("Riviera Open")).toBeInTheDocument();
     expect(screen.getByText("Replay Studio")).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Sistema en línea" })).toBeInTheDocument();
 
-    const accountBtn = screen.getByRole("button", { name: /@Nevyl/i });
+    const accountBtn = screen.getByRole("button", { name: /^Nevyl$/i });
     fireEvent.click(accountBtn);
     const menu = screen.getByRole("menu");
     expect(within(menu).getByText("Nevyl López")).toBeInTheDocument();
-    expect(within(menu).getByText("@Nevyl · RIV-00000011")).toBeInTheDocument();
+    expect(within(menu).getByText("RIV-00000011")).toBeInTheDocument();
+    expect(within(menu).getByText(/5ta Fuerza · Padelito Warehouse/i)).toBeInTheDocument();
+    expect(within(menu).queryByText(/@/)).not.toBeInTheDocument();
     expect(
       within(menu).getByRole("menuitem", { name: /Cerrar sesión/i })
     ).toBeInTheDocument();

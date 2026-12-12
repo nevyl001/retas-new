@@ -24,8 +24,11 @@ function normalizePlayerPass(raw: unknown): RivieraCamPlayerPass | null {
   const r = raw as Record<string, unknown>;
   const fullName = cleanNullableStr(r.fullName);
   if (!fullName) return null;
-  const handle =
-    cleanNullableStr(r.handle) || `@${fullName.split(/\s+/)[0] || "Jugador"}`;
+  const handle = (
+    cleanNullableStr(r.handle) ||
+    fullName.split(/\s+/)[0] ||
+    "Jugador"
+  ).replace(/^@+/, "");
   const ratingRaw = Number(r.rating);
   return {
     jugadorId: cleanNullableStr(r.jugadorId),

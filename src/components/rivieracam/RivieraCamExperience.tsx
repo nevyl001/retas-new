@@ -9,6 +9,7 @@ import {
   type RivieraCamView,
 } from "../../lib/rivieracam/navState";
 import { loadRivieraCamCatalog } from "../../lib/rivieracam/catalog";
+import { formatPublicCategoriaLabel } from "../../lib/retaAbierta/dueloCourtLayout";
 import { formatClubCourtCount } from "../../lib/rivieracam/playerCatalogNormalize";
 import type {
   RivieraCamClub,
@@ -102,9 +103,9 @@ function VenueCourtWatermark() {
   );
 }
 
-function buildHandleFromDisplay(name: string): string {
-  const first = (name.trim() || "Jugador").split(/\s+/)[0] || "Jugador";
-  return first.startsWith("@") ? first : `@${first}`;
+function formatMemberShortName(name: string): string {
+  const clean = name.trim().replace(/^@+/, "");
+  return (clean.split(/\s+/)[0] || "Jugador").replace(/^@+/, "");
 }
 
 function initialsFromName(name: string): string {
@@ -833,14 +834,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
     return { label: "Sistema en línea", tone: "ready" };
   })();
 
-  const resolvedName =
-    playerPass?.fullName?.trim() || playerName.trim() || "Jugador";
-  const resolvedHandle =
-    playerPass?.handle?.trim() || buildHandleFromDisplay(resolvedName);
+  const resolvedName = (
+    playerPass?.fullName?.trim() ||
+    playerName.trim() ||
+    "Jugador"
+  ).replace(/^@+/, "");
+  const resolvedShortName = formatMemberShortName(resolvedName);
   const resolvedPhoto =
     !passImgFailed && playerPass?.photoUrl ? playerPass.photoUrl : null;
+  const formattedCategory =
+    formatPublicCategoriaLabel(playerPass?.category) ||
+    playerPass?.category?.replace(/_/g, " ") ||
+    null;
   const memberMetaText =
-    [playerPass?.category, playerPass?.clubName]
+    [formattedCategory, playerPass?.clubName]
       .filter(Boolean)
       .join(" · ") || "Miembro Riviera Open";
 
@@ -1057,8 +1064,8 @@ export const RivieraCamExperience: React.FC<Props> = ({
                   className="rcam-top__avatar"
                   onError={() => setPassImgFailed(true)}
                 />
-                <span className="rcam-top__player-handle rcam-tabular">
-                  {resolvedHandle}
+                <span className="rcam-top__player-handle">
+                  {resolvedShortName}
                 </span>
                 <TablerIcon
                   name="chevron-down"
@@ -1076,14 +1083,29 @@ export const RivieraCamExperience: React.FC<Props> = ({
                       onError={() => setPassImgFailed(true)}
                     />
                     <div className="rcam-top__menu-meta">
-                      <strong className="rcam-top__menu-name">
-                        {resolvedName}
-                      </strong>
-                      <span className="rcam-top__menu-id rcam-tabular">
-                        {playerPass?.rivieraId
-                          ? `${resolvedHandle} · ${playerPass.rivieraId}`
-                          : resolvedHandle}
-                      </span>
+                      {resolvedName.toLowerCase() !==
+                      resolvedShortName.toLowerCase() ? (
+                        <strong className="rcam-top__menu-name">
+                          {resolvedName}
+                        </strong>
+                      ) : null}
+                      {playerPass?.rivieraId ? (
+                        <span
+                          className={`rcam-tabular ${
+                            resolvedName.toLowerCase() ===
+                            resolvedShortName.toLowerCase()
+                              ? "rcam-top__menu-name rcam-top__menu-name--id"
+                              : "rcam-top__menu-id"
+                          }`}
+                        >
+                          {playerPass.rivieraId}
+                        </span>
+                      ) : resolvedName.toLowerCase() ===
+                        resolvedShortName.toLowerCase() ? (
+                        <strong className="rcam-top__menu-name">
+                          {resolvedName}
+                        </strong>
+                      ) : null}
                       <span className="rcam-top__menu-club">
                         {memberMetaText}
                       </span>
@@ -1278,20 +1300,21 @@ export const RivieraCamExperience: React.FC<Props> = ({
                     </div>
 
                     <div className="rcam-id-pass__body">
-                      <span className="rcam-id-pass__verified rcam-id-pass__verified--inline">
-                        <span className="rcam-id-pass__dot" aria-hidden="true" />
-                        <span>RIVIERA ID VERIFICADO</span>
-                      </span>
+                      <div className="rcam-id-pass__verified--inline">
+                        <span className="rcam-id-pass__verified">
+                          <span className="rcam-id-pass__dot" aria-hidden="true" />
+                          <span>RIVIERA ID VERIFICADO</span>
+                        </span>
+                        {playerPass?.rivieraId ? (
+                          <span className="rcam-id-pass__mobile-code rcam-tabular">
+                            {playerPass.rivieraId}
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="rcam-id-pass__identity">
                         <strong className="rcam-id-pass__name">
                           {resolvedName}
                         </strong>
-                        <span className="rcam-id-pass__handle rcam-tabular">
-                          {resolvedHandle}
-                          {playerPass?.rivieraId
-                            ? ` · ${playerPass.rivieraId}`
-                            : ""}
-                        </span>
                       </div>
                       <div className="rcam-id-pass__footer">
                         <span className="rcam-id-pass__meta">{metaText}</span>
