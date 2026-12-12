@@ -2979,21 +2979,30 @@
 
 .te-gestion-page .te-elim-gestion .te-elim-rondas-tabs .te-grupos-tab {
   min-height: 2.35rem;
-  padding: 0.5rem 0.9rem;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--ro-border);
   border-radius: var(--ro-radius-full);
-  border-color: rgba(255, 255, 255, 0.16);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.82);
+  background: var(--ro-bg-card);
+  color: var(--ro-text-primary);
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 600;
+}
+
+.te-gestion-page
+  .te-elim-gestion
+  .te-elim-rondas-tabs
+  .te-grupos-tab:hover:not(.te-grupos-tab--active):not(:disabled) {
+  border-color: var(--ro-border-strong);
+  background: var(--ro-bg-inset);
+  color: var(--ro-text-primary);
 }
 
 .te-gestion-page .te-elim-gestion .te-elim-rondas-tabs .te-grupos-tab--active,
 .te-gestion-page .te-elim-gestion .te-elim-rondas-tabs .te-grupos-tab--active:hover,
 .te-gestion-page .te-elim-gestion .te-elim-rondas-tabs .te-grupos-tab--active:focus {
-  border-color: rgba(255, 255, 255, 0.42) !important;
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #fff !important;
+  border-color: var(--ro-accent, #15191f) !important;
+  background: var(--ro-accent, #15191f) !important;
+  color: var(--ro-text-on-accent, #ffffff) !important;
 }
 
 .te-gestion-page .te-elim-gestion .te-partidos-list {
@@ -3021,7 +3030,7 @@
   font-weight: 650;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-muted, rgba(255, 255, 255, 0.55));
+  color: var(--ro-text-muted);
 }
 
 .te-gestion-page .te-elim-board__side-head h3,
@@ -3030,7 +3039,7 @@
   font-size: 1rem;
   font-weight: 650;
   letter-spacing: -0.02em;
-  color: var(--text-primary, #fff);
+  color: var(--ro-text-primary);
 }
 
 .te-gestion-page .te-elim-board__side-head span {
@@ -3038,7 +3047,7 @@
   margin-top: 0.2rem;
   font-size: 0.8125rem;
   line-height: 1.4;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.68));
+  color: var(--ro-text-secondary);
 }
 
 .te-gestion-page .te-elim-board__match {
@@ -3053,13 +3062,17 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+  color: var(--ro-text-secondary);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 0.18em;
   cursor: pointer;
+}
+
+.te-gestion-page .te-elim-board__move:hover:not(:disabled) {
+  color: var(--ro-text-primary);
 }
 
 .te-gestion-page .te-elim-board__move:disabled {
@@ -3070,9 +3083,9 @@
 .te-gestion-page .te-elim-board__final {
   grid-column: 1 / -1;
   padding: 0.95rem 1rem;
-  border: 1px solid var(--ro-border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--ro-border);
   border-radius: var(--ro-radius-md, 0.85rem);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ro-bg-inset);
 }
 
 @media (max-width: 780px) {
@@ -3084,9 +3097,9 @@
 .te-gestion-page .te-elim-next {
   margin-top: 1.25rem;
   padding: 1.15rem 1.15rem 1.25rem;
-  border: 1px solid var(--ro-border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--ro-border);
   border-radius: var(--ro-radius-md, 0.85rem);
-  background: color-mix(in srgb, var(--ro-bg-card, #141414) 88%, transparent);
+  background: var(--ro-bg-card);
 }
 
 .te-gestion-page .te-elim-next__kicker {
@@ -3095,7 +3108,7 @@
   font-weight: 650;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-muted, rgba(255, 255, 255, 0.55));
+  color: var(--ro-text-muted);
 }
 
 .te-gestion-page .te-elim-next__title {
@@ -3103,7 +3116,7 @@
   font-size: 1.15rem;
   font-weight: 650;
   letter-spacing: -0.02em;
-  color: var(--text-primary, #fff);
+  color: var(--ro-text-primary);
 }
 
 .te-gestion-page .te-elim-next__lead,
@@ -3112,7 +3125,7 @@
   max-width: 46rem;
   font-size: 0.875rem;
   line-height: 1.5;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+  color: var(--ro-text-secondary);
 }
 
 .te-gestion-page .te-elim-next__grid {
@@ -3126,8 +3139,9 @@
   display: grid;
   gap: 0.2rem;
   padding: 0.9rem 1rem;
+  border: 1px solid var(--ro-border-subtle);
   border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ro-bg-inset);
 }
 
 .te-gestion-page .te-elim-next__card h4 {
@@ -3136,21 +3150,21 @@
   font-weight: 650;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text-muted, rgba(255, 255, 255, 0.55));
+  color: var(--ro-text-muted);
 }
 
 .te-gestion-page .te-elim-next__slot {
   margin: 0;
   font-size: 0.9375rem;
   font-weight: 650;
-  color: var(--text-primary, #fff);
+  color: var(--ro-text-primary);
 }
 
 .te-gestion-page .te-elim-next__detail {
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.4;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.68));
+  color: var(--ro-text-secondary);
 }
 
 .te-gestion-page .te-elim-next__vs {
@@ -3159,7 +3173,7 @@
   font-weight: 650;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text-muted, rgba(255, 255, 255, 0.45));
+  color: var(--ro-text-muted);
 }
 
 @media (max-width: 720px) {
