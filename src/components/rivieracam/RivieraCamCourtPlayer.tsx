@@ -1632,19 +1632,10 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
-  // Ante error fatal o desconexión, unifica en el estado limpio fuera de línea.
+  // No desmontar el player ni marcar la cámara como desconectada:
+  // el propio reproductor muestra Reintentar si vence el margen de arranque.
   const markLiveStreamFatal = useCallback(() => {
     setLiveReceiving(false);
-    setLiveUi((prev) =>
-      prev.phase === "blocked"
-        ? prev
-        : {
-            phase: "blocked",
-            message: "La cámara no está transmitiendo en este momento.",
-            maxClipSec:
-              prev.phase === "live" ? prev.maxClipSec : MAX_CLIP_SEC,
-          }
-    );
   }, []);
 
   // Duración inteligente: si 90/120 no está completo en R2 pero un tramo más corto sí, baja sola.

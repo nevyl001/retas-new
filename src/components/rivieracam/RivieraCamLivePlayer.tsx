@@ -26,7 +26,7 @@ type Props = {
 
 type UiState = "connecting" | "needs_gesture" | "playing" | "error";
 
-const LIVE_STALL_MS = 25_000;
+const LIVE_STALL_MS = 30_000;
 const LIVE_RETRY_AT_MS = 12_000;
 
 export function sdpHasActiveAudio(sdp: string): boolean {
@@ -132,7 +132,6 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       let cancelled = false;
       let sawPlaying = false;
       let didSoftRetry = false;
-      let mediaRecoveries = 0;
       let lastTechDetail: string | null = null;
       let softRetryTimer: number | null = null;
       let hardStallTimer: number | null = null;
@@ -223,6 +222,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         if (cancelled) return;
         video.play().catch(() => {});
       };
+      const onCanPlay = () => {
+        if (cancelled) return;
+        video.play().catch(() => {});
+      };
 
       video.addEventListener("playing", onPlaying);
       video.addEventListener("timeupdate", onTimeUpdate);
@@ -260,7 +263,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         const detail =
           lastTechDetail ||
           formatMediaError(video.error) ||
-          "hls_stall_25s";
+          "hls_stall_30s";
         markError(unavailableMessage, detail);
       }, LIVE_STALL_MS);
 
@@ -272,6 +275,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         video.removeEventListener("pause", onPause);
         video.removeEventListener("error", onVidError);
         video.removeEventListener("loadedmetadata", onLoadedMetadata);
+        video.removeEventListener("canplay", onCanPlay);
         destroyHlsInstance(hlsRef);
         clearVideoElement(video);
       };
@@ -280,6 +284,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         destroyHlsInstance(hlsRef);
         clearVideoElement(video);
         video.removeEventListener("loadedmetadata", onLoadedMetadata);
+        video.removeEventListener("canplay", onCanPlay);
 
         const sameOriginProxy =
           typeof window !== "undefined" &&
@@ -287,13 +292,19 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             streamUrl.startsWith("/"));
 
         const hls = new Hls({
-          lowLatencyMode: false,
           enableWorker: true,
+          lowLatencyMode: false,
+          liveSyncDurationCount: 1,
+          liveMaxLatencyDurationCount: 6,
+          maxBufferLength: 10,
+          maxMaxBufferLength: 20,
+          backBufferLength: 0,
           manifestLoadingTimeOut: 25000,
           levelLoadingTimeOut: 25000,
           fragLoadingTimeOut: 25000,
-          fragLoadingMaxRetry: 6,
-          manifestLoadingMaxRetry: 4,
+          manifestLoadingMaxRetry: 6,
+          levelLoadingMaxRetry: 6,
+          fragLoadingMaxRetry: 8,
           xhrSetup: (xhr) => {
             xhr.withCredentials = sameOriginProxy;
           },
@@ -304,6 +315,13 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (cancelled || hlsRef.current !== hls) return;
           video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.FRAG_BUFFERED, () => {
+          if (cancelled || hlsRef.current !== hls) return;
+          video.play().catch(() => {});
+          if (video.currentTime > 0 || video.readyState >= 2) {
+            markPlaying();
+          }
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (cancelled || hlsRef.current !== hls) return;
@@ -335,18 +353,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             return;
           }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            mediaRecoveries += 1;
-            if (mediaRecoveries <= 3) {
-              didSoftRetry = true;
-              setMsg("Señal interrumpida — reconectando…");
-              rememberTech(detail);
-              try {
-                hls.recoverMediaError();
-              } catch {
-                markError(unavailableMessage, detail);
-              }
-              return;
+            didSoftRetry = true;
+            setMsg("Señal interrumpida — reconectando…");
+            rememberTech(detail);
+            try {
+              hls.recoverMediaError();
+            } catch {
+              /* keep retrying until the 30s window ends */
             }
+            return;
           }
           markError(unavailableMessage, detail);
         });
@@ -368,6 +383,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         applyVideoMute(true);
         video.muted = true;
         video.addEventListener("loadedmetadata", onLoadedMetadata);
+        video.addEventListener("canplay", onCanPlay);
         video.src = streamUrl;
         video.play().catch(() => {});
       };

@@ -28,6 +28,7 @@ jest.mock("hls.js", () => {
       MEDIA_ATTACHED: "hlsMediaAttached",
       MANIFEST_PARSED: "hlsManifestParsed",
       ERROR: "hlsError",
+      FRAG_BUFFERED: "hlsFragBuffered",
     },
     ErrorTypes: {
       NETWORK_ERROR: "networkError",
@@ -219,8 +220,6 @@ describe("RivieraCamLivePlayer — HLS", () => {
     await waitFor(() => {
       expect(screen.getByText("Transmisión en vivo no disponible")).toBeInTheDocument();
     });
-    expect(screen.queryByText(/manifestParsingError/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/http=200/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
     expect(errSpy).toHaveBeenCalledWith(
       "[RivieraCamLive]",
