@@ -1632,10 +1632,19 @@ export function RivieraCamCourtPlayer({
     ]
   );
 
-  // No desmontar el LivePlayer: él muestra el error + detalle técnico + Reintentar.
-  // Solo marcamos que dejó de recibir fotogramas.
+  // Ante error fatal o desconexión, unifica en el estado limpio fuera de línea.
   const markLiveStreamFatal = useCallback(() => {
     setLiveReceiving(false);
+    setLiveUi((prev) =>
+      prev.phase === "blocked"
+        ? prev
+        : {
+            phase: "blocked",
+            message: "La cámara no está transmitiendo en este momento.",
+            maxClipSec:
+              prev.phase === "live" ? prev.maxClipSec : MAX_CLIP_SEC,
+          }
+    );
   }, []);
 
   // Duración inteligente: si 90/120 no está completo en R2 pero un tramo más corto sí, baja sola.
@@ -2161,10 +2170,16 @@ export function RivieraCamCourtPlayer({
     const video = activeVideoEl();
     if (!stage && !video) return;
 
-    // Priorizar el contenedor (.rcam-player__stage) para mantener SIEMPRE el logo
-    // Riviera Open superpuesto al video en escritorio, Android y Safari/iPadOS; en iPhone
-    // sin Fullscreen API en div, activar .rcam-player__stage--expanded en lugar de
-    // webkitEnterFullscreen nativo (que oculta los overlays HTML).
+    // En iPhone/iPod priorizar overlay .rcam-player__stage--expanded para garantizar
+    // que el sello de Riviera Open permanezca visible sobre la imagen en fullscreen.
+    const isIphoneSafari =
+      typeof navigator !== "undefined" &&
+      /iPhone|iPod/i.test(navigator.userAgent || "");
+    if (isIphoneSafari) {
+      setExpandedPlayback(true);
+      return;
+    }
+
     const fsTarget = stage as
       | (HTMLDivElement & {
           requestFullscreen?: () => Promise<void>;
@@ -3069,17 +3084,11 @@ export function RivieraCamCourtPlayer({
             }`}
             ref={stageRef}
           >
-            <div className="rcam-live-theater__pill">
-              <span className="rcam-live-dot" aria-hidden="true" />
-              <span>
-                EN VIVO · {club.name} · {court.name}
-              </span>
-            </div>
-
             {liveUi.phase === "live" ? (
-              <span className="rcam-live-theater__quality rcam-tabular">
-                1080p HD
-              </span>
+              <div className="rcam-live-theater__pill">
+                <span className="rcam-live-dot" aria-hidden="true" />
+                <span>EN VIVO</span>
+              </div>
             ) : null}
 
             {liveUi.phase === "live" ? (
@@ -3095,55 +3104,40 @@ export function RivieraCamCourtPlayer({
                 }
                 onSeeking={(e) => handleVideoSeekingGuard(e, "live")}
                 showBrandWatermark
-                unavailableMessage="No se pudo contactar el servicio de directo. Reintenta en unos segundos."
+                unavailableMessage="La cámara no está transmitiendo en este momento."
               />
             ) : liveUi.phase === "blocked" ? (
               <div className="rcam-live-offline-stage" role="status">
-                <span className="rcam-empty-stage__icon" aria-hidden="true">
-                  <TablerIcon name="wifi-off" size={24} />
+                <span
+                  className="rcam-live-offline-stage__icon"
+                  aria-hidden="true"
+                >
+                  <TablerIcon name="video-off" size={22} />
                 </span>
-                <p className="rcam-empty-stage__title">
-                  Señal en vivo fuera de línea en este momento
+                <p className="rcam-live-offline-stage__title">
+                  Transmisión en vivo no disponible
                 </p>
-                <p className="rcam-empty-stage__desc">
-                  {liveUi.message &&
-                  liveUi.message !==
-                    "Señal en vivo fuera de línea en este momento"
-                    ? liveUi.message
-                    : "No hay señal directa disponible de la cámara en este momento."}
+                <p className="rcam-live-offline-stage__desc">
+                  La cámara no está transmitiendo en este momento.
                 </p>
-                <div className="rcam-live-offline-stage__actions">
-                  <button
-                    type="button"
-                    className="rcam__btn rcam__btn--primary"
-                    onClick={retryLive}
-                  >
-                    <TablerIcon name="refresh" size={16} />
-                    <span>Reintentar señal en vivo</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="rcam__btn rcam__btn--secondary"
-                    onClick={switchToReplay}
-                  >
-                    <span>Explorar grabaciones pasadas</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="rcam__btn rcam__btn--primary rcam-live-offline-stage__retry"
+                  onClick={retryLive}
+                >
+                  Reintentar
+                </button>
               </div>
             ) : (
               <div className="rcam-live-offline-stage" role="status">
                 <span className="rcam-spinner" aria-hidden="true" />
-                <p className="rcam-empty-stage__title">
+                <p className="rcam-live-offline-stage__title">
                   Conectando señal en vivo…
-                </p>
-                <p className="rcam-empty-stage__desc">
-                  Estableciendo enlace en tiempo real con {club.name} ·{" "}
-                  {court.name}.
                 </p>
               </div>
             )}
 
-            {isAnyFullscreen ? (
+            {isAnyFullscreen && liveUi.phase === "live" ? (
               <button
                 type="button"
                 className="rcam-expanded-exit"
@@ -3157,86 +3151,66 @@ export function RivieraCamCourtPlayer({
             ) : null}
           </div>
 
-          <div
-            className="rcam-live-theater__bar"
-            aria-label="Controles en vivo"
-          >
-            <div className="rcam-live-theater__controls">
-              <button
-                type="button"
-                className="rcam-ctrl"
-                aria-label={muted ? "Activar audio" : "Silenciar"}
-                aria-pressed={!muted}
-                onClick={() => {
-                  const next = !muted;
-                  const v = liveVideoRef.current;
-                  // Debe mutar el DOM dentro del gesto del usuario (autoplay policy).
-                  if (v) {
-                    v.defaultMuted = next;
-                    v.muted = next;
-                    if (next) {
-                      v.setAttribute("muted", "");
-                    } else {
-                      v.removeAttribute("muted");
-                      v.volume = 1;
-                      if (v.paused) {
-                        void v.play().catch(() => undefined);
+          {liveUi.phase === "live" ? (
+            <div
+              className="rcam-live-theater__bar"
+              aria-label="Controles en vivo"
+            >
+              <div className="rcam-live-theater__controls">
+                <button
+                  type="button"
+                  className="rcam-ctrl"
+                  aria-label={muted ? "Activar audio" : "Silenciar"}
+                  aria-pressed={!muted}
+                  onClick={() => {
+                    const next = !muted;
+                    const v = liveVideoRef.current;
+                    // Debe mutar el DOM dentro del gesto del usuario (autoplay policy).
+                    if (v) {
+                      v.defaultMuted = next;
+                      v.muted = next;
+                      if (next) {
+                        v.setAttribute("muted", "");
+                      } else {
+                        v.removeAttribute("muted");
+                        v.volume = 1;
+                        if (v.paused) {
+                          void v.play().catch(() => undefined);
+                        }
                       }
                     }
+                    mutedPrefRef.current = next;
+                    setNeedsUnmuteGesture(false);
+                    setMuted(next);
+                  }}
+                >
+                  <TablerIcon name={muted ? "volume-off" : "volume"} size={16} />
+                  <span>{muted ? "Activar audio" : "Silenciar"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="rcam-ctrl"
+                  aria-label={
+                    isAnyFullscreen
+                      ? "Salir de pantalla completa"
+                      : "Pantalla completa"
                   }
-                  mutedPrefRef.current = next;
-                  setNeedsUnmuteGesture(false);
-                  setMuted(next);
-                }}
-              >
-                <TablerIcon name={muted ? "volume-off" : "volume"} size={16} />
-                <span>{muted ? "Activar audio" : "Silenciar"}</span>
-              </button>
-              <button
-                type="button"
-                className="rcam-ctrl"
-                aria-label={
-                  isAnyFullscreen
-                    ? "Salir de pantalla completa"
-                    : "Pantalla completa"
-                }
-                aria-pressed={isAnyFullscreen}
-                onClick={requestFullscreen}
-              >
-                <TablerIcon
-                  name={isAnyFullscreen ? "arrows-minimize" : "maximize"}
-                  size={16}
-                />
-                <span>
-                  {isAnyFullscreen
-                    ? "Salir de pantalla completa"
-                    : "Pantalla completa"}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div className="rcam-live-theater__footer">
-            <div className="rcam-live-theater__info">
-              <div className="rcam-live-theater__venue">
-                <h2 className="rcam-live-theater__court">{court.name}</h2>
-                <p className="rcam-live-theater__club">{club.name}</p>
+                  aria-pressed={isAnyFullscreen}
+                  onClick={requestFullscreen}
+                >
+                  <TablerIcon
+                    name={isAnyFullscreen ? "arrows-minimize" : "maximize"}
+                    size={16}
+                  />
+                  <span>
+                    {isAnyFullscreen
+                      ? "Salir de pantalla completa"
+                      : "Pantalla completa"}
+                  </span>
+                </button>
               </div>
-              <span className="rcam-live-theater__avail">
-                <span className="rcam-live-dot" aria-hidden="true" />
-                <span>Disponible para juego</span>
-              </span>
             </div>
-
-            <button
-              type="button"
-              className="rcam__btn rcam__btn--secondary rcam-live-theater__replay-cta"
-              onClick={switchToReplay}
-            >
-              <span>Ver grabaciones pasadas · Buscar horarios</span>
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
+          ) : null}
         </div>
       ) : replayStep === "schedule" ? (
         (() => {
@@ -3403,15 +3377,21 @@ export function RivieraCamCourtPlayer({
                       </span>
                       <span
                         className={`rcam-wheel-state${
-                          selectedSlotHasCloud ? " is-cloud" : ""
+                          hasFullCloudRange ? " is-cloud" : ""
                         }`}
                       >
                         <span className="rcam-status-dot" aria-hidden="true" />
-                        {selectedSlotHasCloud
-                          ? "Grabación disponible"
-                          : isSearchingTurn
-                            ? "Buscando…"
-                            : "No disponible"}
+                        {isSearchingTurn
+                          ? "Buscando grabaciones…"
+                          : hasFullCloudRange
+                            ? "Grabación disponible"
+                            : emptyReason !== "No disponible"
+                              ? emptyReason
+                              : hasAnyCloud
+                                ? "Grabación parcial"
+                                : selectedSlotHasCloud
+                                  ? "Grabación parcial"
+                                  : "Sin grabación"}
                       </span>
                     </div>
                     <button
@@ -3534,21 +3514,6 @@ export function RivieraCamCourtPlayer({
                   </div>
                 </div>
 
-                <div className="rcam-match-summary" role="status">
-                  <span
-                    className={`rcam-match-summary__dot${
-                      hasFullCloudRange ? " is-cloud" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="rcam-match-summary__text rcam-tabular">
-                    <strong>
-                      {matchSummary.startLabel} → {matchSummary.endLabel}
-                    </strong>{" "}
-                    ({matchSummary.actualDurationMin} min) · {summaryDetail}
-                  </span>
-                </div>
-
                 {gapNotice ? (
                   <p className="rcam-cta__msg" role="status">
                     {gapNotice}
@@ -3565,13 +3530,13 @@ export function RivieraCamCourtPlayer({
                     {canConfirmMatch ? (
                       <>
                         <span>
-                          Cargar grabación ({matchSummary.startLabel} –{" "}
-                          {matchSummary.endLabel})
+                          Ver grabación · {matchSummary.startLabel} –{" "}
+                          {matchSummary.endLabel}
                         </span>
                         <span aria-hidden="true">→</span>
                       </>
                     ) : (
-                      <span>Horario sin grabación disponible</span>
+                      <span>Sin grabación en este horario</span>
                     )}
                   </button>
                 </div>
@@ -3596,12 +3561,7 @@ export function RivieraCamCourtPlayer({
                     </span>
                   </div>
 
-                  <p className="rcam-studio-preview__mobile-hint">
-                    Selecciona un horario para revivir tu partido
-                  </p>
-
                       {hasFullCloudRange ? (
-                        <>
                           <div className="rcam-studio-preview__center">
                             <span className="rcam-studio-preview__pill is-cloud">
                               <span className="rcam-status-dot" aria-hidden="true" />
@@ -3612,26 +3572,9 @@ export function RivieraCamCourtPlayer({
                             </p>
                             <p className="rcam-studio-preview__meta rcam-tabular">
                               {matchSummary.actualDurationMin} min ·{" "}
-                              {matchSummary.cloudReadyCount}/{matchSummary.totalBlocks}{" "}
-                              bloques en la nube
+                              {summaryDetail}
                             </p>
                           </div>
-                          <div className="rcam-stage-watermark" aria-hidden="true">
-                            <img
-                              src="/logo-riviera.png"
-                              alt=""
-                              className="rcam-stage-watermark__logo"
-                            />
-                            <div className="rcam-stage-watermark__text">
-                              <span className="rcam-stage-watermark__brand">
-                                Vive los mejores puntos
-                              </span>
-                              <span className="rcam-stage-watermark__sub">
-                                en Riviera Open
-                              </span>
-                            </div>
-                          </div>
-                        </>
                       ) : (
                         (() => {
                           const isNetworkOrOffline =
@@ -3892,21 +3835,23 @@ export function RivieraCamCourtPlayer({
                     </button>
                   </div>
                 ) : null}
-                <div className="rcam-stage-watermark" aria-hidden="true">
-                  <img
-                    src="/logo-riviera.png"
-                    alt=""
-                    className="rcam-stage-watermark__logo"
-                  />
-                  <div className="rcam-stage-watermark__text">
-                    <span className="rcam-stage-watermark__brand">
-                      Vive los mejores puntos
-                    </span>
-                    <span className="rcam-stage-watermark__sub">
-                      en Riviera Open
-                    </span>
+                {histVideoReady && !histVideoError ? (
+                  <div className="rcam-stage-watermark" aria-hidden="true">
+                    <img
+                      src="/logo-riviera.png"
+                      alt=""
+                      className="rcam-stage-watermark__logo"
+                    />
+                    <div className="rcam-stage-watermark__text">
+                      <span className="rcam-stage-watermark__brand">
+                        Vive los mejores puntos
+                      </span>
+                      <span className="rcam-stage-watermark__sub">
+                        en Riviera Open
+                      </span>
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
             ) : null}
 

@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Hls from "hls.js";
 import {
   RivieraCamLivePlayer,
@@ -182,5 +182,49 @@ describe("RivieraCamLivePlayer — HLS", () => {
     expect(Hls).toHaveBeenCalled();
     expect(video.getAttribute("src")).toBeNull();
     expect(String(video.src || "")).not.toContain("stream.m3u8");
+  });
+
+  it("oculta watermark y códigos técnicos en error, loguea en console.error y muestra watermark al reproducir", async () => {
+    const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const captured: {
+      onError?: (_evt: unknown, data: Record<string, unknown>) => void;
+    } = {};
+    mockHlsOn.mockImplementation((event: string, cb: (...args: unknown[]) => void) => {
+      if (event === Hls.Events.ERROR) {
+        captured.onError = cb as typeof captured.onError;
+      }
+    });
+
+    const hlsUrl = "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
+    render(<RivieraCamLivePlayer hlsUrl={hlsUrl} showBrandWatermark muted />);
+
+    // Durante la conexión no se renderiza el watermark
+    expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
+
+    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
+    fireEvent.playing(video);
+    expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
+
+    // Dispara error fatal HLS -> sin texto técnico en pantalla, con watermark oculto y detalle solo en console.error
+    await waitFor(() => {
+      expect(captured.onError).toBeTruthy();
+    });
+    captured.onError?.(null, {
+      type: "otherError",
+      details: "manifestParsingError",
+      fatal: true,
+      response: { code: 200 },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Transmisión en vivo no disponible")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/manifestParsingError/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/http=200/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
+    expect(errSpy).toHaveBeenCalledWith(
+      "[RivieraCamLive]",
+      expect.stringContaining("manifestParsingError")
+    );
   });
 });

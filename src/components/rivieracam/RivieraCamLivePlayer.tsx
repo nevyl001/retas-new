@@ -105,7 +105,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       onSeekableUpdate,
       onSeeking,
       showBrandWatermark = false,
-      unavailableMessage = "Transmisión en vivo no disponible en este momento",
+      unavailableMessage = "La cámara no está transmitiendo en este momento.",
     },
     ref
   ) {
@@ -116,7 +116,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
     const onMutedChangeRef = useRef(onMutedChange);
     onMutedChangeRef.current = onMutedChange;
     const [ui, setUi] = useState<UiState>("connecting");
-    const [msg, setMsg] = useState("Conectando directo…");
+    const [msg, setMsg] = useState("Conectando señal en vivo…");
     const [techDetail, setTechDetail] = useState<string | null>(null);
     const [reloadToken, setReloadToken] = useState(0);
 
@@ -132,7 +132,6 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       let cancelled = false;
       let sawPlaying = false;
       let didSoftRetry = false;
-      let networkRecoveries = 0;
       let mediaRecoveries = 0;
       let lastTechDetail: string | null = null;
       let softRetryTimer: number | null = null;
@@ -142,14 +141,14 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       clearVideoElement(video);
 
       setUi("connecting");
-      setMsg("Conectando directo…");
+      setMsg("Conectando señal en vivo…");
       setTechDetail(null);
       onReceivingChange?.(false);
 
       const rememberTech = (detail: string | null | undefined) => {
         if (!detail) return;
         lastTechDetail = detail;
-        setTechDetail(detail);
+        console.error("[RivieraCamLive]", detail);
       };
 
       const applyVideoMute = (nextMuted: boolean) => {
@@ -190,36 +189,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       };
       const markError = (text: string, detail?: string | null) => {
         if (cancelled) return;
+        const withUrl = [detail, streamUrl].filter(Boolean).join(" · ");
+        if (withUrl) {
+          console.error("[RivieraCamLive]", withUrl);
+        }
         setUi("error");
         setMsg(text || unavailableMessage);
-        const withUrl = [detail, streamUrl].filter(Boolean).join(" · ");
         setTechDetail(withUrl || streamUrl);
         onReceivingChange?.(false);
         onFatal?.();
-      };
-
-      const playMutedOrGesture = async () => {
-        video.setAttribute("playsinline", "");
-        video.playsInline = true;
-        applyVideoMute(mutedRef.current);
-        try {
-          await video.play();
-        } catch {
-          if (!mutedRef.current) {
-            try {
-              applyVideoMute(true);
-              await video.play();
-              if (!cancelled) onMutedChangeRef.current?.(true);
-              return;
-            } catch {
-              /* gesture */
-            }
-          }
-          if (!cancelled) {
-            setUi("needs_gesture");
-            setMsg("Safari requiere un toque para iniciar el directo");
-          }
-        }
       };
 
       const onPlaying = () => markPlaying();
@@ -343,7 +321,6 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           }
           // Manifiesto vacío (HTTP 200, 0 bytes) → manifestParsingError: reintentar hasta el stall de 25s.
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            networkRecoveries += 1;
             didSoftRetry = true;
             setMsg("Señal interrumpida — reconectando…");
             rememberTech(detail);
@@ -460,9 +437,12 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           onMutedChangeRef.current?.(true);
           setMsg("Reproduciendo en silencio — toca de nuevo para audio");
         } catch {
+          console.error(
+            "[RivieraCamLive]",
+            formatMediaError(video.error) || "gesture_play_failed"
+          );
           setUi("error");
           setMsg(unavailableMessage);
-          setTechDetail(formatMediaError(video.error));
         }
       }
     };
@@ -509,7 +489,20 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         />
         {ui === "connecting" || ui === "error" || ui === "needs_gesture" ? (
           <div className="rcam-live-overlay" role="status">
-            <p className="rcam-live-overlay__msg">{msg}</p>
+            {ui === "error" ? (
+              <p className="rcam-live-offline-stage__title">
+                Transmisión en vivo no disponible
+              </p>
+            ) : null}
+            <p
+              className={
+                ui === "error"
+                  ? "rcam-live-offline-stage__desc"
+                  : "rcam-live-overlay__msg"
+              }
+            >
+              {msg}
+            </p>
             {ui === "error" && techDetail ? (
               <p className="rcam-live-overlay__tech" aria-live="polite">
                 {techDetail}
@@ -544,7 +537,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             ) : null}
           </div>
         ) : null}
-        {showBrandWatermark ? (
+        {showBrandWatermark && ui === "playing" ? (
           <div className="rcam-stage-watermark" aria-hidden="true">
             <img
               src="/logo-riviera.png"

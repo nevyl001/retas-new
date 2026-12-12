@@ -870,8 +870,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
             </button>
           )}
           <p className="rcam-mobile-subbar__context rcam-tabular">
-            {club.name} · {court.name}
-            {slotSuffix}
+            {inReplayWatchHeader
+              ? `${court.name}${slotSuffix}`
+              : `${club.name} · ${court.name}${slotSuffix}`}
           </p>
         </nav>
       );

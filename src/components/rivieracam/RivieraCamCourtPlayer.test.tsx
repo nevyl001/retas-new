@@ -120,7 +120,7 @@ function makeCloudSlots(
 }
 
 async function unlockReplayStudio() {
-  const btn = await screen.findByRole("button", { name: /Cargar grabación/i });
+  const btn = await screen.findByRole("button", { name: /Ver grabación/i });
   await waitFor(() => expect(btn).not.toBeDisabled());
   fireEvent.click(btn);
   await screen.findByRole("button", { name: "1x" });
@@ -492,10 +492,12 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     fireEvent.mouseMove(slider, { clientX: 500 });
     expect(screen.getByText("10:30:00")).toBeInTheDocument();
 
-    // Sello HUD sobre el reproductor y Clip rápido Últimos 25s
+    // Sello HUD sobre el reproductor solo cuando el video está reproduciendo y Clip rápido Últimos 25s
+    expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
+    const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
+    fireEvent.playing(video);
     expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
     expect(screen.getByText("en Riviera Open")).toBeInTheDocument();
-    const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
     Object.defineProperty(video, "currentTime", { value: 45, configurable: true });
     fireEvent.click(screen.getByRole("button", { name: /Últimos 25s/i }));
     expect(screen.getByText(/· 25s$/)).toBeInTheDocument();
@@ -589,7 +591,9 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       expect(onMinutesChange).toHaveBeenCalledWith(19 * 60);
     });
     fireEvent.click(screen.getByRole("button", { name: "60 min" }));
-    expect(screen.getByText(/19:00 → 20:00/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Ver grabación · 19:00 – 20:00/i })
+    ).toBeInTheDocument();
 
     await unlockReplayStudio();
 
@@ -662,12 +666,12 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     );
 
     const emptyBtn = await screen.findByRole("button", {
-      name: /Horario sin grabación disponible|Cargar grabación/i,
+      name: /Sin grabación en este horario|Ver grabación/i,
     });
     await waitFor(() => {
       expect(
         screen.getAllByText(
-          /Sin grabaciones disponibles para este día|Horario sin grabación disponible|No disponible/i
+          /Sin grabaciones disponibles para este día|Sin grabación en este horario|Sin grabación/i
         ).length
       ).toBeGreaterThan(0);
     });
@@ -722,16 +726,17 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     render(<PartialPlayer />);
 
     await waitFor(() => {
-      expect(screen.getByText(/09:15 → 10:45/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Solo 1\/6 bloques subidos para 09:15–10:45/i)
+      ).toBeInTheDocument();
     });
     await waitFor(() => {
       expect(
-        screen.getAllByText(/Grabación parcial en este horario|No disponible/i)
-          .length
+        screen.getAllByText(/Grabación parcial/i).length
       ).toBeGreaterThan(0);
     });
     const blockedCta = screen.getByRole("button", {
-      name: /Horario sin grabación disponible|Cargar grabación/i,
+      name: /Sin grabación en este horario|Ver grabación/i,
     });
     expect(blockedCta).toBeDisabled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
@@ -914,6 +919,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
         configurable: true,
       });
       fireEvent.loadedMetadata(video);
+      fireEvent.playing(video);
 
       // Pantalla completa conserva el sello Riviera Open (tanto expandido iOS como Fullscreen API del contenedor)
       const fsBtn = screen.getByRole("button", { name: /^Pantalla completa$/i });
@@ -1041,12 +1047,26 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    // 1. Offline en En vivo: permanece en Theater sin saltar a ayer
+    // 1. Offline en En vivo: estado minimalista sin EN VIVO, controles ni watermark
     await waitFor(() => {
       expect(
-        screen.getByText(/Señal en vivo fuera de línea en este momento/i)
+        screen.getByText(/Transmisión en vivo no disponible/i)
       ).toBeInTheDocument();
     });
+    expect(
+      screen.getByText(/La cámara no está transmitiendo en este momento\./i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("EN VIVO")).not.toBeInTheDocument();
+    expect(screen.queryByText(/1080p HD/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Activar audio/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Pantalla completa$/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Vive los mejores puntos/i)
+    ).not.toBeInTheDocument();
     expect(mockLoadCoverageDetail).not.toHaveBeenCalled();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(
@@ -1057,18 +1077,16 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/18:30–20:00/i)).not.toBeInTheDocument();
 
-    // 2. Reintentar señal en vivo vuelve a consultar directo y monta Theater limpio
-    fireEvent.click(
-      screen.getByRole("button", { name: /Reintentar señal en vivo/i })
-    );
+    // 2. Reintentar vuelve a consultar directo y monta reproductor En vivo limpio (sin footer redundante)
+    fireEvent.click(screen.getByRole("button", { name: /^Reintentar$/i }));
     await waitFor(() => {
       expect(screen.getByTestId("mock-live-video")).toBeInTheDocument();
     });
+    expect(screen.getByText("EN VIVO")).toBeInTheDocument();
+    expect(screen.queryByText(/Disponible para juego/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/EN VIVO · Padelito Warehouse · Cancha 1/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/1080p HD/i)).toBeInTheDocument();
-    expect(screen.getByText(/Disponible para juego/i)).toBeInTheDocument();
+      screen.queryByRole("button", { name: /Ver grabaciones pasadas/i })
+    ).not.toBeInTheDocument();
 
     // Toggle audio y barra mínima sin timeline/clips/Pausar
     const audioBtn = screen.getByRole("button", { name: /Activar audio/i });
@@ -1084,18 +1102,15 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       screen.queryByRole("button", { name: /Pausar/i })
     ).not.toBeInTheDocument();
 
-    // 3. Ver grabaciones pasadas cambia explícitamente al selector de horario
+    // 3. Pestaña superior Grabaciones pasadas cambia explícitamente al selector de horario
     fireEvent.click(
-      screen.getByRole("button", { name: /Ver grabaciones pasadas/i })
+      screen.getByRole("tab", { name: /Grabaciones pasadas/i })
     );
     await waitFor(() => {
       expect(
         screen.getByRole("heading", { name: /¿A qué hora jugaste\?/i })
       ).toBeInTheDocument();
     });
-    expect(
-      screen.getByText(/Selecciona un horario para revivir tu partido/i)
-    ).toBeInTheDocument();
   });
 
   it("acopla escenario y dock unificado en replay watch y cicla velocidad en 1 toque móvil", async () => {

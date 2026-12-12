@@ -149,14 +149,18 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Señal en vivo fuera de línea en este momento/i)
+        screen.getByText(/Transmisión en vivo no disponible/i)
       ).toBeInTheDocument();
     });
     expect(
-      screen.getByRole("button", { name: /Reintentar señal en vivo/i })
+      screen.getByRole("button", { name: /^Reintentar$/i })
     ).toBeInTheDocument();
+    expect(screen.queryByText("EN VIVO")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Explorar grabaciones pasadas/i })
+      screen.queryByRole("button", { name: /Activar audio/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Grabaciones pasadas/i })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: /¿A qué hora jugaste\?/i })
@@ -171,9 +175,9 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     expect(landedParams.get("cancha")).toBe("court-pad-1");
     expect(landedParams.get("camara")).toBe("asg-right");
 
-    // Al pulsar «Explorar grabaciones pasadas» abre el selector sin cargar fechas viejas a ciegas
+    // Al pulsar «Grabaciones pasadas» abre el selector sin cargar fechas viejas a ciegas
     fireEvent.click(
-      screen.getByRole("button", { name: /Explorar grabaciones pasadas/i })
+      screen.getByRole("tab", { name: /Grabaciones pasadas/i })
     );
     await waitFor(() => {
       expect(
@@ -259,7 +263,7 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
         screen.getByRole("button", { name: /^Pantalla completa$/i })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: /Ver grabaciones pasadas/i })
+        screen.getByRole("tab", { name: /Grabaciones pasadas/i })
       ).toBeInTheDocument();
 
       // Simula dos ciclos de reconexión en segundo plano (offline transitorio → live)
@@ -349,13 +353,13 @@ describe("RivieraCam — persistencia de navegación al recargar con respuestas 
     // Cloud-only: rango completo disponible en R2
     await waitFor(() => {
       expect(
-        screen.getAllByText(/bloques disponibles en la nube|Listo para ver/i).length
+        screen.getAllByText(/Grabación disponible/i).length
       ).toBeGreaterThan(0);
     });
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
 
-    // 2. Confirmar «Cargar grabación» -> recién ahora monta reproductor y pide video
-    const watchBtn = screen.getByRole("button", { name: /Cargar grabación/i });
+    // 2. Confirmar «Ver grabación» -> recién ahora monta reproductor y pide video
+    const watchBtn = screen.getByRole("button", { name: /Ver grabación/i });
     expect(watchBtn).not.toBeDisabled();
     fireEvent.click(watchBtn);
 
