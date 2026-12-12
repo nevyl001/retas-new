@@ -290,6 +290,20 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     expect(within(hackCard).queryByText(/^Entrar$/i)).not.toBeInTheDocument();
     expect(within(padelitoCard).getByText(/En línea · 1 cancha HD/i)).toBeInTheDocument();
     expect(within(padelitoCard).getByText(/^Entrar$/i)).toBeInTheDocument();
+
+    // Header profesional: marca, telemetría y menú miembro con handle y Riviera ID
+    expect(screen.getByText("Riviera Open")).toBeInTheDocument();
+    expect(screen.getByText("Replay Studio")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Sistema en línea" })).toBeInTheDocument();
+
+    const accountBtn = screen.getByRole("button", { name: /@Nevyl/i });
+    fireEvent.click(accountBtn);
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Nevyl López")).toBeInTheDocument();
+    expect(within(menu).getByText("@Nevyl · RIV-00000011")).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: /Cerrar sesión/i })
+    ).toBeInTheDocument();
   });
 
   it("AdminRivieraCamPanel muestra plural correcto (1 cancha / 2 canchas), vista previa en vivo y conserva logo anterior al cancelar", async () => {

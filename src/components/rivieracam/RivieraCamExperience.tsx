@@ -114,6 +114,35 @@ function initialsFromName(name: string): string {
   return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
 }
 
+function HeaderMemberAvatar({
+  photoUrl,
+  name,
+  className,
+  onError,
+}: {
+  photoUrl: string | null;
+  name: string;
+  className: string;
+  onError: () => void;
+}) {
+  return (
+    <span className={className} aria-hidden="true">
+      {photoUrl ? (
+        <img
+          src={photoUrl}
+          alt=""
+          className="rcam-top__avatar-img"
+          onError={onError}
+        />
+      ) : (
+        <span className="rcam-top__avatar-initials">
+          {initialsFromName(name)}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function syncRivieraCamHistory(
   nav: RivieraCamNav,
   mode: "push" | "replace"
@@ -804,6 +833,17 @@ export const RivieraCamExperience: React.FC<Props> = ({
     return { label: "Sistema en línea", tone: "ready" };
   })();
 
+  const resolvedName =
+    playerPass?.fullName?.trim() || playerName.trim() || "Jugador";
+  const resolvedHandle =
+    playerPass?.handle?.trim() || buildHandleFromDisplay(resolvedName);
+  const resolvedPhoto =
+    !passImgFailed && playerPass?.photoUrl ? playerPass.photoUrl : null;
+  const memberMetaText =
+    [playerPass?.category, playerPass?.clubName]
+      .filter(Boolean)
+      .join(" · ") || "Miembro Riviera Open";
+
   const handleHeaderBrandClick = () => {
     if (view !== "clubs") {
       changeClub();
@@ -826,7 +866,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
             ← Clubes
           </button>
           <span className="rcam-crumb-sep" aria-hidden="true">
-            /
+            <TablerIcon name="chevron-right" size={13} />
           </span>
           <span className="rcam-crumb-current">{club.name}</span>
         </nav>
@@ -854,7 +894,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 ← Cambiar horario
               </button>
               <span className="rcam-crumb-sep" aria-hidden="true">
-                /
+                <TablerIcon name="chevron-right" size={13} />
               </span>
             </>
           ) : (
@@ -867,7 +907,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
                 Clubes
               </button>
               <span className="rcam-crumb-sep" aria-hidden="true">
-                /
+                <TablerIcon name="chevron-right" size={13} />
               </span>
             </>
           )}
@@ -879,18 +919,13 @@ export const RivieraCamExperience: React.FC<Props> = ({
             {club.name}
           </button>
           <span className="rcam-crumb-sep" aria-hidden="true">
-            /
+            <TablerIcon name="chevron-right" size={13} />
           </span>
           <strong className="rcam-crumb-current">{court.name}</strong>
           {studioHeaderMeta?.mode !== "live" && studioHeaderMeta?.slotRange ? (
-            <>
-              <span className="rcam-crumb-sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="rcam-breadcrumb__slot rcam-tabular">
-                {studioHeaderMeta.slotRange}
-              </span>
-            </>
+            <span className="rcam-breadcrumb__slot rcam-tabular">
+              {studioHeaderMeta.slotRange}
+            </span>
           ) : null}
         </nav>
       );
@@ -967,20 +1002,30 @@ export const RivieraCamExperience: React.FC<Props> = ({
         <div className="rcam-top__bar">
           <button
             type="button"
-            className="rcam-top__brand"
+            className={`rcam-top__brand${view === "clubs" ? " is-home" : ""}`}
             onClick={handleHeaderBrandClick}
             disabled={view === "clubs"}
             aria-label={view === "clubs" ? "Riviera Cam" : "Ir a clubes"}
           >
-            <img
-              className="rcam-top__logo"
-              src="/logo-riviera.png"
-              alt=""
-              width={160}
-              height={44}
-            />
-            <span className="rcam-top__product">Riviera Cam</span>
-            <span className="rcam-top__badge">Replay Studio</span>
+            <span className="rcam-top__crest" aria-hidden="true">
+              <img
+                className="rcam-top__logo"
+                src="/logo-riviera.png"
+                alt=""
+                width={28}
+                height={28}
+              />
+            </span>
+            <span className="rcam-top__brand-text">
+              <span className="rcam-top__product">Riviera Cam</span>
+              <span className="rcam-top__badge">
+                <span className="rcam-top__badge-brand">Riviera Open</span>
+                <span className="rcam-top__badge-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span>Replay Studio</span>
+              </span>
+            </span>
           </button>
 
           {renderBreadcrumbNav()}
@@ -989,36 +1034,88 @@ export const RivieraCamExperience: React.FC<Props> = ({
             <span
               className={`rcam-top__status rcam-top__status--${globalStatus.tone}`}
               role="status"
+              aria-label={globalStatus.label}
+              title={globalStatus.label}
             >
               <span className="rcam-top__status-dot" aria-hidden="true" />
               <span className="rcam-top__status-text">{globalStatus.label}</span>
             </span>
 
+            <span className="rcam-top__divider" aria-hidden="true" />
+
             <div className="rcam-top__player" ref={menuRef}>
               <button
                 type="button"
-                className="rcam-top__player-btn"
+                className={`rcam-top__player-btn${menuOpen ? " is-open" : ""}`}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((v) => !v)}
               >
-                <TablerIcon name="user-circle" size={16} />
-                <span>@ {playerName}</span>
-                <TablerIcon name="chevron-down" size={14} />
+                <HeaderMemberAvatar
+                  photoUrl={resolvedPhoto}
+                  name={resolvedName}
+                  className="rcam-top__avatar"
+                  onError={() => setPassImgFailed(true)}
+                />
+                <span className="rcam-top__player-handle rcam-tabular">
+                  {resolvedHandle}
+                </span>
+                <TablerIcon
+                  name="chevron-down"
+                  size={13}
+                  className="rcam-top__player-chevron"
+                />
               </button>
               {menuOpen ? (
                 <div className="rcam-top__menu" role="menu">
+                  <div className="rcam-top__menu-head">
+                    <HeaderMemberAvatar
+                      photoUrl={resolvedPhoto}
+                      name={resolvedName}
+                      className="rcam-top__menu-avatar"
+                      onError={() => setPassImgFailed(true)}
+                    />
+                    <div className="rcam-top__menu-meta">
+                      <strong className="rcam-top__menu-name">
+                        {resolvedName}
+                      </strong>
+                      <span className="rcam-top__menu-id rcam-tabular">
+                        {playerPass?.rivieraId
+                          ? `${resolvedHandle} · ${playerPass.rivieraId}`
+                          : resolvedHandle}
+                      </span>
+                      <span className="rcam-top__menu-club">
+                        {memberMetaText}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rcam-top__menu-sep" aria-hidden="true" />
+                  {view !== "clubs" ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="rcam-top__menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        changeClub();
+                      }}
+                    >
+                      <TablerIcon name="layout-grid" size={15} />
+                      <span>Todas las sedes</span>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"
-                    className="rcam-top__menu-item"
+                    className="rcam-top__menu-item rcam-top__menu-item--danger"
                     disabled={loggingOut}
                     onClick={() => {
                       setMenuOpen(false);
                       onLogout();
                     }}
                   >
-                    {loggingOut ? "Cerrando…" : "Cerrar sesión"}
+                    <TablerIcon name="logout" size={15} />
+                    <span>{loggingOut ? "Cerrando…" : "Cerrar sesión"}</span>
                   </button>
                 </div>
               ) : null}
@@ -1068,16 +1165,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
 
         {catalogUi.phase === "ready" && view === "clubs" ? (
           (() => {
-            const resolvedName =
-              playerPass?.fullName?.trim() || playerName.trim() || "Jugador";
-            const resolvedHandle =
-              playerPass?.handle?.trim() || buildHandleFromDisplay(resolvedName);
-            const resolvedPhoto =
-              !passImgFailed && playerPass?.photoUrl ? playerPass.photoUrl : null;
-            const metaText =
-              [playerPass?.category, playerPass?.clubName]
-                .filter(Boolean)
-                .join(" · ") || "Miembro Riviera Open";
+            const metaText = memberMetaText;
             const clipsCount = playerPass?.clipsCount ?? 0;
             const matchesCount = playerPass?.matchesCount ?? 0;
             const activitySummary =
