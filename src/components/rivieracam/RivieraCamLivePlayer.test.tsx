@@ -2,7 +2,11 @@ import React from "react";
 import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import Hls from "hls.js";
-import { RivieraCamLivePlayer, sdpHasActiveAudio } from "./RivieraCamLivePlayer";
+import {
+  RivieraCamLivePlayer,
+  isHlsStreamUrl,
+  sdpHasActiveAudio,
+} from "./RivieraCamLivePlayer";
 
 const mockHlsLoadSource = jest.fn();
 const mockHlsAttachMedia = jest.fn();
@@ -16,6 +20,7 @@ jest.mock("hls.js", () => {
     destroy: mockHlsDestroy,
     on: mockHlsOn,
     startLoad: jest.fn(),
+    recoverMediaError: jest.fn(),
   }));
   Object.assign(MockHls, {
     isSupported: jest.fn(() => true),
@@ -35,10 +40,9 @@ jest.mock("hls.js", () => {
   };
 });
 
-describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
+describe("RivieraCamLivePlayer — HLS", () => {
   const origRtc = globalThis.RTCPeerConnection;
   const origFetch = globalThis.fetch;
-  const origMediaStream = globalThis.MediaStream;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -52,29 +56,23 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
     }));
     (Hls.isSupported as unknown as jest.Mock).mockReturnValue(true);
     mockHlsOn.mockImplementation((event: string, cb: () => void) => {
-      if (event === Hls.Events.MEDIA_ATTACHED || event === Hls.Events.MANIFEST_PARSED) {
+      if (
+        event === Hls.Events.MEDIA_ATTACHED ||
+        event === Hls.Events.MANIFEST_PARSED
+      ) {
         queueMicrotask(cb);
       }
     });
-    jest
-      .spyOn(HTMLMediaElement.prototype, "canPlayType")
-      .mockReturnValue("");
-    jest
-      .spyOn(HTMLMediaElement.prototype, "play")
-      .mockResolvedValue(undefined);
+    jest.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    jest.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     jest
       .spyOn(HTMLMediaElement.prototype, "load")
       .mockImplementation(() => undefined);
-    globalThis.MediaStream = jest.fn().mockImplementation((tracks?: unknown[]) => ({
-      getTracks: () => tracks || [],
-      addTrack: jest.fn(),
-    })) as unknown as typeof MediaStream;
   });
 
   afterEach(() => {
     globalThis.RTCPeerConnection = origRtc;
     globalThis.fetch = origFetch;
-    globalThis.MediaStream = origMediaStream;
     jest.restoreAllMocks();
   });
 
@@ -101,64 +99,31 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
     expect(sdpHasActiveAudio(activeAnswer)).toBe(true);
   });
 
-  it("cambia a HLS con audio desmuteado cuando WebRTC trae m=audio inactive y el usuario activa audio", async () => {
-    const mockClose = jest.fn();
-    const mockPc = {
-      iceGatheringState: "complete",
-      localDescription: { sdp: "v=0\r\nm=video 9\r\n" },
-      addTransceiver: jest.fn(),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      createOffer: jest.fn().mockResolvedValue({ type: "offer", sdp: "v=0" }),
-      setLocalDescription: jest.fn().mockResolvedValue(undefined),
-      setRemoteDescription: jest.fn().mockResolvedValue(undefined),
-      getReceivers: jest.fn().mockReturnValue([{ track: { kind: "video" } }]),
-      close: mockClose,
-    };
-    globalThis.RTCPeerConnection = jest
-      .fn()
-      .mockImplementation(() => mockPc) as unknown as typeof RTCPeerConnection;
+  it("isHlsStreamUrl reconoce playlists .m3u8", () => {
+    expect(
+      isHlsStreamUrl(
+        "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0"
+      )
+    ).toBe(true);
+  });
 
-    const inactiveSdp =
-      "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendonly\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=inactive\r\n";
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      text: async () => inactiveSdp,
-    } as unknown as Response);
-
-    const hlsUrl = "https://stream.example.com/api/stream.m3u8?src=padelito_ch0";
-    const webrtcUrl = "https://stream.example.com/api/webrtc?src=padelito_ch0";
-
-    const { rerender } = render(
+  it("con URL .m3u8 nunca intenta WebRTC aunque se pase webrtcUrl", async () => {
+    const rtcSpy = jest.fn();
+    globalThis.RTCPeerConnection = rtcSpy as unknown as typeof RTCPeerConnection;
+    const hlsUrl =
+      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
+    render(
       <RivieraCamLivePlayer
         hlsUrl={hlsUrl}
-        webrtcUrl={webrtcUrl}
+        webrtcUrl="https://stream.example.com/api/webrtc?src=padelito_ch0"
         muted={true}
       />
     );
-
-    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
-    await waitFor(() => {
-      expect(mockPc.setRemoteDescription).toHaveBeenCalledTimes(1);
-    });
-    expect(mockHlsLoadSource).not.toHaveBeenCalled();
-    expect(video.muted).toBe(true);
-
-    // Usuario pulsa «Activar audio» (muted → false): cierra WebRTC mudo y arranca HLS con AAC.
-    rerender(
-      <RivieraCamLivePlayer
-        hlsUrl={hlsUrl}
-        webrtcUrl={webrtcUrl}
-        muted={false}
-      />
-    );
-
     await waitFor(() => {
       expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
     });
-    expect(mockClose).toHaveBeenCalled();
-    expect(video.muted).toBe(false);
-    expect(video.hasAttribute("muted")).toBe(false);
+    expect(rtcSpy).not.toHaveBeenCalled();
+    expect(mockHlsAttachMedia).toHaveBeenCalled();
   });
 
   it("en Safari/iOS (sin MSE) usa HLS nativo (video.src) y no monta hls.js ni WebRTC", async () => {
@@ -182,7 +147,9 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
       />
     );
 
-    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
+    const video = screen.getByLabelText(
+      "Transmisión en vivo"
+    ) as HTMLVideoElement;
     await waitFor(() => {
       expect(video.getAttribute("src") || video.src).toContain("stream.m3u8");
     });
@@ -198,75 +165,22 @@ describe("RivieraCamLivePlayer — audio WebRTC/HLS", () => {
       .mockImplementation((type: string) =>
         type === "application/vnd.apple.mpegurl" ? "maybe" : ""
       );
-    globalThis.RTCPeerConnection = undefined as unknown as typeof RTCPeerConnection;
+    globalThis.RTCPeerConnection =
+      undefined as unknown as typeof RTCPeerConnection;
 
-    const hlsUrl = "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
+    const hlsUrl =
+      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
 
     render(<RivieraCamLivePlayer hlsUrl={hlsUrl} muted={true} />);
 
-    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
+    const video = screen.getByLabelText(
+      "Transmisión en vivo"
+    ) as HTMLVideoElement;
     await waitFor(() => {
       expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
     });
     expect(Hls).toHaveBeenCalled();
     expect(video.getAttribute("src")).toBeNull();
     expect(String(video.src || "")).not.toContain("stream.m3u8");
-  });
-
-  it("desmutea WebRTC sin recargar HLS cuando go2rtc ya entrega Opus activo", async () => {
-    const mockClose = jest.fn();
-    const mockPc = {
-      iceGatheringState: "complete",
-      localDescription: { sdp: "v=0\r\nm=video 9\r\n" },
-      addTransceiver: jest.fn(),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      createOffer: jest.fn().mockResolvedValue({ type: "offer", sdp: "v=0" }),
-      setLocalDescription: jest.fn().mockResolvedValue(undefined),
-      setRemoteDescription: jest.fn().mockResolvedValue(undefined),
-      getReceivers: jest.fn().mockReturnValue([
-        { track: { kind: "video" } },
-        { track: { kind: "audio" } },
-      ]),
-      close: mockClose,
-    };
-    globalThis.RTCPeerConnection = jest
-      .fn()
-      .mockImplementation(() => mockPc) as unknown as typeof RTCPeerConnection;
-
-    const activeSdp =
-      "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendonly\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n";
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      text: async () => activeSdp,
-    } as unknown as Response);
-
-    const hlsUrl = "https://stream.example.com/api/stream.m3u8?src=padelito_ch0";
-    const webrtcUrl = "https://stream.example.com/api/webrtc?src=padelito_ch0";
-
-    const { rerender } = render(
-      <RivieraCamLivePlayer
-        hlsUrl={hlsUrl}
-        webrtcUrl={webrtcUrl}
-        muted={true}
-      />
-    );
-
-    const video = screen.getByLabelText("Transmisión en vivo") as HTMLVideoElement;
-    await waitFor(() => {
-      expect(mockPc.setRemoteDescription).toHaveBeenCalledTimes(1);
-    });
-
-    rerender(
-      <RivieraCamLivePlayer
-        hlsUrl={hlsUrl}
-        webrtcUrl={webrtcUrl}
-        muted={false}
-      />
-    );
-
-    expect(video.muted).toBe(false);
-    expect(mockClose).not.toHaveBeenCalled();
-    expect(mockHlsLoadSource).not.toHaveBeenCalled();
   });
 });

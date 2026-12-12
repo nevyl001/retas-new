@@ -9,7 +9,7 @@ import Hls from "hls.js";
 
 type Props = {
   hlsUrl: string;
-  /** go2rtc WebRTC endpoint (`/api/webrtc?src=`). Solo si no hay HLS nativo. */
+  /** Ignorado para URLs HLS (.m3u8): WebRTC no atraviesa Cloudflare Tunnel. */
   webrtcUrl?: string | null;
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
@@ -26,8 +26,8 @@ type Props = {
 
 type UiState = "connecting" | "needs_gesture" | "playing" | "error";
 
-const LIVE_STALL_MS = 12_000;
-const LIVE_RETRY_AT_MS = 6_000;
+const LIVE_STALL_MS = 25_000;
+const LIVE_RETRY_AT_MS = 12_000;
 
 export function sdpHasActiveAudio(sdp: string): boolean {
   const audioIdx = sdp.search(/^m=audio\s+\d+/m);
@@ -40,16 +40,29 @@ export function sdpHasActiveAudio(sdp: string): boolean {
   return !/^a=inactive$/m.test(audioSection);
 }
 
-/**
- * HLS nativo solo cuando MSE/hls.js no está disponible (Safari iOS/móvil).
- * Si Hls.isSupported() → nunca usar video.src con .m3u8 (rompe Chromium con code=4).
- */
-export function shouldUseNativeHls(video: HTMLVideoElement): boolean {
-  if (Hls.isSupported()) return false;
-  return video.canPlayType("application/vnd.apple.mpegurl") !== "";
+export function isHlsStreamUrl(url: string): boolean {
+  return /\.m3u8(\?|#|$)/i.test(url) || url.includes(".m3u8");
 }
 
-/** @deprecated Prefer shouldUseNativeHls — no usar canPlayType por delante de Hls.isSupported(). */
+export function isIosMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+}
+
+/**
+ * HLS nativo en iOS/Safari móvil, o cuando MSE/hls.js no está disponible.
+ * En Chrome/Edge/Firefox (MSE) nunca usar video.src con .m3u8.
+ */
+export function shouldUseNativeHls(video: HTMLVideoElement): boolean {
+  const canNative =
+    video.canPlayType("application/vnd.apple.mpegurl") !== "";
+  if (!canNative) return false;
+  if (isIosMobileBrowser()) return true;
+  return !Hls.isSupported();
+}
+
 export function canUseNativeHls(video: HTMLVideoElement): boolean {
   return shouldUseNativeHls(video);
 }
@@ -81,84 +94,17 @@ function destroyHlsInstance(hlsRef: React.MutableRefObject<Hls | null>): void {
   hlsRef.current = null;
 }
 
-async function attachGo2rtcWebRtc(
-  video: HTMLVideoElement,
-  webrtcUrl: string,
-  signal: AbortSignal
-): Promise<{ pc: RTCPeerConnection; hasAudio: boolean }> {
-  const pc = new RTCPeerConnection({
-    iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-  });
-  pc.addTransceiver("video", { direction: "recvonly" });
-  pc.addTransceiver("audio", { direction: "recvonly" });
-  pc.ontrack = (ev) => {
-    const current = video.srcObject as MediaStream | null;
-    if (current) {
-      if (!current.getTracks().some((t) => t.id === ev.track.id)) {
-        current.addTrack(ev.track);
-      }
-      return;
-    }
-    video.srcObject = ev.streams[0] || new MediaStream([ev.track]);
-  };
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  await new Promise<void>((resolve) => {
-    if (pc.iceGatheringState === "complete") {
-      resolve();
-      return;
-    }
-    const onChange = () => {
-      if (pc.iceGatheringState === "complete") {
-        pc.removeEventListener("icegatheringstatechange", onChange);
-        resolve();
-      }
-    };
-    pc.addEventListener("icegatheringstatechange", onChange);
-    window.setTimeout(() => {
-      pc.removeEventListener("icegatheringstatechange", onChange);
-      resolve();
-    }, 1500);
-  });
-  if (signal.aborted) {
-    pc.close();
-    throw new DOMException("Aborted", "AbortError");
-  }
-  const local = pc.localDescription?.sdp;
-  if (!local) {
-    pc.close();
-    throw new Error("webrtc_no_local_sdp");
-  }
-  const res = await fetch(webrtcUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/sdp" },
-    body: local,
-    signal,
-  });
-  if (!res.ok) {
-    pc.close();
-    throw new Error(`webrtc_http_${res.status}`);
-  }
-  const answer = await res.text();
-  await pc.setRemoteDescription({ type: "answer", sdp: answer });
-  // Solo SDP activo: addTransceiver('audio') siempre crea un receiver vacío,
-  // así que getReceivers().kind==='audio' NO implica audio real de go2rtc.
-  const hasAudio = sdpHasActiveAudio(answer);
-  return { pc, hasAudio };
-}
-
 /**
- * Reproductor del directo:
- * 1) hls.js si Hls.isSupported() (Chrome / Edge / Brave / Firefox / Safari desktop)
- * 2) video.src nativo solo si !Hls.isSupported() && canPlayType(mpegurl) (Safari iOS)
- * 3) WebRTC go2rtc opcional en desktop antes de caer a HLS
- * Sin asignar .m3u8 a video.src cuando MSE está disponible.
+ * Reproductor del directo por HLS:
+ * - URLs .m3u8 nunca usan WebRTC.
+ * - Camino A: nativo (iOS/Safari móvil) cuando !Hls.isSupported() && canPlayType(mpegurl).
+ * - Camino B: hls.js cuando Hls.isSupported().
  */
 export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   function RivieraCamLivePlayer(
     {
       hlsUrl,
-      webrtcUrl = null,
+      webrtcUrl: _webrtcUrl = null,
       muted = true,
       onMutedChange,
       onReceivingChange,
@@ -173,13 +119,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
   ) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const hlsRef = useRef<Hls | null>(null);
-    const pcRef = useRef<RTCPeerConnection | null>(null);
     const mutedRef = useRef(muted);
     mutedRef.current = muted;
     const onMutedChangeRef = useRef(onMutedChange);
     onMutedChangeRef.current = onMutedChange;
-    const webrtcHasAudioRef = useRef(false);
-    const switchToHlsForAudioRef = useRef<(() => void) | null>(null);
     const [ui, setUi] = useState<UiState>("connecting");
     const [msg, setMsg] = useState("Conectando directo…");
     const [techDetail, setTechDetail] = useState<string | null>(null);
@@ -197,23 +140,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       let networkRecoveries = 0;
       let mediaRecoveries = 0;
       let lastTechDetail: string | null = null;
-      let transport: "none" | "webrtc" | "hls" = "none";
-      let webrtcFallbackTimer: number | null = null;
       let softRetryTimer: number | null = null;
       let hardStallTimer: number | null = null;
-      const ac = new AbortController();
-      webrtcHasAudioRef.current = false;
 
-      // StrictMode / Reintentar: destruir instancia previa antes de montar otra.
       destroyHlsInstance(hlsRef);
-      if (pcRef.current) {
-        try {
-          pcRef.current.close();
-        } catch {
-          /* ignore */
-        }
-        pcRef.current = null;
-      }
       clearVideoElement(video);
 
       setUi("connecting");
@@ -238,9 +168,21 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         }
       };
 
+      const clearStallTimers = () => {
+        if (softRetryTimer != null) {
+          window.clearTimeout(softRetryTimer);
+          softRetryTimer = null;
+        }
+        if (hardStallTimer != null) {
+          window.clearTimeout(hardStallTimer);
+          hardStallTimer = null;
+        }
+      };
+
       const markPlaying = () => {
         if (cancelled) return;
         sawPlaying = true;
+        clearStallTimers();
         setUi("playing");
         setMsg("");
         setTechDetail(null);
@@ -260,22 +202,21 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         onFatal?.();
       };
 
-      const tryAutoplay = async () => {
-        const wantMuted = mutedRef.current;
+      const playMutedOrGesture = async () => {
         video.setAttribute("playsinline", "");
         video.playsInline = true;
-        applyVideoMute(wantMuted);
+        applyVideoMute(mutedRef.current);
         try {
           await video.play();
         } catch {
-          if (!wantMuted) {
+          if (!mutedRef.current) {
             try {
               applyVideoMute(true);
               await video.play();
               if (!cancelled) onMutedChangeRef.current?.(true);
               return;
             } catch {
-              /* fall through to needs_gesture */
+              /* gesture */
             }
           }
           if (!cancelled) {
@@ -286,10 +227,12 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       };
 
       const onPlaying = () => markPlaying();
+      const onTimeUpdate = () => {
+        if (video.currentTime > 0) markPlaying();
+      };
       const onWaiting = () => markWaiting();
       const onPause = () => onReceivingChange?.(false);
       const onVidError = () => {
-        // Con hls.js, los errores de demuxer/MediaError los maneja Hls.Events.ERROR.
         if (hlsRef.current) {
           rememberTech(formatMediaError(video.error));
           return;
@@ -302,13 +245,19 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         markError(unavailableMessage, detail);
       };
 
+      const onLoadedMetadata = () => {
+        if (cancelled) return;
+        video.play().catch(() => {});
+      };
+
       video.addEventListener("playing", onPlaying);
+      video.addEventListener("timeupdate", onTimeUpdate);
       video.addEventListener("waiting", onWaiting);
       video.addEventListener("pause", onPause);
       video.addEventListener("error", onVidError);
 
       const softReloadHls = () => {
-        if (cancelled || sawPlaying || transport !== "hls") return;
+        if (cancelled || sawPlaying) return;
         didSoftRetry = true;
         setMsg("Señal lenta — reintentando…");
         if (hlsRef.current) {
@@ -319,11 +268,10 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           }
           return;
         }
-        // Solo nativo (Safari iOS): reasignar src. Nunca .m3u8 vía src si hay MSE.
         if (!Hls.isSupported() && shouldUseNativeHls(video)) {
           clearVideoElement(video);
           video.src = hlsUrl;
-          void tryAutoplay();
+          video.play().catch(() => {});
         }
       };
 
@@ -337,49 +285,37 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         const detail =
           lastTechDetail ||
           formatMediaError(video.error) ||
-          (transport === "hls" ? "hls_stall_12s" : `${transport}_stall_12s`);
+          "hls_stall_25s";
         markError(unavailableMessage, detail);
       }, LIVE_STALL_MS);
 
       const cleanupMedia = () => {
-        if (softRetryTimer != null) window.clearTimeout(softRetryTimer);
-        if (hardStallTimer != null) window.clearTimeout(hardStallTimer);
-        if (webrtcFallbackTimer != null) {
-          window.clearTimeout(webrtcFallbackTimer);
-          webrtcFallbackTimer = null;
-        }
+        clearStallTimers();
         video.removeEventListener("playing", onPlaying);
+        video.removeEventListener("timeupdate", onTimeUpdate);
         video.removeEventListener("waiting", onWaiting);
         video.removeEventListener("pause", onPause);
         video.removeEventListener("error", onVidError);
+        video.removeEventListener("loadedmetadata", onLoadedMetadata);
         destroyHlsInstance(hlsRef);
-        if (pcRef.current) {
-          try {
-            pcRef.current.close();
-          } catch {
-            /* ignore */
-          }
-          pcRef.current = null;
-        }
-        webrtcHasAudioRef.current = false;
         clearVideoElement(video);
       };
 
       const startHlsJs = () => {
         destroyHlsInstance(hlsRef);
         clearVideoElement(video);
+        video.removeEventListener("loadedmetadata", onLoadedMetadata);
 
         const sameOriginProxy =
           typeof window !== "undefined" &&
           (hlsUrl.startsWith(window.location.origin) || hlsUrl.startsWith("/"));
 
         const hls = new Hls({
-          enableWorker: true,
           lowLatencyMode: false,
-          backBufferLength: 30,
-          manifestLoadingTimeOut: 20_000,
-          levelLoadingTimeOut: 20_000,
-          fragLoadingTimeOut: 20_000,
+          enableWorker: true,
+          manifestLoadingTimeOut: 25_000,
+          levelLoadingTimeOut: 25_000,
+          fragLoadingTimeOut: 25_000,
           fragLoadingMaxRetry: 6,
           manifestLoadingMaxRetry: 4,
           xhrSetup: (xhr) => {
@@ -387,14 +323,16 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
           },
         });
         hlsRef.current = hls;
+        hls.loadSource(hlsUrl);
         hls.attachMedia(video);
-        hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-          if (cancelled || hlsRef.current !== hls) return;
-          hls.loadSource(hlsUrl);
-        });
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (cancelled || hlsRef.current !== hls) return;
-          void tryAutoplay();
+          video.setAttribute("playsinline", "");
+          video.playsInline = true;
+          applyVideoMute(mutedRef.current);
+          void video.play().catch(() => {
+            void playMutedOrGesture();
+          });
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (cancelled || hlsRef.current !== hls) return;
@@ -410,29 +348,33 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
             rememberTech(detail);
             return;
           }
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRecoveries < 3) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             networkRecoveries += 1;
-            didSoftRetry = true;
-            setMsg("Señal interrumpida — reconectando…");
-            rememberTech(detail);
-            try {
-              hls.startLoad();
-            } catch {
-              markError(unavailableMessage, detail);
+            if (networkRecoveries <= 3) {
+              didSoftRetry = true;
+              setMsg("Señal interrumpida — reconectando…");
+              rememberTech(detail);
+              try {
+                hls.startLoad();
+              } catch {
+                markError(unavailableMessage, detail);
+              }
+              return;
             }
-            return;
           }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             mediaRecoveries += 1;
-            didSoftRetry = true;
-            setMsg("Señal interrumpida — reconectando…");
-            rememberTech(detail);
-            try {
-              hls.recoverMediaError();
-            } catch {
-              markError(unavailableMessage, detail);
+            if (mediaRecoveries <= 3) {
+              didSoftRetry = true;
+              setMsg("Señal interrumpida — reconectando…");
+              rememberTech(detail);
+              try {
+                hls.recoverMediaError();
+              } catch {
+                markError(unavailableMessage, detail);
+              }
+              return;
             }
-            return;
           }
           markError(unavailableMessage, detail);
         });
@@ -446,22 +388,25 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         if (sameOriginProxy) video.crossOrigin = "use-credentials";
         else video.removeAttribute("crossorigin");
         clearVideoElement(video);
+        video.setAttribute("playsinline", "");
+        video.playsInline = true;
+        video.autoplay = true;
+        applyVideoMute(true);
+        video.muted = true;
+        video.addEventListener("loadedmetadata", onLoadedMetadata);
         video.src = hlsUrl;
-        void tryAutoplay();
+        void playMutedOrGesture();
       };
 
       const startHls = () => {
-        transport = "hls";
-        webrtcHasAudioRef.current = false;
-
-        // 1) MSE / hls.js primero — nunca video.src=.m3u8 en Chromium.
-        if (Hls.isSupported()) {
-          startHlsJs();
-          return;
-        }
-        // 2) Solo Safari iOS / motores sin MSE.
+        // Camino A: iOS / Safari móvil (nativo), aunque ManagedMediaSource exista.
         if (shouldUseNativeHls(video)) {
           startNativeHls();
+          return;
+        }
+        // Camino B: MSE / hls.js. Nunca video.src = .m3u8 aquí.
+        if (Hls.isSupported()) {
+          startHlsJs();
           return;
         }
         markError(
@@ -470,111 +415,15 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         );
       };
 
-      switchToHlsForAudioRef.current = () => {
-        if (
-          cancelled ||
-          transport !== "webrtc" ||
-          webrtcHasAudioRef.current ||
-          !hlsUrl
-        ) {
-          return;
-        }
-        if (webrtcFallbackTimer != null) {
-          window.clearTimeout(webrtcFallbackTimer);
-          webrtcFallbackTimer = null;
-        }
-        if (pcRef.current) {
-          try {
-            pcRef.current.close();
-          } catch {
-            /* ignore */
-          }
-          pcRef.current = null;
-        }
-        webrtcHasAudioRef.current = false;
-        clearVideoElement(video);
-        setUi("connecting");
-        setMsg("Activando audio en vivo…");
-        onReceivingChange?.(false);
-        startHls();
-      };
-
-      void (async () => {
-        // Safari iOS: HLS nativo, sin WebRTC (presupuesto de arranque en 5G).
-        if (shouldUseNativeHls(video)) {
-          startHls();
-          return;
-        }
-        if (webrtcUrl && typeof RTCPeerConnection !== "undefined") {
-          try {
-            const { pc, hasAudio } = await attachGo2rtcWebRtc(
-              video,
-              webrtcUrl,
-              ac.signal
-            );
-            if (cancelled) {
-              pc.close();
-              return;
-            }
-            pcRef.current = pc;
-            webrtcHasAudioRef.current = hasAudio;
-            transport = "webrtc";
-            // Si WebRTC no incluye audio activo (p. ej. AAC sin Opus) y el
-            // usuario ya activó audio, cambiar a HLS inmediatamente.
-            if (!mutedRef.current && !hasAudio) {
-              pc.close();
-              pcRef.current = null;
-              webrtcHasAudioRef.current = false;
-              clearVideoElement(video);
-              startHls();
-              return;
-            }
-            await tryAutoplay();
-            // Si en 4s no hay fotograma, cae a HLS (hls.js en desktop).
-            webrtcFallbackTimer = window.setTimeout(() => {
-              if (cancelled || sawPlaying || transport !== "webrtc") return;
-              try {
-                pc.close();
-              } catch {
-                /* ignore */
-              }
-              pcRef.current = null;
-              webrtcHasAudioRef.current = false;
-              clearVideoElement(video);
-              startHls();
-            }, 4000);
-            return;
-          } catch {
-            if (cancelled) return;
-            // Fallback HLS/MSE
-          }
-        }
-        if (!cancelled) startHls();
-      })();
+      // Stream HLS (.m3u8): solo caminos A/B. WebRTC desactivado.
+      startHls();
 
       return () => {
         cancelled = true;
-        switchToHlsForAudioRef.current = null;
-        ac.abort();
         cleanupMedia();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [hlsUrl, webrtcUrl, reloadToken, unavailableMessage]);
-
-    const mediaHasLiveAudio = (video: HTMLVideoElement): boolean => {
-      const stream = video.srcObject as MediaStream | null;
-      if (stream) {
-        return stream
-          .getAudioTracks()
-          .some((t) => t.readyState === "live" && t.enabled !== false);
-      }
-      const list = (
-        video as HTMLVideoElement & {
-          audioTracks?: { length: number };
-        }
-      ).audioTracks;
-      return Boolean(list && list.length > 0);
-    };
+    }, [hlsUrl, reloadToken, unavailableMessage]);
 
     useEffect(() => {
       const video = videoRef.current;
@@ -587,21 +436,6 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       }
       video.removeAttribute("muted");
       video.volume = 1;
-      // WebRTC sin Opus en SDP → HLS (AAC). No uses getReceivers vacío como “sí hay audio”.
-      if (pcRef.current && !webrtcHasAudioRef.current) {
-        switchToHlsForAudioRef.current?.();
-        return;
-      }
-      // SDP decía audio pero el MediaStream no trae pista live → HLS de respaldo.
-      if (
-        pcRef.current &&
-        webrtcHasAudioRef.current &&
-        video.srcObject &&
-        !mediaHasLiveAudio(video)
-      ) {
-        switchToHlsForAudioRef.current?.();
-        return;
-      }
       if (video.paused && (video.currentSrc || video.srcObject)) {
         void video.play().catch(() => {
           video.defaultMuted = true;
@@ -620,15 +454,6 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
         video.muted = false;
         video.removeAttribute("muted");
         video.volume = 1;
-        if (pcRef.current && !webrtcHasAudioRef.current) {
-          switchToHlsForAudioRef.current?.();
-        } else if (
-          pcRef.current &&
-          video.srcObject &&
-          !mediaHasLiveAudio(video)
-        ) {
-          switchToHlsForAudioRef.current?.();
-        }
         await video.play();
         onMutedChangeRef.current?.(false);
       } catch {

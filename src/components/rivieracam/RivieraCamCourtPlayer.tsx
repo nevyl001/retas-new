@@ -3086,7 +3086,6 @@ export function RivieraCamCourtPlayer({
               <RivieraCamLivePlayer
                 ref={liveVideoRef}
                 hlsUrl={liveUi.hlsUrl}
-                webrtcUrl={liveUi.webrtcUrl}
                 muted={muted}
                 onMutedChange={handleLiveMutedChange}
                 onReceivingChange={setLiveReceiving}
