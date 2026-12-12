@@ -199,62 +199,18 @@ export async function refreshVodCoverageForDate(
   }
   const alias = cfg.recorderAlias;
   const channel = cfg.liveChannel ?? cfg.channelAllowlist[0] ?? 0;
-  const today = civilDateInTz(timeZone);
-  const key = cacheKey(alias, channel, date);
-  const now = Date.now();
-  const cached = byDate.get(key);
-  if (
-    !opts?.force &&
-    cached &&
-    now - cached.fetchedAt < ttlForDate(date, today, cached)
-  ) {
-    return cached;
-  }
-  const existing = inflightByDate.get(key);
-  if (existing) return existing;
-
-  const promise = (async () => {
-    try {
-      const { files, error } = await searchDay(cfg, alias, channel, date);
-      const segments = consolidateCoverageSegments(
-        files,
-        DAY_START_MIN,
-        DAY_END_MIN
-      );
-      const entry: CoverageDay = {
-        date,
-        alias,
-        channel,
-        fetchedAt: Date.now(),
-        segments,
-        fileCount: files.length,
-        ...(error ? { error } : {}),
-      };
-      byDate.set(key, entry);
-      return entry;
-    } catch (e) {
-      const fallback = byDate.get(key) || null;
-      if (fallback) return fallback;
-      const entry: CoverageDay = {
-        date,
-        alias,
-        channel,
-        fetchedAt: Date.now(),
-        segments: [
-          { startMin: DAY_START_MIN, endMin: DAY_END_MIN, kind: "gap" },
-        ],
-        fileCount: 0,
-        error: e instanceof Error ? e.message : "coverage_failed",
-      };
-      byDate.set(key, entry);
-      return entry;
-    } finally {
-      inflightByDate.delete(key);
-    }
-  })();
-
-  inflightByDate.set(key, promise);
-  return promise;
+  // Ingesta única: no sondear el NVR por Baichuan/:9000.
+  const localOnly: CoverageDay = {
+    date,
+    alias,
+    channel,
+    fetchedAt: Date.now(),
+    segments: [],
+    fileCount: 0,
+  };
+  byDate.set(cacheKey(alias, channel, date), localOnly);
+  void opts;
+  return localOnly;
 }
 
 /** Compat: inventario del día civil de hoy. */
@@ -299,69 +255,15 @@ export async function refreshRecordedDates(
   const timeZone = opts?.timeZone || "America/Mexico_City";
   const alias = cfg.recorderAlias;
   const channel = cfg.liveChannel ?? cfg.channelAllowlist[0] ?? 0;
-  const now = Date.now();
-  if (
-    !opts?.force &&
-    recordedDatesCache &&
-    recordedDatesCache.alias === alias &&
-    recordedDatesCache.channel === channel &&
-    now - recordedDatesCache.fetchedAt < RECORDED_DATES_REFRESH_MS
-  ) {
-    return recordedDatesCache.dates;
-  }
-  if (recordedDatesInflight) return recordedDatesInflight;
-
-  recordedDatesInflight = (async () => {
-    try {
-      const today = civilDateInTz(timeZone);
-      const oldest = shiftCivilDate(today, -LOOKBACK_DAYS);
-      const dates = new Set<string>();
-
-      const range = await vodSearch({
-        reolinkCli: cfg.reolinkCliPath,
-        alias,
-        channel,
-        fromLocal: `${oldest}T00:00:00`,
-        toLocal: `${today}T23:59:59`,
-        stream: "sub",
-      });
-
-      if (range.ok && range.files.length) {
-        for (const f of range.files) {
-          for (const d of civilDatesTouchedByFile(f)) {
-            const v = validateCoverageDate(d, timeZone);
-            if (!v.ok) continue;
-            // Solo cuenta si hay solape real con 07:00–23:00 (no madrugada sola).
-            if (fileOverlapsCourtWindow(f, d)) dates.add(d);
-          }
-        }
-      } else {
-        // Fallback: sondeo por día (ventana 07–23); files.length > 0 ⇒ hay tramo.
-        for (let i = 0; i <= LOOKBACK_DAYS; i++) {
-          const d = shiftCivilDate(today, -i);
-          const day = await searchDay(cfg, alias, channel, d);
-          if (day.files.some((f) => fileOverlapsCourtWindow(f, d))) {
-            dates.add(d);
-          }
-        }
-      }
-
-      const list = Array.from(dates).sort();
-      recordedDatesCache = {
-        alias,
-        channel,
-        fetchedAt: Date.now(),
-        dates: list,
-      };
-      return list;
-    } catch {
-      return recordedDatesCache?.dates || [];
-    } finally {
-      recordedDatesInflight = null;
-    }
-  })();
-
-  return recordedDatesInflight;
+  recordedDatesCache = {
+    alias,
+    channel,
+    fetchedAt: Date.now(),
+    dates: recordedDatesCache?.dates || [],
+  };
+  void opts;
+  void timeZone;
+  return recordedDatesCache.dates;
 }
 
 export function getCachedRecordedDates(): string[] {

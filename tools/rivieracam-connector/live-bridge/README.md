@@ -5,7 +5,7 @@ Expone el **substream** Reolink (`h264Preview_01_sub`) como HLS/WebRTC sin abrir
 | Componente | Rol |
 | --- | --- |
 | go2rtc `:1984` | RTSP sub → WebRTC / MSE / HLS |
-| cloudflared | Túnel fijo (`CLOUDFLARE_TUNNEL_TOKEN` + `LIVE_PUBLIC_URL`) o efímero `*.trycloudflare.com` |
+| cloudflared | Túnel fijo (`CLOUDFLARE_TUNNEL_TOKEN` + `LIVE_PUBLIC_BASE`) o efímero `*.trycloudflare.com` |
 | Supervisor Node | Watchdog 15s + PATCH `rivieracam_camera_endpoints` |
 | LaunchAgent `com.rivieraopen.rivieracam-live` | Arranque automático macOS |
 
@@ -32,7 +32,7 @@ En `.secrets/env`:
 - `NVR_RTSP_PORT` / `NVR_MEDIA_PORT` — 554 / 9000
 - `NVR_USER` / `NVR_PASS`
 - `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`
-- Túnel fijo: `CLOUDFLARE_TUNNEL_TOKEN` + `LIVE_PUBLIC_URL`
+- Túnel fijo: `CLOUDFLARE_TUNNEL_TOKEN` + `LIVE_PUBLIC_BASE` (alias `LIVE_PUBLIC_URL`)
 - Sin token: captura automática de `https://*.trycloudflare.com` y sync a Supabase cuando `localhost:1984/...m3u8` responde 200
 
 Plantillas `*.example` van al repo. Credenciales solo en `.secrets/` (gitignored).

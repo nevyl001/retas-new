@@ -121,7 +121,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
       />
     );
     await waitFor(() => {
-      expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
+      expect(mockHlsLoadSource).toHaveBeenCalledWith(`${hlsUrl}&mp4`);
     });
     expect(rtcSpy).not.toHaveBeenCalled();
     expect(mockHlsAttachMedia).toHaveBeenCalled();
@@ -153,6 +153,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
     ) as HTMLVideoElement;
     await waitFor(() => {
       expect(video.getAttribute("src") || video.src).toContain("stream.m3u8");
+      expect(video.getAttribute("src") || video.src).toContain("mp4");
     });
     expect(Hls).not.toHaveBeenCalled();
     expect(rtcSpy).not.toHaveBeenCalled();
@@ -178,7 +179,7 @@ describe("RivieraCamLivePlayer — HLS", () => {
       "Transmisión en vivo"
     ) as HTMLVideoElement;
     await waitFor(() => {
-      expect(mockHlsLoadSource).toHaveBeenCalledWith(hlsUrl);
+      expect(mockHlsLoadSource).toHaveBeenCalledWith(`${hlsUrl}&mp4`);
     });
     expect(Hls).toHaveBeenCalled();
     expect(video.getAttribute("src")).toBeNull();

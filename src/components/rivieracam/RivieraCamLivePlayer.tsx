@@ -44,6 +44,14 @@ export function isHlsStreamUrl(url: string): boolean {
   return /\.m3u8(\?|#|$)/i.test(url) || url.includes(".m3u8");
 }
 
+/** go2rtc sirve fMP4 (init.mp4 + .m4s) cuando la playlist pide `mp4`. */
+export function withGo2rtcMp4(url: string): string {
+  const raw = String(url || "").trim();
+  if (!raw.includes("/api/stream.m3u8")) return raw;
+  if (/[?&]mp4(?:=|&|$)/.test(raw)) return raw;
+  return raw.includes("?") ? `${raw}&mp4` : `${raw}?mp4`;
+}
+
 /**
  * Safari / iOS móvil: nativo solo si no hay MSE y el video admite HLS.
  * Chrome/Edge/Brave/Firefox usan hls.js cuando Hls.isSupported().
@@ -127,7 +135,7 @@ export const RivieraCamLivePlayer = forwardRef<HTMLVideoElement, Props>(
       if (!video || !hlsUrl) return;
 
       // URL intacta: no reescribir a /api/webrtc, /stream.html ni proxy.
-      const streamUrl = hlsUrl;
+      const streamUrl = withGo2rtcMp4(hlsUrl);
 
       let cancelled = false;
       let sawPlaying = false;

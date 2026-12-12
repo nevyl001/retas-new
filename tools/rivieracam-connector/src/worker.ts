@@ -44,6 +44,7 @@ import {
   pruneR2OnConnectorStart,
 } from "./r2Warmup";
 import { isR2Configured } from "./r2Client";
+import { startLocalRelayRecorder } from "./localRelayRecorder";
 import {
   encodeWarmClipFromPrepare,
   extractClipFromWarmSlots,
@@ -699,6 +700,15 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
           }
 
           if (!basePath) {
+            return {
+              ok: false as const,
+              errorCode: "warm_slot_missing",
+              errorMessage:
+                "El clip se arma desde los bloques locales del relay. No hay bloque para ese tramo.",
+            };
+          }
+
+          if (!basePath) {
             const scrub = origin === "scrub_play";
             const preferredStream: VodStream = scrub
               ? "sub"
@@ -963,6 +973,7 @@ export async function runLoop(cfg: ConnectorConfig): Promise<void> {
     })
   );
   ensureDirs();
+  startLocalRelayRecorder(cfg);
   // Limpieza inicial de caché y recuperación de jobs colgados por reinicio previo.
   try {
     const pruned = pruneBlockCache(blocksCacheDir());

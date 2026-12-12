@@ -566,7 +566,9 @@ export function RivieraCamCourtPlayer({
         attempt = 0;
         setLiveUi({
           phase: "live",
-          hlsUrl: live.hlsUrl,
+          hlsUrl: live.hlsUrl.includes("/api/stream.m3u8") && !/[?&]mp4(?:=|&|$)/.test(live.hlsUrl)
+            ? `${live.hlsUrl}${live.hlsUrl.includes("?") ? "&" : "?"}mp4`
+            : live.hlsUrl,
           webrtcUrl: live.webrtcUrl || null,
           latencyMs: live.latencyMs,
           maxClipSec: live.maxClipSec,

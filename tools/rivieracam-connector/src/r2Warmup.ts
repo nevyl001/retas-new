@@ -6,7 +6,7 @@
 import fs from "fs";
 import path from "path";
 import type { ConnectorConfig } from "./config";
-import { extractClip } from "./reolinkExtract";
+import { relaySlotPath } from "./localRelay";
 import { persistWarmSlotLocally } from "./clipFromWarmSlots";
 import { tempDir, ensureDirs, connectorHome } from "./paths";
 import {
@@ -454,36 +454,26 @@ async function processOne(cfg: ConnectorConfig): Promise<void> {
     );
     const toUtcMs = Date.parse(civilLocalToUtcIso(slot.date, clamped.endMin));
 
-    const extracted = await extractClip({
-      reolinkCli: cfg.reolinkCliPath,
-      ffmpegPath: cfg.ffmpegPath,
-      ffprobePath: cfg.ffprobePath,
-      alias: cfg.recorderAlias,
-      channel: slot.channel,
-      fromLocal: from,
-      toLocal: to,
-      startUtcMs: Number.isFinite(fromUtcMs) ? fromUtcMs : undefined,
-      endUtcMs: Number.isFinite(toUtcMs) ? toUtcMs : undefined,
-      outPath: rawPath,
-      // Replay / clips: siempre main HD; sub (640×360) solo es preview en vivo.
-      stream: "main",
-      allowStreamFallback: false,
-      maxOutputWidth: 1920,
-    });
-
-    if (!extracted.ok || !extracted.clipPath) {
+    void fromUtcMs;
+    void toUtcMs;
+    const relayPath = relaySlotPath(slot.date, slot.startMin);
+    if (!fs.existsSync(relayPath) || fs.statSync(relayPath).size < 1000) {
+      const closedRecently =
+        Date.now() - toUtcMs < 3 * 60_000 && Number.isFinite(toUtcMs);
       slot.attempts += 1;
-      slot.nextAt = Date.now() + RETRY_BASE_MS * Math.min(8, 2 ** slot.attempts);
-      if (slot.attempts < MAX_ATTEMPTS) queue.push(slot);
+      slot.nextAt = Date.now() + RETRY_BASE_MS;
+      if (closedRecently && slot.attempts < MAX_ATTEMPTS) queue.push(slot);
       log({
-        status: "extract_failed",
-        error: extracted.error || extracted.detail || "extract_failed",
+        status: closedRecently ? "relay_slot_pending" : "relay_slot_missing",
+        source: "rtsp://127.0.0.1:8554/padelito_ch0",
         attempts: slot.attempts,
         localFrom: from,
         localTo: to,
       });
       return;
     }
+    fs.copyFileSync(relayPath, rawPath);
+    const extracted = { ok: true, clipPath: rawPath };
 
     // Encode compacto + faststart (~50–55 MB / 15 min) antes de R2.
     const packed = await remuxWarmCompact(cfg, extracted.clipPath, outPath);

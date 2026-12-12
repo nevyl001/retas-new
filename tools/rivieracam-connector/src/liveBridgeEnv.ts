@@ -135,7 +135,16 @@ export function resolveLiveBridgeEnv(
       env("CLOUDFLARE_TUNNEL_TOKEN") ||
       env("CLOUDFLARED_TUNNEL_TOKEN") ||
       null,
-    livePublicUrl: (env("LIVE_PUBLIC_URL") || "").replace(/\/$/, "") || null,
+    // LIVE_PUBLIC_BASE (preferido) o LIVE_PUBLIC_URL — origen HTTPS del túnel fijo.
+    livePublicUrl:
+      (
+        env("LIVE_PUBLIC_BASE") ||
+        env("LIVE_PUBLIC_URL") ||
+        env("RIVIERACAM_HLS_PUBLIC_BASE") ||
+        ""
+      )
+        .replace(/\/api\/stream\.m3u8(?:\?.*)?$/i, "")
+        .replace(/\/$/, "") || null,
     secretsDir,
     go2rtcConfigPath: path.join(secretsDir, "go2rtc.yaml"),
     logDir,
@@ -144,12 +153,11 @@ export function resolveLiveBridgeEnv(
 
 export function buildHlsUrl(publicBase: string, streamName: string): string {
   const base = publicBase.replace(/\/$/, "");
-  return `${base}/api/stream.m3u8?src=${encodeURIComponent(streamName)}`;
+  return `${base}/api/stream.m3u8?src=${encodeURIComponent(streamName)}&mp4`;
 }
 
 export function renderGo2rtcYaml(cfg: LiveBridgeEnv): string {
-  // Una sola fuente ffmpeg: copia H264, AAC para HLS/MSE y Opus para WebRTC.
-  // El NVR ya manda AAC 16 kHz, pero WHEP/Chrome no lo usa sin Opus.
+  // Una sola fuente ffmpeg hacia el NVR. H.264 se copia; el audio sale AAC 44.1 kHz para MSE/HLS.
   const rtsp = `rtsp://${cfg.nvrUser}:${cfg.nvrPass}@${cfg.nvrHost}:${cfg.nvrRtspPort}${cfg.rtspPath}`;
   return `# Generado por liveBridgeSupervisor — no editar a mano si usas .secrets/env
 api:
@@ -165,6 +173,9 @@ ffmpeg:
 
 streams:
   ${cfg.streamName}:
-    - ffmpeg:${rtsp}#video=copy#audio=aac#audio=opus
+    - ffmpeg:${rtsp}#video=copy#audio=aac#raw=-ar 44100 -ac 2
+
+preload:
+  ${cfg.streamName}: video
 `;
 }

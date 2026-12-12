@@ -117,20 +117,67 @@ export async function syncLiveStreamUrl(
   }
 }
 
+function firstPlaylistUri(body: string): string | null {
+  for (const line of body.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed && !trimmed.startsWith("#")) return trimmed;
+  }
+  return null;
+}
+
+function mapUri(body: string): string | null {
+  const m = /#EXT-X-MAP:.*?URI="([^"]+)"/.exec(body);
+  return m ? m[1] : null;
+}
+
 export async function probeLocalStream(
   streamName: string,
-  timeoutMs = 2500
-): Promise<{ ok: boolean; status: number | null }> {
+  timeoutMs = 8000
+): Promise<{ ok: boolean; status: number | null; bytes?: number }> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const res = await fetch(
-      `http://127.0.0.1:1984/api/stream.m3u8?src=${encodeURIComponent(streamName)}`,
-      { method: "GET", signal: ac.signal }
-    );
-    return { ok: res.status === 200, status: res.status };
+    const masterUrl = `http://127.0.0.1:1984/api/stream.m3u8?src=${encodeURIComponent(streamName)}&mp4`;
+    const res = await fetch(masterUrl, { method: "GET", signal: ac.signal });
+    const body = await res.text();
+    const bytes = body.length;
+    if (res.status !== 200 || bytes <= 0 || !/^\s*#EXTM3U/m.test(body)) {
+      return { ok: false, status: res.status, bytes };
+    }
+
+    let mediaBody = body;
+    let mediaUrl = masterUrl;
+    const child = firstPlaylistUri(body);
+    if (child && !mapUri(body)) {
+      mediaUrl = new URL(child, masterUrl).toString();
+      const mediaRes = await fetch(mediaUrl, {
+        method: "GET",
+        signal: ac.signal,
+      });
+      mediaBody = await mediaRes.text();
+      if (mediaRes.status !== 200 || !/^\s*#EXTM3U/m.test(mediaBody)) {
+        return { ok: false, status: mediaRes.status, bytes };
+      }
+    }
+
+    const initRel = mapUri(mediaBody);
+    if (!initRel || !/init\.mp4/i.test(initRel)) {
+      return { ok: false, status: res.status, bytes };
+    }
+    const initUrl = new URL(initRel, mediaUrl).toString();
+    let initStatus = 0;
+    let initBytes = 0;
+    for (let i = 0; i < 8; i += 1) {
+      const initRes = await fetch(initUrl, { method: "GET", signal: ac.signal });
+      initStatus = initRes.status;
+      initBytes = (await initRes.arrayBuffer()).byteLength;
+      if (initStatus === 200 && initBytes > 0) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    const ok = initStatus === 200 && initBytes > 0;
+    return { ok, status: ok ? 200 : initStatus, bytes: ok ? bytes : 0 };
   } catch {
-    return { ok: false, status: null };
+    return { ok: false, status: null, bytes: 0 };
   } finally {
     clearTimeout(t);
   }

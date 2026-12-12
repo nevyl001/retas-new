@@ -14,7 +14,7 @@ import {
   r2ObjectExists,
   uploadFileToR2,
 } from "./r2Client";
-import { applyNvrHostToRtspUrl } from "./nvrHost";
+import { LOCAL_RELAY_RTSP } from "./localRelay";
 import { ensureDirs, tempDir } from "./paths";
 import { runCmd } from "./runCmd";
 import { currentOpenSlot, slotLabel } from "./slotClock";
@@ -47,7 +47,9 @@ export async function recordRtspSlot(input: {
   if (!rtspRaw) {
     return { ok: false, error: "missing_rtsp_main_url" };
   }
-  const rtsp = applyNvrHostToRtspUrl(rtspRaw);
+  // Una sola ingesta: el recorder lee el relay local, nunca el NVR.
+  const rtsp = LOCAL_RELAY_RTSP;
+  void rtspRaw;
   if (!isR2Configured()) {
     return { ok: false, error: "r2_not_configured" };
   }

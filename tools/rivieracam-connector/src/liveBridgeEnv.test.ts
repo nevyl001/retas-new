@@ -22,7 +22,7 @@ describe("liveBridgeEnv", () => {
   it("buildHlsUrl arma path go2rtc", () => {
     assert.equal(
       buildHlsUrl("https://abc.trycloudflare.com", "padelito_ch0"),
-      "https://abc.trycloudflare.com/api/stream.m3u8?src=padelito_ch0"
+      "https://abc.trycloudflare.com/api/stream.m3u8?src=padelito_ch0&mp4"
     );
   });
 
@@ -51,7 +51,7 @@ describe("liveBridgeEnv", () => {
     assert.match(yaml, /padelito_ch0:/);
     assert.match(
       yaml,
-      /ffmpeg:rtsp:\/\/u:p@nvr\.example\.com:8554\/h264Preview_01_sub#video=copy#audio=aac#audio=opus/
+      /ffmpeg:rtsp:\/\/u:p@nvr\.example\.com:8554\/h264Preview_01_sub#video=copy#audio=aac/
     );
   });
 
@@ -63,5 +63,19 @@ describe("liveBridgeEnv", () => {
     assert.equal(cfg.nvrHost, "203.0.113.10");
     assert.equal(cfg.streamName, "padelito_ch0");
     assert.equal(cfg.liveClubSlug, "padelito");
+  });
+
+  it("resolveLiveBridgeEnv acepta LIVE_PUBLIC_BASE como origen fijo", () => {
+    process.env.LIVE_PUBLIC_BASE =
+      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0";
+    process.env.CLOUDFLARE_TUNNEL_TOKEN = "tok_test";
+    delete process.env.LIVE_PUBLIC_URL;
+    const cfg = resolveLiveBridgeEnv();
+    assert.equal(cfg.livePublicUrl, "https://live-padelito.rivieraopen.com");
+    assert.equal(cfg.cloudflareTunnelToken, "tok_test");
+    assert.equal(
+      buildHlsUrl(cfg.livePublicUrl!, cfg.streamName || "padelito_ch0"),
+      "https://live-padelito.rivieraopen.com/api/stream.m3u8?src=padelito_ch0&mp4"
+    );
   });
 });

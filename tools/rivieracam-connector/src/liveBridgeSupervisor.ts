@@ -2,9 +2,9 @@
  * Supervisor live-bridge: go2rtc + cloudflared + sync Supabase + watchdog 15s.
  *
  * Uso: node dist/liveBridgeSupervisor.js
- * Env: .secrets/env / .env (NVR_*, SUPABASE_*, CLOUDFLARE_TUNNEL_TOKEN, LIVE_PUBLIC_URL)
+ * Env: .secrets/env / .env (NVR_*, SUPABASE_*, CLOUDFLARE_TUNNEL_TOKEN, LIVE_PUBLIC_BASE)
  */
-import { spawn, execFileSync, type ChildProcess } from "child_process";
+import { spawn, execFileSync, execSync, type ChildProcess } from "child_process";
 import fs from "fs";
 import net from "net";
 import path from "path";
@@ -85,6 +85,27 @@ class LiveBridgeSupervisor {
   private lastSyncedUrl: string | null = null;
   private ephemeralMode = false;
   private stopping = false;
+  private emptyPlaylistStreak = 0;
+  private lastGo2rtcRestartAt = 0;
+  private lastGo2rtcStartAt = 0;
+  private lastFailedProbeAt = 0;
+  private probeInFlight = false;
+  private lastNvrCheckAt = 0;
+  private lastNvrUp = false;
+  private readonly retryCooldownMs = 15_000;
+
+  private async nvrTcpUp(): Promise<boolean> {
+    if (Date.now() - this.lastNvrCheckAt < this.retryCooldownMs) {
+      return this.lastNvrUp;
+    }
+    this.lastNvrCheckAt = Date.now();
+    this.lastNvrUp = await tcpReachable(
+      this.cfg.nvrHost,
+      this.cfg.nvrRtspPort,
+      3000
+    );
+    return this.lastNvrUp;
+  }
   private goLog: string;
   private cfLog: string;
 
@@ -118,9 +139,177 @@ class LiveBridgeSupervisor {
     }
   }
 
+  /** Cierra ffmpeg de go2rtc (sesión RTSP local) sin tumbar cloudflared ni la grabación. */
+  private releaseHungRtspClients(): void {
+    const pid = this.goProc?.pid;
+    if (pid) {
+      try {
+        const kids = execSync(`pgrep -P ${pid} || true`, { encoding: "utf8" })
+          .split(/\s+/)
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isFinite(n) && n > 0);
+        for (const kid of kids) {
+          try {
+            process.kill(kid, "SIGTERM");
+          } catch {
+            /* ignore */
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      const rows = execSync("ps -axo pid=,ppid=,command=", { encoding: "utf8" })
+        .split("\n");
+      for (const row of rows) {
+        const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(row);
+        if (!m) continue;
+        const procPid = Number(m[1]);
+        const ppid = Number(m[2]);
+        const cmd = m[3] || "";
+        if (ppid !== 1) continue;
+        if (!/ffmpeg/i.test(cmd) || !/h264Preview_01_sub/.test(cmd)) continue;
+        try {
+          process.kill(procPid, "SIGTERM");
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private lockPath(): string {
+    return path.join(this.cfg.logDir, "go2rtc-nvr.lock");
+  }
+
+  /** Un solo supervisor dueño de la sesión RTSP hacia el NVR. */
+  private acquireSingletonLock(): boolean {
+    fs.mkdirSync(this.cfg.logDir, { recursive: true });
+    const file = this.lockPath();
+    try {
+      if (fs.existsSync(file)) {
+        const prev = Number(fs.readFileSync(file, "utf8").trim());
+        if (Number.isFinite(prev) && prev > 0 && prev !== process.pid) {
+          try {
+            process.kill(prev, 0);
+            console.log(
+              JSON.stringify({
+                event: "go2rtc_singleton_busy",
+                ownerPid: prev,
+              })
+            );
+            return false;
+          } catch {
+            /* dueño anterior ya no existe */
+          }
+        }
+      }
+      fs.writeFileSync(file, String(process.pid), { mode: 0o600 });
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
+  private listProcesses(): Array<{ pid: number; ppid: number; command: string }> {
+    try {
+      return execSync("ps -axo pid=,ppid=,command=", { encoding: "utf8" })
+        .split("\n")
+        .map((row) => {
+          const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(row);
+          if (!m) return null;
+          return {
+            pid: Number(m[1]),
+            ppid: Number(m[2]),
+            command: m[3] || "",
+          };
+        })
+        .filter((row): row is { pid: number; ppid: number; command: string } =>
+          Boolean(row)
+        );
+    } catch {
+      return [];
+    }
+  }
+
+  /** Nunca dejar dos ffmpeg abriendo RTSP contra el NVR. */
+  private enforceSingleNvrFfmpeg(): void {
+    const host = this.cfg.nvrHost;
+    const port = String(this.cfg.nvrRtspPort);
+    const owner = this.goProc?.pid ?? 0;
+    const matches = this.listProcesses().filter((p) => {
+      if (!/ffmpeg/i.test(p.command)) return false;
+      return (
+        p.command.includes(host) &&
+        (p.command.includes(`:${port}`) || p.command.includes("h264Preview"))
+      );
+    });
+    const preferred =
+      matches.find((p) => p.ppid === owner) || matches[0] || null;
+    let kept = 0;
+    for (const proc of matches) {
+      if (preferred && proc.pid === preferred.pid && kept === 0) {
+        kept = 1;
+        continue;
+      }
+      try {
+        process.kill(proc.pid, "SIGTERM");
+        console.log(
+          JSON.stringify({
+            event: "nvr_ffmpeg_duplicate_stopped",
+            pid: proc.pid,
+          })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private stopForeignGo2rtc(): void {
+    const mine = this.goProc?.pid ?? 0;
+    for (const proc of this.listProcesses()) {
+      if (proc.pid === mine) continue;
+      if (!/go2rtc/.test(proc.command)) continue;
+      if (!proc.command.includes("go2rtc.yaml")) continue;
+      try {
+        process.kill(proc.pid, "SIGTERM");
+        console.log(
+          JSON.stringify({ event: "foreign_go2rtc_stopped", pid: proc.pid })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private inCooldown(): boolean {
+    return Date.now() - this.lastFailedProbeAt < this.retryCooldownMs;
+  }
+
   startGo2rtc(): void {
+    if (!this.acquireSingletonLock()) return;
+    if (
+      this.lastGo2rtcStartAt > 0 &&
+      Date.now() - this.lastGo2rtcStartAt < this.retryCooldownMs
+    ) {
+      console.log(
+        JSON.stringify({
+          event: "go2rtc_start_cooldown",
+          waitMs: this.retryCooldownMs - (Date.now() - this.lastGo2rtcStartAt),
+        })
+      );
+      return;
+    }
+    this.stopForeignGo2rtc();
+    this.enforceSingleNvrFfmpeg();
+    this.releaseHungRtspClients();
     this.killProc(this.goProc);
     this.goProc = null;
+    this.lastGo2rtcStartAt = Date.now();
     this.writeGo2rtcConfig();
     const child = spawn(
       this.go2rtcBin,
@@ -179,6 +368,8 @@ class LiveBridgeSupervisor {
         event: "cloudflared_started",
         pid: child.pid,
         mode: this.ephemeralMode ? "trycloudflare" : "named_token",
+        ephemeral: this.ephemeralMode,
+        publicBase: this.lastPublicBase,
       })
     );
   }
@@ -189,16 +380,33 @@ class LiveBridgeSupervisor {
 
   async maybeSync(reason: string): Promise<void> {
     if (!this.lastPublicBase) return;
+    if (this.probeInFlight || this.inCooldown()) {
+      const liveUrl = buildHlsUrl(this.lastPublicBase, this.cfg.streamName);
+      if (liveUrl === this.lastSyncedUrl) return;
+    }
     const local = await probeLocalStream(this.cfg.streamName);
     if (!local.ok) {
+      this.lastFailedProbeAt = Date.now();
+      if (this.ephemeralMode) {
+        console.log(
+          JSON.stringify({
+            event: "sync_skip",
+            reason,
+            localStatus: local.status,
+            bytes: local.bytes ?? 0,
+          })
+        );
+        return;
+      }
       console.log(
         JSON.stringify({
-          event: "sync_skip",
+          event: "sync_local_unhealthy_publish_fixed",
           reason,
           localStatus: local.status,
+          bytes: local.bytes ?? 0,
+          publicBase: this.lastPublicBase,
         })
       );
-      return;
     }
     const liveUrl = buildHlsUrl(this.lastPublicBase, this.cfg.streamName);
     if (liveUrl === this.lastSyncedUrl) return;
@@ -213,8 +421,83 @@ class LiveBridgeSupervisor {
     if (res.ok) this.lastSyncedUrl = liveUrl;
   }
 
+  async warmupHls(reason: string, attempts = 8): Promise<boolean> {
+    for (let i = 0; i < attempts; i += 1) {
+      if (this.inCooldown()) {
+        await new Promise((r) => setTimeout(r, this.retryCooldownMs));
+      }
+      this.enforceSingleNvrFfmpeg();
+      this.probeInFlight = true;
+      const probe = await probeLocalStream(this.cfg.streamName, 8000);
+      this.probeInFlight = false;
+      if (probe.ok) {
+        this.emptyPlaylistStreak = 0;
+        console.log(
+          JSON.stringify({
+            event: "hls_warmup_ok",
+            reason,
+            attempt: i + 1,
+            bytes: probe.bytes ?? 0,
+          })
+        );
+        return true;
+      }
+      const empty = (probe.bytes ?? 0) === 0;
+      if (empty) {
+        this.emptyPlaylistStreak += 1;
+        this.lastFailedProbeAt = Date.now();
+      }
+      console.log(
+        JSON.stringify({
+          event: "hls_warmup_wait",
+          reason,
+          attempt: i + 1,
+          status: probe.status,
+          bytes: probe.bytes ?? 0,
+          streak: this.emptyPlaylistStreak,
+        })
+      );
+      if (this.emptyPlaylistStreak >= 3) {
+        await this.recoverEmptyHls(reason);
+      }
+      await new Promise((r) => setTimeout(r, this.retryCooldownMs));
+    }
+    return false;
+  }
+
+  async recoverEmptyHls(reason: string): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastGo2rtcRestartAt < this.retryCooldownMs) return;
+    this.lastGo2rtcRestartAt = now;
+    this.emptyPlaylistStreak = 0;
+    this.releaseHungRtspClients();
+    const nvrUp = await this.nvrTcpUp();
+    if (!nvrUp) {
+      console.log(
+        JSON.stringify({
+          event: "hls_empty_rtsp_blocked",
+          reason,
+          host: this.cfg.nvrHost,
+          port: this.cfg.nvrRtspPort,
+        })
+      );
+      return;
+    }
+    console.log(
+      JSON.stringify({
+        event: "hls_empty_restart_go2rtc",
+        reason,
+        stream: this.cfg.streamName,
+      })
+    );
+    this.startGo2rtc();
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+
   async tick(): Promise<void> {
     if (this.stopping) return;
+
+    this.enforceSingleNvrFfmpeg();
 
     if (!this.alive(this.goProc)) {
       console.log(JSON.stringify({ event: "watchdog_restart", proc: "go2rtc" }));
@@ -227,30 +510,71 @@ class LiveBridgeSupervisor {
       this.startCloudflared();
     }
 
-    const nvrUp = await tcpReachable(this.cfg.nvrHost, this.cfg.nvrRtspPort);
-    if (nvrUp) {
-      if (this.nvrWasDown) {
-        console.log(
-          JSON.stringify({
-            event: "nvr_back_online",
-            host: this.cfg.nvrHost,
-            port: this.cfg.nvrRtspPort,
-          })
-        );
-        this.startGo2rtc();
-        this.nvrWasDown = false;
-      }
-      await this.maybeSync("watchdog");
-    } else {
+    const nvrUp = await this.nvrTcpUp();
+    if (!nvrUp) this.lastFailedProbeAt = Date.now();
+    if (!nvrUp) {
       this.nvrWasDown = true;
+      console.log(
+        JSON.stringify({
+          event: "nvr_rtsp_unreachable",
+          host: this.cfg.nvrHost,
+          port: this.cfg.nvrRtspPort,
+        })
+      );
+    } else if (this.nvrWasDown) {
+      console.log(
+        JSON.stringify({
+          event: "nvr_back_online",
+          host: this.cfg.nvrHost,
+          port: this.cfg.nvrRtspPort,
+        })
+      );
+      this.releaseHungRtspClients();
+      this.startGo2rtc();
+      this.nvrWasDown = false;
+      await this.warmupHls("nvr_back_online", 6);
+    }
+
+    if (this.inCooldown() || this.probeInFlight) {
+      if (nvrUp) await this.maybeSync("watchdog");
+      return;
+    }
+    this.probeInFlight = true;
+    const local = await probeLocalStream(this.cfg.streamName, 8000);
+    this.probeInFlight = false;
+    if (local.ok) {
+      this.emptyPlaylistStreak = 0;
+    } else if ((local.bytes ?? 0) === 0) {
+      this.lastFailedProbeAt = Date.now();
+      this.emptyPlaylistStreak += 1;
+      console.log(
+        JSON.stringify({
+          event: "hls_empty_playlist",
+          status: local.status,
+          bytes: local.bytes ?? 0,
+          streak: this.emptyPlaylistStreak,
+          nvrUp,
+        })
+      );
+      if (this.emptyPlaylistStreak >= 3) {
+        await this.recoverEmptyHls("watchdog_empty");
+        await this.warmupHls("after_empty_restart", 5);
+      }
+    }
+
+    if (nvrUp) {
+      await this.maybeSync("watchdog");
     }
   }
 
   async run(): Promise<void> {
     fs.mkdirSync(this.cfg.logDir, { recursive: true });
+    this.acquireSingletonLock();
+    this.stopForeignGo2rtc();
     this.startGo2rtc();
     await new Promise((r) => setTimeout(r, 800));
     this.startCloudflared();
+    void this.warmupHls("startup", 10);
 
     const onStop = () => {
       this.stopping = true;

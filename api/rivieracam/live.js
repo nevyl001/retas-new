@@ -71,7 +71,7 @@ function deriveGo2rtcPlayUrls(liveUrl) {
     if (u.protocol !== "https:") return null;
     const src = u.searchParams.get("src");
     if (src) {
-      const q = `src=${encodeURIComponent(src)}`;
+      const q = `src=${encodeURIComponent(src)}&mp4`;
       return {
         kind: "go2rtc",
         hlsUrl: `${u.origin}/api/stream.m3u8?${q}`,
@@ -81,9 +81,11 @@ function deriveGo2rtcPlayUrls(liveUrl) {
     }
     const path = u.pathname.replace(/\/$/, "") || "";
     if (/\/api\/stream\.m3u8$/i.test(path)) {
+      if (!u.searchParams.has("mp4")) u.searchParams.set("mp4", "");
+      const href = u.toString().replace(/mp4=$/, "mp4").replace(/mp4=&/, "mp4&");
       return {
         kind: "go2rtc",
-        hlsUrl: u.toString(),
+        hlsUrl: href,
         webrtcUrl: null,
         origin: u.origin,
       };
