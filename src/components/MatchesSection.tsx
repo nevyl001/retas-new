@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tournament, Match, Pair } from "../lib/database";
-import MatchCardWithResults from "./MatchCardWithResults";
+import { RoundCourtDragGrid } from "./reta/RoundCourtDragGrid";
 import RealTimeStandingsTable from "./RealTimeStandingsTable";
 import RestingPairsSection from "./RestingPairsSection";
 import { Button } from "./ui";
@@ -19,7 +19,6 @@ import {
   sortChampionshipRoundMatches,
 } from "../lib/roundRobinChampionship";
 import { useResolvedTeamConfig } from "../hooks/useResolvedTeamConfig";
-import { compareMatchCourt } from "../lib/matchCourt";
 import {
   getDynamicTeamBlocks,
   type RetaDynamicBlockRow,
@@ -124,36 +123,19 @@ function renderRoundBlock(
           </span>
         </div>
       </div>
-      <div className="matches-grid-simplified">
-        {[...roundMatches]
-          .sort((a, b) => compareMatchCourt(a.court, b.court))
-          .map((match, matchIdx) => {
-          const encounterLabel = matchEncounterLabel?.(match);
-          return (
-          <div
-            key={match.id}
-            style={{ "--i": matchIdx } as React.CSSProperties}
-          >
-            <MatchCardWithResults
-              match={match}
-              pairs={pairs}
-              maxCourts={Math.max(1, tournament.courts || 1)}
-              roundLabelOverride={encounterLabel ?? undefined}
-              isSelected={false}
-              onSelect={() => {}}
-              onCorrectScore={async (updatedMatch) => {
-                onMatchUpdated?.(updatedMatch);
-                await onAfterScoreSaved?.();
-                setForceRefresh((prev) => prev + 1);
-              }}
-              forceRefresh={forceRefresh}
-              userId={userId}
-              teamConfig={teamConfig}
-            />
-          </div>
-          );
-        })}
-      </div>
+      <RoundCourtDragGrid
+        roundMatches={roundMatches}
+        pairs={pairs}
+        tournament={tournament}
+        forceRefresh={forceRefresh}
+        setForceRefresh={setForceRefresh}
+        userId={userId}
+        matchEncounterLabel={matchEncounterLabel}
+        onAfterScoreSaved={onAfterScoreSaved}
+        onMatchUpdated={onMatchUpdated}
+        onReloadMatches={onReloadMatches}
+        teamConfig={teamConfig}
+      />
       {!hideRestingPairs ? (
         <RestingPairsSection
           pairs={restingCandidatePairs ?? pairs}

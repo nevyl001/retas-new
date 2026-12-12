@@ -269,6 +269,67 @@
   color: var(--ro-chrome-text, #f5f2eb);
 }
 
+.matches-court-slot {
+  position: relative;
+  min-width: 0;
+  cursor: grab;
+}
+
+.matches-court-slot--dragging {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+.matches-court-slot--over {
+  outline: 2px solid var(--brand-accent, var(--ro-accent));
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+
+.matches-court-slot__handle {
+  display: inline-flex;
+  margin: 0 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--ro-chrome-text-muted, inherit);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.matches-court-slot__handle:active {
+  cursor: grabbing;
+}
+
+.matches-court-slot--empty {
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 14px;
+  color: var(--ro-chrome-text-muted, inherit);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.matches-court-slot--empty span {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.matches-court-slot__error {
+  margin: 10px 0 0;
+  color: var(--ro-error);
+  font-size: 0.82rem;
+}
+
 /* —— Grid: columnas = cantidad de partidos (sin huérfano en fila extra) —— */
 .riviera-organizer-reta .matches-grid-simplified {
   display: grid;
