@@ -68,6 +68,8 @@ import {
   type EliminatoriaPartidoInsert,
 } from "../lib/torneoExpress/bracketRounds";
 import { serializeBracketSlotsDocument } from "../lib/torneoExpress/bracketPersistence";
+import { resolveBracketAlgorithmVersion } from "../lib/torneoExpress/bracketAlgorithmVersion";
+import { validarAntesDeConfirmar } from "../lib/torneoExpress/bracket";
 import {
   buildPersistPayload,
   getSetsValidationMessage,
@@ -2792,6 +2794,41 @@ export async function confirmarFaseEliminatoria(
   thirdPlaceMatchEnabled: boolean = true
 ): Promise<TorneoExpress> {
   await requireAuthUser();
+
+  const integrity = validarAntesDeConfirmar(slots);
+  if (!integrity.ok) {
+    throw new Error(integrity.error);
+  }
+
+  const { data: torneoActual, error: versionErr } = await supabase
+    .from("torneo_express")
+    .select("*")
+    .eq("id", torneoId)
+    .single();
+  throwIfError(versionErr, "confirmarFaseEliminatoria.version");
+  const version = resolveBracketAlgorithmVersion(
+    (torneoActual as { bracket_algorithm_version?: number | null } | null)
+      ?.bracket_algorithm_version
+  );
+  if (version === 2) {
+    const ids = slots
+      .filter((slot) => slot.type === "team")
+      .map((slot) => (slot.type === "team" ? slot.qualifier.parejaId : ""));
+    if (new Set(ids).size !== ids.length) {
+      throw new Error("El cuadro tiene una pareja repetida.");
+    }
+    for (let i = 0; i < slots.length; i += 2) {
+      const local = slots[i];
+      const visit = slots[i + 1];
+      if (
+        local?.type === "team" &&
+        visit?.type === "team" &&
+        local.qualifier.parejaId === visit.qualifier.parejaId
+      ) {
+        throw new Error("Una pareja no puede enfrentarse a sí misma.");
+      }
+    }
+  }
 
   const cruces = crucesPrimeraRonda(slots);
   const partidosInsert = cruces

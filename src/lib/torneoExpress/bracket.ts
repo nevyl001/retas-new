@@ -16,6 +16,8 @@ import {
   previsualizarResolverBracket,
   resolverBracket,
 } from "./resolverBracket";
+import { resolveBracketAlgorithmVersion } from "./bracketAlgorithmVersion";
+import { generateBracketV2 } from "./bracketV2";
 import {
   DEFAULT_CLASIFICACION_MODO,
   type TorneoExpressBundle,
@@ -310,22 +312,51 @@ export function swapBracketSlots(
 export function armarBracket(
   clasificados: BracketQualifier[],
   fase: BracketFase,
-  numGrupos: number
+  numGrupos: number,
+  opts?: {
+    algorithmVersion?: unknown;
+    clasificacionModo?: TorneoExpressClasificacionModo;
+  }
 ): BracketBuildResult {
-  const resolved = resolverBracket(numGrupos, fase, clasificados);
+  const version = resolveBracketAlgorithmVersion(opts?.algorithmVersion);
+  const resolved =
+    version === 2
+      ? generateBracketV2(
+          numGrupos,
+          fase,
+          clasificados,
+          opts?.clasificacionModo
+        )
+      : resolverBracket(numGrupos, fase, clasificados);
   if (!resolved.valido) {
     throw new Error(resolved.descripcion || "No se pudo armar el bracket.");
   }
 
   const byeCount = resolved.slots.filter((s) => s.type === "bye").length;
+  const qualifiers =
+    version === 2
+      ? resolved.slots
+          .filter(
+            (slot): slot is { type: "team"; qualifier: BracketQualifier } =>
+              slot.type === "team"
+          )
+          .map((slot) => slot.qualifier)
+          .sort((a, b) => a.seed - b.seed || a.parejaId.localeCompare(b.parejaId))
+      : clasificados;
 
   return {
     slots: resolved.slots,
-    qualifiers: clasificados,
+    qualifiers,
     byeCount,
     fase,
     advertencias: resolved.advertencias,
     resolver: resolved,
+    avisoGrupoInevitable:
+      version === 2 &&
+      "avisoGrupoInevitable" in resolved &&
+      typeof resolved.avisoGrupoInevitable === "string"
+        ? resolved.avisoGrupoInevitable
+        : undefined,
   };
 }
 
@@ -335,7 +366,10 @@ export function calcularBracketInicial(
   opts?: { cantidadTerceros?: number }
 ): BracketBuildResult {
   const clasificados = calcularClasificadosFase(bundle, fase, opts);
-  return armarBracket(clasificados, fase, bundle.grupos.length);
+  return armarBracket(clasificados, fase, bundle.grupos.length, {
+    algorithmVersion: bundle.torneo.bracket_algorithm_version,
+    clasificacionModo: bundle.clasificacion_modo ?? DEFAULT_CLASIFICACION_MODO,
+  });
 }
 
 export function resumenConfirmacion(

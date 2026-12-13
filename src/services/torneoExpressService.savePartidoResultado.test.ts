@@ -249,11 +249,28 @@ describe("confirmarFaseEliminatoria — no generar el bracket dos veces (BLK-06)
       data: { ok: false, error: "ya_en_eliminatoria" },
       error: null,
     });
+    (supabase.from as jest.Mock).mockImplementation((table: string) => {
+      if (table === "torneo_express") {
+        return {
+          select: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              single: jest.fn().mockResolvedValue({
+                data: { id: "t1", bracket_algorithm_version: null },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    });
 
     await expect(confirmarFaseEliminatoria("t1", "semifinal", [])).rejects.toThrow(
       /ya fue generado/i
     );
-    // No debe tocar torneo_express_eliminatoria_partidos si la transición falló.
-    expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.from).toHaveBeenCalledWith("torneo_express");
+    expect(supabase.from).not.toHaveBeenCalledWith(
+      "torneo_express_eliminatoria_partidos"
+    );
   });
 });

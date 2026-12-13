@@ -22,6 +22,9 @@ import type {
 } from "../../lib/torneoExpress/bracketTypes";
 import { BRACKET_FASE_SLOTS } from "../../lib/torneoExpress/bracketTypes";
 import type { TorneoExpressBundle } from "../../lib/torneoExpress/types";
+import { resolveBracketAlgorithmVersion } from "../../lib/torneoExpress/bracketAlgorithmVersion";
+import { validateBracketV2 } from "../../lib/torneoExpress/bracketV2";
+
 import {
   BracketSchemaMissingError,
   confirmarFaseEliminatoria,
@@ -30,6 +33,21 @@ import {
 } from "../../services/torneoExpressService";
 import { Button } from "../ui";
 import "./torneo-express-bracket.css";
+
+function stillShowingAutoNotice(
+  slots: BracketSlotEntry[],
+  autoSlots: BracketSlotEntry[]
+): boolean {
+  return (
+    slots.length === autoSlots.length &&
+    slots.every((slot, index) => {
+      const other = autoSlots[index];
+      if (!other || slot.type !== other.type) return false;
+      if (slot.type === "bye" || other.type === "bye") return true;
+      return slot.qualifier.parejaId === other.qualifier.parejaId;
+    })
+  );
+}
 
 const FASE_OPCIONES: {
   id: BracketFase;
@@ -70,6 +88,9 @@ export const TorneoExpressBracketModal: React.FC<
     useState<BracketResolverResult | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [avisoGrupoInevitable, setAvisoGrupoInevitable] = useState<
+    string | null
+  >(null);
 
   const loadBundle = useCallback(async () => {
     setLoading(true);
@@ -98,6 +119,7 @@ export const TorneoExpressBracketModal: React.FC<
     setSlots([]);
     setAutoSlots([]);
     setResolverResult(null);
+    setAvisoGrupoInevitable(null);
     setThirdPlaceMatchEnabled(true);
     void loadBundle();
   }, [open, loadBundle]);
@@ -166,6 +188,7 @@ export const TorneoExpressBracketModal: React.FC<
       setSlots(built.slots);
       setAutoSlots(built.slots);
       setResolverResult(built.resolver ?? null);
+      setAvisoGrupoInevitable(built.avisoGrupoInevitable ?? null);
       setStep("bracket");
       setError(null);
     } catch (e) {
@@ -207,6 +230,43 @@ export const TorneoExpressBracketModal: React.FC<
     if (!valid.ok) {
       setError(valid.error);
       return;
+    }
+    const version = resolveBracketAlgorithmVersion(
+      bundle?.torneo.bracket_algorithm_version
+    );
+    const stillAutomatic =
+      slots.length === autoSlots.length &&
+      slots.every((slot, index) => {
+        const other = autoSlots[index];
+        if (!other || slot.type !== other.type) return false;
+        if (slot.type === "bye" || other.type === "bye") return true;
+        return slot.qualifier.parejaId === other.qualifier.parejaId;
+      });
+    if (version === 2 && stillAutomatic) {
+      const expected = autoSlots
+        .filter(
+          (slot): slot is Extract<BracketSlotEntry, { type: "team" }> =>
+            slot.type === "team"
+        )
+        .map((slot) => slot.qualifier);
+      let check = validateBracketV2(slots, expected);
+      if (!check.ok && bundle) {
+        const rebuilt = calcularBracketInicial(bundle, fase, {
+          cantidadTerceros,
+        });
+        check = validateBracketV2(rebuilt.slots, expected);
+        if (check.ok) {
+          setSlots(rebuilt.slots);
+          setAutoSlots(rebuilt.slots);
+          setAvisoGrupoInevitable(rebuilt.avisoGrupoInevitable ?? null);
+        }
+      }
+      if (!check.ok) {
+        setError(
+          "No se pudo publicar el cuadro porque la validación de cruces no quedó resuelta."
+        );
+        return;
+      }
     }
     setConfirming(true);
     setError(null);
@@ -599,7 +659,20 @@ export const TorneoExpressBracketModal: React.FC<
                   )}
                 </p>
 
-                {advertencias.length > 0 && (
+                {avisoGrupoInevitable && stillShowingAutoNotice(slots, autoSlots) && (
+                  <div className="te-bracket-warnings" role="status">
+                    <p>{avisoGrupoInevitable}</p>
+                  </div>
+                )}
+
+                {advertencias.length > 0 &&
+                  !(
+                    bundle &&
+                    resolveBracketAlgorithmVersion(
+                      bundle.torneo.bracket_algorithm_version
+                    ) === 2 &&
+                    stillShowingAutoNotice(slots, autoSlots)
+                  ) && (
                   <div className="te-bracket-warnings" role="status">
                     <p className="te-bracket-warnings__title">
                       Advertencias (mismo grupo en 1ª ronda)

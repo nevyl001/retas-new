@@ -135,6 +135,11 @@ export interface TorneoExpress {
   fase_grupos_finalizada_at?: string | null;
   /** FK opcional al Evento contenedor (Fase 1). NULL = legacy / standalone. */
   evento_id?: string | null;
+  /**
+   * Motor de cruces. NULL o ausente = V1.
+   * 2 = V2. Lo asigna el servidor al crear el torneo.
+   */
+  bracket_algorithm_version?: number | null;
 }
 
 export interface TorneoExpressEliminatoriaPartido {

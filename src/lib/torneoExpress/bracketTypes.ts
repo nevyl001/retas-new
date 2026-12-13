@@ -49,6 +49,8 @@ export interface BracketBuildResult {
   advertencias: BracketClashWarning[];
   /** Resultado de resolverBracket cuando aplica. */
   resolver?: BracketResolverResult;
+  /** Solo V2: aviso cuando las revanchas de grupo son inevitables. */
+  avisoGrupoInevitable?: string;
 }
 
 export interface ClasificadosSummary {
