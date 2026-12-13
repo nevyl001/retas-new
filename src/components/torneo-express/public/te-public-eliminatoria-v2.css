@@ -737,7 +737,7 @@
 .te-elim-v2 .te-pb-finalist__portrait {
   position: relative;
   display: block;
-  width: clamp(4.75rem, 8vw, 6.25rem);
+  width: 100%;
   overflow: hidden;
   border-radius: 0.9rem;
   aspect-ratio: 3 / 4;
@@ -767,7 +767,8 @@
 
 .te-elim-v2 .te-pb-finalist__portrait .te-pb-finalist__identity strong {
   color: #fff;
-  font-size: clamp(0.6875rem, 1.1vw, 0.8125rem);
+  font-size: clamp(0.75rem, 1.15vw, 0.9375rem);
+  line-height: 1.15;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
@@ -778,7 +779,8 @@
 
 .te-elim-v2 .te-pb-finalist__player {
   grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
+  justify-items: stretch;
+  width: 100%;
 }
 
 .te-elim-v2 .te-pb-team__result-state {
@@ -1284,14 +1286,18 @@
 
 .te-elim-v2 .te-pb-finalist__players {
   display: grid;
-  gap: clamp(1rem, 2vw, 1.5rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(0.55rem, 1.1vw, 0.9rem);
 }
 
 .te-elim-v2 .te-pb-finalist__player {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(0.875rem, 1.5vw, 1.25rem);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
   min-width: 0;
   container-type: inline-size;
   container-name: te-finalist-player;
@@ -1631,9 +1637,9 @@
 
   .te-elim-v2 .te-pb-finalist__player {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+    justify-items: stretch;
     align-content: start;
-    gap: 0.45rem;
+    gap: 0;
     text-align: center;
   }
 
@@ -1701,7 +1707,7 @@
   }
 
   .te-elim-v2 .te-pb-finalist--visit .te-pb-finalist__player {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .te-elim-v2 .te-pb-finalist--visit .te-pb-finalist__avatar {
