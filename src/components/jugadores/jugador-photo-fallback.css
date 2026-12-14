@@ -1,0 +1,111 @@
+.rj-photo-fallback {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #161616;
+}
+
+.rj-photo-fallback--portrait {
+  background: #111111;
+}
+
+.rj-photo-fallback__court {
+  position: absolute;
+  inset: 0;
+  background-image: url("../../assets/cancha-riviera.jpg");
+  background-size: cover;
+  background-position: center;
+  filter: grayscale(1) brightness(0.52);
+}
+
+@media (max-width: 768px) {
+  .rj-photo-fallback__court {
+    background-image: url("../../assets/cancha-riviera-vertical.jpg");
+  }
+}
+
+.rj-photo-fallback--portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.22) 0%,
+    rgba(0, 0, 0, 0.58) 100%
+  );
+  pointer-events: none;
+}
+
+.rj-photo-fallback__glow {
+  position: absolute;
+  width: 52%;
+  height: 52%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  pointer-events: none;
+}
+
+.rj-photo-fallback__mark {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: 62%;
+  max-width: 74%;
+  object-fit: contain;
+  object-position: center;
+  opacity: 0.8;
+  transform: translateY(-1%);
+}
+
+.rj-photo-fallback--avatar .rj-photo-fallback__court,
+.rj-photo-fallback--avatar::after {
+  display: none;
+}
+
+.rj-photo-fallback--avatar .rj-photo-fallback__glow {
+  width: 70%;
+  height: 70%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0) 74%
+  );
+}
+
+.rj-photo-fallback--avatar .rj-photo-fallback__mark {
+  height: 68%;
+  max-width: 76%;
+  opacity: 0.86;
+}
+
+.rj-avatar .rj-photo-fallback {
+  border-radius: inherit;
+}
+
+.rjp-podio__photo--fallback {
+  padding: 0;
+  background: #141414;
+}
+
+.rjp-podio__photo--fallback .rj-photo-fallback {
+  position: absolute;
+  inset: 0;
+}
+
+.rjp-ficha-hero__media--fallback {
+  display: block;
+}
+
+.rjp-ficha-hero__media--fallback .rj-photo-fallback {
+  position: absolute;
+  inset: 0;
+}

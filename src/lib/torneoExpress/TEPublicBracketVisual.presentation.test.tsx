@@ -145,7 +145,10 @@ describe("TEPublicBracketVisual presentation", () => {
     expect(
       screen.queryByRole("img", { name: "Foto de Diego Ramírez" }),
     ).toBeNull();
-    expect(screen.getByText("DR")).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("jugador-photo-fallback-mark").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText("DR")).toBeNull();
   });
 
   it("exposes each pair score as its own scoreboard rail", () => {

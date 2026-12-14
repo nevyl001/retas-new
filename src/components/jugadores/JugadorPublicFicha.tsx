@@ -42,6 +42,7 @@ import type { ResolvedPlayerIdentity } from "../../lib/rivieraJugadores/playerId
 import { TablerIcon } from "../ui/TablerIcon";
 import { PublicModeShell } from "../platform/PublicModeShell";
 import { JugadorAvatarHero } from "./JugadorAvatarHero";
+import { useRetryableImage } from "../../hooks/useRetryableImage";
 import { JugadorPaisBadge } from "./JugadorPaisBadge";
 import { isValidRivieraId } from "../../lib/rivieraJugadores/rivieraIdDisplay";
 import { RivieraIdBadge } from "./RivieraIdBadge";
@@ -193,6 +194,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     balance?: number;
   } | null>(null);
   const nextLoadToken = useLatestGuard();
+  const heroPhoto = useRetryableImage(jugador?.foto_url);
 
   const load = useCallback(async () => {
     const isCurrent = nextLoadToken();
@@ -555,7 +557,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   const redes = getRedesPublicas(jugador);
   const rankingVal = rankingPos != null ? `#${rankingPos}` : "—";
   const showRivieraId = isValidRivieraId(jugador.riviera_id);
-  const hasPhoto = Boolean(jugador.foto_url?.trim());
+  const hasPhoto = Boolean(heroPhoto.src);
 
   const personalParts: string[] = [];
   if (jugador.edad != null) personalParts.push(`${jugador.edad} años`);
@@ -618,12 +620,13 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                   hasPhoto ? " rjp-ficha-hero--photo" : ""
                 }`}
               >
-                {hasPhoto && jugador.foto_url ? (
+                {hasPhoto && heroPhoto.src ? (
                   <div className="rjp-ficha-hero__card-col">
                     <div className="rjp-ficha-hero__media">
                       <img
                         className="rjp-ficha-hero__photo"
-                        src={jugador.foto_url}
+                        src={heroPhoto.src}
+                        onError={heroPhoto.onError}
                         alt={`Foto de ${jugador.nombre}`}
                         width={800}
                         height={1067}

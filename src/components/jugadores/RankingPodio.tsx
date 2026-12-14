@@ -1,6 +1,6 @@
 import React from "react";
 import { useRetryableImage } from "../../hooks/useRetryableImage";
-import { getJugadorInitials } from "./JugadorAvatar";
+import { JugadorPhotoFallback } from "./JugadorPhotoFallback";
 import { RivieraIdBadgeFromJugador } from "./RivieraIdBadge";
 import { RankingPtsDisplay } from "./RankingPtsDisplay";
 import type { RivieraJugadorWithStats } from "../../lib/rivieraJugadores/types";
@@ -38,13 +38,11 @@ const SLOTS: {
 
 function PodioPortrait({
   fotoUrl,
-  nombre,
 }: {
   fotoUrl?: string | null;
   nombre: string;
 }) {
   const { src, onError } = useRetryableImage(fotoUrl);
-  const initials = getJugadorInitials(nombre);
 
   if (src) {
     return (
@@ -61,7 +59,7 @@ function PodioPortrait({
 
   return (
     <span className="rjp-podio__photo rjp-podio__photo--fallback" aria-hidden>
-      {initials}
+      <JugadorPhotoFallback variant="portrait" />
     </span>
   );
 }

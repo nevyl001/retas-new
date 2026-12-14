@@ -1,5 +1,6 @@
 import React from "react";
 import { useRetryableImage } from "../../hooks/useRetryableImage";
+import { JugadorPhotoFallback } from "./JugadorPhotoFallback";
 
 interface JugadorAvatarProps {
   fotoUrl?: string | null;
@@ -37,7 +38,6 @@ export function getJugadorInitials(nombre: string): string {
 
 export const JugadorAvatar: React.FC<JugadorAvatarProps> = ({
   fotoUrl,
-  nombre,
   size = "sm",
   className = "",
   loading = "lazy",
@@ -45,7 +45,6 @@ export const JugadorAvatar: React.FC<JugadorAvatarProps> = ({
   style,
 }) => {
   const px = SIZE_PX[size];
-  const initials = getJugadorInitials(nombre);
   const cls = ["rj-avatar", `rj-avatar--${size}`, className].filter(Boolean).join(" ");
   const { src, onError } = useRetryableImage(fotoUrl);
 
@@ -68,7 +67,7 @@ export const JugadorAvatar: React.FC<JugadorAvatarProps> = ({
 
   return (
     <span className={cls} aria-hidden style={style}>
-      {initials}
+      <JugadorPhotoFallback variant="avatar" />
     </span>
   );
 };

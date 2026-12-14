@@ -121,7 +121,7 @@ describe("TEPublicPairIdentity", () => {
       expect(screen.queryByText("JE")).toBeNull();
     });
 
-    it("usa iniciales si no hay foto y un solo jugador si la plaza es virtual", () => {
+    it("usa el isotipo si no hay foto y un solo jugador si la plaza es virtual", () => {
       render(
         <TEPublicPairIdentity
           variant="standings"
@@ -131,7 +131,10 @@ describe("TEPublicPairIdentity", () => {
       );
 
       expect(screen.getByText("Pareja por definir 1")).toBeTruthy();
-      expect(screen.getByText("P1")).toBeTruthy();
+      expect(
+        screen.getByTestId("jugador-photo-fallback-mark").getAttribute("src")
+      ).toBe("/riviera-open-isotipo-white.png");
+      expect(screen.queryByText("P1")).toBeNull();
       expect(screen.queryByText("Pareja por definir 1 / Open")).toBeNull();
     });
 

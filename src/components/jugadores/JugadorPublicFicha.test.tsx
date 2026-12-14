@@ -204,6 +204,20 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     expect(window.location.pathname).toBe("/ranking/o/padelito-org/varonil");
   });
 
+  it("sin fotografía muestra el isotipo de Riviera Open y no las iniciales", async () => {
+    mockGetProfile.mockResolvedValueOnce(profileFixture());
+    render(<JugadorPublicFicha slug="luis-miguel" />);
+    await waitFor(() => {
+      expect(screen.getByText("Luis Miguel")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("jugador-photo-fallback-mark")).toHaveAttribute(
+      "src",
+      "/riviera-open-isotipo-white.png"
+    );
+    expect(screen.queryByText("LM")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin fotografía")).not.toBeInTheDocument();
+  });
+
   it("muestra claramente el club de origen del jugador en el hero si tiene nombre válido", async () => {
     rememberOrganizerDisplayName("org-1", "Hackpadel");
     mockGetProfile.mockResolvedValueOnce(profileFixture());
