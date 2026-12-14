@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { NightCourtCanvas } from "./components/NightCourtCanvas";
 import { PagosHeader } from "./components/PagosHeader";
 import { PagosLandingPage } from "./pages/PagosLandingPage";
 import { applyPagosDocumentMeta } from "./seo/applyDocumentMeta";
@@ -28,10 +29,15 @@ export const PagosApp: React.FC = () => {
       <a className="pagos-skip" href="#pagos-main">
         Saltar al contenido
       </a>
-      <PagosHeader homeHref={homeHref} />
-      <main id="pagos-main">
-        <PagosLandingPage />
-      </main>
+      <NightCourtCanvas />
+      <div className="pagos-stage">
+        <div className="pagos-column">
+          <PagosHeader homeHref={homeHref} />
+          <main id="pagos-main">
+            <PagosLandingPage />
+          </main>
+        </div>
+      </div>
     </div>
   );
 };

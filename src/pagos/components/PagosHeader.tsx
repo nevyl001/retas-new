@@ -4,7 +4,7 @@ export const PagosHeader: React.FC<{ homeHref: string }> = ({ homeHref }) => (
   <header className="pagos-header">
     <div className="pagos-header__inner">
       <a className="pagos-brand" href={homeHref}>
-        <img src="/logo-riviera.png" alt="" width={32} height={32} />
+        <img src="/logo-riviera.png" alt="" width={28} height={28} />
         <span>RIVIERA OPEN</span>
       </a>
       <p className="pagos-clip-badge">

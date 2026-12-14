@@ -1,63 +1,58 @@
 /* ============================================================
    RIVIERA OPEN — PAGOS OFICIALES (pagos.rivieraopen.com)
-   Checkout móvil de una pantalla: fondo #070707, tarjetas #111111,
-   bordes #262626, Bebas Neue + Manrope.
+   Estética 2026: Cancha Nocturna 3D + Tarjeta Dark Frosted Glass
+   Zero-scroll móvil en columna centrada de 440px.
    ============================================================ */
 
 html.pagos-surface,
 html.pagos-surface body,
 html.pagos-surface #root {
-  --pagos-bg-primary: #070707;
-  --pagos-bg-secondary: #111111;
-  --pagos-bg-elevated: #111111;
-  --pagos-bg-elevated-hover: #161616;
+  --pagos-bg-primary: #050507;
+  --pagos-panel-bg: rgba(12, 12, 16, 0.78);
   --pagos-text-primary: #ffffff;
-  --pagos-text-secondary: #e5e5e5;
-  --pagos-text-muted: #d4d4d4;
-  --pagos-border: #262626;
-  --pagos-border-hover: #404040;
+  --pagos-text-secondary: #d4d4d8;
+  --pagos-text-muted: #a1a1aa;
+  --pagos-text-hint: #f4f4f5;
+  --pagos-border: rgba(255, 255, 255, 0.12);
+  --pagos-emerald: #10b981;
   --pagos-btn-bg: #ffffff;
-  --pagos-btn-bg-hover: #e5e5e5;
-  --pagos-btn-text: #000000;
+  --pagos-btn-bg-hover: #f4f4f5;
+  --pagos-btn-text: #09090b;
 
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
   background: var(--pagos-bg-primary);
   color: var(--pagos-text-primary);
   color-scheme: dark;
-}
-
-html.pagos-surface,
-html.pagos-surface body {
-  height: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
 }
 
 .pagos-root {
-  --pagos-bg-primary: #070707;
-  --pagos-bg-secondary: #111111;
-  --pagos-bg-elevated: #111111;
-  --pagos-bg-elevated-hover: #161616;
+  --pagos-bg-primary: #050507;
+  --pagos-panel-bg: rgba(12, 12, 16, 0.78);
   --pagos-text-primary: #ffffff;
-  --pagos-text-secondary: #e5e5e5;
-  --pagos-text-muted: #d4d4d4;
-  --pagos-border: #262626;
-  --pagos-border-hover: #404040;
+  --pagos-text-secondary: #d4d4d8;
+  --pagos-text-muted: #a1a1aa;
+  --pagos-text-hint: #f4f4f5;
+  --pagos-border: rgba(255, 255, 255, 0.12);
+  --pagos-emerald: #10b981;
   --pagos-btn-bg: #ffffff;
-  --pagos-btn-bg-hover: #e5e5e5;
-  --pagos-btn-text: #000000;
+  --pagos-btn-bg-hover: #f4f4f5;
+  --pagos-btn-text: #09090b;
 
   position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  max-height: 100dvh;
-  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: hidden;
   background: var(--pagos-bg-primary);
   color: var(--pagos-text-primary);
-  font-family: Manrope, "Segoe UI", sans-serif;
+  font-family: Manrope, "Segoe UI", system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.4;
   text-align: left;
+  -webkit-font-smoothing: antialiased;
 }
 
 .pagos-root *,
@@ -73,15 +68,12 @@ html.pagos-surface body {
   font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
   font-weight: 400;
   letter-spacing: 0.03em;
-  line-height: 0.92;
+  line-height: 0.94;
   color: var(--pagos-text-primary);
 }
 
 .pagos-root p {
   margin: 0;
-  color: var(--pagos-text-secondary);
-  font-size: 0.9375rem;
-  line-height: 1.4;
 }
 
 .pagos-root a {
@@ -89,24 +81,21 @@ html.pagos-surface body {
   text-decoration: none;
 }
 
-.pagos-root a:hover {
-  color: inherit;
-}
-
 .pagos-root :focus-visible {
   outline: 2px solid var(--pagos-text-primary);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 .pagos-skip {
   position: absolute;
   left: 16px;
   top: -48px;
-  z-index: 5;
+  z-index: 20;
   padding: 10px 14px;
+  border-radius: 10px;
   background: var(--pagos-btn-bg);
   color: var(--pagos-btn-text);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .pagos-skip:focus {
@@ -125,13 +114,73 @@ html.pagos-surface body {
   border: 0;
 }
 
+/* ── Fondo animado Night Session 3D ───────────────────────────── */
+.pagos-night-court {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: #050507;
+  overflow: hidden;
+}
+
+.pagos-night-court__glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 72% 44% at 50% 6%,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(16, 185, 129, 0.065) 38%,
+    transparent 76%
+  );
+}
+
+.pagos-night-court__mask {
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 48%, black 30%, transparent 85%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 75% 65% at 50% 48%,
+    black 30%,
+    transparent 85%
+  );
+}
+
+.pagos-night-court__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Columna centrada 440px (min-height: 100dvh) ──────────────── */
+.pagos-stage {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+}
+
+.pagos-column {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── Header alineado a 440px ──────────────────────────────────── */
 .pagos-header {
   position: relative;
-  z-index: 2;
-  flex: 0 0 auto;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
-  border-bottom: 1px solid var(--pagos-border);
-  background: var(--pagos-bg-primary);
+  z-index: 1;
+  width: 100%;
 }
 
 .pagos-header__inner {
@@ -139,8 +188,7 @@ html.pagos-surface body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: min(440px, 100%);
-  margin: 0 auto;
+  width: 100%;
   min-height: 36px;
 }
 
@@ -149,20 +197,19 @@ html.pagos-surface body {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 36px;
 }
 
 .pagos-brand img {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
 }
 
 .pagos-brand span {
   font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
-  font-size: 1.25rem;
-  letter-spacing: 0.08em;
+  font-size: 1.2rem;
+  letter-spacing: 0.1em;
   line-height: 1;
   color: var(--pagos-text-primary);
   white-space: nowrap;
@@ -171,12 +218,15 @@ html.pagos-surface body {
 .pagos-root .pagos-clip-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   margin: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--pagos-border);
+  padding: 6px 11px;
   border-radius: 999px;
-  color: var(--pagos-text-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f4f4f5;
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -188,73 +238,65 @@ html.pagos-surface body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #3dba6a;
-  box-shadow: 0 0 0 3px rgba(61, 186, 106, 0.16);
+  background: var(--pagos-emerald);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75), 0 0 0 3px rgba(16, 185, 129, 0.18);
 }
 
 #pagos-main {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
+  width: 100%;
 }
 
 .pagos-checkout {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 14px;
-  width: min(440px, calc(100% - 32px));
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
   margin: 0 auto;
-  padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
-  min-height: 0;
-}
-
-.pagos-checkout__court {
-  position: absolute;
-  right: -28px;
-  bottom: 8%;
-  width: min(58vw, 240px);
-  height: auto;
-  color: #ffffff;
-  opacity: 0.045;
-  pointer-events: none;
 }
 
 .pagos-checkout__intro {
-  position: relative;
-  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .pagos-checkout h1 {
-  font-size: clamp(2.35rem, 11vw, 3.15rem);
-  line-height: 0.9;
+  font-size: clamp(2.25rem, 9.5vw, 3rem);
+  line-height: 0.92;
+  letter-spacing: 0.03em;
 }
 
 .pagos-root .pagos-checkout__lead {
-  margin-top: 8px;
-  color: var(--pagos-text-secondary);
-  font-size: clamp(0.72rem, 3.35vw, 0.9375rem);
+  color: #d4d4d8;
+  font-size: 0.875rem;
   line-height: 1.35;
-  white-space: nowrap;
 }
 
+/* ── Tarjeta Dark Frosted Glass ───────────────────────────────── */
 .pagos-panel {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  padding: 12px;
-  border: 1px solid var(--pagos-border);
-  border-radius: 18px;
-  background: var(--pagos-bg-elevated);
+  padding: 14px;
+  border-radius: 20px;
+  background: rgba(12, 12, 16, 0.78);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 24px 60px rgba(0, 0, 0, 0.7);
 }
 
 .pagos-steps {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -266,10 +308,10 @@ html.pagos-surface body {
   gap: 10px;
   align-items: start;
   min-width: 0;
-  padding: 10px 10px 11px;
-  border: 1px solid var(--pagos-border);
+  padding: 11px 12px;
   border-radius: 14px;
-  background: #0c0c0c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .pagos-step__index,
@@ -280,82 +322,175 @@ html.pagos-surface body {
 }
 
 .pagos-step__index {
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   line-height: 0.9;
   padding-top: 2px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.pagos-step__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .pagos-steps h2 {
-  margin: 0 0 4px;
-  font-size: 1.25rem;
+  margin: 0;
+  font-size: 1.15rem;
   line-height: 0.95;
 }
 
-.pagos-root .pagos-steps p {
-  color: var(--pagos-text-muted);
-  font-size: 0.875rem;
+.pagos-root .pagos-step__hint {
+  color: #f4f4f5;
+  font-size: 0.84rem;
   line-height: 1.35;
 }
 
-.pagos-example {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 6px 6px 6px 10px;
-  border: 1px solid var(--pagos-border);
-  border-radius: 10px;
-  background: var(--pagos-bg-elevated);
+/* ── Constructor de Concepto en tiempo real ───────────────────── */
+.pagos-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.pagos-root .pagos-example p {
+.pagos-chip {
+  min-height: 36px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e4e4e7;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pagos-chip:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.pagos-chip.is-active {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.16);
+  color: #ffffff;
+}
+
+.pagos-input-wrap {
+  display: block;
+  width: 100%;
+}
+
+.pagos-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pagos-input::placeholder {
+  color: #a1a1aa;
+}
+
+.pagos-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.pagos-ready-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pagos-root .pagos-ready-row__value {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--pagos-text-primary);
+  color: #f4f4f5;
   font-size: 0.8125rem;
-  line-height: 1.3;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pagos-ready-row__value--amount {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .pagos-copy {
   flex: 0 0 auto;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--pagos-border);
+  min-height: 32px;
+  padding: 0 11px;
   border-radius: 8px;
-  background: transparent;
-  color: var(--pagos-text-primary);
-  font-family: Manrope, "Segoe UI", sans-serif;
-  font-size: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .pagos-copy:hover {
-  border-color: var(--pagos-border-hover);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
+.pagos-copy.is-copied {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+/* ── CTA Principal y línea de confianza ───────────────────────── */
 .pagos-root a.pagos-pay {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
+  height: 54px;
   min-height: 54px;
   margin-top: 12px;
   padding: 0 16px;
   border: 1px solid var(--pagos-btn-bg);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--pagos-btn-bg);
   color: var(--pagos-btn-text);
-  font-family: Manrope, "Segoe UI", sans-serif;
+  font-family: Manrope, "Segoe UI", system-ui, sans-serif;
   font-size: 0.875rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .pagos-root a.pagos-pay:hover {
@@ -364,42 +499,41 @@ html.pagos-surface body {
   color: var(--pagos-btn-text);
 }
 
+.pagos-root a.pagos-pay:active {
+  transform: scale(0.99);
+}
+
 .pagos-root .pagos-trust {
-  margin-top: 8px;
-  color: var(--pagos-text-muted);
+  margin-top: 9px;
+  color: #a1a1aa;
   font-size: 0.75rem;
   line-height: 1.35;
   text-align: center;
 }
 
-@media (min-width: 768px) {
-  .pagos-checkout {
-    gap: 18px;
-    padding-top: 24px;
-  }
-
-  .pagos-panel {
-    padding: 16px;
-  }
-}
-
 @media (max-height: 700px) {
+  .pagos-column,
   .pagos-checkout {
-    gap: 10px;
-    padding-top: 8px;
-    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    gap: 9px;
   }
 
   .pagos-checkout h1 {
     font-size: 2.15rem;
   }
 
+  .pagos-panel {
+    padding: 12px;
+  }
+
+  .pagos-steps {
+    gap: 8px;
+  }
+
   .pagos-steps li {
-    padding: 8px 10px;
+    padding: 9px 10px;
   }
 
   .pagos-root a.pagos-pay {
-    min-height: 54px;
     margin-top: 10px;
   }
 }
