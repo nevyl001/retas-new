@@ -65,10 +65,10 @@
 
 .flex-pub-jornada.liga-pantalla .liga-pantalla__inner,
 .flex-pub-jornada.liga-pantalla.liga-pantalla--jornada-fijas .liga-pantalla__inner {
-  max-width: 1760px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
-  padding: 24px 28px 48px;
+  margin: 0;
+  padding: 24px clamp(12px, 1.4vw, 20px) 48px;
   box-sizing: border-box;
 }
 
@@ -662,7 +662,7 @@
   justify-content: center;
   gap: 8px;
   width: 100%;
-  max-width: clamp(136px, 15.5vh, 174px);
+  max-width: clamp(136px, 16.5vh, 220px);
   min-width: 0;
 }
 
@@ -683,7 +683,7 @@
 .flex-pub-portrait-card {
   position: relative;
   width: 100%;
-  height: clamp(132px, 15.5vh, 178px);
+  height: clamp(136px, 17.5vh, 250px);
   border-radius: 12px;
   overflow: hidden;
   background: radial-gradient(

@@ -115,12 +115,12 @@
   flex-direction: column;
   justify-content: flex-start;
   gap: 16px;
-  max-width: 1840px;
+  max-width: none;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
-  margin: 0 auto;
-  padding: 16px 24px 20px;
+  margin: 0;
+  padding: 16px clamp(12px, 1.4vw, 20px) 20px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1132,7 +1132,7 @@
   }
 }
 
-@media (min-width: 1680px) {
+@media (min-width: 1024px) {
   .flex-pub-live__courts--4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

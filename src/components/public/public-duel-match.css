@@ -54,7 +54,7 @@
     .pub-duel-match-scope
     .liga-jornada-match-card--duel-stacks
     .liga-jornada-match-pair-half__column {
-    max-width: clamp(136px, 15.5vh, 174px) !important;
+    max-width: clamp(136px, 16.5vh, 220px) !important;
   }
 }
 
@@ -78,7 +78,7 @@
     .liga-jornada-match-card--duel-stacks
     .liga-jornada-match-player-panel.pub-split-vs-panel {
     aspect-ratio: auto !important;
-    height: clamp(132px, 15.5vh, 178px) !important;
+    height: clamp(136px, 17.5vh, 250px) !important;
   }
 }
 

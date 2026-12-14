@@ -18,10 +18,10 @@
 .te-public--reta.te-public--reta-wide .te-public__inner,
 .te-public--reta .te-public__inner {
   width: 100% !important;
-  max-width: 1760px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-  padding: 16px 16px 36px !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding: 16px clamp(12px, 1.4vw, 20px) 36px !important;
   box-sizing: border-box;
   background: transparent !important;
 }
@@ -29,7 +29,7 @@
 @media (min-width: 640px) {
   .te-public--reta.te-public--reta-wide .te-public__inner,
   .te-public--reta .te-public__inner {
-    padding: 24px 28px 48px !important;
+    padding: 24px clamp(12px, 1.4vw, 20px) 48px !important;
   }
 }
 
