@@ -1,20 +1,19 @@
 /* ============================================================
    RIVIERA OPEN — PAGOS OFICIALES (pagos.rivieraopen.com)
-   Identidad visual monocromática unificada con rivieraopen.com:
-   Negro puro (#000000), superficies carbón neutro (#0A0A0A / #111111),
-   bordes discretos (#262626), tipografía Bebas Neue + Manrope.
+   Checkout móvil de una pantalla: fondo #070707, tarjetas #111111,
+   bordes #262626, Bebas Neue + Manrope.
    ============================================================ */
 
 html.pagos-surface,
 html.pagos-surface body,
 html.pagos-surface #root {
-  --pagos-bg-primary: #000000;
-  --pagos-bg-secondary: #0a0a0a;
+  --pagos-bg-primary: #070707;
+  --pagos-bg-secondary: #111111;
   --pagos-bg-elevated: #111111;
   --pagos-bg-elevated-hover: #161616;
   --pagos-text-primary: #ffffff;
-  --pagos-text-secondary: #a3a3a3;
-  --pagos-text-muted: #737373;
+  --pagos-text-secondary: #e5e5e5;
+  --pagos-text-muted: #d4d4d4;
   --pagos-border: #262626;
   --pagos-border-hover: #404040;
   --pagos-btn-bg: #ffffff;
@@ -26,28 +25,38 @@ html.pagos-surface #root {
   color-scheme: dark;
 }
 
+html.pagos-surface,
+html.pagos-surface body {
+  height: 100%;
+  overflow: hidden;
+}
+
 .pagos-root {
-  --pagos-bg-primary: #000000;
-  --pagos-bg-secondary: #0a0a0a;
+  --pagos-bg-primary: #070707;
+  --pagos-bg-secondary: #111111;
   --pagos-bg-elevated: #111111;
   --pagos-bg-elevated-hover: #161616;
   --pagos-text-primary: #ffffff;
-  --pagos-text-secondary: #a3a3a3;
-  --pagos-text-muted: #737373;
+  --pagos-text-secondary: #e5e5e5;
+  --pagos-text-muted: #d4d4d4;
   --pagos-border: #262626;
   --pagos-border-hover: #404040;
   --pagos-btn-bg: #ffffff;
   --pagos-btn-bg-hover: #e5e5e5;
   --pagos-btn-text: #000000;
 
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow-x: clip;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   background: var(--pagos-bg-primary);
   color: var(--pagos-text-primary);
   font-family: Manrope, "Segoe UI", sans-serif;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.4;
   text-align: left;
 }
 
@@ -64,15 +73,15 @@ html.pagos-surface #root {
   font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
   font-weight: 400;
   letter-spacing: 0.03em;
-  line-height: 0.88;
+  line-height: 0.92;
   color: var(--pagos-text-primary);
 }
 
 .pagos-root p {
   margin: 0;
   color: var(--pagos-text-secondary);
-  font-size: 1rem;
-  line-height: 1.55;
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 .pagos-root a {
@@ -87,14 +96,6 @@ html.pagos-surface #root {
 .pagos-root :focus-visible {
   outline: 2px solid var(--pagos-text-primary);
   outline-offset: 3px;
-}
-
-.pagos-wrap {
-  width: min(
-    1180px,
-    calc(100% - 40px - env(safe-area-inset-left) - env(safe-area-inset-right))
-  );
-  margin: 0 auto;
 }
 
 .pagos-skip {
@@ -124,210 +125,137 @@ html.pagos-surface #root {
   border: 0;
 }
 
-/* ── HEADER ─────────────────────────────────────────────────── */
 .pagos-header {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  background: rgba(0, 0, 0, 0.92);
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
   border-bottom: 1px solid var(--pagos-border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--pagos-bg-primary);
 }
 
 .pagos-header__inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 64px;
-  gap: 16px;
+  gap: 12px;
+  width: min(440px, 100%);
+  margin: 0 auto;
+  min-height: 36px;
 }
 
 .pagos-brand {
   display: inline-flex;
   align-items: center;
-  min-width: 44px;
-  min-height: 44px;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
 }
 
 .pagos-brand img {
   display: block;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
 }
 
-.pagos-root .pagos-header__label {
-  margin: 0;
-  color: var(--pagos-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+.pagos-brand span {
+  font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--pagos-text-primary);
   white-space: nowrap;
 }
 
-.pagos-root .pagos-kicker {
-  margin: 0 0 18px;
-  color: var(--pagos-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-}
-
-/* ── HERO PRINCIPAL ─────────────────────────────────────────── */
-.pagos-hero {
-  position: relative;
-  padding: 36px 0 8px;
-  background: var(--pagos-bg-primary);
-}
-
-.pagos-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(38, 38, 38, 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(38, 38, 38, 0.6) 1px, transparent 1px);
-  background-size: 72px 72px;
-  -webkit-mask-image: radial-gradient(ellipse at 72% 38%, #000000 0%, transparent 68%);
-  mask-image: radial-gradient(ellipse at 72% 38%, #000000 0%, transparent 68%);
-}
-
-.pagos-hero__grid {
-  position: relative;
-  display: grid;
-  gap: 28px;
-}
-
-.pagos-hero__copy {
-  container-type: inline-size;
-  min-width: 0;
-  animation: pagos-rise 240ms ease both;
-}
-
-.pagos-hero h1 {
-  max-width: 100%;
-  font-size: clamp(3.25rem, 12vw, 6.5rem);
-  font-size: clamp(3.25rem, 18cqi, 6.5rem);
-  line-height: 0.86;
-}
-
-.pagos-root .pagos-lead {
-  max-width: 38rem;
-  margin-top: 20px;
-  color: var(--pagos-text-secondary);
-  font-size: 1.0625rem;
-}
-
-.pagos-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 24px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pagos-badges li {
-  padding: 8px 12px;
+.pagos-root .pagos-clip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px;
   border: 1px solid var(--pagos-border);
   border-radius: 999px;
-  background: var(--pagos-bg-secondary);
   color: var(--pagos-text-secondary);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.3;
-  transition: border-color 200ms ease, color 200ms ease;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.pagos-blueprint {
-  min-width: 0;
-  margin: 0;
-  animation: pagos-rise 260ms ease 40ms both;
+.pagos-clip-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3dba6a;
+  box-shadow: 0 0 0 3px rgba(61, 186, 106, 0.16);
 }
 
-.pagos-blueprint__frame {
+#pagos-main {
   position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border: 1px solid var(--pagos-border);
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.035), transparent 52%),
-    var(--pagos-bg-secondary);
-}
-
-.pagos-blueprint__court {
-  width: min(72%, 240px);
-  height: auto;
-  color: var(--pagos-text-secondary);
-}
-
-.pagos-root .pagos-blueprint__index {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  margin: 0;
-  color: var(--pagos-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-}
-
-.pagos-blueprint figcaption {
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 16px;
-  margin-top: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pagos-checkout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  width: min(440px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
+  min-height: 0;
+}
+
+.pagos-checkout__court {
+  position: absolute;
+  right: -28px;
+  bottom: 8%;
+  width: min(58vw, 240px);
+  height: auto;
+  color: #ffffff;
+  opacity: 0.045;
+  pointer-events: none;
+}
+
+.pagos-checkout__intro {
+  position: relative;
+  z-index: 1;
+}
+
+.pagos-checkout h1 {
+  font-size: clamp(2.35rem, 11vw, 3.15rem);
+  line-height: 0.9;
+}
+
+.pagos-root .pagos-checkout__lead {
+  margin-top: 8px;
   color: var(--pagos-text-secondary);
-  font-size: 0.875rem;
-}
-
-.pagos-blueprint figcaption span {
-  color: var(--pagos-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-/* ── SECCIÓN DE PAGO ────────────────────────────────────────── */
-.pagos-paysection {
-  padding: 28px 0 8px;
+  font-size: clamp(0.72rem, 3.35vw, 0.9375rem);
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 .pagos-panel {
-  padding: 24px 18px 20px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
   border: 1px solid var(--pagos-border);
-  border-radius: 24px;
-  background: var(--pagos-bg-secondary);
-  animation: pagos-rise 260ms ease 80ms both;
-}
-
-.pagos-panel__head {
-  display: grid;
-  gap: 8px;
-}
-
-.pagos-panel h2 {
-  font-size: clamp(2.8rem, 10vw, 4.4rem);
-}
-
-.pagos-root .pagos-panel__note {
-  max-width: 36rem;
-  margin: 10px 0 0;
-  color: var(--pagos-text-muted);
-  font-size: 0.9375rem;
+  border-radius: 18px;
+  background: var(--pagos-bg-elevated);
 }
 
 .pagos-steps {
   display: grid;
-  gap: 12px;
-  margin: 24px 0 0;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -335,88 +263,99 @@ html.pagos-surface #root {
 .pagos-steps li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
+  gap: 10px;
   align-items: start;
   min-width: 0;
-  padding: 18px 16px;
+  padding: 10px 10px 11px;
   border: 1px solid var(--pagos-border);
-  border-radius: 16px;
-  background: var(--pagos-bg-elevated);
-  transition: border-color 200ms ease;
+  border-radius: 14px;
+  background: #0c0c0c;
 }
 
 .pagos-step__index,
-.pagos-steps h3 {
+.pagos-steps h2 {
   font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
   letter-spacing: 0.05em;
   color: var(--pagos-text-primary);
 }
 
 .pagos-step__index {
-  font-size: 2rem;
+  font-size: 1.45rem;
   line-height: 0.9;
+  padding-top: 2px;
 }
 
-.pagos-steps h3 {
-  margin: 0 0 8px;
-  font-size: 1.7rem;
+.pagos-steps h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
   line-height: 0.95;
 }
 
 .pagos-root .pagos-steps p {
-  color: var(--pagos-text-secondary);
-  font-size: 1rem;
+  color: var(--pagos-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
 }
 
 .pagos-example {
-  margin-top: 14px;
-  padding: 16px 16px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 10px;
   border: 1px solid var(--pagos-border);
-  border-left: 2px solid var(--pagos-text-primary);
+  border-radius: 10px;
   background: var(--pagos-bg-elevated);
-  border-radius: 0 14px 14px 0;
-}
-
-.pagos-example span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--pagos-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 
 .pagos-root .pagos-example p {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--pagos-text-primary);
-  font-size: 1.0625rem;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.pagos-copy {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--pagos-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pagos-text-primary);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pagos-copy:hover {
+  border-color: var(--pagos-border-hover);
 }
 
 .pagos-root a.pagos-pay {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  min-height: 64px;
-  margin-top: 18px;
-  padding: 0 22px;
+  min-height: 54px;
+  margin-top: 12px;
+  padding: 0 16px;
   border: 1px solid var(--pagos-btn-bg);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--pagos-btn-bg);
   color: var(--pagos-btn-text);
   font-family: Manrope, "Segoe UI", sans-serif;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
-}
-
-.pagos-root a.pagos-pay svg {
-  width: 18px;
-  height: 18px;
 }
 
 .pagos-root a.pagos-pay:hover {
@@ -425,250 +364,43 @@ html.pagos-surface #root {
   color: var(--pagos-btn-text);
 }
 
-.pagos-root .pagos-redirect {
-  margin-top: 12px;
+.pagos-root .pagos-trust {
+  margin-top: 8px;
   color: var(--pagos-text-muted);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
   text-align: center;
 }
 
-/* ── TARJETAS INFORMATIVAS ──────────────────────────────────── */
-.pagos-benefits {
-  padding: 36px 0 12px;
-}
-
-.pagos-benefits__grid {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pagos-benefits__grid li {
-  min-width: 0;
-  padding: 22px 18px 20px;
-  border: 1px solid var(--pagos-border);
-  border-radius: 18px;
-  background: var(--pagos-bg-secondary);
-  transition: border-color 220ms ease, background-color 220ms ease;
-}
-
-.pagos-benefits__grid li:hover {
-  border-color: var(--pagos-border-hover);
-  background: var(--pagos-bg-elevated);
-}
-
-.pagos-benefits svg {
-  display: block;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 16px;
-  color: var(--pagos-text-primary);
-}
-
-.pagos-benefits h3 {
-  font-size: 1.85rem;
-  line-height: 0.95;
-  color: var(--pagos-text-primary);
-}
-
-.pagos-root .pagos-benefits p {
-  margin-top: 10px;
-  color: var(--pagos-text-secondary);
-  font-size: 0.975rem;
-}
-
-/* ── SECCIÓN FINAL ──────────────────────────────────────────── */
-.pagos-close {
-  margin-top: 36px;
-  padding: 72px 0 76px;
-  border-top: 1px solid var(--pagos-border);
-  border-bottom: 1px solid var(--pagos-border);
-  background: var(--pagos-bg-secondary);
-}
-
-.pagos-close__inner {
-  container-type: inline-size;
-}
-
-.pagos-close h2 {
-  max-width: 11ch;
-  font-size: clamp(3.5rem, 12vw, 7.6rem);
-  font-size: clamp(3.5rem, 16cqi, 7.6rem);
-}
-
-.pagos-root .pagos-close p {
-  max-width: 36rem;
-  margin-top: 20px;
-  color: var(--pagos-text-secondary);
-  font-size: 1.0625rem;
-}
-
-.pagos-root .pagos-close__sign {
-  margin-top: 28px;
-  color: var(--pagos-text-primary);
-  font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
-  font-size: clamp(1.8rem, 4vw, 3rem);
-  letter-spacing: 0.08em;
-  line-height: 1;
-}
-
-/* ── FOOTER ─────────────────────────────────────────────────── */
-.pagos-footer {
-  padding: 28px 0 calc(28px + env(safe-area-inset-bottom));
-  background: var(--pagos-bg-primary);
-}
-
-.pagos-footer__inner {
-  display: grid;
-  gap: 18px;
-  align-items: start;
-}
-
-.pagos-footer__brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pagos-footer img {
-  display: block;
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-}
-
-.pagos-root .pagos-footer__name {
-  font-family: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
-  font-size: 1.7rem;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  color: var(--pagos-text-primary);
-}
-
-.pagos-root .pagos-footer__line,
-.pagos-root .pagos-footer__copy {
-  color: var(--pagos-text-muted);
-  font-size: 0.875rem;
-}
-
-.pagos-root a.pagos-footer__site {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--pagos-text-secondary);
-  font-size: 0.875rem;
-  transition: color 200ms ease;
-}
-
-.pagos-root a.pagos-footer__site:hover {
-  color: var(--pagos-text-primary);
-}
-
-/* ── RESPONSIVE ─────────────────────────────────────────────── */
 @media (min-width: 768px) {
-  .pagos-wrap {
-    width: min(1180px, calc(100% - 64px));
-  }
-
-  .pagos-header__inner {
-    min-height: 72px;
-  }
-
-  .pagos-hero {
-    padding: 72px 0 16px;
-  }
-
-  .pagos-hero__grid {
-    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-    gap: 48px;
-    align-items: center;
-  }
-
-  .pagos-blueprint__frame {
-    aspect-ratio: 4 / 5;
-    min-height: 460px;
-  }
-
-  .pagos-blueprint__court {
-    width: min(78%, 340px);
-  }
-
-  .pagos-paysection {
-    padding-top: 40px;
+  .pagos-checkout {
+    gap: 18px;
+    padding-top: 24px;
   }
 
   .pagos-panel {
-    padding: 40px 40px 32px;
-  }
-
-  .pagos-steps {
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-
-  .pagos-benefits {
-    padding-top: 28px;
-  }
-
-  .pagos-benefits__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-  }
-
-  .pagos-close {
-    margin-top: 56px;
-    padding: 104px 0 108px;
-  }
-
-  .pagos-close__inner {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.7fr);
-    column-gap: 48px;
-    align-items: end;
-  }
-
-  .pagos-close h2 {
-    grid-column: 1;
-  }
-
-  .pagos-root .pagos-close p {
-    grid-column: 2;
-    margin-top: 0;
-  }
-
-  .pagos-root .pagos-close p.pagos-close__sign {
-    grid-column: 1 / -1;
-    margin-top: 36px;
-  }
-
-  .pagos-footer__inner {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 24px;
+    padding: 16px;
   }
 }
 
-@media (min-width: 1280px) {
-  .pagos-wrap {
-    width: min(1240px, calc(100% - 96px));
+@media (max-height: 700px) {
+  .pagos-checkout {
+    gap: 10px;
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
 
-  .pagos-hero {
-    padding-top: 88px;
+  .pagos-checkout h1 {
+    font-size: 2.15rem;
   }
-}
 
-@keyframes pagos-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+  .pagos-steps li {
+    padding: 8px 10px;
   }
-  to {
-    opacity: 1;
-    transform: none;
+
+  .pagos-root a.pagos-pay {
+    min-height: 54px;
+    margin-top: 10px;
   }
 }
 

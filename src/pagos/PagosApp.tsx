@@ -1,5 +1,4 @@
 import React, { useEffect } from "react";
-import { PagosFooter } from "./components/PagosFooter";
 import { PagosHeader } from "./components/PagosHeader";
 import { PagosLandingPage } from "./pages/PagosLandingPage";
 import { applyPagosDocumentMeta } from "./seo/applyDocumentMeta";
@@ -33,7 +32,6 @@ export const PagosApp: React.FC = () => {
       <main id="pagos-main">
         <PagosLandingPage />
       </main>
-      <PagosFooter />
     </div>
   );
 };
