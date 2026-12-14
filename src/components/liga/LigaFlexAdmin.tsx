@@ -57,7 +57,9 @@ type Props = {
   onReload: () => void;
 };
 
-export type FlexAdminTab = "resumen" | "jornadas" | "clasificacion" | "jugadores";
+export type FlexAdminTab = "jornadas" | "clasificacion" | "jugadores" | "resumen";
+export type FlexJornadaSubTab = "partidos" | "convocatoria" | "config";
+export type FlexMatchFilter = "todos" | "pendientes" | "jugados";
 
 export type FlexJornadaVisualState =
   | "pendiente"
@@ -128,6 +130,8 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const clubName = branding?.nombre || clubEyebrow || "Riviera Open";
 
   const [activeTab, setActiveTab] = useState<FlexAdminTab>("jornadas");
+  const [jornadaSubTab, setJornadaSubTab] = useState<FlexJornadaSubTab>("partidos");
+  const [matchFilter, setMatchFilter] = useState<FlexMatchFilter>("todos");
   const [bundle, setBundle] = useState<FlexBundle | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pickedRound, setPickedRound] = useState<number | null>(null);
@@ -233,7 +237,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       scoreB: partido.score_pareja2,
     }))
   );
-  const retaMinutos = flex ? windowMinutes(flex.horaInicio, flex.horaFin) : null;
   const generatedRounds = useMemo(
     () => Array.from(new Set(partidos.map((partido) => partido.ronda))).sort((a, b) => a - b),
     [partidos]
@@ -287,6 +290,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   useEffect(() => {
     setEditingMatchId(null);
   }, [shownRound, jornada?.id]);
+
+  useEffect(() => {
+    setMatchFilter("todos");
+  }, [jornada?.id]);
 
   const closeCorrection = () => {
     setCorrection(null);
@@ -526,16 +533,82 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
   const leagueStatusMeta = useMemo(() => {
     if (detalle.estado === "completed") {
-      return { key: "completed", label: "FINALIZADA" };
+      return { key: "completed", label: "Finalizada" };
     }
     if (detalle.estado === "archived") {
-      return { key: "archived", label: "ARCHIVADA" };
+      return { key: "archived", label: "Archivada" };
     }
     if (detalle.estado === "in_progress" || completedJornadasCount > 0) {
-      return { key: "in_progress", label: "EN CURSO" };
+      return { key: "in_progress", label: "En curso" };
     }
-    return { key: "upcoming", label: "POR COMENZAR" };
+    return { key: "upcoming", label: "Publicada" };
   }, [detalle.estado, completedJornadasCount]);
+
+  const cupoMax = useMemo(
+    () =>
+      Math.max(
+        12,
+        Math.min(16, (flex?.canchas ?? detalle.canchas_disponibles ?? 3) * 4)
+      ),
+    [flex?.canchas, detalle.canchas_disponibles]
+  );
+
+  const pendingMatchesCount = useMemo(
+    () =>
+      partidos.filter(
+        (match) => match.score_pareja1 == null || match.score_pareja2 == null
+      ).length,
+    [partidos]
+  );
+
+  const scoredMatchesCount = partidos.length - pendingMatchesCount;
+
+  const filteredMatches = useMemo(() => {
+    if (matchFilter === "pendientes") {
+      return shownMatches.filter(
+        (m) => m.score_pareja1 == null || m.score_pareja2 == null
+      );
+    }
+    if (matchFilter === "jugados") {
+      return shownMatches.filter(
+        (m) => m.score_pareja1 != null && m.score_pareja2 != null
+      );
+    }
+    return shownMatches;
+  }, [shownMatches, matchFilter]);
+
+  const pendingInShownRound = useMemo(
+    () =>
+      shownMatches.filter(
+        (m) => m.score_pareja1 == null || m.score_pareja2 == null
+      ).length,
+    [shownMatches]
+  );
+
+  const scoredInShownRound = shownMatches.length - pendingInShownRound;
+
+  const confirmedParticipantRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return participantIds
+      .map((pid) => {
+        const info = playerDetailsById.get(pid);
+        const nombre = info?.nombre ?? names.get(pid) ?? "Jugador";
+        return {
+          id: pid,
+          nombre,
+          riviera_id: info?.riviera_id ?? null,
+          categoria: info?.categoria ?? null,
+          foto_url: info?.foto_url ?? null,
+          email: info?.email ?? null,
+        };
+      })
+      .filter((p) => {
+        if (!q) return true;
+        return `${p.nombre} ${p.riviera_id ?? ""} ${p.email ?? ""}`
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [participantIds, playerDetailsById, names, query]);
 
   const totalJornadas = sortedJornadas.length || bundle?.config.jornadasPlaneadas || 12;
   const progressPercent = Math.round(
@@ -556,11 +629,150 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     ? resolveFlexJornadaVisualState(jornada, flex, participantIds.length)
     : null;
 
+  const canGenerateRound =
+    Boolean(jornada && flex) &&
+    !jornadaCompleted &&
+    layout.ok &&
+    (roundAction?.kind === "generate" || roundAction?.kind === "replace");
+
+  const canConfirmOrCloseRound =
+    Boolean(jornada) &&
+    !jornadaCompleted &&
+    (roundAction?.kind === "confirm" || Boolean(unresolved && !unresolved.ok));
+
+  const handleGenerateRound = () => {
+    if (
+      !jornada ||
+      !flex ||
+      !roundAction ||
+      (roundAction.kind !== "generate" && roundAction.kind !== "replace")
+    ) {
+      return;
+    }
+    const round = roundAction.round;
+    void run(async () => {
+      const schedule = generateFlexNextRound({
+        players: playersOf(participantIds),
+        courts: flex.canchas,
+        seed: Date.now() % 100000,
+        history: plannedHistory(
+          partidos,
+          roundAction.kind === "replace" ? round : undefined
+        ),
+      });
+      if (!schedule.ok) throw new Error(schedule.error);
+      await saveFlexRound({
+        jornadaId: jornada.id,
+        round,
+        schedule,
+      });
+      setPickedRound(round);
+      setJornadaSubTab("partidos");
+      setNotice(
+        schedule.quality.needsConfirmation
+          ? schedule.quality.limitations.join(" ")
+          : `Ronda ${round} lista.`
+      );
+    });
+  };
+
+  const handleConfirmRound = (round: number) => {
+    if (!jornada) return;
+    void run(async () => {
+      const outcome = await confirmFlexRound(jornada.id, round);
+      if (outcome.needsResolution) {
+        const groups = outcome.ties ?? [];
+        setJornadaOrden(mergeTieOrder(groups, jornadaOrden, -1, []));
+        setJornadaSubTab("partidos");
+        throw new Error(outcome.error || "Define el orden del empate.");
+      }
+      if (outcome.seasonNeedsResolution) {
+        setSeasonTied(outcome.tied ?? []);
+        setSeasonOrden(outcome.tied ?? []);
+        setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
+        return;
+      }
+      setNotice(
+        outcome.seasonClosed
+          ? "Temporada finalizada. El campeón quedó registrado."
+          : outcome.closed
+            ? "Jornada finalizada. Los puntos ya están en la clasificación."
+            : `Ronda ${round} confirmada.`
+      );
+    });
+  };
+
+  const handleApplyTies = () => {
+    if (!jornada || !unresolved || unresolved.ok) return;
+    void run(async () => {
+      const groups = unresolved.ties;
+      const orden = mergeTieOrder(groups, jornadaOrden, -1, []);
+      const outcome = await applyFlexJornada({
+        jornadaId: jornada.id,
+        orden,
+        nota: jornadaMotivo,
+      });
+      if (outcome.needsResolution) {
+        setJornadaOrden(orden);
+        setJornadaSubTab("partidos");
+        throw new Error(outcome.error || "Define el orden del empate.");
+      }
+      if (outcome.seasonNeedsResolution) {
+        setSeasonTied(outcome.tied ?? []);
+        setSeasonOrden(outcome.tied ?? []);
+        setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
+        return;
+      }
+      setNotice(
+        outcome.seasonClosed
+          ? "Temporada finalizada. El campeón quedó registrado."
+          : "Empate resuelto. La jornada quedó finalizada y la tabla se reconstruyó."
+      );
+    });
+  };
+
+  const handleCloseOrConfirmJornada = () => {
+    if (!jornada || jornadaCompleted) return;
+    if (roundAction?.kind === "confirm") {
+      handleConfirmRound(roundAction.round);
+      return;
+    }
+    if (unresolved && !unresolved.ok) {
+      handleApplyTies();
+    }
+  };
+
+  const adjustProgrammedRounds = (next: number) => {
+    if (!jornada || !flex) return;
+    const check = adjustFlexTarget({
+      current: flex.rondas,
+      next,
+      matches: roundScores,
+    });
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    void run(async () => {
+      const removed = await adjustFlexRounds(jornada.id, next);
+      setNotice(
+        removed > 0
+          ? `Objetivo en ${next}. Se retiraron ${removed} partidos sin marcador.`
+          : `Objetivo en ${next} rondas.`
+      );
+    });
+  };
+
+  const headerEyebrow =
+    detalle.nombre.trim().toLowerCase() === "riviera league flex"
+      ? "Liga Flexible · Temporada Oficial"
+      : "Riviera League Flex";
+
   return (
     <LigaPageShell className="liga-flex">
       <div className="liga-flex-console">
         {/* ═══════════════════════════════════════════════════════════
-            1. HEADER PREMIUM DE LA LIGA + KPIs REALES
+            1. HEADER LIMPIO + 4 KPIs COMPACTOS
             ═══════════════════════════════════════════════════════════ */}
         <header className="liga-flex-header">
           <div className="liga-flex-header__topbar">
@@ -571,7 +783,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
               onClick={() => navigateLiga("/liga")}
             >
               <TablerIcon name="arrow-left" size={16} />
-              <span>Volver a ligas</span>
+              <span>Volver</span>
             </Button>
 
             <span
@@ -584,89 +796,75 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
           <div className="liga-flex-header__main">
             <div className="liga-flex-header__identity">
-              <p className="liga-flex__kicker">RIVIERA FLEX LEAGUE</p>
-              <h1 className="liga-flex-header__title">{detalle.nombre}</h1>
-              <div className="liga-flex-header__meta">
-                <span className="liga-flex-header__meta-chip">
-                  <TablerIcon name="building-community" size={14} />
-                  {clubName}
-                </span>
+              <p className="liga-flex__kicker">{headerEyebrow}</p>
+              <h1 className="liga-flex-header__title">
+                {detalle.nombre || "Riviera League Flex"}
+              </h1>
+              <p className="liga-flex-header__meta">
+                <span>{clubName}</span>
                 <span className="liga-flex-header__meta-sep" aria-hidden>
                   ·
                 </span>
-                <span className="liga-flex-header__meta-chip">
-                  <TablerIcon name="award" size={14} />
-                  {bundle?.config.categoria || "Categoría abierta"}
-                </span>
+                <span>{bundle?.config.categoria || "Categoría abierta"}</span>
                 <span className="liga-flex-header__meta-sep" aria-hidden>
                   ·
                 </span>
-                <span className="liga-flex-header__meta-chip">
-                  <TablerIcon name="ball-tennis" size={14} />
-                  Participación voluntaria · Horario por jornada
+                <span>
+                  Formato Flex ({bundle?.config.rondasSugeridas ?? 5} rondas ·{" "}
+                  {bundle?.config.jugadoresMin ?? 12}–{bundle?.config.jugadoresMax ?? 16} jugadores)
                 </span>
-              </div>
+              </p>
             </div>
           </div>
 
-          {/* Tarjetas compactas con indicadores reales */}
           <div className="liga-flex-kpis" aria-label="Indicadores de la liga">
             <article className="liga-flex-kpi">
-              <span className="liga-flex-kpi__label">
-                <TablerIcon name="calendar" size={14} />
-                Jornadas totales
-              </span>
-              <strong className="liga-flex-kpi__value">{sortedJornadas.length}</strong>
-              <span className="liga-flex-kpi__sub">
-                Calendario oficial de {bundle?.config.jornadasPlaneadas ?? 12} fechas
-              </span>
-            </article>
-
-            <article className="liga-flex-kpi">
-              <span className="liga-flex-kpi__label">
-                <TablerIcon name="circle-check" size={14} />
-                Jornadas completadas
-              </span>
+              <span className="liga-flex-kpi__label">Jugadores inscritos</span>
               <strong className="liga-flex-kpi__value">
-                {completedJornadasCount}
-                <span className="liga-flex-kpi__value-unit">
-                  / {sortedJornadas.length}
-                </span>
+                {registeredPlayersCount}
               </strong>
               <span className="liga-flex-kpi__sub">
-                {progressPercent}% de avance de temporada
+                {pool.length} activos en {clubName}
               </span>
             </article>
 
             <article className="liga-flex-kpi">
-              <span className="liga-flex-kpi__label">
-                <TablerIcon name="users" size={14} />
-                Jugadores registrados
-              </span>
-              <strong className="liga-flex-kpi__value">{registeredPlayersCount}</strong>
+              <span className="liga-flex-kpi__label">Jornada actual</span>
+              <strong className="liga-flex-kpi__value">
+                {jornada ? `J${jornada.numero}` : "—"}
+              </strong>
               <span className="liga-flex-kpi__sub">
-                {pool.length} jugadores activos en el club
+                {jornada
+                  ? `${currentJornadaState?.label ?? ""}${
+                      formatShortDate(jornada.fecha)
+                        ? ` · ${formatShortDate(jornada.fecha)}`
+                        : ""
+                    }`
+                  : "Sin calendario"}
               </span>
             </article>
 
             <article className="liga-flex-kpi">
-              <span className="liga-flex-kpi__label">
-                <TablerIcon name="clock" size={14} />
-                Próxima jornada
+              <span className="liga-flex-kpi__label">Partidos de jornada</span>
+              <strong className="liga-flex-kpi__value">{partidos.length}</strong>
+              <span className="liga-flex-kpi__sub">
+                {partidos.length > 0
+                  ? `${scoredMatchesCount}/${partidos.length} jugados`
+                  : "Pendiente generar"}
               </span>
-              <strong className="liga-flex-kpi__value liga-flex-kpi__value--next">
-                {nextJornada
-                  ? `Jornada ${String(nextJornada.numero).padStart(2, "0")}`
-                  : "Temporada cerrada"}
+            </article>
+
+            <article className="liga-flex-kpi">
+              <span className="liga-flex-kpi__label">Estado de cupo</span>
+              <strong className="liga-flex-kpi__value">
+                {participantIds.length}/{cupoMax}
               </strong>
               <span className="liga-flex-kpi__sub">
-                {nextJornada
-                  ? formatShortDate(nextJornada.fecha)
-                    ? `${formatShortDate(nextJornada.fecha)}${
-                        nextJornadaFlex?.horaInicio ? ` · ${nextJornadaFlex.horaInicio}` : ""
-                      }`
-                    : "Fecha por programar"
-                  : "Todas las jornadas finalizadas"}
+                {layout.ok
+                  ? `Completo · ${layout.courtsUsed} canchas`
+                  : participantIds.length > 0
+                    ? `Faltan ${Math.max(0, 12 - participantIds.length)} para mínimo`
+                    : "Mínimo 12 jugadores"}
               </span>
             </article>
           </div>
@@ -689,15 +887,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
         {/* ═══════════════════════════════════════════════════════════
             2. NAVEGACIÓN PRINCIPAL POR PESTAÑAS
             ═══════════════════════════════════════════════════════════ */}
-        <nav className="liga-flex-tabs" role="tablist" aria-label="Secciones de Riviera Flex League">
+        <nav className="liga-flex-tabs" role="tablist" aria-label="Secciones de Riviera League Flex">
           {(
             [
-              {
-                id: "resumen" as const,
-                label: "Resumen",
-                icon: "layout-dashboard",
-                count: null,
-              },
               {
                 id: "jornadas" as const,
                 label: "Jornadas",
@@ -715,6 +907,12 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                 label: "Jugadores",
                 icon: "users",
                 count: pool.length,
+              },
+              {
+                id: "resumen" as const,
+                label: "Resumen",
+                icon: "layout-dashboard",
+                count: null,
               },
             ] as const
           ).map((t) => {
@@ -1065,10 +1263,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             ═══════════════════════════════════════════════════════════ */}
         {activeTab === "jornadas" ? (
           <div className="liga-flex-jornadas-section" role="tabpanel" aria-label="Gestión de jornadas">
-            {/* Selector horizontal moderno de jornadas J01–J12 */}
+            {/* Selector compacto de jornadas J1–J14 */}
             <div className="liga-flex-selector-card">
               <div className="liga-flex-selector-card__head">
-                <span className="liga-flex-card__eyebrow">Calendario de competencia</span>
+                <span className="liga-flex-card__eyebrow">Jornadas</span>
                 <div className="liga-flex-selector-legend">
                   <span className="liga-flex-legend-item is-pendiente">Pendiente</span>
                   <span className="liga-flex-legend-item is-configurada">Configurada</span>
@@ -1094,6 +1292,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       type="button"
                       role="tab"
                       aria-selected={isSelected}
+                      aria-label={`J${item.numero} ${visualState.label}`}
                       className={`liga-flex-jornada-pill is-${visualState.key}${
                         isSelected ? " is-selected" : ""
                       }`}
@@ -1104,17 +1303,13 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         setResetText("");
                       }}
                     >
-                      <div className="liga-flex-jornada-pill__top">
-                        <span className="liga-flex-jornada-pill__code">
-                          J{String(item.numero).padStart(2, "0")}
-                        </span>
-                        {itemFlex?.esFinal ? (
-                          <span className="liga-flex-jornada-pill__final">Final</span>
-                        ) : null}
-                      </div>
-                      <span className="liga-flex-jornada-pill__status">
-                        {visualState.label}
+                      <span className="liga-flex-jornada-pill__dot" aria-hidden />
+                      <span className="liga-flex-jornada-pill__code">
+                        J{item.numero}
                       </span>
+                      {itemFlex?.esFinal ? (
+                        <span className="liga-flex-jornada-pill__final">Final</span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -1123,601 +1318,608 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
             {jornada && flex ? (
               <div className="liga-flex-workspace">
-                {/* ── COLUMNA PRINCIPAL (65%): PARTICIPANTES + PAREJAS/PARTIDOS ── */}
+                {/* ── ÁREA PRINCIPAL: 3 SUB-PESTAÑAS INTERNAS ── */}
                 <div className="liga-flex-workspace__main">
-                  {/* TARJETA 1: PARTICIPANTES DE LA JORNADA */}
+                  <section className="liga-flex-card">
+                    <div className="liga-flex-card__head">
+                      <div>
+                        <span className="liga-flex-card__eyebrow">
+                          Jornada {jornada.numero}
+                          {formatShortDate(jornada.fecha)
+                            ? ` · ${formatShortDate(jornada.fecha)}`
+                            : ""}
+                        </span>
+                        <h2 className="liga-flex-card__title">
+                          {jornadaSubTab === "partidos"
+                            ? "Partidos de la jornada"
+                            : jornadaSubTab === "convocatoria"
+                              ? "Convocatoria de jugadores"
+                              : "Configuración de Jornada"}
+                        </h2>
+                      </div>
+                      {currentJornadaState ? (
+                        <span
+                          className={`liga-flex-jornada-badge liga-flex-jornada-badge--${currentJornadaState.key}`}
+                        >
+                          {currentJornadaState.label}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* 3 Sub-pestañas internas */}
+                    <div
+                      className="liga-flex-subtabs"
+                      role="tablist"
+                      aria-label="Opciones de la jornada"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={jornadaSubTab === "partidos"}
+                        className={`liga-flex-subtab${
+                          jornadaSubTab === "partidos" ? " is-active" : ""
+                        }`}
+                        onClick={() => setJornadaSubTab("partidos")}
+                      >
+                        <span>Partidos</span>
+                        <span className="liga-flex-subtab__badge">{partidos.length}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={jornadaSubTab === "convocatoria"}
+                        className={`liga-flex-subtab${
+                          jornadaSubTab === "convocatoria" ? " is-active" : ""
+                        }`}
+                        onClick={() => setJornadaSubTab("convocatoria")}
+                      >
+                        <span>Convocatoria</span>
+                        <span className="liga-flex-subtab__badge">
+                          {participantIds.length}/{cupoMax}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={jornadaSubTab === "config"}
+                        className={`liga-flex-subtab${
+                          jornadaSubTab === "config" ? " is-active" : ""
+                        }`}
+                        onClick={() => setJornadaSubTab("config")}
+                      >
+                        <span>Configuración de Jornada</span>
+                      </button>
+                    </div>
+
+                    {/* ─── SUB-PESTAÑA 1: PARTIDOS (ACTIVA POR DEFECTO) ─── */}
+                    {jornadaSubTab === "partidos" ? (
+                      <div
+                        className="liga-flex-subpanel"
+                        role="tabpanel"
+                        aria-label="Partidos"
+                      >
+                        <div className="liga-flex-matches-toolbar">
+                          <div className="liga-flex-round-stepper">
+                            <span>Rondas</span>
+                            <div className="liga-flex-round-stepper__control">
+                              <button
+                                type="button"
+                                aria-label="Quitar una ronda programada"
+                                disabled={
+                                  busy ||
+                                  jornadaCompleted ||
+                                  flex.rondas <= Math.max(1, scoredFloor)
+                                }
+                                onClick={() => adjustProgrammedRounds(flex.rondas - 1)}
+                              >
+                                −
+                              </button>
+                              <strong>{flex.rondas}</strong>
+                              <button
+                                type="button"
+                                aria-label="Sumar una ronda programada"
+                                disabled={
+                                  busy ||
+                                  jornadaCompleted ||
+                                  flex.rondas >= FLEX_MAX_ROUNDS
+                                }
+                                onClick={() => adjustProgrammedRounds(flex.rondas + 1)}
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+
+                          {generatedRounds.length > 0 ? (
+                            <div
+                              className="liga-flex-match-filters"
+                              role="group"
+                              aria-label="Filtrar partidos"
+                            >
+                              {(
+                                [
+                                  { id: "todos" as const, label: `Todos (${shownMatches.length})` },
+                                  { id: "pendientes" as const, label: `Pendientes (${pendingInShownRound})` },
+                                  { id: "jugados" as const, label: `Jugados (${scoredInShownRound})` },
+                                ] as const
+                              ).map((f) => (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  className={`liga-flex-filter-pill${
+                                    matchFilter === f.id ? " is-active" : ""
+                                  }`}
+                                  onClick={() => setMatchFilter(f.id)}
+                                >
+                                  {f.label}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {generatedRounds.length > 0 ? (
+                          <div
+                            className="liga-flex-round-nav"
+                            role="tablist"
+                            aria-label="Rondas de la jornada"
+                          >
+                            {generatedRounds.map((ronda) => {
+                              const isConfirmed =
+                                jornadaCompleted || confirmedRounds.includes(ronda);
+                              const isActive =
+                                !jornadaCompleted &&
+                                activeRound === ronda &&
+                                !confirmedRounds.includes(ronda);
+                              const isSelected = ronda === shownRound;
+                              return (
+                                <button
+                                  key={ronda}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={isSelected}
+                                  className={[
+                                    isSelected ? "is-selected" : "",
+                                    isConfirmed ? "is-confirmed" : "",
+                                    isActive ? "is-active" : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" ")}
+                                  onClick={() => setPickedRound(ronda)}
+                                >
+                                  <span>R{String(ronda).padStart(2, "0")}</span>
+                                  {isConfirmed ? (
+                                    <span
+                                      className="liga-flex-round-nav__check"
+                                      aria-label={`Ronda ${ronda} confirmada`}
+                                    >
+                                      <TablerIcon name="check" size={11} />
+                                    </span>
+                                  ) : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="liga-flex-empty-box">
+                            <TablerIcon name="ball-tennis" size={28} />
+                            <p className="liga-flex__empty">
+                              {layout.ok
+                                ? "Aún no hay enfrentamientos generados para esta jornada."
+                                : `Completa el cupo (${participantIds.length}/12 mínimo) en Convocatoria para generar enfrentamientos.`}
+                            </p>
+                            {layout.ok && canGenerateRound ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={busy}
+                                onClick={handleGenerateRound}
+                              >
+                                <TablerIcon name="sparkles" size={15} />
+                                <span>Generar enfrentamientos</span>
+                              </Button>
+                            ) : !layout.ok ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setJornadaSubTab("convocatoria")}
+                              >
+                                Ir a Convocatoria ({participantIds.length}/{cupoMax})
+                              </Button>
+                            ) : null}
+                          </div>
+                        )}
+
+                        {roundActionShown && !jornadaCompleted ? (
+                          <div className="liga-flex__actions liga-flex-schedule-actions">
+                            {roundAction?.kind === "generate" || roundAction?.kind === "replace" ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={busy || !layout.ok}
+                                onClick={handleGenerateRound}
+                              >
+                                <TablerIcon name="sparkles" size={15} />
+                                <span>
+                                  {roundAction.kind === "replace"
+                                    ? `Regenerar ronda ${roundAction.round}`
+                                    : `Generar ronda ${roundAction.round}`}
+                                </span>
+                              </Button>
+                            ) : null}
+
+                            {roundAction?.kind === "confirm" ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={busy}
+                                onClick={() => handleConfirmRound(roundAction.round)}
+                              >
+                                <TablerIcon name="check" size={15} />
+                                <span>Confirmar ronda {roundAction.round}</span>
+                              </Button>
+                            ) : null}
+
+                            {roundAction?.kind === "blocked" ? (
+                              <p className="liga-flex-card__desc">{roundAction.reason}</p>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {flex.advertencia ? (
+                          <div className="liga-flex-warning-strip">
+                            <TablerIcon name="alert-triangle" size={16} />
+                            <span>{flex.advertencia}</span>
+                          </div>
+                        ) : null}
+
+                        {shownMatches.length > 0 && filteredMatches.length === 0 ? (
+                          <p className="liga-flex__empty">
+                            {matchFilter === "pendientes"
+                              ? "No hay partidos pendientes en esta ronda."
+                              : "Aún no hay partidos jugados en esta ronda."}
+                          </p>
+                        ) : (
+                          <MatchEditor
+                            partidos={filteredMatches}
+                            names={names}
+                            mode={roundEditMode}
+                            busy={busy}
+                            savedId={savedMatchId}
+                            editingId={editingMatchId}
+                            onStartEdit={(partidoId) => setEditingMatchId(partidoId)}
+                            onCancelEdit={() => setEditingMatchId(null)}
+                            onSave={(partido, scoreA, scoreB) =>
+                              void run(async () => {
+                                await saveFlexMatchScore(partido.id, scoreA, scoreB);
+                                setSavedMatchId(partido.id);
+                                setNotice("Marcador actualizado.");
+                              })
+                            }
+                            onRequestCorrection={(partido, scoreA, scoreB) => {
+                              setCorrection({ partido, scoreA, scoreB });
+                              setCorrectionMotivo("");
+                              setCorrectionOrden([]);
+                              setCorrectionTies([]);
+                              setCorrectionError(null);
+                            }}
+                          />
+                        )}
+
+                        <details className="liga-flex-advanced">
+                          <summary>Acciones avanzadas</summary>
+                          <button
+                            type="button"
+                            className="liga-flex-advanced__reset"
+                            disabled={busy}
+                            onClick={() => {
+                              setResetText("");
+                              setResetOpen(true);
+                            }}
+                          >
+                            Reiniciar jornada
+                          </button>
+                        </details>
+
+                        {unresolved && !unresolved.ok ? (
+                          <>
+                            {unresolved.ties.map((group, index) => (
+                              <TieOrder
+                                key={group.join("-")}
+                                title={
+                                  unresolved.ties.length > 1
+                                    ? `Empate ${index + 1} de la jornada`
+                                    : "Empate de la jornada"
+                                }
+                                note="Games a favor, diferencia y enfrentamiento directo no los separan. El orden que confirmes solo aplica dentro de este empate."
+                                ids={orderWithin(group, jornadaOrden)}
+                                names={names}
+                                stats={statsOf(partidos)}
+                                onChange={(next) =>
+                                  setJornadaOrden(
+                                    mergeTieOrder(unresolved.ties, jornadaOrden, index, next)
+                                  )
+                                }
+                              />
+                            ))}
+                            <label className="liga-flex-field">
+                              <span>Justificación del desempate</span>
+                              <input
+                                className="liga-flex-input"
+                                value={jornadaMotivo}
+                                placeholder="Por qué queda este orden"
+                                onChange={(event) => setJornadaMotivo(event.target.value)}
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              disabled={busy}
+                              onClick={handleApplyTies}
+                            >
+                              Resolver empate
+                            </Button>
+                          </>
+                        ) : null}
+
+                        {provisional?.ok ? (
+                          <div className="liga-flex-provisional-banner">
+                            <TablerIcon name="circle-check" size={16} />
+                            <span>
+                              Clasificación provisional lista. El servidor vuelve a calcular los puntos al cerrar la jornada.
+                            </span>
+                          </div>
+                        ) : null}
+
+                        {jornada.estado === "completed" && detalle.estado === "completed" ? (
+                          <p className="liga-flex-closed-hint">
+                            La temporada ya tiene campeón. Reábrela con motivo antes de corregir un marcador.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* ─── SUB-PESTAÑA 2: JUGADORES / CONVOCATORIA (SIN CHIPS DUPLICADOS) ─── */}
+                    {jornadaSubTab === "convocatoria" ? (
+                      <div
+                        className="liga-flex-subpanel"
+                        role="tabpanel"
+                        aria-label="Convocatoria de jugadores"
+                      >
+                        <div
+                          className={`liga-flex-capacity-banner${
+                            layout.ok
+                              ? " is-valid"
+                              : participantIds.length > 0
+                                ? " is-warning"
+                                : ""
+                          }`}
+                        >
+                          <TablerIcon
+                            name={layout.ok ? "circle-check" : "info-circle"}
+                            size={16}
+                          />
+                          <span>
+                            {layout.ok
+                              ? `Cupo oficial validado: ${participantIds.length} jugadores en ${layout.courtsUsed} canchas simultáneas.`
+                              : participantIds.length > 0
+                                ? layout.error
+                                : "Selecciona 12 jugadores (3 canchas) o 16 jugadores (4 canchas) para habilitar los enfrentamientos."}
+                          </span>
+                        </div>
+
+                        <div className="liga-flex-pool-toolbar">
+                          <div className="liga-flex-search-box">
+                            <TablerIcon
+                              name="search"
+                              size={15}
+                              className="liga-flex-search-box__icon"
+                            />
+                            <input
+                              className="liga-flex-input liga-flex-search-box__input"
+                              value={query}
+                              placeholder="Buscar por nombre o Riviera ID"
+                              onChange={(event) => setQuery(event.target.value)}
+                            />
+                            {query ? (
+                              <button
+                                type="button"
+                                className="liga-flex-search-box__clear"
+                                onClick={() => setQuery("")}
+                                aria-label="Limpiar búsqueda"
+                              >
+                                <TablerIcon name="x" size={13} />
+                              </button>
+                            ) : null}
+                          </div>
+
+                          <p className="liga-flex-pool-count">
+                            {participantIds.length}/{cupoMax} convocados
+                          </p>
+                        </div>
+
+                        <div className="liga-flex-roster-block">
+                          <div className="liga-flex-roster-block__head">
+                            <h3>Convocados</h3>
+                            <span>{confirmedParticipantRows.length} confirmados</span>
+                          </div>
+
+                          {confirmedParticipantRows.length === 0 ? (
+                            <p className="liga-flex__empty">
+                              {query.trim()
+                                ? "Ningún jugador convocado coincide con esa búsqueda."
+                                : "Aún no hay jugadores confirmados en esta jornada."}
+                            </p>
+                          ) : (
+                            <ul className="liga-flex__people liga-flex-people-grid">
+                              {confirmedParticipantRows.map((player) => (
+                                <li
+                                  key={player.id}
+                                  className="liga-flex-person-card is-selected"
+                                >
+                                  <div className="liga-flex-person-card__avatar" aria-hidden>
+                                    {player.foto_url ? (
+                                      <img src={player.foto_url} alt={player.nombre} />
+                                    ) : (
+                                      getInitials(player.nombre)
+                                    )}
+                                  </div>
+                                  <div className="liga-flex-person-card__info">
+                                    <strong className="liga-flex-person-card__name">
+                                      {player.nombre}
+                                    </strong>
+                                    <span className="liga-flex-person-card__meta">
+                                      {player.riviera_id || "Confirmado"}
+                                      {player.categoria
+                                        ? ` · ${
+                                            JUGADOR_CATEGORIA_LABELS[player.categoria] ||
+                                            player.categoria
+                                          }`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                  <div className="liga-flex-person-card__actions">
+                                    <span className="liga-flex-confirmed-pill">
+                                      Confirmado
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="liga-flex-person-card__btn is-remove"
+                                      disabled={busy || hasScores || jornadaCompleted}
+                                      onClick={() => toggleParticipant(player.id, true)}
+                                      aria-label={`Quitar a ${player.nombre}`}
+                                    >
+                                      Quitar
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="liga-flex-roster-block">
+                          <div className="liga-flex-roster-block__head">
+                            <h3>Lista de espera / Añadir jugador</h3>
+                            <span>{availablePool.length} disponibles</span>
+                          </div>
+
+                          {visiblePool.length === 0 ? (
+                            <p className="liga-flex__empty">
+                              {query.trim()
+                                ? "Nadie más coincide con esa búsqueda, o ya está convocado."
+                                : "Todos los jugadores disponibles del club ya fueron convocados."}
+                            </p>
+                          ) : (
+                            <ul className="liga-flex__people liga-flex-people-grid">
+                              {visiblePool.map((player) => (
+                                <li key={player.id} className="liga-flex-person-card">
+                                  <div className="liga-flex-person-card__avatar" aria-hidden>
+                                    {player.foto_url ? (
+                                      <img src={player.foto_url} alt={player.nombre} />
+                                    ) : (
+                                      getInitials(player.nombre)
+                                    )}
+                                  </div>
+                                  <div className="liga-flex-person-card__info">
+                                    <strong className="liga-flex-person-card__name">
+                                      {player.nombre}
+                                    </strong>
+                                    <span className="liga-flex-person-card__meta">
+                                      {player.riviera_id || "Sin Riviera ID"}
+                                      {player.categoria
+                                        ? ` · ${
+                                            JUGADOR_CATEGORIA_LABELS[player.categoria] ||
+                                            player.categoria
+                                          }`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="liga-flex-person-card__btn is-add"
+                                    disabled={
+                                      busy ||
+                                      hasScores ||
+                                      jornadaCompleted ||
+                                      participantIds.length >= 16
+                                    }
+                                    onClick={() => toggleParticipant(player.id, false)}
+                                  >
+                                    Añadir
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {availablePool.length > 0 ? (
+                            <div className="liga-flex-pool-more">
+                              <span>
+                                {visiblePool.length} de {availablePool.length}
+                              </span>
+                              {poolRemaining > 0 ? (
+                                <button
+                                  type="button"
+                                  className="liga-flex-pool-more__btn"
+                                  onClick={() => setPoolShown((current) => current + 12)}
+                                >
+                                  Ver {Math.min(12, poolRemaining)} más
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <FlexRegistroUnicoHint />
+                      </div>
+                    ) : null}
+
+                    {/* ─── SUB-PESTAÑA 3: CONFIGURACIÓN DE JORNADA ─── */}
+                    {jornadaSubTab === "config" ? (
+                      <div
+                        className="liga-flex-subpanel"
+                        role="tabpanel"
+                        aria-label="Configuración de Jornada"
+                      >
+                        <ConfigFields
+                          jornadaNumero={jornada.numero}
+                          participantCount={participantIds.length}
+                          layoutOk={layout.ok}
+                          layoutNote={
+                            layout.ok
+                              ? `Cupo completo: ${participantIds.length} de ${cupoMax} jugadores (${layout.courtsUsed} canchas).`
+                              : layout.error ??
+                                `Faltan ${Math.max(0, 12 - participantIds.length)} jugadores para completar el cupo mínimo.`
+                          }
+                          flex={flex}
+                          fecha={jornada.fecha}
+                          disabled={
+                            busy ||
+                            hasScores ||
+                            jornadaCompleted ||
+                            detalle.estado === "completed"
+                          }
+                          onSave={(patch) =>
+                            void run(() => saveFlexJornadaSetup(jornada.id, patch))
+                          }
+                        />
+                      </div>
+                    ) : null}
+                  </section>
+                </div>
+
+                {/* ── PANEL LATERAL DERECHO STICKY (320px): SOLO 2 BLOQUES ESENCIALES ── */}
+                <aside className="liga-flex-workspace__side">
                   <section className="liga-flex-card">
                     <div className="liga-flex-card__head">
                       <div>
                         <span className="liga-flex-card__eyebrow">
                           Jornada {String(jornada.numero).padStart(2, "0")}
                         </span>
-                        <h2 className="liga-flex-card__title">PARTICIPANTES DE LA JORNADA</h2>
-                      </div>
-                      <div className="liga-flex-participants-counter">
-                        <strong
-                          className={
-                            layout.ok
-                              ? "is-ready"
-                              : participantIds.length > 0
-                              ? "is-warning"
-                              : ""
-                          }
-                        >
-                          {participantIds.length} / 16
-                        </strong>
-                        <span>jugadores</span>
-                      </div>
-                    </div>
-
-                    <div
-                      className={`liga-flex-capacity-banner${
-                        layout.ok
-                          ? " is-valid"
-                          : participantIds.length > 0
-                          ? " is-warning"
-                          : ""
-                      }`}
-                    >
-                      <TablerIcon
-                        name={layout.ok ? "circle-check" : "info-circle"}
-                        size={16}
-                      />
-                      <span>
-                        {layout.ok
-                          ? `Cupo oficial validado: ${participantIds.length} jugadores en ${layout.courtsUsed} canchas simultáneas.`
-                          : participantIds.length > 0
-                          ? layout.error
-                          : "Selecciona 12 jugadores (3 canchas) o 16 jugadores (4 canchas) para habilitar la generación de parejas."}
-                      </span>
-                    </div>
-
-                    {/* Chips de jugadores convocados en esta fecha */}
-                    <div className="liga-flex-selected-roster">
-                      <div className="liga-flex-selected-roster__head">
-                        <span className="liga-flex-selected-roster__title">
-                          Convocados en esta fecha ({participantIds.length})
-                        </span>
-                      </div>
-                      {participantIds.length === 0 ? (
-                        <p className="liga-flex__empty">
-                          Aún no hay jugadores convocados en esta jornada. Agrégalos desde el directorio inferior.
-                        </p>
-                      ) : (
-                        <div className="liga-flex-selected-chips">
-                          {participantIds.map((pid, idx) => {
-                            const pInfo = playerDetailsById.get(pid);
-                            const pName = names.get(pid) ?? "Jugador";
-                            return (
-                              <div key={pid} className="liga-flex-selected-chip">
-                                <span className="liga-flex-selected-chip__num">
-                                  {idx + 1}
-                                </span>
-                                <span className="liga-flex-selected-chip__name">
-                                  {pName}
-                                </span>
-                                {pInfo?.riviera_id ? (
-                                  <span className="liga-flex-selected-chip__code">
-                                    {pInfo.riviera_id}
-                                  </span>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="liga-flex-selected-chip__remove"
-                                  disabled={busy || hasScores || jornada.estado === "completed"}
-                                  onClick={() => {
-                                    const next = participantIds.filter((id) => id !== pid);
-                                    void run(() => setFlexParticipantes(jornada.id, next));
-                                  }}
-                                  aria-label={`Quitar a ${pName}`}
-                                  title="Quitar de la jornada"
-                                >
-                                  <TablerIcon name="x" size={13} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Buscador y filtros para convocar del pool */}
-                    <div className="liga-flex-pool-toolbar">
-                      <div className="liga-flex-search-box">
-                        <TablerIcon name="search" size={15} className="liga-flex-search-box__icon" />
-                        <input
-                          className="liga-flex-input liga-flex-search-box__input"
-                          value={query}
-                          placeholder="Buscar por nombre o Riviera ID"
-                          onChange={(event) => setQuery(event.target.value)}
-                        />
-                        {query ? (
-                          <button
-                            type="button"
-                            className="liga-flex-search-box__clear"
-                            onClick={() => setQuery("")}
-                            aria-label="Limpiar búsqueda"
-                          >
-                            <TablerIcon name="x" size={13} />
-                          </button>
-                        ) : null}
-                      </div>
-
-                      <p className="liga-flex-pool-count">
-                        {availablePool.length} disponibles
-                      </p>
-                    </div>
-
-                    {visiblePool.length === 0 ? (
-                      <p className="liga-flex__empty">
-                        {query.trim()
-                          ? "Nadie más coincide con esa búsqueda, o ya está en la jornada."
-                          : "Los convocados ya están arriba. Busca en el registro si falta alguien."}
-                      </p>
-                    ) : (
-                      <ul className="liga-flex__people liga-flex-people-grid">
-                        {visiblePool.map((player) => (
-                          <li key={player.id} className="liga-flex-person-card">
-                            <div className="liga-flex-person-card__avatar" aria-hidden>
-                              {player.foto_url ? (
-                                <img src={player.foto_url} alt={player.nombre} />
-                              ) : (
-                                getInitials(player.nombre)
-                              )}
-                            </div>
-                            <div className="liga-flex-person-card__info">
-                              <strong className="liga-flex-person-card__name">
-                                {player.nombre}
-                              </strong>
-                              <span className="liga-flex-person-card__meta">
-                                {player.riviera_id || "Sin Riviera ID"}
-                                {player.categoria
-                                  ? ` · ${
-                                      JUGADOR_CATEGORIA_LABELS[player.categoria] ||
-                                      player.categoria
-                                    }`
-                                  : ""}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              className="liga-flex-person-card__btn is-add"
-                              disabled={
-                                busy ||
-                                hasScores ||
-                                jornada.estado === "completed" ||
-                                participantIds.length >= 16
-                              }
-                              onClick={() => toggleParticipant(player.id, false)}
-                            >
-                              Agregar
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {availablePool.length > 0 ? (
-                      <div className="liga-flex-pool-more">
-                        <span>
-                          {visiblePool.length} de {availablePool.length}
-                        </span>
-                        {poolRemaining > 0 ? (
-                          <button
-                            type="button"
-                            className="liga-flex-pool-more__btn"
-                            onClick={() => setPoolShown((current) => current + 12)}
-                          >
-                            Ver {Math.min(12, poolRemaining)} más
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    <FlexRegistroUnicoHint />
-                  </section>
-
-                  <section className="liga-flex-card">
-                    <div className="liga-flex-card__head">
-                      <div>
-                        <span className="liga-flex-card__eyebrow">Control de jornada</span>
-                        <h2 className="liga-flex-card__title">CONTROL DE JORNADA</h2>
-                      </div>
-                      <span className="liga-flex-pill">
-                        {shownRound
-                          ? `Ronda R${String(shownRound).padStart(2, "0")}${
-                              roundEditMode === "confirmed" ? " · Confirmada" : " · En curso"
-                            }`
-                          : "Sin ronda generada"}
-                      </span>
-                    </div>
-
-                    <div className="liga-flex-round-status">
-                      <span>
-                        Ronda seleccionada:{" "}
-                        {shownRound ? `R${String(shownRound).padStart(2, "0")}` : "—"}
-                      </span>
-                      <span>
-                        Ronda activa:{" "}
-                        {jornada.estado === "completed"
-                          ? "Finalizada"
-                          : activeRound
-                          ? `R${String(activeRound).padStart(2, "0")}`
-                          : "—"}
-                      </span>
-                      <span>
-                        Rondas confirmadas:{" "}
-                        {jornada.estado === "completed"
-                          ? generatedRounds.length
-                          : confirmedRounds.length}
-                      </span>
-                      <span>
-                        Rondas pendientes: {Math.max(0, flex.rondas - generatedRounds.length)}
-                      </span>
-                    </div>
-
-                    <div className="liga-flex-round-stepper">
-                      <span>Rondas programadas</span>
-                      <div className="liga-flex-round-stepper__control">
-                        <button
-                          type="button"
-                          aria-label="Quitar una ronda programada"
-                          disabled={
-                            busy ||
-                            jornada.estado === "completed" ||
-                            flex.rondas <= Math.max(1, scoredFloor)
-                          }
-                          onClick={() => {
-                            const next = flex.rondas - 1;
-                            const check = adjustFlexTarget({
-                              current: flex.rondas,
-                              next,
-                              matches: roundScores,
-                            });
-                            if (!check.ok) {
-                              setError(check.error);
-                              return;
-                            }
-                            void run(async () => {
-                              const removed = await adjustFlexRounds(jornada.id, next);
-                              setNotice(
-                                removed > 0
-                                  ? `Objetivo en ${next}. Se retiraron ${removed} partidos sin marcador.`
-                                  : `Objetivo en ${next} rondas.`
-                              );
-                            });
-                          }}
-                        >
-                          −
-                        </button>
-                        <strong>{flex.rondas}</strong>
-                        <button
-                          type="button"
-                          aria-label="Sumar una ronda programada"
-                          disabled={
-                            busy ||
-                            jornada.estado === "completed" ||
-                            flex.rondas >= FLEX_MAX_ROUNDS
-                          }
-                          onClick={() => {
-                            const next = flex.rondas + 1;
-                            const check = adjustFlexTarget({
-                              current: flex.rondas,
-                              next,
-                              matches: roundScores,
-                            });
-                            if (!check.ok) {
-                              setError(check.error);
-                              return;
-                            }
-                            void run(async () => {
-                              await adjustFlexRounds(jornada.id, next);
-                              setNotice(`Objetivo en ${next} rondas.`);
-                            });
-                          }}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    {generatedRounds.length > 0 ? (
-                      <div className="liga-flex-round-nav" role="tablist" aria-label="Rondas de la jornada">
-                        {generatedRounds.map((ronda) => {
-                          const isConfirmed =
-                            jornada.estado === "completed" || confirmedRounds.includes(ronda);
-                          const isActive =
-                            jornada.estado !== "completed" &&
-                            activeRound === ronda &&
-                            !confirmedRounds.includes(ronda);
-                          const isSelected = ronda === shownRound;
-                          return (
-                            <button
-                              key={ronda}
-                              type="button"
-                              role="tab"
-                              aria-selected={isSelected}
-                              className={[
-                                isSelected ? "is-selected" : "",
-                                isConfirmed ? "is-confirmed" : "",
-                                isActive ? "is-active" : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")}
-                              onClick={() => setPickedRound(ronda)}
-                            >
-                              <span>R{String(ronda).padStart(2, "0")}</span>
-                              {isConfirmed ? (
-                                <span
-                                  className="liga-flex-round-nav__check"
-                                  aria-label={`Ronda ${ronda} confirmada`}
-                                >
-                                  <TablerIcon name="check" size={11} />
-                                </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="liga-flex-card__desc">
-                        Todavía no hay rondas. Genera solo la primera.
-                      </p>
-                    )}
-
-                    {roundActionShown && jornada.estado !== "completed" ? (
-                      <div className="liga-flex__actions liga-flex-schedule-actions">
-                        {roundAction?.kind === "generate" || roundAction?.kind === "replace" ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            disabled={busy || !layout.ok}
-                            onClick={() => {
-                              if (
-                                !roundAction ||
-                                (roundAction.kind !== "generate" && roundAction.kind !== "replace")
-                              ) {
-                                return;
-                              }
-                              const round = roundAction.round;
-                              void run(async () => {
-                                const schedule = generateFlexNextRound({
-                                  players: playersOf(participantIds),
-                                  courts: flex.canchas,
-                                  seed: Date.now() % 100000,
-                                  history: plannedHistory(
-                                    partidos,
-                                    roundAction.kind === "replace" ? round : undefined
-                                  ),
-                                });
-                                if (!schedule.ok) throw new Error(schedule.error);
-                                await saveFlexRound({
-                                  jornadaId: jornada.id,
-                                  round,
-                                  schedule,
-                                });
-                                setPickedRound(round);
-                                setNotice(
-                                  schedule.quality.needsConfirmation
-                                    ? schedule.quality.limitations.join(" ")
-                                    : `Ronda ${round} lista.`
-                                );
-                              });
-                            }}
-                          >
-                            <TablerIcon name="sparkles" size={15} />
-                            <span>
-                              {roundAction.kind === "replace"
-                                ? `Regenerar ronda ${roundAction.round}`
-                                : `Generar ronda ${roundAction.round}`}
-                            </span>
-                          </Button>
-                        ) : null}
-
-                        {roundAction?.kind === "confirm" ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            disabled={busy}
-                            onClick={() =>
-                              void run(async () => {
-                                const outcome = await confirmFlexRound(jornada.id, roundAction.round);
-                                if (outcome.needsResolution) {
-                                  const groups = outcome.ties ?? [];
-                                  setJornadaOrden(mergeTieOrder(groups, jornadaOrden, -1, []));
-                                  throw new Error(outcome.error || "Define el orden del empate.");
-                                }
-                                if (outcome.seasonNeedsResolution) {
-                                  setSeasonTied(outcome.tied ?? []);
-                                  setSeasonOrden(outcome.tied ?? []);
-                                  setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
-                                  return;
-                                }
-                                setNotice(
-                                  outcome.seasonClosed
-                                    ? "Temporada finalizada. El campeón quedó registrado."
-                                    : outcome.closed
-                                      ? "Jornada finalizada. Los puntos ya están en la clasificación."
-                                      : `Ronda ${roundAction.round} confirmada.`
-                                );
-                              })
-                            }
-                          >
-                            <TablerIcon name="check" size={15} />
-                            <span>Confirmar ronda {roundAction.round}</span>
-                          </Button>
-                        ) : null}
-
-                        {roundAction?.kind === "blocked" ? (
-                          <p className="liga-flex-card__desc">{roundAction.reason}</p>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {flex.advertencia ? (
-                      <div className="liga-flex-warning-strip">
-                        <TablerIcon name="alert-triangle" size={16} />
-                        <span>{flex.advertencia}</span>
-                      </div>
-                    ) : null}
-
-                    <MatchEditor
-                      partidos={shownMatches}
-                      names={names}
-                      mode={roundEditMode}
-                      busy={busy}
-                      savedId={savedMatchId}
-                      editingId={editingMatchId}
-                      onStartEdit={(partidoId) => setEditingMatchId(partidoId)}
-                      onCancelEdit={() => setEditingMatchId(null)}
-                      onSave={(partido, scoreA, scoreB) =>
-                        void run(async () => {
-                          await saveFlexMatchScore(partido.id, scoreA, scoreB);
-                          setSavedMatchId(partido.id);
-                          setNotice("Marcador actualizado.");
-                        })
-                      }
-                      onRequestCorrection={(partido, scoreA, scoreB) => {
-                        setCorrection({ partido, scoreA, scoreB });
-                        setCorrectionMotivo("");
-                        setCorrectionOrden([]);
-                        setCorrectionTies([]);
-                        setCorrectionError(null);
-                      }}
-                    />
-
-                    <details className="liga-flex-advanced">
-                      <summary>Acciones avanzadas</summary>
-                      <button
-                        type="button"
-                        className="liga-flex-advanced__reset"
-                        disabled={busy}
-                        onClick={() => {
-                          setResetText("");
-                          setResetOpen(true);
-                        }}
-                      >
-                        Reiniciar jornada
-                      </button>
-                    </details>
-
-                    {unresolved && !unresolved.ok ? (
-                      <>
-                        {unresolved.ties.map((group, index) => (
-                          <TieOrder
-                            key={group.join("-")}
-                            title={
-                              unresolved.ties.length > 1
-                                ? `Empate ${index + 1} de la jornada`
-                                : "Empate de la jornada"
-                            }
-                            note="Games a favor, diferencia y enfrentamiento directo no los separan. El orden que confirmes solo aplica dentro de este empate."
-                            ids={orderWithin(group, jornadaOrden)}
-                            names={names}
-                            stats={statsOf(partidos)}
-                            onChange={(next) =>
-                              setJornadaOrden(
-                                mergeTieOrder(unresolved.ties, jornadaOrden, index, next)
-                              )
-                            }
-                          />
-                        ))}
-                        <label className="liga-flex-field">
-                          <span>Justificación del desempate</span>
-                          <input
-                            className="liga-flex-input"
-                            value={jornadaMotivo}
-                            placeholder="Por qué queda este orden"
-                            onChange={(event) => setJornadaMotivo(event.target.value)}
-                          />
-                        </label>
-                        <Button
-                          type="button"
-                          variant="primary"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(async () => {
-                              const groups = unresolved.ties;
-                              const orden = mergeTieOrder(groups, jornadaOrden, -1, []);
-                              const outcome = await applyFlexJornada({
-                                jornadaId: jornada.id,
-                                orden,
-                                nota: jornadaMotivo,
-                              });
-                              if (outcome.needsResolution) {
-                                setJornadaOrden(orden);
-                                throw new Error(outcome.error || "Define el orden del empate.");
-                              }
-                              if (outcome.seasonNeedsResolution) {
-                                setSeasonTied(outcome.tied ?? []);
-                                setSeasonOrden(outcome.tied ?? []);
-                                setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
-                                return;
-                              }
-                              setNotice(
-                                outcome.seasonClosed
-                                  ? "Temporada finalizada. El campeón quedó registrado."
-                                  : "Empate resuelto. La jornada quedó finalizada y la tabla se reconstruyó."
-                              );
-                            })
-                          }
-                        >
-                          Resolver empate
-                        </Button>
-                      </>
-                    ) : null}
-
-                    {provisional?.ok ? (
-                      <div className="liga-flex-provisional-banner">
-                        <TablerIcon name="circle-check" size={16} />
-                        <span>
-                          Clasificación provisional lista. El servidor vuelve a calcular los puntos al cerrar la jornada.
-                        </span>
-                      </div>
-                    ) : null}
-
-                    {jornada.estado === "completed" && detalle.estado === "completed" ? (
-                      <p className="liga-flex-closed-hint">
-                        La temporada ya tiene campeón. Reábrela con motivo antes de corregir un marcador.
-                      </p>
-                    ) : null}
-                  </section>
-                </div>
-
-                {/* ── COLUMNA SECUNDARIA (35%): CONFIGURACIÓN + RESUMEN OPERATIVO ── */}
-                <aside className="liga-flex-workspace__side">
-                  {/* TARJETA SECUNDARIA 1: CONFIGURACIÓN DE JORNADA */}
-                  <section className="liga-flex-card">
-                    <div className="liga-flex-card__head">
-                      <div>
-                        <span className="liga-flex-card__eyebrow">Parámetros técnicos</span>
-                        <h3 className="liga-flex-card__title">CONFIGURACIÓN DE JORNADA</h3>
-                      </div>
-                    </div>
-
-                    <ConfigFields
-                      flex={flex}
-                      fecha={jornada.fecha}
-                      disabled={
-                        busy ||
-                        hasScores ||
-                        jornada.estado === "completed" ||
-                        detalle.estado === "completed"
-                      }
-                      onSave={(patch) =>
-                        void run(() => saveFlexJornadaSetup(jornada.id, patch))
-                      }
-                    />
-                  </section>
-
-                  {/* TARJETA SECUNDARIA 2: RESUMEN OPERATIVO Y ACCIONES */}
-                  <section className="liga-flex-card">
-                    <div className="liga-flex-card__head">
-                      <div>
-                        <span className="liga-flex-card__eyebrow">Control de jornada</span>
-                        <h3 className="liga-flex-card__title">
-                          Jornada {String(jornada.numero).padStart(2, "0")}
-                        </h3>
+                        <h3 className="liga-flex-card__title">Resumen de Jornada</h3>
                       </div>
                       {currentJornadaState ? (
                         <span
@@ -1730,108 +1932,107 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
                     <dl className="liga-flex-ops-summary">
                       <div className="liga-flex-ops-summary__row">
-                        <dt>Participantes</dt>
-                        <dd>{participantIds.length} / 16 jugadores</dd>
+                        <dt>Estado</dt>
+                        <dd>{currentJornadaState?.label ?? "Pendiente"}</dd>
                       </div>
                       <div className="liga-flex-ops-summary__row">
-                        <dt>Canchas utilizadas</dt>
-                        <dd>{layout.ok ? `${layout.courtsUsed} canchas` : "—"}</dd>
-                      </div>
-                      <div className="liga-flex-ops-summary__row">
-                        <dt>Formato de rondas</dt>
-                        <dd>{flex.rondas} rondas</dd>
-                      </div>
-                      <div className="liga-flex-ops-summary__row">
-                        <dt>Tiempo de la reta</dt>
-                        <dd>{retaMinutos != null ? `${retaMinutos} min` : "—"}</dd>
-                      </div>
-                      <div className="liga-flex-ops-summary__row">
-                        <dt>Programación</dt>
+                        <dt>Inscritos</dt>
                         <dd>
-                          {generatedRounds.length > 0
-                            ? `${generatedRounds.length} generadas`
-                            : "Sin generar"}
+                          {participantIds.length}/{cupoMax}
                         </dd>
+                      </div>
+                      <div className="liga-flex-ops-summary__row">
+                        <dt>Partidos</dt>
+                        <dd>{partidos.length}</dd>
+                      </div>
+                      <div className="liga-flex-ops-summary__row">
+                        <dt>Pendientes</dt>
+                        <dd>{pendingMatchesCount}</dd>
                       </div>
                     </dl>
 
-                    <div className="liga-flex-ops">
-                      <section className="liga-flex-ops__block">
-                        <h4 className="liga-flex-ops__title">Acciones de la jornada</h4>
-                        {flex.programacionEstado === "confirmada" &&
-                        jornada.estado === "upcoming" ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            disabled={busy}
-                            onClick={() =>
-                              void run(() => startFlexJornada(jornada.id, detalle.id))
-                            }
-                          >
-                            Iniciar jornada
-                          </Button>
-                        ) : null}
-                        <p className="liga-flex-ops__status">
-                          {jornada.estado === "completed"
-                            ? `Finalizada${
-                                bundle?.posiciones.find(
-                                  (row) =>
-                                    row.jornadaId === jornada.id && row.posicion === 1
-                                )
-                                  ? ` · Ganador: ${
-                                      names.get(
-                                        bundle.posiciones.find(
-                                          (row) =>
-                                            row.jornadaId === jornada.id &&
-                                            row.posicion === 1
-                                        )!.jugadorId
-                                      ) ?? "Jugador"
-                                    }`
-                                  : ""
-                              }`
-                            : jornada.estado === "in_progress"
-                              ? "En juego. Se finaliza sola al confirmar la última ronda."
-                              : "Pendiente de inicio."}
-                        </p>
-                      </section>
-                      <section className="liga-flex-ops__block">
-                        <h4 className="liga-flex-ops__title">Enlaces públicos</h4>
-                        <div className="liga-flex-ops__link">
-                          <a
-                            href={publicLigaUrl(detalle.id)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Ver liga pública
-                          </a>
-                          <button
-                            type="button"
-                            aria-label="Copiar enlace de la liga"
-                            onClick={() => void copyLink(publicLigaUrl(detalle.id))}
-                          >
-                            <TablerIcon name="copy" size={15} />
-                          </button>
-                        </div>
-                        <div className="liga-flex-ops__link">
-                          <a
-                            href={publicLigaJornadaUrl(detalle.id, jornada.numero)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Ver jornada pública
-                          </a>
-                          <button
-                            type="button"
-                            aria-label="Copiar enlace de la jornada"
-                            onClick={() =>
-                              void copyLink(publicLigaJornadaUrl(detalle.id, jornada.numero))
-                            }
-                          >
-                            <TablerIcon name="copy" size={15} />
-                          </button>
-                        </div>
-                      </section>
+                    <div className="liga-flex-ops__links-row">
+                      <a
+                        href={publicLigaJornadaUrl(detalle.id, jornada.numero)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Ver jornada pública
+                      </a>
+                      <button
+                        type="button"
+                        aria-label="Copiar enlace de la jornada"
+                        onClick={() =>
+                          void copyLink(publicLigaJornadaUrl(detalle.id, jornada.numero))
+                        }
+                      >
+                        <TablerIcon name="copy" size={14} />
+                      </button>
                     </div>
+                  </section>
+
+                  <section className="liga-flex-card">
+                    <div className="liga-flex-card__head">
+                      <div>
+                        <span className="liga-flex-card__eyebrow">Control operativo</span>
+                        <h3 className="liga-flex-card__title">Acciones Rápidas</h3>
+                      </div>
+                    </div>
+
+                    <div className="liga-flex-quick-actions">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="liga-flex-quick-actions__btn"
+                        disabled={busy || !canGenerateRound}
+                        onClick={handleGenerateRound}
+                      >
+                        <TablerIcon name="sparkles" size={15} />
+                        <span>Generar enfrentamientos</span>
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="liga-flex-quick-actions__btn"
+                        disabled={busy || !canConfirmOrCloseRound}
+                        onClick={handleCloseOrConfirmJornada}
+                      >
+                        <TablerIcon name="check" size={15} />
+                        <span>Cerrar jornada</span>
+                      </Button>
+
+                      {flex.programacionEstado === "confirmada" &&
+                      jornada.estado === "upcoming" ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="liga-flex-quick-actions__btn"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() => startFlexJornada(jornada.id, detalle.id))
+                          }
+                        >
+                          Iniciar jornada
+                        </Button>
+                      ) : null}
+                    </div>
+
+                    <p className="liga-flex-ops__status">
+                      {jornada.estado === "completed"
+                        ? "Jornada cerrada. Los puntos oficiales ya impactaron la clasificación."
+                        : roundAction?.kind === "confirm"
+                          ? `Ronda ${roundAction.round} lista para confirmar o cerrar.`
+                          : !layout.ok
+                            ? "Completa mínimo 12 jugadores en Convocatoria para generar partidos."
+                            : pendingMatchesCount > 0
+                              ? `Captura ${pendingMatchesCount} ${
+                                  pendingMatchesCount === 1 ? "resultado pendiente" : "resultados pendientes"
+                                } para avanzar.`
+                              : roundAction?.kind === "blocked"
+                                ? roundAction.reason
+                                : "Listo para generar los cruces de la siguiente ronda."}
+                    </p>
                   </section>
                 </aside>
               </div>
@@ -2451,11 +2652,19 @@ function retaEnd(inicio: string, minutes: number): string | null {
 }
 
 function ConfigFields({
+  jornadaNumero,
+  participantCount,
+  layoutOk,
+  layoutNote,
   flex,
   fecha,
   disabled,
   onSave,
 }: {
+  jornadaNumero: number;
+  participantCount: number;
+  layoutOk: boolean;
+  layoutNote: string;
   flex: NonNullable<FlexBundle["jornadas"][number]>;
   fecha: string | null;
   disabled: boolean;
@@ -2490,11 +2699,22 @@ function ConfigFields({
     inicio && Number.isFinite(tiempoMin) && tiempoMin > 0
       ? retaEnd(inicio, tiempoMin)
       : null;
+  const cupoMaximo = Math.max(12, Math.min(16, canchas * 4));
 
   return (
     <div className="liga-flex-config-card">
       <div className="liga-flex-config-grid">
-        <label className="liga-flex-field liga-flex-field--full">
+        <label className="liga-flex-field">
+          <span>Nombre de jornada</span>
+          <input
+            className="liga-flex-input"
+            type="text"
+            value={`Jornada ${String(jornadaNumero).padStart(2, "0")}`}
+            readOnly
+          />
+        </label>
+
+        <label className="liga-flex-field">
           <span>Fecha</span>
           <input
             className="liga-flex-input"
@@ -2506,16 +2726,27 @@ function ConfigFields({
         </label>
 
         <label className="liga-flex-field">
-          <span>Número de canchas</span>
+          <span>Hora</span>
           <input
             className="liga-flex-input"
-            type="number"
-            min={1}
-            max={12}
-            value={canchas}
+            type="time"
+            value={inicio}
             disabled={disabled}
-            onChange={(e) => setCanchas(Number(e.target.value) || 1)}
+            onChange={(e) => setInicio(e.target.value)}
           />
+        </label>
+
+        <label className="liga-flex-field">
+          <span>Cupo máximo</span>
+          <select
+            className="liga-flex-input"
+            value={String(canchas)}
+            disabled={disabled}
+            onChange={(e) => setCanchas(Number(e.target.value) || 3)}
+          >
+            <option value="3">12 jugadores (3 canchas)</option>
+            <option value="4">16 jugadores (4 canchas)</option>
+          </select>
         </label>
 
         <label className="liga-flex-field">
@@ -2528,17 +2759,6 @@ function ConfigFields({
             value={rondas}
             disabled={disabled}
             onChange={(e) => setRondas(Number(e.target.value) || 1)}
-          />
-        </label>
-
-        <label className="liga-flex-field">
-          <span>Hora de inicio</span>
-          <input
-            className="liga-flex-input"
-            type="time"
-            value={inicio}
-            disabled={disabled}
-            onChange={(e) => setInicio(e.target.value)}
           />
         </label>
 
@@ -2556,19 +2776,16 @@ function ConfigFields({
         </label>
       </div>
 
-      <div className="liga-flex-config-summary">
-        <div className="liga-flex-config-summary__headline">
-          {canchas} {canchas === 1 ? "CANCHA" : "CANCHAS"} · {rondas}{" "}
-          {rondas === 1 ? "RONDA" : "RONDAS"}
-        </div>
-        <div className="liga-flex-config-summary__duration">
-          TIEMPO DE LA RETA: {tiempoMin > 0 ? `${tiempoMin} MIN` : "—"}
-        </div>
-        <p className="liga-flex-config-summary__detail">
-          {inicio && fin
-            ? `Empieza a las ${inicio} y termina a las ${fin}.`
-            : "Indica la hora de inicio y el tiempo de la reta."}
-        </p>
+      <div
+        className={`liga-flex-capacity-banner${
+          layoutOk ? " is-valid" : participantCount > 0 ? " is-warning" : ""
+        }`}
+      >
+        <TablerIcon name={layoutOk ? "circle-check" : "info-circle"} size={16} />
+        <span>
+          {layoutNote} ({cupoMaximo} cupo · {canchas} canchas · {rondas} rondas
+          {inicio && fin ? ` · ${inicio}–${fin}` : ""})
+        </span>
       </div>
 
       <Button
@@ -2847,9 +3064,9 @@ function ScoreRow({
         .join(" ")}
     >
       <span className="liga-flex-match-row__tag">
-        R{String(partido.ronda).padStart(2, "0")} · Cancha {partido.cancha ?? "—"}
+        R{String(partido.ronda).padStart(2, "0")} · C{partido.cancha ?? "—"}
       </span>
-      <span className="liga-flex-match-row__pair">
+      <span className="liga-flex-match-row__pair is-local">
         {formatPairNames(partido, "pareja1", names)}
       </span>
       <div className="liga-flex-match-row__scores">
@@ -2861,7 +3078,9 @@ function ScoreRow({
           aria-label={`Marcador pareja 1 ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
           onChange={(event) => setA(event.target.value)}
         />
-        <span className="liga-flex-match-row__vs">vs</span>
+        <span className="liga-flex-match-row__vs" aria-hidden>
+          -
+        </span>
         <input
           className="liga-flex-score-input"
           inputMode="numeric"
@@ -2871,7 +3090,7 @@ function ScoreRow({
           onChange={(event) => setB(event.target.value)}
         />
       </div>
-      <span className="liga-flex-match-row__pair is-right">
+      <span className="liga-flex-match-row__pair is-visit">
         {formatPairNames(partido, "pareja2", names)}
       </span>
 

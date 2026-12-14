@@ -239,46 +239,83 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     ).toEqual({ key: "pendiente", label: "Pendiente" });
   });
 
-  it("renderiza el Header Premium con KPIs reales y navega entre las 4 pestañas principales", async () => {
+  it("renderiza el Header limpio, KPIs reales, 3 sub-pestañas de jornada, sidebar 2 bloques y pestañas principales", async () => {
     await act(async () => {
       root.render(
         <LigaFlexAdmin detalle={mockDetalle} pool={mockPool} onReload={jest.fn()} />
       );
     });
 
-    // Header y KPIs reales
-    expect(container.textContent).toContain("RIVIERA FLEX LEAGUE");
+    // Header y 4 KPIs compactos
+    expect(container.textContent).toContain("Volver");
+    expect(container.textContent).toContain("Riviera League Flex");
     expect(container.textContent).toContain("Test Flex");
     expect(container.textContent).toContain("Hack Pádel");
     expect(container.textContent).toContain("5ta fuerza");
-    expect(container.textContent).toContain("EN CURSO");
-    expect(container.textContent).toContain("Jornadas totales");
-    expect(container.textContent).toContain("Jornadas completadas");
-    expect(container.textContent).toContain("Jugadores registrados");
-    expect(container.textContent).toContain("Próxima jornada");
+    expect(container.textContent).toContain("En curso");
+    expect(container.textContent).toContain("Jugadores inscritos");
+    expect(container.textContent).toContain("Jornada actual");
+    expect(container.textContent).toContain("Partidos de jornada");
+    expect(container.textContent).toContain("Estado de cupo");
 
-    // 4 pestañas principales: Resumen, Jornadas, Clasificación, Jugadores
+    // Pestañas principales (Jornadas por defecto, Clasificación, Jugadores, Resumen)
     const tabs = Array.from(container.querySelectorAll(".liga-flex-tab"));
     expect(tabs.map((t) => t.textContent)).toEqual([
-      expect.stringContaining("Resumen"),
       expect.stringContaining("Jornadas"),
       expect.stringContaining("Clasificación"),
       expect.stringContaining("Jugadores"),
+      expect.stringContaining("Resumen"),
     ]);
 
-    // Vista por defecto: Jornadas con layout 2 columnas, Configuración y Participantes
-    expect(container.textContent).toContain("PARTICIPANTES DE LA JORNADA");
+    // Sub-pestañas internas dentro de la jornada seleccionada (Partidos activa por defecto)
+    const subtabs = Array.from(container.querySelectorAll(".liga-flex-subtab"));
+    expect(subtabs.map((t) => t.textContent)).toEqual([
+      expect.stringContaining("Partidos"),
+      expect.stringContaining("Convocatoria"),
+      expect.stringContaining("Configuración de Jornada"),
+    ]);
+    expect(container.textContent).toContain("Partidos de la jornada");
+
+    // Sidebar derecha simplificada con 2 bloques esenciales
+    const sideCards = Array.from(
+      container.querySelectorAll(".liga-flex-workspace__side .liga-flex-card")
+    );
+    expect(sideCards).toHaveLength(2);
+    expect(container.textContent).toContain("Resumen de Jornada");
+    expect(container.textContent).toContain("Inscritos");
+    expect(container.textContent).toContain("Pendientes");
+    expect(container.textContent).toContain("Acciones Rápidas");
+    expect(container.textContent).toContain("Generar enfrentamientos");
+    expect(container.textContent).toContain("Cerrar jornada");
+
+    // Cambiar a sub-pestaña Convocatoria: sin fila horizontal duplicada de chips
+    const convocatoriaSubtab = subtabs.find((t) =>
+      t.textContent?.includes("Convocatoria")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      convocatoriaSubtab.click();
+    });
+    expect(container.querySelector(".liga-flex-selected-chips")).toBeNull();
+    expect(container.textContent).toContain("Confirmado");
+    expect(container.textContent).toContain("Quitar");
+    expect(container.textContent).toContain("Lista de espera / Añadir jugador");
     expect(container.textContent).toContain("¿No encuentras al jugador?");
     expect(container.textContent).toContain("Ir al registro único");
-    expect(container.textContent).not.toContain("Registrar jugador nuevo");
-    expect(container.textContent).not.toContain("Dar de alta");
-    expect(container.textContent).toContain("CONFIGURACIÓN DE JORNADA");
-    expect(container.textContent).toContain("3 CANCHAS · 5 RONDAS");
-    expect(container.textContent).toContain("TIEMPO DE LA RETA: 120 MIN");
+
+    // Cambiar a sub-pestaña Configuración de Jornada
+    const configSubtab = subtabs.find((t) =>
+      t.textContent?.includes("Configuración de Jornada")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      configSubtab.click();
+    });
+    expect(container.textContent).toContain("Nombre de jornada");
+    expect(container.textContent).toContain("Cupo máximo");
+    expect(container.textContent).toContain("Guardar configuración");
     expect(container.textContent).not.toContain("Duración por ronda");
     expect(container.textContent).not.toContain("Descanso entre rondas");
-    expect(container.textContent).toContain("Guardar configuración");
 
+    // Pestaña Resumen (control de temporada y costos/premios)
     const resumenTab = tabs.find((t) => t.textContent?.includes("Resumen")) as HTMLButtonElement;
     await act(async () => {
       resumenTab.click();
@@ -295,6 +332,8 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       "Kit Riviera Open"
     );
     expect(container.textContent).toContain("Guardar premios y costos");
+    expect(container.textContent).toContain("Estado general y progreso");
+    expect(container.textContent).toContain("Líderes de la temporada");
 
     // Cambiar a Clasificación
     const clasificacionTab = tabs.find((t) =>
@@ -321,12 +360,86 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     expect(container.textContent).not.toContain("Dar de alta nuevo jugador");
     expect(container.textContent).toContain("Ana Jugadora");
     expect(container.textContent).toContain("RIV-00000102");
+  });
+
+  it("filtra partidos por Todos / Pendientes / Jugados en la sub-pestaña Partidos", async () => {
+    const detalleConPartidos: LigaDetalle = {
+      ...mockDetalle,
+      jornadas: [
+        {
+          id: "jor-2",
+          liga_id: "liga-flex-1",
+          numero: 2,
+          estado: "in_progress",
+          fecha: "2026-11-24",
+          puntos_aplicados: false,
+          parejas: [
+            { id: "par-1", jugador1_id: "p1", jugador2_id: "p2" },
+            { id: "par-2", jugador1_id: "p2", jugador2_id: "p1" },
+          ],
+          partidos: [
+            {
+              id: "mat-played",
+              jornada_id: "jor-2",
+              pareja1_id: "par-1",
+              pareja2_id: "par-2",
+              score_pareja1: 6,
+              score_pareja2: 4,
+              cancha: 1,
+              ronda: 1,
+              estado: "completed",
+            },
+            {
+              id: "mat-pending",
+              jornada_id: "jor-2",
+              pareja1_id: "par-1",
+              pareja2_id: "par-2",
+              score_pareja1: null,
+              score_pareja2: null,
+              cancha: 2,
+              ronda: 1,
+              estado: "upcoming",
+            },
+          ],
+        } as unknown as LigaDetalle["jornadas"][number],
+      ],
+    };
 
     await act(async () => {
-      resumenTab.click();
+      root.render(
+        <LigaFlexAdmin
+          detalle={detalleConPartidos}
+          pool={mockPool}
+          onReload={jest.fn()}
+        />
+      );
     });
 
-    expect(container.textContent).toContain("Estado general y progreso");
-    expect(container.textContent).toContain("Líderes de la temporada");
+    expect(container.querySelectorAll(".liga-flex-match-row")).toHaveLength(2);
+    const filterButtons = Array.from(
+      container.querySelectorAll(".liga-flex-match-filters button")
+    ) as HTMLButtonElement[];
+    expect(filterButtons.map((b) => b.textContent)).toEqual([
+      "Todos (2)",
+      "Pendientes (1)",
+      "Jugados (1)",
+    ]);
+
+    await act(async () => {
+      filterButtons[1].click();
+    });
+    expect(container.querySelectorAll(".liga-flex-match-row")).toHaveLength(1);
+    expect(container.textContent).toContain("C2");
+
+    await act(async () => {
+      filterButtons[2].click();
+    });
+    expect(container.querySelectorAll(".liga-flex-match-row")).toHaveLength(1);
+    expect(container.textContent).toContain("C1");
+
+    await act(async () => {
+      filterButtons[0].click();
+    });
+    expect(container.querySelectorAll(".liga-flex-match-row")).toHaveLength(2);
   });
 });
