@@ -344,7 +344,8 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     );
     expect(rows).toHaveLength(12);
     expect(rows[0]!.puntos).toBe(100);
-    expect(rows[11]!.puntos).toBe(30);
+    expect(rows[11]!.posicion).toBe(11);
+    expect(rows[11]!.puntos).toBe(35);
 
     const { container } = render(
       <FlexPublicJornada detalle={detalle} numero={1} />
@@ -357,13 +358,17 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     });
 
     const cards = container.querySelectorAll(".flex-pub-participant-card");
-    const leaderName = names.get(rows[0]!.jugadorId);
-    expect(cards[0]?.textContent).toContain(leaderName);
+    const leaderNames = rows
+      .filter((row) => row.posicion === 1)
+      .map((row) => names.get(row.jugadorId) ?? "");
+    expect(
+      leaderNames.some((name) => (cards[0]?.textContent ?? "").includes(name))
+    ).toBe(true);
     expect(cards[0]?.textContent).toContain("1º");
     expect(cards[0]?.textContent).toContain("PTS LIGA");
     expect(cards[0]?.textContent).toContain("PJ");
     expect(cards[0]?.textContent).toContain("PG");
-    expect(cards[cards.length - 1]?.textContent).toContain("12º");
+    expect(cards[cards.length - 1]?.textContent).toContain("11º");
     expect(screen.getByText("CLASIFICACIÓN GENERAL")).toBeInTheDocument();
     expect(screen.getByText("GF")).toBeInTheDocument();
     expect(screen.getByText("GC")).toBeInTheDocument();

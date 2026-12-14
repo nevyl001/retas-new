@@ -47,7 +47,7 @@ type Acc = {
 export function rankFlexJornada(input: {
   players: readonly FlexPlayerRef[];
   matches: readonly FlexScoredMatch[];
-  /** Orden explícito, solo dentro de un grupo que el criterio deportivo no separa. */
+  /** Se ignora: un empate deportivo permanece empatado. */
   resolution?: readonly string[];
 }): FlexJornadaRankResult {
   const ids = input.players.map((p) => p.id);
@@ -114,25 +114,21 @@ export function rankFlexJornada(input: {
     };
   }
 
-  const ordered = orderWithResolution(people, input.resolution);
-  if (!ordered.ok) return ordered;
+  const ordered = orderKeepingTies(people);
 
   return {
     ok: true,
-    rows: ordered.rows.map((acc, index) => {
-      const posicion = index + 1;
-      return {
-        jugadorId: acc.id,
-        nombre: acc.name,
-        posicion,
-        puntos: flexPointsForPosition(posicion),
-        partidos: acc.partidos,
-        gamesFavor: acc.gf,
-        gamesContra: acc.gc,
-        promedioGf: acc.gf / acc.partidos,
-        promedioDif: (acc.gf - acc.gc) / acc.partidos,
-      };
-    }),
+    rows: ordered.map((item) => ({
+      jugadorId: item.acc.id,
+      nombre: item.acc.name,
+      posicion: item.posicion,
+      puntos: flexPointsForPosition(item.posicion),
+      partidos: item.acc.partidos,
+      gamesFavor: item.acc.gf,
+      gamesContra: item.acc.gc,
+      promedioGf: item.acc.gf / item.acc.partidos,
+      promedioDif: (item.acc.gf - item.acc.gc) / item.acc.partidos,
+    })),
   };
 }
 
@@ -162,15 +158,9 @@ function sameSport(a: Acc, b: Acc): boolean {
   return compareSport(a, b) === 0 && compareSport(b, a) === 0;
 }
 
-function orderWithResolution(
-  people: Acc[],
-  resolution?: readonly string[]
-): { ok: true; rows: Acc[] } | { ok: false; reason: string; ties: string[][] } {
+function orderKeepingTies(people: Acc[]): Array<{ acc: Acc; posicion: number }> {
   const remaining = [...people];
-  const rows: Acc[] = [];
-  const ties: string[][] = [];
-  const resolved = new Map<string, number>();
-  (resolution ?? []).forEach((id, index) => resolved.set(id, index));
+  const rows: Array<{ acc: Acc; posicion: number }> = [];
 
   while (remaining.length > 0) {
     let best = remaining[0]!;
@@ -178,32 +168,14 @@ function orderWithResolution(
       if (compareSport(candidate, best) < 0) best = candidate;
     }
     const group = remaining.filter((p) => sameSport(p, best) && sameSport(best, p));
-    if (group.length > 1 && !group.every((p) => resolved.has(p.id))) {
-      ties.push(group.map((p) => p.id));
-      for (const member of group) {
-        const index = remaining.findIndex((p) => p.id === member.id);
-        remaining.splice(index, 1);
-      }
-      continue;
-    }
-    if (group.length > 1) {
-      group.sort((a, b) => (resolved.get(a.id) ?? 0) - (resolved.get(b.id) ?? 0));
-    }
+    group.sort((a, b) => a.id.localeCompare(b.id));
+    const posicion = rows.length + 1;
     for (const member of group) {
-      rows.push(member);
+      rows.push({ acc: member, posicion });
       const index = remaining.findIndex((p) => p.id === member.id);
       remaining.splice(index, 1);
     }
   }
 
-  if (ties.length > 0) {
-    return {
-      ok: false,
-      reason:
-        "Hay un empate que cambia los puntos. Hace falta una resolución deportiva explícita antes del cierre.",
-      ties,
-    };
-  }
-
-  return { ok: true, rows };
+  return rows;
 }

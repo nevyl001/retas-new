@@ -22,7 +22,7 @@ export type FlexSeasonRank =
 
 /**
  * Suma los puntos oficiales de jornadas cerradas. No promedia, no resta
- * ausencias y no usa los games. El empate que cruza el podio no se rompe solo.
+ * ausencias y no usa los games. Un empate permanece empatado.
  */
 export function honorResolution(
   honores: { campeonId: string; subcampeonId: string; tercerId?: string | null } | null | undefined
@@ -69,10 +69,10 @@ export function rankFlexSeason(input: {
     ...row,
     historial: [...row.historial].sort((a, b) => a.jornadaNumero - b.jornadaNumero),
   }));
-  const ordered = orderSeason(people, input.resolution);
+  const ordered = orderSeason(people);
   if (!ordered.ok) return ordered;
 
-  const rows = ordered.rows.map((row, index) => ({ ...row, posicion: index + 1 }));
+  const rows = ordered.rows;
   const podio =
     rows.length >= 3
       ? ([rows[0]!.jugadorId, rows[1]!.jugadorId, rows[2]!.jugadorId] as [
@@ -95,13 +95,10 @@ function compareSeason(a: FlexSeasonRow, b: FlexSeasonRow): number {
 }
 
 function orderSeason(
-  people: FlexSeasonRow[],
-  resolution?: readonly string[]
+  people: FlexSeasonRow[]
 ): { ok: true; rows: FlexSeasonRow[] } | { ok: false; reason: string; ties: string[][] } {
   const remaining = [...people];
   const rows: FlexSeasonRow[] = [];
-  const resolved = new Map<string, number>();
-  (resolution ?? []).forEach((id, index) => resolved.set(id, index));
 
   while (remaining.length > 0) {
     let best = remaining[0]!;
@@ -111,25 +108,10 @@ function orderSeason(
     const group = remaining.filter(
       (p) => compareSeason(p, best) === 0 && compareSeason(best, p) === 0
     );
-    if (group.length > 1) {
-      const place = rows.length + 1;
-      const affectsPodium = place <= 3;
-      if (affectsPodium && !group.every((p) => resolved.has(p.jugadorId))) {
-        return {
-          ok: false,
-          reason:
-            "El podio sigue empatado. Registra una resolución deportiva antes de cerrar la liga.",
-          ties: [group.map((p) => p.jugadorId)],
-        };
-      }
-      if (group.every((p) => resolved.has(p.jugadorId))) {
-        group.sort(
-          (a, b) => (resolved.get(a.jugadorId) ?? 0) - (resolved.get(b.jugadorId) ?? 0)
-        );
-      }
-    }
+    group.sort((a, b) => a.jugadorId.localeCompare(b.jugadorId));
+    const posicion = rows.length + 1;
     for (const member of group) {
-      rows.push(member);
+      rows.push({ ...member, posicion });
       remaining.splice(
         remaining.findIndex((p) => p.jugadorId === member.jugadorId),
         1

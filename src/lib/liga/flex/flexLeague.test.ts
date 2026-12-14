@@ -390,23 +390,8 @@ describe("Riviera Flex League — puntos y temporada", () => {
     expect(ranked.rows[0]!.puntos).toBe(100);
   });
 
-  it("un empate que cambia puntos pide resolución y no usa el nombre", () => {
+  it("un empate deportivo permanece empatado y comparte los puntos de la tabla", () => {
     const tied = rankFlexJornada({
-      players: [
-        { id: "z", name: "Zoe" },
-        { id: "a", name: "Ana" },
-        { id: "m", name: "Mario" },
-        { id: "l", name: "Luis" },
-      ],
-      matches: [
-        { round: 1, pairA: ["z", "a"], pairB: ["m", "l"], scoreA: 5, scoreB: 5 },
-      ],
-    });
-    expect(tied.ok).toBe(false);
-    if (tied.ok) return;
-    expect(tied.ties.flat().sort()).toEqual(["a", "l", "m", "z"]);
-
-    const resolved = rankFlexJornada({
       players: [
         { id: "z", name: "Zoe" },
         { id: "a", name: "Ana" },
@@ -418,10 +403,41 @@ describe("Riviera Flex League — puntos y temporada", () => {
       ],
       resolution: ["m", "l", "z", "a"],
     });
-    expect(resolved.ok).toBe(true);
-    if (!resolved.ok) return;
-    expect(resolved.rows.map((r) => r.jugadorId)).toEqual(["m", "l", "z", "a"]);
-    expect(resolved.rows.map((r) => r.puntos)).toEqual([100, 90, 80, 70]);
+    expect(tied.ok).toBe(true);
+    if (!tied.ok) return;
+    expect(tied.rows.map((r) => r.posicion)).toEqual([1, 1, 1, 1]);
+    expect(tied.rows.map((r) => r.puntos)).toEqual([100, 100, 100, 100]);
+    expect(tied.rows.map((r) => r.jugadorId).sort()).toEqual(["a", "l", "m", "z"]);
+  });
+
+  it("quien queda después de un empate toma la posición de competencia siguiente", () => {
+    const ranked = rankFlexJornada({
+      players: [
+        { id: "a", name: "Ana" },
+        { id: "b", name: "Beto" },
+        { id: "c", name: "Cata" },
+        { id: "d", name: "Dani" },
+      ],
+      matches: [
+        { round: 1, pairA: ["a", "b"], pairB: ["c", "d"], scoreA: 6, scoreB: 2 },
+        { round: 2, pairA: ["a", "c"], pairB: ["b", "d"], scoreA: 4, scoreB: 4 },
+      ],
+    });
+    expect(ranked.ok).toBe(true);
+    if (!ranked.ok) return;
+    const byId = Object.fromEntries(ranked.rows.map((row) => [row.jugadorId, row]));
+    expect(byId.a!.gamesFavor).toBe(10);
+    expect(byId.b!.gamesFavor).toBe(10);
+    expect(byId.c!.gamesFavor).toBe(6);
+    expect(byId.d!.gamesFavor).toBe(6);
+    expect(byId.a!.posicion).toBe(1);
+    expect(byId.b!.posicion).toBe(1);
+    expect(byId.a!.puntos).toBe(100);
+    expect(byId.b!.puntos).toBe(100);
+    expect(byId.c!.posicion).toBe(3);
+    expect(byId.d!.posicion).toBe(3);
+    expect(byId.c!.puntos).toBe(80);
+    expect(byId.d!.puntos).toBe(80);
   });
 
   it("suma jornadas distintas, conserva ausencias y corrige sin duplicar", () => {
@@ -552,20 +568,8 @@ describe("Riviera Flex League — puntos y temporada", () => {
     expect(season.ok && season.rows.find((row) => row.jugadorId === "ausente")).toBeUndefined();
   });
 
-  it("un empate de podio no se cierra con el nombre ni el orden de alta", () => {
+  it("un empate de podio permanece empatado y comparte la posición", () => {
     const tied = rankFlexSeason({
-      awards: [
-        { jornadaNumero: 1, jugadorId: "zeta", posicion: 1, puntos: 100 },
-        { jornadaNumero: 1, jugadorId: "alfa", posicion: 2, puntos: 90 },
-        { jornadaNumero: 1, jugadorId: "medio", posicion: 3, puntos: 80 },
-        { jornadaNumero: 2, jugadorId: "alfa", posicion: 1, puntos: 100 },
-        { jornadaNumero: 2, jugadorId: "zeta", posicion: 2, puntos: 90 },
-        { jornadaNumero: 2, jugadorId: "medio", posicion: 3, puntos: 80 },
-      ],
-    });
-    expect(tied.ok).toBe(false);
-    if (tied.ok) return;
-    const resolved = rankFlexSeason({
       awards: [
         { jornadaNumero: 1, jugadorId: "zeta", posicion: 1, puntos: 100 },
         { jornadaNumero: 1, jugadorId: "alfa", posicion: 2, puntos: 90 },
@@ -576,8 +580,11 @@ describe("Riviera Flex League — puntos y temporada", () => {
       ],
       resolution: ["zeta", "alfa"],
     });
-    expect(resolved.ok && resolved.podio?.[0]).toBe("zeta");
-    expect(resolved.ok && resolved.podio?.[1]).toBe("alfa");
+    expect(tied.ok).toBe(true);
+    if (!tied.ok) return;
+    expect(tied.rows.find((row) => row.jugadorId === "alfa")?.posicion).toBe(1);
+    expect(tied.rows.find((row) => row.jugadorId === "zeta")?.posicion).toBe(1);
+    expect(tied.rows.find((row) => row.jugadorId === "medio")?.posicion).toBe(3);
   });
 
   it("estima la duración y avisa si el horario no alcanza", () => {

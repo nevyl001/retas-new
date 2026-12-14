@@ -339,12 +339,8 @@ const FlexPublicJornadaBody: React.FC<{
     if (!official) return [];
     const top = posiciones
       .filter((row) => row.posicion >= 1 && row.posicion <= 3)
-      .sort((a, b) => a.posicion - b.posicion)
-      .slice(0, 3);
-    const ready =
-      top.length === 3 &&
-      top.every((row, index) => row.posicion === index + 1);
-    return ready ? top : [];
+      .sort((a, b) => a.posicion - b.posicion);
+    return top.length >= 3 ? top : [];
   }, [official, posiciones]);
 
   if (!jornada) {
@@ -958,7 +954,7 @@ const FlexPublicJornadaBody: React.FC<{
                   <div className="flex-pub-empty-card">
                     {seasonView.ok
                       ? "Todavía no hay jornadas cerradas con puntos oficiales."
-                      : "La clasificación general se publica cuando el empate del podio queda resuelto."}
+                      : "Todavía no hay jornadas cerradas con puntos oficiales."}
                   </div>
                 ) : (
                   <div className="flex-pub-standings-card">
@@ -1037,7 +1033,7 @@ const FlexPublicJornadaBody: React.FC<{
             </div>
             ) : null}
 
-            {closeRows.length === 3 ? (
+            {closeRows.length >= 3 ? (
               <section
                 className="flex-pub-jornada-close"
                 aria-label="Cierre de la jornada"
@@ -1393,19 +1389,6 @@ export function computeFlexJornadaProvisionalStandings(
     );
   }
 
-  // Si existen empates parciales entre rondas antes del cierre oficial,
-  // reutilizamos rankFlexJornada con el orden de convocatoria como resolución
-  // provisional de visualización (sin alterar el cierre oficial).
-  const withProvisionalOrder = rankFlexJornada({
-    players,
-    matches,
-    resolution: activeIds,
-  });
-  if (withProvisionalOrder.ok) {
-    return withProvisionalOrder.rows.map((row) =>
-      withMatchTally(row, tallies.get(row.jugadorId))
-    );
-  }
   return [];
 }
 

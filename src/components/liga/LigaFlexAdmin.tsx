@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as clubExperience from "../../club-experience";
 import type { LigaDetalle, LigaJornada, LigaJugadorPoolItem, LigaPartido } from "../../lib/liga/types";
 import { FLEX_MAX_ROUNDS } from "../../lib/liga/flex/constants";
@@ -25,7 +25,6 @@ import { aplicarRatingsPendientesFlex } from "../../lib/rivieraJugadores/aplicar
 import {
   adjustFlexRounds,
   applyFlexJornada,
-  closeFlexLeague,
   confirmFlexRound,
   correctFlexMatch,
   loadFlexConfirmedRounds,
@@ -144,14 +143,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [jornadaOrden, setJornadaOrden] = useState<string[]>([]);
-  const [jornadaMotivo, setJornadaMotivo] = useState("");
-  const [seasonOrden, setSeasonOrden] = useState<string[]>([]);
-  const [seasonTied, setSeasonTied] = useState<string[]>([]);
   const [correctionMotivo, setCorrectionMotivo] = useState("");
-  const [correctionOrden, setCorrectionOrden] = useState<string[]>([]);
-  const [correctionTies, setCorrectionTies] = useState<string[][]>([]);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const autoCloseAttempted = useRef<string | null>(null);
   const [correction, setCorrection] = useState<{
     partido: LigaPartido;
     scoreA: number;
@@ -298,8 +292,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const closeCorrection = () => {
     setCorrection(null);
     setCorrectionMotivo("");
-    setCorrectionOrden([]);
-    setCorrectionTies([]);
     setCorrectionError(null);
   };
 
@@ -313,14 +305,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
         scoreA: correction.scoreA,
         scoreB: correction.scoreB,
         motivo: correctionMotivo,
-        orden: correctionOrden,
       });
       if (outcome.needsResolution) {
-        const groups = outcome.ties ?? [];
-        setCorrectionTies(groups);
-        setCorrectionOrden((current) => mergeTieOrder(groups, current, -1, []));
         setCorrectionError(
-          outcome.error || "La corrección deja un empate. Define el orden para continuar."
+          outcome.error || "No se pudo actualizar la clasificación de la jornada."
         );
         return;
       }
@@ -382,7 +370,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     });
   }, [bundle, detalle.jornadas]);
 
-  const unresolved = useMemo(() => {
+  const provisional = useMemo(() => {
     if (!jornada || jornada.estado === "completed") return null;
     const ids = bundle?.participantes[jornada.id] ?? [];
     return rankFlexJornada({
@@ -390,17 +378,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       matches: partidos.map(toScored),
     });
   }, [jornada, bundle, names, partidos]);
-
-  const provisional = useMemo(() => {
-    if (!unresolved) return null;
-    if (unresolved.ok || unresolved.ties.length === 0) return unresolved;
-    const ids = jornada ? bundle?.participantes[jornada.id] ?? [] : [];
-    return rankFlexJornada({
-      players: ids.map((id) => ({ id, name: names.get(id) ?? "Jugador" })),
-      matches: partidos.map(toScored),
-      resolution: jornadaOrden,
-    });
-  }, [unresolved, jornada, bundle, names, jornadaOrden, partidos]);
 
   // Métricas reales del header y temporada
   const completedJornadasCount = useMemo(
@@ -635,10 +612,45 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     layout.ok &&
     (roundAction?.kind === "generate" || roundAction?.kind === "replace");
 
+  const programmedRoundsReady =
+    Boolean(jornada && flex) &&
+    jornada?.estado === "in_progress" &&
+    officialPoints === 0 &&
+    flex != null &&
+    flex.rondas > 0 &&
+    Array.from({ length: flex.rondas }, (_, index) => index + 1).every((round) =>
+      confirmedRounds.includes(round)
+    ) &&
+    partidos
+      .filter((partido) => partido.ronda >= 1 && partido.ronda <= (flex?.rondas ?? 0))
+      .every(
+        (partido) => partido.score_pareja1 != null && partido.score_pareja2 != null
+      ) &&
+    partidos.some((partido) => partido.ronda >= 1 && partido.ronda <= (flex?.rondas ?? 0));
+
   const canConfirmOrCloseRound =
     Boolean(jornada) &&
     !jornadaCompleted &&
-    (roundAction?.kind === "confirm" || Boolean(unresolved && !unresolved.ok));
+    (roundAction?.kind === "confirm" || programmedRoundsReady);
+
+  useEffect(() => {
+    if (!jornada || !programmedRoundsReady || busy || detalle.estado === "completed") return;
+    if (autoCloseAttempted.current === jornada.id) return;
+    autoCloseAttempted.current = jornada.id;
+    void run(async () => {
+      const outcome = await applyFlexJornada({ jornadaId: jornada.id });
+      if (outcome.needsResolution) {
+        throw new Error(outcome.error || "No se pudo cerrar la jornada.");
+      }
+      setNotice(
+        outcome.seasonClosed
+          ? "Temporada finalizada. El campeón quedó registrado."
+          : "Jornada finalizada. Los puntos ya están en la clasificación."
+      );
+    });
+    // Cierra jornadas que quedaron abiertas esperando un orden manual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jornada?.id, programmedRoundsReady, busy, detalle.estado]);
 
   const handleGenerateRound = () => {
     if (
@@ -681,16 +693,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     void run(async () => {
       const outcome = await confirmFlexRound(jornada.id, round);
       if (outcome.needsResolution) {
-        const groups = outcome.ties ?? [];
-        setJornadaOrden(mergeTieOrder(groups, jornadaOrden, -1, []));
-        setJornadaSubTab("partidos");
-        throw new Error(outcome.error || "Define el orden del empate.");
-      }
-      if (outcome.seasonNeedsResolution) {
-        setSeasonTied(outcome.tied ?? []);
-        setSeasonOrden(outcome.tied ?? []);
-        setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
-        return;
+        throw new Error(outcome.error || "No se pudo cerrar la jornada.");
       }
       setNotice(
         outcome.seasonClosed
@@ -702,44 +705,24 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     });
   };
 
-  const handleApplyTies = () => {
-    if (!jornada || !unresolved || unresolved.ok) return;
-    void run(async () => {
-      const groups = unresolved.ties;
-      const orden = mergeTieOrder(groups, jornadaOrden, -1, []);
-      const outcome = await applyFlexJornada({
-        jornadaId: jornada.id,
-        orden,
-        nota: jornadaMotivo,
-      });
-      if (outcome.needsResolution) {
-        setJornadaOrden(orden);
-        setJornadaSubTab("partidos");
-        throw new Error(outcome.error || "Define el orden del empate.");
-      }
-      if (outcome.seasonNeedsResolution) {
-        setSeasonTied(outcome.tied ?? []);
-        setSeasonOrden(outcome.tied ?? []);
-        setNotice("Jornada finalizada. El podio de la temporada sigue empatado.");
-        return;
-      }
-      setNotice(
-        outcome.seasonClosed
-          ? "Temporada finalizada. El campeón quedó registrado."
-          : "Empate resuelto. La jornada quedó finalizada y la tabla se reconstruyó."
-      );
-    });
-  };
-
   const handleCloseOrConfirmJornada = () => {
     if (!jornada || jornadaCompleted) return;
     if (roundAction?.kind === "confirm") {
       handleConfirmRound(roundAction.round);
       return;
     }
-    if (unresolved && !unresolved.ok) {
-      handleApplyTies();
-    }
+    if (!programmedRoundsReady) return;
+    void run(async () => {
+      const outcome = await applyFlexJornada({ jornadaId: jornada.id });
+      if (outcome.needsResolution) {
+        throw new Error(outcome.error || "No se pudo cerrar la jornada.");
+      }
+      setNotice(
+        outcome.seasonClosed
+          ? "Temporada finalizada. El campeón quedó registrado."
+          : "Jornada finalizada. Los puntos ya están en la clasificación."
+      );
+    });
   };
 
   const adjustProgrammedRounds = (next: number) => {
@@ -1039,52 +1022,12 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       Reabrir liga
                     </Button>
                   </div>
-                ) : season && !season.ok ? (
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const orden =
-                          seasonOrden.length > 0
-                            ? seasonOrden
-                            : season.ties[0] ?? [];
-                        const outcome = await closeFlexLeague(detalle.id, orden);
-                        if (outcome.needsResolution) {
-                          setSeasonTied(outcome.tied ?? []);
-                          setSeasonOrden(outcome.tied ?? []);
-                          throw new Error(outcome.error || "El podio necesita una resolución.");
-                        }
-                        setSeasonTied([]);
-                        setNotice("Temporada finalizada. El campeón quedó registrado.");
-                      })
-                    }
-                  >
-                    Resolver podio
-                  </Button>
                 ) : (
                   <p className="liga-flex-ops__status">
                     El campeón se define solo cuando terminan las jornadas de la temporada.
                   </p>
                 )}
               </div>
-
-              {seasonTied.length > 0 || (season && !season.ok) ? (
-                <TieOrder
-                  title="Empate de podio"
-                  note="Ya se compararon puntos, veces en cada posición y jornadas jugadas. Ordena solo a quienes siguen empatados."
-                  ids={
-                    seasonOrden.length > 0
-                      ? seasonOrden
-                      : season && !season.ok
-                        ? season.ties[0] ?? []
-                        : []
-                  }
-                  names={names}
-                  onChange={setSeasonOrden}
-                />
-              ) : null}
             </section>
 
             <div className="liga-flex-overview-side">
@@ -1601,8 +1544,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             onRequestCorrection={(partido, scoreA, scoreB) => {
                               setCorrection({ partido, scoreA, scoreB });
                               setCorrectionMotivo("");
-                              setCorrectionOrden([]);
-                              setCorrectionTies([]);
                               setCorrectionError(null);
                             }}
                           />
@@ -1622,47 +1563,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             Reiniciar jornada
                           </button>
                         </details>
-
-                        {unresolved && !unresolved.ok ? (
-                          <>
-                            {unresolved.ties.map((group, index) => (
-                              <TieOrder
-                                key={group.join("-")}
-                                title={
-                                  unresolved.ties.length > 1
-                                    ? `Empate ${index + 1} de la jornada`
-                                    : "Empate de la jornada"
-                                }
-                                note="Games a favor, diferencia y enfrentamiento directo no los separan. El orden que confirmes solo aplica dentro de este empate."
-                                ids={orderWithin(group, jornadaOrden)}
-                                names={names}
-                                stats={statsOf(partidos)}
-                                onChange={(next) =>
-                                  setJornadaOrden(
-                                    mergeTieOrder(unresolved.ties, jornadaOrden, index, next)
-                                  )
-                                }
-                              />
-                            ))}
-                            <label className="liga-flex-field">
-                              <span>Justificación del desempate</span>
-                              <input
-                                className="liga-flex-input"
-                                value={jornadaMotivo}
-                                placeholder="Por qué queda este orden"
-                                onChange={(event) => setJornadaMotivo(event.target.value)}
-                              />
-                            </label>
-                            <Button
-                              type="button"
-                              variant="primary"
-                              disabled={busy}
-                              onClick={handleApplyTies}
-                            >
-                              Resolver empate
-                            </Button>
-                          </>
-                        ) : null}
 
                         {provisional?.ok ? (
                           <div className="liga-flex-provisional-banner">
@@ -2454,23 +2354,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
               />
             </label>
 
-            {correctionTies.map((group, index) => (
-              <TieOrder
-                key={group.join("-")}
-                title={
-                  correctionTies.length > 1
-                    ? `Empate ${index + 1} después de la corrección`
-                    : "Empate después de la corrección"
-                }
-                note="Confirma el orden antes de guardar la clasificación actualizada."
-                ids={orderWithin(group, correctionOrden)}
-                names={names}
-                onChange={(next) =>
-                  setCorrectionOrden(mergeTieOrder(correctionTies, correctionOrden, index, next))
-                }
-              />
-            ))}
-
             {correctionError ? (
               <p className="liga-flex-correction-modal__error" role="alert">
                 {correctionError}
@@ -2815,70 +2698,6 @@ function ConfigFields({
   );
 }
 
-function TieOrder({
-  title,
-  note,
-  ids,
-  names,
-  stats,
-  onChange,
-}: {
-  title: string;
-  note: string;
-  ids: string[];
-  names: Map<string, string>;
-  stats?: Map<string, { gf: number; gc: number; pj: number }>;
-  onChange: (ids: string[]) => void;
-}) {
-  const move = (index: number, dir: -1 | 1) => {
-    const next = ids.slice();
-    const target = index + dir;
-    if (target < 0 || target >= next.length) return;
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item!);
-    onChange(next);
-  };
-  return (
-    <div className="liga-flex-tie-card">
-      <div className="liga-flex-tie-card__head">
-        <h3>{title}</h3>
-        <p>{note}</p>
-      </div>
-      <ol className="liga-flex-tie-list">
-        {ids.map((id, index) => {
-          const stat = stats?.get(id);
-          return (
-            <li key={id} className="liga-flex-tie-list__item">
-              <span className="liga-flex-tie-list__name">
-                <strong>{index + 1}.</strong> {names.get(id) ?? "Jugador"}
-                {stat
-                  ? ` · ${stat.pj} PJ · ${stat.gf} GF · ${stat.gf - stat.gc} DIF`
-                  : ""}
-              </span>
-              <span className="liga-flex-tie-list__btns">
-                <button
-                  type="button"
-                  className="liga-flex-filter-pill"
-                  onClick={() => move(index, -1)}
-                >
-                  Subir
-                </button>
-                <button
-                  type="button"
-                  className="liga-flex-filter-pill"
-                  onClick={() => move(index, 1)}
-                >
-                  Bajar
-                </button>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
 function formatPairNames(
   partido: LigaPartido,
   side: "pareja1" | "pareja2",
@@ -2889,49 +2708,6 @@ function formatPairNames(
   return `${names.get(pair.jugador1_id) ?? "Jugador"} / ${
     names.get(pair.jugador2_id) ?? "Jugador"
   }`;
-}
-
-function statsOf(
-  partidos: LigaPartido[]
-): Map<string, { gf: number; gc: number; pj: number }> {
-  const map = new Map<string, { gf: number; gc: number; pj: number }>();
-  const add = (id: string, gf: number, gc: number) => {
-    const row = map.get(id) ?? { gf: 0, gc: 0, pj: 0 };
-    row.gf += gf;
-    row.gc += gc;
-    row.pj += 1;
-    map.set(id, row);
-  };
-  for (const partido of partidos) {
-    if (
-      partido.score_pareja1 == null ||
-      partido.score_pareja2 == null ||
-      !partido.pareja1 ||
-      !partido.pareja2
-    )
-      continue;
-    add(
-      partido.pareja1.jugador1_id,
-      partido.score_pareja1,
-      partido.score_pareja2
-    );
-    add(
-      partido.pareja1.jugador2_id,
-      partido.score_pareja1,
-      partido.score_pareja2
-    );
-    add(
-      partido.pareja2.jugador1_id,
-      partido.score_pareja2,
-      partido.score_pareja1
-    );
-    add(
-      partido.pareja2.jugador2_id,
-      partido.score_pareja2,
-      partido.score_pareja1
-    );
-  }
-  return map;
 }
 
 function plannedHistory(
@@ -3151,23 +2927,6 @@ function ScoreRow({
       ) : null}
     </div>
   );
-}
-
-function orderWithin(group: string[], current: string[]): string[] {
-  const known = current.filter((id) => group.includes(id));
-  return known.length === group.length ? known : group;
-}
-
-function mergeTieOrder(
-  groups: string[][],
-  current: string[],
-  index: number,
-  next: string[]
-): string[] {
-  return groups.flatMap((group, groupIndex) => {
-    if (groupIndex === index) return next;
-    return orderWithin(group, current);
-  });
 }
 
 function hydrateFlexPartidos(
