@@ -65,10 +65,10 @@
 
 .flex-pub-jornada.liga-pantalla .liga-pantalla__inner,
 .flex-pub-jornada.liga-pantalla.liga-pantalla--jornada-fijas .liga-pantalla__inner {
-  max-width: 1440px;
+  max-width: 1760px;
   width: 100%;
   margin: 0 auto;
-  padding: 24px 32px 48px;
+  padding: 24px 28px 48px;
   box-sizing: border-box;
 }
 
@@ -468,10 +468,72 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .flex-pub-matches-grid--2,
   .flex-pub-matches-grid--4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .flex-pub-matches-grid--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-card {
+    padding: 12px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court {
+    gap: 8px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__team {
+    max-width: none;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__divider {
+    min-width: 24px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__center-badge {
+    width: 28px;
+    height: 28px;
+    font-size: 9px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__footer {
+    padding: 7px 8px;
+    gap: 4px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__name {
+    font-size: 12px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__rating {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+}
+
+@media (min-width: 1440px) {
+  .flex-pub-matches-grid--4 {
+    gap: 20px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-card {
+    padding: 14px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__name {
+    font-size: 13px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__rating {
+    font-size: 11px;
+    padding: 2px 7px;
   }
 }
 
@@ -485,7 +547,7 @@
   }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1200px) {
   .flex-pub-matches-grid--multi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

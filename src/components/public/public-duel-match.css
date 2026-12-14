@@ -173,6 +173,57 @@
   color: #d4ff00 !important;
 }
 
+@media (min-width: 1024px) {
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court.reta-sb-card {
+    padding: 12px !important;
+  }
+
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .liga-jornada-match-pair-half__grid,
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .liga-jornada-match-pair-half__column {
+    max-width: none !important;
+  }
+
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .pub-split-vs-panel__identity {
+    padding: 7px 8px !important;
+  }
+
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .pub-split-vs-panel__name {
+    font-size: 12px !important;
+  }
+
+  .te-public--reta
+    .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5)))
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .pub-split-vs-panel__rating.jugador-rating-chip {
+    font-size: 10.5px !important;
+    padding: 2px 6px !important;
+  }
+}
+
 /* Selector de rondas estilo Liga (Ronda N + acento de marca) */
 /* Selector de rondas = Liga pública (una fila centrada + meta editorial). */
 .te-public--americano .am-pub-round-nav,
