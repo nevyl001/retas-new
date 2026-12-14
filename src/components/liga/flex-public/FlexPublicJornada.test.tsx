@@ -1,10 +1,11 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { LigaDetalle } from "../../../lib/liga/types";
 import {
   computeFlexJornadaProvisionalStandings,
   FlexPublicJornada,
+  resolveFlexCourtsGridVariant,
 } from "./FlexPublicJornada";
 
 const mockLoadFlexLeague = jest.fn();
@@ -523,5 +524,147 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     expect(screen.getByRole("button", { name: /volver a ronda actual/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /volver a ronda actual/i }));
     expect(screen.queryByRole("button", { name: /volver a ronda actual/i })).toBeNull();
+  });
+
+  it("resuelve el grid dinámico según la cantidad de canchas (1, 2, 4 -> 2x2, y 3/5/6 -> multi)", () => {
+    expect(resolveFlexCourtsGridVariant(1)).toBe("1");
+    expect(resolveFlexCourtsGridVariant(2)).toBe("2");
+    expect(resolveFlexCourtsGridVariant(3)).toBe("multi");
+    expect(resolveFlexCourtsGridVariant(4)).toBe("4");
+    expect(resolveFlexCourtsGridVariant(5)).toBe("multi");
+    expect(resolveFlexCourtsGridVariant(6)).toBe("multi");
+  });
+
+  it("en 4 canchas usa layout simétrico 2x2 y tarjetas horizontales de enfrentamiento con iniciales/rating", async () => {
+    const base = buildMockDetalle({ round1Scored: false });
+    const extraPlayers = [13, 14, 15, 16].map((n) => ({
+      id: `p${n}`,
+      nombre: `Jugador ${n}`,
+      email: null,
+      telefono: null,
+      genero: null,
+      nivel: null,
+      estado: "activo" as const,
+      organizador_id: "org-1",
+      created_at: "2026-11-01T00:00:00Z",
+    }));
+    const allPlayers = [...base.jugadores, ...extraPlayers];
+    const extraParejas = [
+      {
+        id: "par-r1-c4-a",
+        jornada_id: "j1",
+        jugador1_id: "p13",
+        jugador2_id: "p14",
+        jugador1: extraPlayers[0],
+        jugador2: extraPlayers[1],
+      },
+      {
+        id: "par-r1-c4-b",
+        jornada_id: "j1",
+        jugador1_id: "p15",
+        jugador2_id: "p16",
+        jugador1: extraPlayers[2],
+        jugador2: extraPlayers[3],
+      },
+    ];
+    const detalle: LigaDetalle = {
+      ...base,
+      canchas_disponibles: 4,
+      jugadores: allPlayers,
+      inscripciones: allPlayers.map((p, idx) => ({
+        id: `ins-${idx + 1}`,
+        liga_id: "liga-flex-1",
+        jugador_id: p.id,
+        puntos: 0,
+        jugador: p,
+        created_at: "2026-11-01T00:00:00Z",
+      })),
+      jornadas: [
+        {
+          ...base.jornadas[0]!,
+          parejas: [...(base.jornadas[0]!.parejas ?? []), ...extraParejas],
+          partidos: [
+            ...(base.jornadas[0]!.partidos ?? []),
+            {
+              id: "m-r1-c4",
+              jornada_id: "j1",
+              ronda: 1,
+              cancha: 4,
+              pareja1_id: "par-r1-c4-a",
+              pareja2_id: "par-r1-c4-b",
+              score_pareja1: 6,
+              score_pareja2: 3,
+              estado: "completed",
+              created_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    };
+
+    const profiles: Record<
+      string,
+      { fotoUrl: string | null; rivieraId: string; rating: number }
+    > = {};
+    for (let i = 1; i <= 16; i += 1) {
+      profiles[`p${i}`] = {
+        fotoUrl: i === 2 ? "https://cdn.example.com/p2.jpg" : null,
+        rivieraId: `RIV-${String(i).padStart(8, "0")}`,
+        rating: 3.5 + i * 0.01,
+      };
+    }
+    mockResolveProfiles.mockResolvedValue(profiles);
+    mockLoadFlexLeague.mockResolvedValue({
+      config: null,
+      jornadas: [
+        {
+          jornadaId: "j1",
+          ligaId: "liga-flex-1",
+          canchas: 4,
+          rondas: 6,
+          duracionRondaMin: 20,
+          descansoMin: 3,
+          horaInicio: "19:00",
+          horaFin: "21:00",
+          seed: 101,
+          programacionEstado: "confirmada",
+          advertencia: null,
+          esFinal: false,
+          calidad: null,
+        },
+      ],
+      participantes: {
+        j1: Array.from({ length: 16 }, (_, idx) => `p${idx + 1}`),
+      },
+      posiciones: [],
+      honores: null,
+    });
+
+    render(<FlexPublicJornada detalle={detalle} numero={1} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("CANCHA 04")).toBeInTheDocument();
+    });
+
+    const grid = screen.getByTestId("flex-courts-grid");
+    expect(grid).toHaveClass("flex-pub-matches-grid--4");
+    expect(grid).toHaveAttribute("data-court-count", "4");
+
+    // Cada cancha divide en Pareja 1 | divisor central | Pareja 2 y 16 jugadores en las canchas
+    const gridScope = within(grid);
+    expect(gridScope.getAllByText(/^CANCHA 0[1-4]$/)).toHaveLength(4);
+    expect(gridScope.getAllByLabelText("Pareja 1")).toHaveLength(4);
+    expect(gridScope.getAllByLabelText("Pareja 2")).toHaveLength(4);
+    expect(gridScope.getAllByText(/^Jugador \d+$/)).toHaveLength(16);
+
+    // 3 canchas pendientes muestran VS y POR JUGAR; Cancha 04 finalizada muestra 6 – 3
+    expect(gridScope.getAllByText("VS")).toHaveLength(3);
+    expect(gridScope.getAllByText("Por jugar")).toHaveLength(3);
+    expect(gridScope.getByText("Victoria Pareja 1")).toBeInTheDocument();
+    expect(gridScope.getByLabelText("Resultado 6 a 3")).toBeInTheDocument();
+    expect(gridScope.getAllByText("3.51").length).toBeGreaterThanOrEqual(1);
+    expect(
+      gridScope.getAllByLabelText(/Partido por jugar|Resultado \d+ a \d+/)
+    ).toHaveLength(4);
   });
 });

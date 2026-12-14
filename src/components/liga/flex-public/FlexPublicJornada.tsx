@@ -657,7 +657,13 @@ const FlexPublicJornadaBody: React.FC<{
                     ) : null}
                   </header>
 
-                  <div className="flex-pub-matches-grid">
+                  <div
+                    className={`flex-pub-matches-grid flex-pub-matches-grid--${resolveFlexCourtsGridVariant(
+                      visibleMatches.length
+                    )}`}
+                    data-court-count={visibleMatches.length}
+                    data-testid="flex-courts-grid"
+                  >
                     {visibleMatches.map((partido, index) => (
                       <FlexMatchCard
                         key={partido.id}
@@ -1145,6 +1151,61 @@ function resolvePairPlayers(
   };
 }
 
+export function resolveFlexCourtsGridVariant(
+  courtsCount: number
+): "1" | "2" | "4" | "multi" {
+  if (courtsCount <= 1) return "1";
+  if (courtsCount === 2) return "2";
+  if (courtsCount === 4) return "4";
+  return "multi";
+}
+
+type FlexMatchPlayerSlot = {
+  key: string;
+  name: string;
+  foto: string | null;
+  rating: number | null;
+};
+
+function FlexMatchTeamColumn({
+  slots,
+  isWin,
+  isLoss,
+  pairLabel,
+}: {
+  slots: readonly FlexMatchPlayerSlot[];
+  isWin: boolean;
+  isLoss: boolean;
+  pairLabel: string;
+}) {
+  return (
+    <div
+      className={`flex-pub-match-court__team${isWin ? " is-win" : ""}${
+        isLoss ? " is-loss" : ""
+      }`}
+      aria-label={pairLabel}
+    >
+      {slots.map((slot) => (
+        <div key={slot.key} className="flex-pub-match-court__player-row">
+          <FlexNeutralAvatar
+            name={slot.name}
+            fotoUrl={slot.foto}
+            variant="match"
+          />
+          <div className="flex-pub-match-court__player-info">
+            <p className="flex-pub-match-court__name">{slot.name}</p>
+            {slot.rating != null ? (
+              <span className="flex-pub-match-court__rating">
+                {slot.rating.toFixed(2)}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function FlexMatchCard({
   partido,
   fallbackCourt,
@@ -1172,22 +1233,33 @@ function FlexMatchCard({
   const p1Wins = hasScore && !tie && (s1 as number) > (s2 as number);
   const p2Wins = hasScore && !tie && (s2 as number) > (s1 as number);
 
-  const estadoMod = hasScore
-    ? "done"
-    : partido.estado === "in_progress"
+  const estadoMod =
+    partido.estado === "in_progress" && !hasScore
       ? "live"
-      : "pending";
-  const estadoText = hasScore
-    ? "Finalizado"
-    : estadoMod === "live"
-      ? "En curso"
-      : "Pendiente";
+      : hasScore
+        ? "done"
+        : "pending";
+  const estadoText =
+    estadoMod === "done"
+      ? "Finalizado"
+      : estadoMod === "live"
+        ? "En juego"
+        : "Pendiente";
 
   const courtNumber =
     typeof partido.cancha === "number" && Number.isFinite(partido.cancha)
       ? partido.cancha
       : fallbackCourt;
   const courtLabel = `CANCHA ${String(courtNumber).padStart(2, "0")}`;
+
+  const pairASlots: FlexMatchPlayerSlot[] = [
+    { key: "a1", name: pairA.name1, foto: pairA.foto1, rating: pairA.rating1 },
+    { key: "a2", name: pairA.name2, foto: pairA.foto2, rating: pairA.rating2 },
+  ];
+  const pairBSlots: FlexMatchPlayerSlot[] = [
+    { key: "b1", name: pairB.name1, foto: pairB.foto1, rating: pairB.rating1 },
+    { key: "b2", name: pairB.name2, foto: pairB.foto2, rating: pairB.rating2 },
+  ];
 
   return (
     <article
@@ -1206,54 +1278,48 @@ function FlexMatchCard({
       </header>
 
       <div className="flex-pub-match-court">
-        <div className="flex-pub-match-court__photos">
-          {[
-            { key: "a1", name: pairA.name1, foto: pairA.foto1, rating: pairA.rating1, win: p1Wins },
-            { key: "b1", name: pairB.name1, foto: pairB.foto1, rating: pairB.rating1, win: p2Wins },
-            { key: "a2", name: pairA.name2, foto: pairA.foto2, rating: pairA.rating2, win: p1Wins },
-            { key: "b2", name: pairB.name2, foto: pairB.foto2, rating: pairB.rating2, win: p2Wins },
-          ].map((slot) => (
-            <div
-              key={slot.key}
-              className={`flex-pub-match-court__player${slot.win ? " is-win" : ""}`}
-            >
-              <div className="flex-pub-match-court__frame">
-                <FlexNeutralAvatar
-                  name={slot.name}
-                  fotoUrl={slot.foto}
-                  variant="match"
-                />
-                <div className="flex-pub-match-court__caption">
-                  <p className="flex-pub-match-court__name">{slot.name}</p>
-                  {slot.rating != null ? (
-                    <span className="flex-pub-match-court__rating">
-                      {slot.rating.toFixed(2)}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          ))}
-          <span className="flex-pub-match-court__vs" aria-hidden>
-            VS
-          </span>
+        <FlexMatchTeamColumn
+          slots={pairASlots}
+          isWin={p1Wins}
+          isLoss={p2Wins}
+          pairLabel="Pareja 1"
+        />
+
+        <div className="flex-pub-match-court__divider" aria-hidden>
+          <span className="flex-pub-match-court__divider-line" />
+          {hasScore ? (
+            <span className="flex-pub-match-court__center-badge is-score">
+              <span className={p1Wins ? "is-win" : ""}>{s1}</span>
+              <span className="flex-pub-match-court__score-sep">–</span>
+              <span className={p2Wins ? "is-win" : ""}>{s2}</span>
+            </span>
+          ) : (
+            <span className="flex-pub-match-court__center-badge">VS</span>
+          )}
         </div>
+
+        <FlexMatchTeamColumn
+          slots={pairBSlots}
+          isWin={p2Wins}
+          isLoss={p1Wins}
+          pairLabel="Pareja 2"
+        />
       </div>
 
-      <p
-        className={`flex-pub-match-score${hasScore ? "" : " is-pending"}`}
-        aria-label={hasScore ? `Resultado ${s1} a ${s2}` : "Partido por jugar"}
-      >
-        {hasScore ? (
-          <>
-            <span className={p1Wins ? "is-win" : ""}>{s1}</span>
-            <span className="flex-pub-match-score__sep">–</span>
-            <span className={p2Wins ? "is-win" : ""}>{s2}</span>
-          </>
-        ) : (
-          "Por jugar"
-        )}
-      </p>
+      <footer className="flex-pub-match-card__foot">
+        <p
+          className={`flex-pub-match-score${hasScore ? "" : " is-pending"}`}
+          aria-label={hasScore ? `Resultado ${s1} a ${s2}` : "Partido por jugar"}
+        >
+          {hasScore
+            ? tie
+              ? "Empate · Finalizado"
+              : p1Wins
+                ? "Victoria Pareja 1"
+                : "Victoria Pareja 2"
+            : "Por jugar"}
+        </p>
+      </footer>
     </article>
   );
 }
