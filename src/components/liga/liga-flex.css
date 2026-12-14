@@ -73,8 +73,8 @@
 
 .liga-flex-console {
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 24px;
   display: flex;
   flex-direction: column;

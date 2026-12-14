@@ -9,6 +9,10 @@
   padding-bottom: max(var(--liga-space-lg, 24px), env(safe-area-inset-bottom));
 }
 
+.liga-page.liga-flex {
+  padding-inline: clamp(12px, 1.4vw, 20px);
+}
+
 @media (max-width: 767px) {
   .liga-page {
     --mode-shell-pad-x: clamp(14px, 3.8vw, 20px);
