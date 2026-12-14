@@ -21,7 +21,156 @@
 
 .te-public--reta .reta-sb-card--am-court.reta-sb-card,
 .te-public--americano .am-pub-match.reta-sb-card {
-  padding: 0.75rem 0.7rem 0.65rem !important;
+  background: rgba(13, 13, 17, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+}
+
+/* Retas: tarjetas de jugador en formato retrato compacto y adaptable (2x2 sin desbordes) */
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .liga-jornada-match-pair-half__grid,
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .liga-jornada-match-pair-half__column {
+  max-width: none !important;
+  width: 100% !important;
+  gap: 8px !important;
+}
+
+@media (min-width: 640px) {
+  .te-public--reta
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .liga-jornada-match-pair-half__grid,
+  .te-public--reta
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .liga-jornada-match-pair-half__column {
+    max-width: clamp(136px, 15.5vh, 174px) !important;
+  }
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .liga-jornada-match-player-panel.pub-split-vs-panel {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 4 / 4.2 !important;
+  border-radius: 12px !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+
+@media (min-width: 640px) {
+  .te-public--reta
+    .reta-sb-card--am-court
+    .pub-duel-match-scope
+    .liga-jornada-match-card--duel-stacks
+    .liga-jornada-match-player-panel.pub-split-vs-panel {
+    aspect-ratio: auto !important;
+    height: clamp(132px, 15.5vh, 178px) !important;
+  }
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__photo {
+  object-fit: cover !important;
+  object-position: top !important;
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__scrim {
+  height: 55% !important;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.45) 45%,
+    transparent 100%
+  ) !important;
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__identity {
+  inset: auto 0 0 0 !important;
+  top: auto !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px !important;
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__name {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  color: #ffffff !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  text-align: left;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__given,
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__family {
+  position: static !important;
+  display: inline !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  line-height: inherit !important;
+  color: inherit !important;
+  white-space: nowrap !important;
+}
+
+.te-public--reta
+  .reta-sb-card--am-court
+  .pub-duel-match-scope
+  .liga-jornada-match-card--duel-stacks
+  .pub-split-vs-panel__rating.jugador-rating-chip {
+  position: static !important;
+  flex: 0 0 auto;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(212, 255, 0, 0.55) !important;
+  background: rgba(9, 9, 11, 0.78) !important;
+  color: #d4ff00 !important;
 }
 
 /* Selector de rondas estilo Liga (Ronda N + acento de marca) */

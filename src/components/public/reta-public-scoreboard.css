@@ -18,22 +18,18 @@
 .te-public--reta.te-public--reta-wide .te-public__inner,
 .te-public--reta .te-public__inner {
   width: 100% !important;
-  max-width: none !important;
+  max-width: 1440px !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: clamp(0.75rem, 3vw, 1.5rem) !important;
-  padding-right: clamp(0.75rem, 3vw, 1.5rem) !important;
+  padding: 16px 16px 36px !important;
   box-sizing: border-box;
   background: transparent !important;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 640px) {
   .te-public--reta.te-public--reta-wide .te-public__inner,
   .te-public--reta .te-public__inner {
-    padding-left: 1.5rem !important;
-    padding-right: 1.5rem !important;
-    padding-top: 1.5rem;
-    padding-bottom: 2rem;
+    padding: 24px 32px 48px !important;
   }
 }
 
@@ -901,7 +897,7 @@
 .te-public--reta .te-pub-matches-grid--wide {
   display: grid !important;
   grid-template-columns: 1fr !important;
-  gap: clamp(0.85rem, 2vw, 1.25rem) !important;
+  gap: 20px !important;
   width: 100%;
   min-width: 0;
   align-items: stretch;
@@ -912,15 +908,14 @@
   .te-public--reta .te-pub-matches-grid--wide,
   .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 20px !important;
   }
 
-  /* 1–2 partidos: llenan el ancho disponible (proyección / desktop ancho) */
+  /* 1–2 partidos */
   .te-public--reta .te-pub-matches-grid--wide.te-pub-matches-grid--few,
   .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide.te-pub-matches-grid--few {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    justify-content: stretch;
-    justify-items: stretch;
-    gap: clamp(1rem, 2vw, 1.75rem) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 20px !important;
     width: 100%;
     max-width: none;
     margin-inline: 0;
@@ -931,43 +926,44 @@
   .te-public--reta.te-public--reta-wide
     .te-pub-matches-grid--wide.te-pub-matches-grid--few:has(> :only-child) {
     grid-template-columns: minmax(0, 1fr) !important;
-    max-width: min(100%, 42rem);
+    max-width: 680px;
     margin-inline: auto;
   }
 }
 
 @media (min-width: 1024px) {
-  .te-public--reta .te-pub-matches-grid--wide:has(> :nth-child(3)),
-  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide:has(> :nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  }
-
-  .te-public--reta .te-pub-matches-grid--wide:has(> :nth-child(4)),
-  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide:has(> :nth-child(4)) {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  }
-
+  /* 2 canchas y 4 canchas: grid simétrico 2x2 */
   .te-public--reta .te-pub-matches-grid--wide.te-pub-matches-grid--few,
-  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide.te-pub-matches-grid--few {
+  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide.te-pub-matches-grid--few,
+  .te-public--reta .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5))),
+  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide:has(> :nth-child(4)):not(:has(> :nth-child(5))) {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     max-width: none;
-    gap: clamp(1.15rem, 2.2vw, 2rem) !important;
-  }
-
-  .te-public--reta .te-pub-matches-grid--wide.te-pub-matches-grid--three,
-  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide.te-pub-matches-grid--three {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    justify-content: stretch;
-    max-width: none;
-    margin-inline: 0;
-    gap: clamp(1rem, 1.8vw, 1.75rem) !important;
+    gap: 20px !important;
   }
 
   .te-public--reta
     .te-pub-matches-grid--wide.te-pub-matches-grid--few:has(> :only-child),
   .te-public--reta.te-public--reta-wide
     .te-pub-matches-grid--wide.te-pub-matches-grid--few:has(> :only-child) {
-    max-width: min(100%, 48rem);
+    max-width: 680px;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  /* 3, 5 o 6+ canchas: 3 columnas */
+  .te-public--reta .te-pub-matches-grid--wide.te-pub-matches-grid--three,
+  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide.te-pub-matches-grid--three,
+  .te-public--reta .te-pub-matches-grid--wide:has(> :nth-child(3)):not(:has(> :nth-child(4)):not(:has(> :nth-child(5)))),
+  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide:has(> :nth-child(3)):not(:has(> :nth-child(4)):not(:has(> :nth-child(5)))),
+  .te-public--reta .te-pub-matches-grid--wide:has(> :nth-child(5)),
+  .te-public--reta.te-public--reta-wide .te-pub-matches-grid--wide:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    justify-content: stretch;
+    max-width: none;
+    margin-inline: 0;
+    gap: 20px !important;
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClubExperienceScope,
   PublicEventBrandIdentity,
@@ -30,10 +30,13 @@ import { PublicModeShell } from "../../platform/PublicModeShell";
 import { StatusBadge } from "../../platform/StatusBadge";
 import { PublicHero } from "../../public/peds";
 import { buildPublicJugadorByRivieraIdPath } from "../../jugadores/jugadoresPublicNav";
+import { RIVIERA_ISOTIPO_SRC } from "../../jugadores/JugadorPhotoFallback";
+import { isPhotographicSplitVsFoto } from "../jornada-public/ligaJornadaMatchNames";
 import {
   fechaCorta,
   FlexNeutralAvatar,
   horarioFlex,
+  playerInitials,
   useFlexPublicTitle,
 } from "./flexPublicUi";
 import { FlexPublicLiveBoard } from "./FlexPublicLiveBoard";
@@ -1163,40 +1166,118 @@ type FlexMatchPlayerSlot = {
   rating: number | null;
 };
 
+function FlexMatchPortraitCard({
+  name,
+  fotoUrl,
+  rating,
+}: {
+  name: string;
+  fotoUrl: string | null;
+  rating: number | null;
+}) {
+  const candidate = isPhotographicSplitVsFoto(fotoUrl) ? fotoUrl!.trim() : null;
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+  }, [candidate]);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img || !candidate) return;
+    if (img.complete) {
+      if (img.naturalWidth === 0) setFailed(true);
+      else setLoaded(true);
+    }
+  }, [candidate]);
+
+  const showPhoto = Boolean(candidate) && !failed && loaded;
+
+  return (
+    <div
+      data-testid="flex-portrait-card"
+      className={`flex-pub-portrait-card${
+        showPhoto ? " is-photo" : " is-fallback"
+      }`}
+    >
+      <div className="flex-pub-portrait-card__media" aria-hidden>
+        <div className="flex-pub-portrait-card__fallback">
+          <img
+            data-testid="flex-portrait-club-mark"
+            className="flex-pub-portrait-card__club-mark"
+            src={RIVIERA_ISOTIPO_SRC}
+            alt=""
+            draggable={false}
+            decoding="async"
+          />
+          <span className="flex-pub-portrait-card__initials">
+            {playerInitials(name)}
+          </span>
+        </div>
+
+        {candidate && !failed ? (
+          <img
+            data-testid="flex-portrait-photo"
+            ref={imgRef}
+            className={`flex-pub-portrait-card__photo${
+              loaded ? " is-visible" : ""
+            }`}
+            src={candidate}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        ) : null}
+
+        <span className="flex-pub-portrait-card__scrim" />
+      </div>
+
+      <div className="flex-pub-portrait-card__footer">
+        <p className="flex-pub-portrait-card__name">{name}</p>
+        {rating != null ? (
+          <span className="flex-pub-portrait-card__rating">
+            {rating.toFixed(2)}
+          </span>
+        ) : null}
+      </div>
+
+      <span className="flex-pub-portrait-card__ring" aria-hidden />
+    </div>
+  );
+}
+
 function FlexMatchTeamColumn({
   slots,
+  align,
   isWin,
   isLoss,
   pairLabel,
 }: {
   slots: readonly FlexMatchPlayerSlot[];
+  align: "left" | "right";
   isWin: boolean;
   isLoss: boolean;
   pairLabel: string;
 }) {
   return (
     <div
-      className={`flex-pub-match-court__team${isWin ? " is-win" : ""}${
-        isLoss ? " is-loss" : ""
-      }`}
+      className={`flex-pub-match-court__team flex-pub-match-court__team--${align}${
+        isWin ? " is-win" : ""
+      }${isLoss ? " is-loss" : ""}`}
       aria-label={pairLabel}
     >
       {slots.map((slot) => (
-        <div key={slot.key} className="flex-pub-match-court__player-row">
-          <FlexNeutralAvatar
-            name={slot.name}
-            fotoUrl={slot.foto}
-            variant="match"
-          />
-          <div className="flex-pub-match-court__player-info">
-            <p className="flex-pub-match-court__name">{slot.name}</p>
-            {slot.rating != null ? (
-              <span className="flex-pub-match-court__rating">
-                {slot.rating.toFixed(2)}
-              </span>
-            ) : null}
-          </div>
-        </div>
+        <FlexMatchPortraitCard
+          key={slot.key}
+          name={slot.name}
+          fotoUrl={slot.foto}
+          rating={slot.rating}
+        />
       ))}
     </div>
   );
@@ -1276,6 +1357,7 @@ function FlexMatchCard({
       <div className="flex-pub-match-court">
         <FlexMatchTeamColumn
           slots={pairASlots}
+          align="left"
           isWin={p1Wins}
           isLoss={p2Wins}
           pairLabel="Pareja 1"
@@ -1296,6 +1378,7 @@ function FlexMatchCard({
 
         <FlexMatchTeamColumn
           slots={pairBSlots}
+          align="right"
           isWin={p2Wins}
           isLoss={p1Wins}
           pairLabel="Pareja 2"

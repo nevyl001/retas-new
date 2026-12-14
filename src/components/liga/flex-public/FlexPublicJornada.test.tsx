@@ -662,6 +662,23 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     expect(gridScope.getAllByLabelText("Pareja 2")).toHaveLength(4);
     expect(gridScope.getAllByText(/^Jugador \d+$/)).toHaveLength(16);
 
+    // 16 tarjetas verticales en retrato con isotipo Riviera Open + iniciales en ausencia de foto y fallback onError
+    const portraitCards = gridScope.getAllByTestId("flex-portrait-card");
+    expect(portraitCards).toHaveLength(16);
+    const clubMarks = gridScope.getAllByTestId("flex-portrait-club-mark");
+    expect(clubMarks).toHaveLength(16);
+    expect(clubMarks[0]).toHaveAttribute(
+      "src",
+      "/riviera-open-isotipo-white.png"
+    );
+    expect(gridScope.getAllByText("J1").length).toBeGreaterThanOrEqual(1);
+
+    const p2Photo = gridScope.getByTestId("flex-portrait-photo");
+    expect(p2Photo).toHaveAttribute("src", "https://cdn.example.com/p2.jpg");
+    fireEvent.error(p2Photo);
+    expect(gridScope.queryByTestId("flex-portrait-photo")).toBeNull();
+    expect(portraitCards[1]).toHaveClass("is-fallback");
+
     // 3 canchas pendientes muestran VS y POR JUGAR; Cancha 04 finalizada muestra 6 – 3
     expect(gridScope.getAllByText("VS")).toHaveLength(3);
     expect(gridScope.getAllByText("Por jugar")).toHaveLength(3);

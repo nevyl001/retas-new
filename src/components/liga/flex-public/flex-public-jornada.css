@@ -65,7 +65,7 @@
 
 .flex-pub-jornada.liga-pantalla .liga-pantalla__inner,
 .flex-pub-jornada.liga-pantalla.liga-pantalla--jornada-fijas .liga-pantalla__inner {
-  max-width: 1400px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
   padding: 24px 32px 48px;
@@ -491,14 +491,15 @@
   }
 }
 
-/* Matchup Card horizontal y compacto de alta densidad */
+/* Tarjeta de cancha broadcast con retratos verticales compactos */
 
 .flex-pub-match-card {
   display: flex;
   flex-direction: column;
-  padding: 0;
+  gap: 10px;
+  padding: 14px 16px;
   border-radius: 16px;
-  background: rgba(14, 14, 18, 0.85);
+  background: rgba(13, 13, 17, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -526,8 +527,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 16px;
-  background: rgba(255, 255, 255, 0.025);
+  padding-bottom: 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
@@ -583,14 +583,14 @@
   background: #d4ff00;
 }
 
-/* Enfrentamiento horizontal: Pareja 1 | VS / Marcador | Pareja 2 */
+/* Enfrentamiento 2 columnas de parejas en retrato vertical | VS / Marcador */
 
 .flex-pub-match-court {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: stretch;
-  gap: 10px 12px;
-  padding: 14px 16px;
+  gap: 12px 16px;
+  padding: 2px 0;
   min-width: 0;
 }
 
@@ -599,77 +599,192 @@
   flex-direction: column;
   justify-content: center;
   gap: 8px;
+  width: 100%;
+  max-width: clamp(136px, 15.5vh, 174px);
   min-width: 0;
+}
+
+.flex-pub-match-court__team--left {
+  justify-self: end;
+}
+
+.flex-pub-match-court__team--right {
+  justify-self: start;
 }
 
 .flex-pub-match-court__team.is-loss {
   opacity: 0.68;
 }
 
-.flex-pub-match-court__player-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 64px;
-  padding: 0 10px;
+/* Tarjeta vertical en retrato (compacta y adaptable al viewport) */
+
+.flex-pub-portrait-card {
+  position: relative;
+  width: 100%;
+  height: clamp(132px, 15.5vh, 178px);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-sizing: border-box;
-  min-width: 0;
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.flex-pub-match-court__team.is-win .flex-pub-match-court__player-row {
-  border-color: rgba(212, 255, 0, 0.35);
-  background: rgba(212, 255, 0, 0.05);
-}
-
-.flex-pub-match-court__team.is-win .flex-pub-avatar--match {
-  border-color: rgba(212, 255, 0, 0.45);
-}
-
-.flex-pub-match-court__player-info {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-
-.flex-pub-match-court__name {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.18;
-  letter-spacing: 0.01em;
-  text-align: left;
-  color: #fafafa;
-  white-space: normal;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: break-word;
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(255, 255, 255, 0.08) 0%,
+    #0e0e12 78%
+  );
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
-.flex-pub-match-court__rating {
+.flex-pub-portrait-card__media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.flex-pub-portrait-card__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(255, 255, 255, 0.08) 0%,
+    #0e0e12 78%
+  );
+  transition: opacity 160ms ease-out;
+}
+
+.flex-pub-portrait-card.is-photo .flex-pub-portrait-card__fallback {
+  opacity: 0;
+}
+
+.flex-pub-portrait-card__club-mark {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: 52%;
+  max-height: 58%;
+  height: auto;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  filter: brightness(0) invert(1);
+  opacity: 0.14;
+  pointer-events: none;
+  user-select: none;
+}
+
+.flex-pub-portrait-card__initials {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  width: fit-content;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: #e4e4e7;
+  text-transform: uppercase;
+  user-select: none;
+  pointer-events: none;
+}
+
+.flex-pub-portrait-card__photo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flex-pub-portrait-card__photo.is-visible {
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+.flex-pub-portrait-card__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 56%;
+  z-index: 2;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.45) 45%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.flex-pub-portrait-card__footer {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  pointer-events: none;
+}
+
+.flex-pub-portrait-card__name {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.flex-pub-portrait-card__rating {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--flex-pub-accent, #d4ff00) 42%, rgba(255, 255, 255, 0.08));
-  background: rgba(9, 9, 11, 0.72);
+  border: 1px solid rgba(212, 255, 0, 0.55);
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--flex-pub-accent, #d4ff00);
+  color: #d4ff00;
+}
+
+.flex-pub-portrait-card__ring {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  pointer-events: none;
+}
+
+.flex-pub-match-court__team.is-win .flex-pub-portrait-card__ring {
+  box-shadow: inset 0 0 0 1.5px rgba(212, 255, 0, 0.7);
 }
 
 .flex-pub-match-court__divider {
@@ -683,8 +798,8 @@
 
 .flex-pub-match-court__divider-line {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
+  top: 6px;
+  bottom: 6px;
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
@@ -703,13 +818,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
   background: #121216;
   border: 1px solid rgba(255, 255, 255, 0.14);
   font-family: var(--font-body);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #a1a1aa;
@@ -719,8 +834,8 @@
 .flex-pub-match-court__center-badge.is-score {
   width: auto;
   min-width: 48px;
-  height: 30px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   gap: 4px;
   font-family: var(--font-display);
   font-size: 15px;
@@ -743,9 +858,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 9px 16px;
+  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.015);
 }
 
 .flex-pub-match-score {
@@ -1293,22 +1407,39 @@
     margin-bottom: 16px;
   }
 
-  .flex-pub-match-card__head {
-    padding: 10px 12px;
-  }
-
-  .flex-pub-match-court {
-    gap: 6px;
+  .flex-pub-match-card {
     padding: 12px;
   }
 
-  .flex-pub-match-court__player-row {
-    gap: 8px;
-    padding: 0 8px;
+  .flex-pub-match-card__head {
+    padding-bottom: 8px;
   }
 
-  .flex-pub-match-court__name {
-    font-size: 12.5px;
+  .flex-pub-match-court {
+    gap: 8px;
+  }
+
+  .flex-pub-match-court__team {
+    max-width: none;
+    gap: 6px;
+  }
+
+  .flex-pub-portrait-card {
+    height: auto;
+    aspect-ratio: 4 / 4.2;
+  }
+
+  .flex-pub-portrait-card__footer {
+    padding: 7px 8px;
+  }
+
+  .flex-pub-portrait-card__name {
+    font-size: 12px;
+  }
+
+  .flex-pub-portrait-card__rating {
+    font-size: 10.5px;
+    padding: 2px 6px;
   }
 
   .flex-pub-match-court__divider {
@@ -1329,7 +1460,7 @@
   }
 
   .flex-pub-match-card__foot {
-    padding: 8px 12px;
+    padding-top: 8px;
   }
 
   .flex-pub-participant-card {
@@ -1410,22 +1541,12 @@
   }
 
   .flex-pub-match-court {
-    gap: 5px;
-    padding: 10px;
+    gap: 6px;
   }
 
-  .flex-pub-match-court__player-row {
-    gap: 7px;
-    padding: 0 7px;
-  }
-
-  .flex-pub-match-card .flex-pub-avatar--match {
-    width: 38px;
-    height: 38px;
-    border-radius: 9px;
-  }
-
-  .flex-pub-match-court__name {
+  .flex-pub-portrait-card__initials {
+    width: 34px;
+    height: 34px;
     font-size: 12px;
   }
 }
