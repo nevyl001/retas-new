@@ -66,6 +66,28 @@ export function resolveRegistrationOrganizadorIdForPublicFicha(
 }
 
 /**
+ * Club cuyo ranking debe abrir el botón Ranking de la ficha.
+ * Prioriza el club de origen del jugador sobre el club desde el que se mira.
+ */
+export function resolvePlayerProfileRankingOrganizadorId(input: {
+  homeOrganizadorId?: string | null;
+  jugador?: RivieraJugadorWithStats | null;
+  viewingOrgId?: string | null;
+}): string | null {
+  const owner = input.jugador?.grantedAccess?.ownerOrganizadorId?.trim();
+  if (owner) return owner;
+  const home = input.homeOrganizadorId?.trim();
+  if (home) return home;
+  if (input.jugador) {
+    const registration = resolveRegistrationOrganizadorIdForPublicFicha(
+      input.jugador
+    );
+    if (registration) return registration;
+  }
+  return input.viewingOrgId?.trim() || null;
+}
+
+/**
  * Puntos locales del club solo si la ficha no es la del ranking oficial.
  * Un jugador publicado en el sitio oficial muestra el ledger aunque la URL
  * traiga ?org=: un saldo local negativo no puede ocultar puntos oficiales.

@@ -180,6 +180,30 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     expect(prefetchOrganizerDisplayNames).toHaveBeenCalledTimes(1);
   });
 
+  it("el botón Ranking abre el ranking del club de origen del jugador", async () => {
+    mockGetProfile.mockResolvedValueOnce(
+      profileFixture({
+        jugador: jugador({
+          organizador_id: "padelito-org",
+          genero: "M",
+        }),
+        identity: { homeOrganizadorId: "padelito-org" } as never,
+        viewingOrgId: undefined as unknown as string,
+        hasOrgContext: false,
+      })
+    );
+
+    render(<JugadorPublicFicha rivieraId="RIV-00000507" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Luis Miguel")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Ranking/ }));
+
+    expect(window.location.pathname).toBe("/ranking/o/padelito-org/varonil");
+  });
+
   it("muestra claramente el club de origen del jugador en el hero si tiene nombre válido", async () => {
     rememberOrganizerDisplayName("org-1", "Hackpadel");
     mockGetProfile.mockResolvedValueOnce(profileFixture());

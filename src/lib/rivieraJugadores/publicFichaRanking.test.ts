@@ -1,6 +1,7 @@
 import {
   isJugadorPublicadoSitioOficial,
   rankingLabelForPublicFicha,
+  resolvePlayerProfileRankingOrganizadorId,
   resolvePublicFichaRankingTarget,
   shouldUseClubLocalPuntosOnPublicFicha,
 } from "./publicFichaRanking";
@@ -132,6 +133,43 @@ describe("publicFichaRanking", () => {
         j(25, "x", { visible_publico: true, suma_ranking: false })
       )
     ).toBe(false);
+  });
+});
+
+describe("botón Ranking de la ficha", () => {
+  it("envía al ranking del club de origen del jugador", () => {
+    expect(
+      resolvePlayerProfileRankingOrganizadorId({
+        homeOrganizadorId: "padelito",
+        jugador: j(85, "ignacio", { organizador_id: "padelito" }),
+        viewingOrgId: "otro-club",
+      })
+    ).toBe("padelito");
+  });
+
+  it("un jugador cedido vuelve al ranking de la cuenta de origen", () => {
+    expect(
+      resolvePlayerProfileRankingOrganizadorId({
+        homeOrganizadorId: "anfitrion",
+        jugador: j(40, "cedido", {
+          organizador_id: "anfitrion",
+          grantedAccess: {
+            ownerOrganizadorId: "cuenta-origen",
+          } as RivieraJugadorWithStats["grantedAccess"],
+        }),
+        viewingOrgId: "anfitrion",
+      })
+    ).toBe("cuenta-origen");
+  });
+
+  it("sin club de origen usa el club desde el que se abre la ficha", () => {
+    expect(
+      resolvePlayerProfileRankingOrganizadorId({
+        homeOrganizadorId: null,
+        jugador: j(10, "sin-org", { organizador_id: "" }),
+        viewingOrgId: "club-vista",
+      })
+    ).toBe("club-vista");
   });
 });
 

@@ -21,6 +21,7 @@ import { errorLogPayload, errorMessage } from "../../lib/errors/normalizeError";
 import { prefetchOrganizerDisplayNames } from "../../lib/rivieraJugadores/grantedRankingDisplay";
 import {
   rankingLabelForPublicFicha,
+  resolvePlayerProfileRankingOrganizadorId,
   resolveRegistrationOrganizadorIdForPublicFicha,
   shouldUseClubLocalPuntosOnPublicFicha,
 } from "../../lib/rivieraJugadores/publicFichaRanking";
@@ -405,20 +406,22 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     };
   }, [user, jugador, identity]);
 
-  const rankingUrl = hasOrgContext
-    ? buildPublicRankingUrl(
-        viewingOrgId,
-        normalizeRivieraGenero(jugador?.genero) ?? "M"
-      )
-    : playerId
-    ? buildMarketingOfficialRankingsUrl(
-        jugador?.organizador_id,
-        normalizeRivieraGenero(jugador?.genero) ?? "M"
-      )
-    : buildPublicRankingUrl(
-        viewingOrgId,
-        normalizeRivieraGenero(jugador?.genero) ?? "M"
-      );
+  const rankingGenero = normalizeRivieraGenero(jugador?.genero) ?? "M";
+  const rankingClubId = resolvePlayerProfileRankingOrganizadorId({
+    homeOrganizadorId: identity?.homeOrganizadorId,
+    jugador,
+    viewingOrgId,
+  });
+  const rankingUrl = rankingClubId
+    ? buildPublicRankingUrl(rankingClubId, rankingGenero)
+    : hasOrgContext
+      ? buildPublicRankingUrl(viewingOrgId, rankingGenero)
+      : playerId
+        ? buildMarketingOfficialRankingsUrl(
+            jugador?.organizador_id,
+            rankingGenero
+          )
+        : buildPublicRankingUrl(viewingOrgId, rankingGenero);
 
   const historialCompleto = useMemo(
     () => [...historial, ...historialOtrosClubes],
