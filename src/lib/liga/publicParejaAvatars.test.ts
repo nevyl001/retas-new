@@ -1,3 +1,4 @@
+import { resetSessionCacheForTests } from "../auth/sessionCache";
 import { resolveLigaJugadorPublicFotos } from "./publicParejaAvatars";
 
 const mockRpc = jest.fn();
@@ -7,6 +8,9 @@ jest.mock("../supabaseClient", () => ({
   supabase: {
     auth: {
       getSession: jest.fn().mockResolvedValue({ data: { session: null } }),
+      onAuthStateChange: jest.fn(() => ({
+        data: { subscription: { unsubscribe: jest.fn() } },
+      })),
     },
     from: (...args: unknown[]) => mockFrom(...args),
     rpc: (...args: unknown[]) => mockRpc(...args),
@@ -32,6 +36,7 @@ function mockFromChain(result: { data: unknown; error: unknown }) {
 describe("resolveLigaJugadorPublicFotos", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetSessionCacheForTests();
     mockRpc.mockResolvedValue({ data: [], error: null });
     mockFromChain({ data: [], error: null });
   });

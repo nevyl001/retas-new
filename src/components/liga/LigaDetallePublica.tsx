@@ -192,9 +192,13 @@ export const LigaDetallePublica: React.FC<LigaDetallePublicaProps> = ({
     }
   }, [ligaId]);
 
+  // Flex: el hijo (LigaFlexPublica) es dueño de poll/realtime; evita doble getLigaById.
+  const flexOwned = Boolean(detalle && isFlexLeague(detalle.modalidad));
+
   useVisiblePolling({
     callback: load,
     intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS,
+    enabled: !flexOwned,
   });
 
   // Realtime como actualización principal; el polling de arriba queda como respaldo.
@@ -206,7 +210,7 @@ export const LigaDetallePublica: React.FC<LigaDetallePublicaProps> = ({
     ligaId: ligaId,
     jornadaIds,
     onUpdate: load,
-    enabled: true,
+    enabled: !flexOwned,
   });
 
   useEffect(() => {

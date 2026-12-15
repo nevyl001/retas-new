@@ -197,7 +197,7 @@ export const MatchesSection: React.FC<MatchesSectionProps> = ({
 
   useVisiblePolling({
     callback: reloadRoundTimers,
-    intervalMs: 45_000,
+    intervalMs: 60_000,
   });
 
   useEffect(() => {

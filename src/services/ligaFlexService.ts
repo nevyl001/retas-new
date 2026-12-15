@@ -157,11 +157,20 @@ export async function bootstrapFlexLeague(
 }
 
 export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
+  const flexConfigCols =
+    "liga_id,jornadas_planeadas,jugadores_min,jugadores_max,rondas_sugeridas,duracion_ronda_min,descanso_min,categoria,horario_sugerido,inscripcion_temporada_mxn,participacion_jornada_mxn,premio_campeon,premio_subcampeon,premio_tercer,jornada_final_id,cerrado_at";
+  const flexJornadaCols =
+    "jornada_id,liga_id,canchas,rondas,duracion_ronda_min,descanso_min,hora_inicio,hora_fin,seed,programacion_estado,advertencia,es_final,calidad";
+  const flexPosCols =
+    "jornada_id,jugador_id,posicion,puntos,partidos,games_favor,games_contra";
+  const flexHonoresCols =
+    "campeon_id,subcampeon_id,tercer_id,jornada_final_id";
+
   const [{ data: config, error: cErr }, { data: jornadas, error: jErr }, { data: honores, error: hErr }] =
     await Promise.all([
-      supabase.from("liga_flex_config").select("*").eq("liga_id", ligaId).maybeSingle(),
+      supabase.from("liga_flex_config").select(flexConfigCols).eq("liga_id", ligaId).maybeSingle(),
       supabase.from("liga_jornadas").select("id").eq("liga_id", ligaId),
-      supabase.from("liga_flex_honores").select("*").eq("liga_id", ligaId).maybeSingle(),
+      supabase.from("liga_flex_honores").select(flexHonoresCols).eq("liga_id", ligaId).maybeSingle(),
     ]);
   if (cErr) throw new Error(cErr.message);
   if (jErr) throw new Error(jErr.message);
@@ -171,13 +180,13 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   const ids = (jornadas ?? []).map((row) => String(row.id));
   const [flexRes, partRes, posRes] = await Promise.all([
     ids.length
-      ? supabase.from("liga_jornada_flex").select("*").in("jornada_id", ids)
+      ? supabase.from("liga_jornada_flex").select(flexJornadaCols).in("jornada_id", ids)
       : Promise.resolve({ data: [], error: null }),
     ids.length
       ? supabase.from("liga_jornada_participantes").select("jornada_id, jugador_id").in("jornada_id", ids)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? supabase.from("liga_flex_posiciones").select("*").in("jornada_id", ids)
+      ? supabase.from("liga_flex_posiciones").select(flexPosCols).in("jornada_id", ids)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (flexRes.error) throw new Error(flexRes.error.message);

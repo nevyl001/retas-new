@@ -1,7 +1,13 @@
-import { useEffect, useRef } from "react";
-import { supabase } from "../lib/supabaseClient";
+import { useEffect, useMemo, useRef } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { debugLog } from "../lib/debug/debugLog";
+import { supabase } from "../lib/supabaseClient";
+import {
+  GAMES_FILTER_CHUNK_SIZE,
+  chunkIds,
+  normalizeMatchIdsKey,
+} from "./realtimeGamesFilter";
+import { createVisibleDebouncedHandler } from "./realtimeVisibleDebounce";
 
 interface UseLigaRealtimeOptions {
   ligaId: string | null | undefined;
@@ -11,14 +17,17 @@ interface UseLigaRealtimeOptions {
   enabled?: boolean;
 }
 
+const REALTIME_DEBOUNCE_MS = 750;
+
+function buildJornadaInFilter(ids: string[]): string {
+  return `jornada_id=in.(${ids.join(",")})`;
+}
+
 /**
- * Realtime para vistas públicas de Liga (detalle/jornada), mismo patrón que
- * useRealtimeSubscription (Reta) y subscribeRivieraRanking (Ranking).
- *
- * liga_jornadas / liga_inscripciones tienen liga_id: filtro directo en Postgres.
- * liga_partidos no tiene liga_id (solo jornada_id) — se escucha sin filtro de
- * servidor y se descarta en cliente todo cambio cuyo jornada_id no pertenezca
- * a esta liga, para no disparar recargas por partidos de otra liga.
+ * Realtime para vistas públicas de Liga (detalle/jornada).
+ * - liga_jornadas / liga_inscripciones: filtro por liga_id
+ * - liga_partidos: filtro por jornada_id=in.(...) en chunks (sin tabla completa)
+ * - debounce + pausa si la pestaña está oculta
  */
 export const useLigaRealtime = ({
   ligaId,
@@ -28,22 +37,30 @@ export const useLigaRealtime = ({
 }: UseLigaRealtimeOptions) => {
   const jornadaIdsRef = useRef<Set<string>>(new Set());
   const onUpdateRef = useRef(onUpdate);
-  const channelRef = useRef<RealtimeChannel | null>(null);
-
   onUpdateRef.current = onUpdate;
 
+  const jornadaIdsKey = useMemo(
+    () => normalizeMatchIdsKey(jornadaIds),
+    [jornadaIds]
+  );
+
   useEffect(() => {
-    jornadaIdsRef.current = new Set(jornadaIds);
-  }, [jornadaIds]);
+    jornadaIdsRef.current = new Set(
+      jornadaIdsKey ? jornadaIdsKey.split(",") : []
+    );
+  }, [jornadaIdsKey]);
 
   useEffect(() => {
     if (!ligaId || !enabled) return;
 
-    const handleUpdate = () => {
-      setTimeout(() => onUpdateRef.current(), 300);
-    };
+    const debounced = createVisibleDebouncedHandler(
+      () => onUpdateRef.current(),
+      REALTIME_DEBOUNCE_MS
+    );
 
-    const channel = supabase
+    const channels: RealtimeChannel[] = [];
+
+    const main = supabase
       .channel(`liga:${ligaId}`)
       .on(
         "postgres_changes",
@@ -55,7 +72,7 @@ export const useLigaRealtime = ({
         },
         () => {
           debugLog("🔄 Cambio en liga_jornadas");
-          handleUpdate();
+          debounced.schedule();
         }
       )
       .on(
@@ -68,21 +85,7 @@ export const useLigaRealtime = ({
         },
         () => {
           debugLog("🔄 Cambio en liga_inscripciones");
-          handleUpdate();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "liga_partidos" },
-        (payload) => {
-          const row = (payload.new ?? payload.old) as
-            | { jornada_id?: string }
-            | null;
-          const jornadaId = row?.jornada_id;
-          if (jornadaId && jornadaIdsRef.current.has(jornadaId)) {
-            debugLog("🔄 Cambio en liga_partidos de esta liga");
-            handleUpdate();
-          }
+          debounced.schedule();
         }
       )
       .subscribe((status) => {
@@ -92,17 +95,47 @@ export const useLigaRealtime = ({
           );
         }
       });
+    channels.push(main);
 
-    channelRef.current = channel;
+    const ids = jornadaIdsKey ? jornadaIdsKey.split(",") : [];
+    if (ids.length > 0) {
+      const chunks = chunkIds(ids, GAMES_FILTER_CHUNK_SIZE);
+      chunks.forEach((chunk, index) => {
+        const channel = supabase
+          .channel(`liga-partidos:${ligaId}:${index}:${chunk[0]}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "liga_partidos",
+              filter: buildJornadaInFilter(chunk),
+            },
+            (payload) => {
+              const row = (payload.new ?? payload.old) as
+                | { jornada_id?: string }
+                | null;
+              const jornadaId = row?.jornada_id;
+              if (jornadaId && jornadaIdsRef.current.has(jornadaId)) {
+                debugLog("🔄 Cambio en liga_partidos de esta liga");
+                debounced.schedule();
+              }
+            }
+          )
+          .subscribe();
+        channels.push(channel);
+      });
+    }
 
     return () => {
-      try {
-        supabase.removeChannel(channel);
-      } catch (error) {
-        console.error("Error al desuscribirse de liga realtime:", error);
+      debounced.dispose();
+      for (const channel of channels) {
+        try {
+          supabase.removeChannel(channel);
+        } catch (error) {
+          console.error("Error al desuscribirse de liga realtime:", error);
+        }
       }
-      channelRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ligaId, enabled]);
+  }, [ligaId, enabled, jornadaIdsKey]);
 };

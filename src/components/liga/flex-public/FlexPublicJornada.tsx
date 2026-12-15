@@ -7,6 +7,7 @@ import {
   useOrganizerDisplayName,
 } from "../../../club-experience";
 import { isPubDsV2Enabled } from "../../../config/peds";
+import { useLigaRealtime } from "../../../hooks/useLigaRealtime";
 import { useVisiblePolling } from "../../../hooks/useVisiblePolling";
 import { honorResolution, rankFlexSeason } from "../../../lib/liga/flex/season";
 import { aplicarRatingsPendientesFlex } from "../../../lib/rivieraJugadores/aplicarRatingPartido";
@@ -182,9 +183,22 @@ const FlexPublicJornadaBody: React.FC<{
     intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS,
   });
 
+  const jornadaIdsForRealtime = useMemo(
+    () => (jornada?.id ? [jornada.id] : []),
+    [jornada?.id]
+  );
+  useLigaRealtime({
+    ligaId: detalle.id,
+    jornadaIds: jornadaIdsForRealtime,
+    onUpdate: () => {
+      void reload();
+    },
+    enabled: Boolean(jornada?.id),
+  });
+
   useEffect(() => {
     void reload();
-  }, [reload, jornada?.estado, jornada?.partidos]);
+  }, [reload, jornada?.estado]);
 
   const names = useMemo(() => {
     const map = new Map<string, string>();
@@ -204,11 +218,20 @@ const FlexPublicJornadaBody: React.FC<{
   }, [detalle, jornada]);
 
   const ids = useMemo(() => Array.from(names.keys()), [names]);
+  const idsKey = useMemo(() => ids.slice().sort().join("|"), [ids]);
   useEffect(() => {
+    if (!idsKey) {
+      setProfiles({});
+      return;
+    }
     let active = true;
+    const entries = idsKey.split("|").map((id) => ({
+      id,
+      name: names.get(id) ?? "Jugador",
+    }));
     void resolveLigaJugadorPublicProfiles(
       detalle.organizador_id ?? "",
-      ids.map((id) => ({ id, name: names.get(id) ?? "Jugador" })),
+      entries,
       { publicOnly: true }
     ).then((next) => {
       if (active) setProfiles(next);
@@ -216,7 +239,9 @@ const FlexPublicJornadaBody: React.FC<{
     return () => {
       active = false;
     };
-  }, [detalle.organizador_id, ids, names, ratingGeneration]);
+    // names se lee al montar el efecto; idsKey evita refetch por nueva Map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detalle.organizador_id, idsKey, ratingGeneration]);
 
   useEffect(() => {
     const organizadorId = detalle.organizador_id;

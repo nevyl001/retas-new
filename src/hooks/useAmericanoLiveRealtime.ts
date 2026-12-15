@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { supabase } from "../lib/supabaseClient";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { debugLog } from "../lib/debug/debugLog";
+import { createVisibleDebouncedHandler } from "./realtimeVisibleDebounce";
+
+const REALTIME_DEBOUNCE_MS = 750;
 
 interface UseAmericanoLiveRealtimeOptions {
   tournamentId: string | null | undefined;
@@ -29,9 +32,10 @@ export const useAmericanoLiveRealtime = ({
   useEffect(() => {
     if (!tournamentId || !enabled) return;
 
-    const handleUpdate = () => {
-      setTimeout(() => onUpdateRef.current(), 300);
-    };
+    const debounced = createVisibleDebouncedHandler(
+      () => onUpdateRef.current(),
+      REALTIME_DEBOUNCE_MS
+    );
 
     const channel = supabase
       .channel(`americano-live:${tournamentId}`)
@@ -45,7 +49,7 @@ export const useAmericanoLiveRealtime = ({
         },
         () => {
           debugLog("🔄 Cambio en tournament_public_config (americano_live)");
-          handleUpdate();
+          debounced.schedule();
         }
       )
       .subscribe((status) => {
@@ -59,6 +63,7 @@ export const useAmericanoLiveRealtime = ({
     channelRef.current = channel;
 
     return () => {
+      debounced.dispose();
       try {
         supabase.removeChannel(channel);
       } catch (error) {

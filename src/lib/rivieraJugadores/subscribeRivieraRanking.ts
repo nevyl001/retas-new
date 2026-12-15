@@ -7,23 +7,36 @@ type RankingChannelEntry = {
   listeners: Set<() => void>;
   debounceTimer: ReturnType<typeof setTimeout> | null;
   ready: boolean;
+  dirtyWhileHidden: boolean;
+  onVisibility?: () => void;
 };
 
 /** Un canal por organizador — evita registrar postgres_changes tras subscribe() (Supabase ≥2.95). */
 const rankingChannels = new Map<string, RankingChannelEntry>();
 
+function flushRankingListeners(entry: RankingChannelEntry): void {
+  if (!entry.ready) return;
+  if (typeof document !== "undefined" && document.hidden) {
+    entry.dirtyWhileHidden = true;
+    return;
+  }
+  entry.dirtyWhileHidden = false;
+  entry.listeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      /* listener no debe tumbar el canal compartido */
+    }
+  });
+}
+
 function notifyRankingListeners(entry: RankingChannelEntry): void {
   if (!entry.ready) return;
   if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
   entry.debounceTimer = setTimeout(() => {
-    entry.listeners.forEach((listener) => {
-      try {
-        listener();
-      } catch {
-        /* listener no debe tumbar el canal compartido */
-      }
-    });
-  }, 500);
+    entry.debounceTimer = null;
+    flushRankingListeners(entry);
+  }, 1000);
 }
 
 function ensureRankingChannel(organizadorId: string): RankingChannelEntry {
@@ -36,9 +49,19 @@ function ensureRankingChannel(organizadorId: string): RankingChannelEntry {
     listeners: new Set(),
     debounceTimer: null,
     ready: false,
+    dirtyWhileHidden: false,
   };
 
   const handler = () => notifyRankingListeners(entry);
+
+  entry.onVisibility = () => {
+    if (typeof document !== "undefined" && !document.hidden && entry.dirtyWhileHidden) {
+      flushRankingListeners(entry);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", entry.onVisibility);
+  }
 
   entry.channel
     .on(
@@ -97,6 +120,9 @@ export function subscribeRivieraRanking(
 
     if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
     entry.ready = false;
+    if (entry.onVisibility && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", entry.onVisibility);
+    }
     void supabase.removeChannel(entry.channel);
     rankingChannels.delete(organizadorId);
   };

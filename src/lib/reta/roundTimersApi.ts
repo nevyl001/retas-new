@@ -30,7 +30,7 @@ export async function fetchRoundTimers(
   try {
     const { data, error } = await supabasePublicRead
       .from("tournament_public_config")
-      .select("*")
+      .select("round_timers")
       .eq("tournament_id", tid)
       .maybeSingle();
     if (error) {
@@ -62,7 +62,7 @@ async function writeRoundTimers(
   try {
     const { data: existing, error: selErr } = await supabase
       .from("tournament_public_config")
-      .select("*")
+      .select("format, team_config, round_timers")
       .eq("tournament_id", tid)
       .maybeSingle();
     if (
@@ -88,7 +88,7 @@ async function writeRoundTimers(
 
     const { data: row, error: readError } = await supabase
       .from("tournament_public_config")
-      .select("*")
+      .select("round_timers")
       .eq("tournament_id", tid)
       .maybeSingle();
 

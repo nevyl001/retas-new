@@ -38,7 +38,7 @@ import { PublicTorneoExpressShell } from "./PublicTorneoExpressShell";
 import "./te-evento-en-vivo.css";
 
 /** Refresco de datos (la transición «próximo → en vivo» ocurre localmente con el reloj). */
-const POLL_INTERVAL_MS = 30_000;
+const POLL_INTERVAL_MS = 60_000;
 const CLOCK_TICK_MS = 15_000;
 const UPCOMING_PER_COURT = 4;
 

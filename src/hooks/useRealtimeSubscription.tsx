@@ -9,6 +9,8 @@ import {
   chunkIds,
   normalizeMatchIdsKey,
 } from "./realtimeGamesFilter";
+import { createVisibleDebouncedHandler } from "./realtimeVisibleDebounce";
+import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../lib/publicTournament/publicPoll";
 
 interface UseRealtimeSubscriptionOptions {
   tournamentId: string;
@@ -28,9 +30,10 @@ interface UseRealtimeSubscriptionOptions {
 }
 
 const RESUBSCRIBE_DEBOUNCE_MS = 750;
+const EVENT_DEBOUNCE_MS = 750;
 const BACKOFF_BASE_MS = 1_500;
 const BACKOFF_MAX_MS = 30_000;
-const DEFAULT_BACKUP_POLL_MS = 45_000;
+const DEFAULT_BACKUP_POLL_MS = PUBLIC_TOURNAMENT_POLL_INTERVAL_MS;
 
 /**
  * CRA: REACT_APP_REALTIME_GAMES_SERVER_FILTER.
@@ -70,6 +73,9 @@ export const useRealtimeSubscription = ({
   const reconnectTimerRef = useRef<number | null>(null);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+  const eventDebounceRef = useRef<ReturnType<
+    typeof createVisibleDebouncedHandler
+  > | null>(null);
 
   const matchIdsKey = useMemo(
     () => normalizeMatchIdsKey(matchIds),
@@ -82,11 +88,20 @@ export const useRealtimeSubscription = ({
     );
   }, [matchIdsKey]);
 
-  const handleUpdate = useCallback(() => {
-    debugLog("🔄 Cambio detectado en tiempo real, actualizando...");
-    window.setTimeout(() => {
+  useEffect(() => {
+    const handler = createVisibleDebouncedHandler(() => {
+      debugLog("🔄 Cambio detectado en tiempo real, actualizando...");
       onUpdateRef.current();
-    }, 300);
+    }, EVENT_DEBOUNCE_MS);
+    eventDebounceRef.current = handler;
+    return () => {
+      handler.dispose();
+      eventDebounceRef.current = null;
+    };
+  }, []);
+
+  const handleUpdate = useCallback(() => {
+    eventDebounceRef.current?.schedule();
   }, []);
 
   const clearChannels = useCallback(() => {

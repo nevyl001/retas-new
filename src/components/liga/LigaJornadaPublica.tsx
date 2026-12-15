@@ -181,9 +181,13 @@ export const LigaJornadaPublica: React.FC<LigaJornadaPublicaProps> = ({
     }
   }, [ligaId]);
 
+  // Flex: FlexPublicJornada es dueño de poll/realtime (loadFlexLeague); evita stack.
+  const flexOwned = Boolean(detalle && isFlexLeague(detalle.modalidad));
+
   useVisiblePolling({
     callback: load,
     intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS,
+    enabled: !flexOwned,
   });
 
   // Realtime como actualización principal; el polling de arriba queda como respaldo.
@@ -195,7 +199,7 @@ export const LigaJornadaPublica: React.FC<LigaJornadaPublicaProps> = ({
     ligaId,
     jornadaIds,
     onUpdate: load,
-    enabled: true,
+    enabled: !flexOwned,
   });
 
   const jornada = useMemo(

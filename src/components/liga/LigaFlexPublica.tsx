@@ -4,6 +4,7 @@ import {
   PublicEventBrandIdentity,
   PublicScopedBrandGate,
 } from "../../club-experience";
+import { useLigaRealtime } from "../../hooks/useLigaRealtime";
 import { useVisiblePolling } from "../../hooks/useVisiblePolling";
 import { honorResolution, rankFlexSeason, type FlexAward } from "../../lib/liga/flex/season";
 import {
@@ -60,13 +61,37 @@ const LigaFlexPublicaBody: React.FC<{ detalle: LigaDetalle }> = ({ detalle }) =>
   }, [detalle.id]);
   useVisiblePolling({ callback: reload, intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS });
 
+  const jornadaIds = useMemo(
+    () => (detalle.jornadas ?? []).map((j) => j.id),
+    [detalle.jornadas]
+  );
+  useLigaRealtime({
+    ligaId: detalle.id,
+    jornadaIds,
+    onUpdate: () => {
+      void reload();
+    },
+    enabled: true,
+  });
+
   const names = useMemo(() => namesOf(detalle), [detalle]);
-  const rosterIds = useMemo(() => Array.from(names.keys()), [names]);
+  const rosterIdsKey = useMemo(
+    () => Array.from(names.keys()).sort().join("|"),
+    [names]
+  );
   useEffect(() => {
+    if (!rosterIdsKey) {
+      setProfiles({});
+      return;
+    }
     let active = true;
+    const entries = rosterIdsKey.split("|").map((id) => ({
+      id,
+      name: names.get(id) ?? "Jugador",
+    }));
     void resolveLigaJugadorPublicProfiles(
       detalle.organizador_id ?? "",
-      rosterIds.map((id) => ({ id, name: names.get(id) ?? "Jugador" })),
+      entries,
       { publicOnly: true }
     ).then((next) => {
       if (active) setProfiles(next);
@@ -74,7 +99,8 @@ const LigaFlexPublicaBody: React.FC<{ detalle: LigaDetalle }> = ({ detalle }) =>
     return () => {
       active = false;
     };
-  }, [detalle.organizador_id, names, rosterIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detalle.organizador_id, rosterIdsKey]);
 
   useEffect(() => {
     if (!playerId) return;

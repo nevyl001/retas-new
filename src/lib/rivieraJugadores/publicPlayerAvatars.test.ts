@@ -1,3 +1,4 @@
+import { resetSessionCacheForTests } from "../auth/sessionCache";
 import { anonRestGet, supabase, supabasePublicRead } from "../supabaseClient";
 import {
   fetchRivieraJugadorProfilesByIds,
@@ -8,6 +9,9 @@ jest.mock("../supabaseClient", () => ({
   supabase: {
     auth: {
       getSession: jest.fn(),
+      onAuthStateChange: jest.fn(() => ({
+        data: { subscription: { unsubscribe: jest.fn() } },
+      })),
     },
     from: jest.fn(),
     rpc: jest.fn(),
@@ -42,6 +46,7 @@ function mockRivieraJugadoresQuery(
 describe("resolvePlayerPublicProfiles", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetSessionCacheForTests();
     (supabase.auth.getSession as jest.Mock).mockResolvedValue({
       data: { session: null },
     });

@@ -281,8 +281,8 @@ type AvatarReadContext = {
 };
 
 async function getSessionUserId(): Promise<string | null> {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user?.id ?? null;
+  const { getCachedSessionUserId } = await import("../auth/sessionCache");
+  return getCachedSessionUserId();
 }
 
 async function getAvatarReadContext(opts?: {

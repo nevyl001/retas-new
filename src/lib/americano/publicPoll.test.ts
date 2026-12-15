@@ -9,18 +9,18 @@ import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../publicTournament/publicPo
 import { TE_PUBLIC_POLL_INTERVAL_MS } from "../torneoExpress/publicPoll";
 
 describe("public poll intervals (egress phase 1)", () => {
-  it("PublicAmericanoView usa respaldo lento 45 s", () => {
-    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBe(45_000);
+  it("PublicAmericanoView usa respaldo lento 60 s", () => {
+    expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBe(60_000);
     expect(AMERICANO_PUBLIC_POLL_INTERVAL_MS).toBeGreaterThanOrEqual(30_000);
   });
 
   it("PublicAmericanoResultsBoard ya no usa 8 s", () => {
-    expect(AMERICANO_RESULTS_BOARD_POLL_INTERVAL_MS).toBe(30_000);
+    expect(AMERICANO_RESULTS_BOARD_POLL_INTERVAL_MS).toBe(60_000);
     expect(AMERICANO_RESULTS_BOARD_POLL_INTERVAL_MS).toBeGreaterThan(8_000);
   });
 
-  it("liga públicas / detalle usan 30 s", () => {
-    expect(LIGA_PUBLIC_POLL_INTERVAL_MS).toBe(30_000);
+  it("liga públicas / detalle usan 60 s de respaldo", () => {
+    expect(LIGA_PUBLIC_POLL_INTERVAL_MS).toBe(60_000);
   });
 
   it("ranking público usa 60 s", () => {

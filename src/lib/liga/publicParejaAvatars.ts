@@ -50,8 +50,9 @@ async function getLigaFotoReadClient(
   publicOnly: boolean
 ): Promise<typeof supabase> {
   if (publicOnly && organizadorId.trim()) {
-    const sessionRes = await supabase.auth.getSession();
-    if (sessionRes?.data?.session?.user?.id === organizadorId.trim()) {
+    const { getCachedSessionUserId } = await import("../auth/sessionCache");
+    const uid = await getCachedSessionUserId();
+    if (uid === organizadorId.trim()) {
       return supabase;
     }
   }
