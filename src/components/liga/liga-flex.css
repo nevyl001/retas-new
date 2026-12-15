@@ -421,6 +421,66 @@
   gap: 0.75rem;
 }
 
+.liga-flex-card__head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.liga-flex-public-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface-alt);
+  color: var(--lf-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.liga-flex-public-btn:hover {
+  background: var(--lf-surface-elevated);
+  border-color: rgba(250, 250, 250, 0.32);
+  color: #ffffff;
+}
+
+.liga-flex-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-height: 32px;
+  padding: 0.35rem 0.7rem;
+  border-radius: 9px;
+  border: 1px solid var(--lf-border);
+  background: transparent;
+  color: var(--lf-text-secondary);
+  font-size: 0.76rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.liga-flex-copy-btn:hover {
+  color: var(--lf-text);
+  border-color: var(--lf-border-strong);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.liga-flex-copy-btn.is-copied {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+}
+
 .liga-flex-card__eyebrow {
   display: block;
   font-size: 0.68rem;
@@ -1225,38 +1285,61 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--lf-border);
 }
 
 .liga-flex-ops__links-row a {
-  color: var(--lf-text-secondary);
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 10px;
+  background: var(--lf-surface-alt);
+  color: var(--lf-text);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .liga-flex-ops__links-row a:hover {
-  color: #fafafa;
-  text-decoration: underline;
+  background: var(--lf-surface-elevated);
+  border-color: rgba(250, 250, 250, 0.32);
+  color: #ffffff;
+  text-decoration: none;
 }
 
 .liga-flex-ops__links-row button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--lf-border);
-  border-radius: 8px;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 10px;
   background: var(--lf-surface-alt);
   color: var(--lf-text-secondary);
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .liga-flex-ops__links-row button:hover {
-  color: #fafafa;
-  border-color: var(--lf-border-strong);
+  color: var(--lf-text);
+  background: var(--lf-surface-elevated);
+  border-color: rgba(250, 250, 250, 0.32);
+}
+
+.liga-flex-ops__links-row button.is-copied {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
 }
 
 .liga-flex-quick-actions {

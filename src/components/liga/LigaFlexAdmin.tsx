@@ -154,6 +154,16 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [savedMatchId, setSavedMatchId] = useState<string | null>(null);
   const [reopenMotivo, setReopenMotivo] = useState("");
+  const [copiedLinkKey, setCopiedLinkKey] = useState<"liga" | "jornada" | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current != null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const sortedJornadas = useMemo(
     () => detalle.jornadas.slice().sort((a, b) => a.numero - b.numero),
@@ -442,9 +452,16 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     return map;
   }, [season]);
 
-  const copyLink = async (url: string) => {
+  const copyLink = async (url: string, key: "liga" | "jornada" = "jornada") => {
     try {
       await navigator.clipboard.writeText(url);
+      setCopiedLinkKey(key);
+      if (copyTimerRef.current != null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedLinkKey((prev) => (prev === key ? null : prev));
+      }, 2000);
       setNotice("Enlace copiado.");
       setError(null);
     } catch {
@@ -975,7 +992,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => void copyLink(publicLigaUrl(detalle.id))}
+                  onClick={() => void copyLink(publicLigaUrl(detalle.id), "liga")}
                 >
                   Copiar enlace de liga
                 </Button>
@@ -1280,13 +1297,41 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                               : "Configuración de Jornada"}
                         </h2>
                       </div>
-                      {currentJornadaState ? (
-                        <span
-                          className={`liga-flex-jornada-badge liga-flex-jornada-badge--${currentJornadaState.key}`}
+                      <div className="liga-flex-card__head-actions">
+                        {currentJornadaState ? (
+                          <span
+                            className={`liga-flex-jornada-badge liga-flex-jornada-badge--${currentJornadaState.key}`}
+                          >
+                            {currentJornadaState.label}
+                          </span>
+                        ) : null}
+                        <a
+                          className="liga-flex-public-btn"
+                          href={publicLigaJornadaUrl(detalle.id, jornada.numero)}
+                          target="_blank"
+                          rel="noopener noreferrer"
                         >
-                          {currentJornadaState.label}
-                        </span>
-                      ) : null}
+                          <TablerIcon name="external-link" size={14} />
+                          <span>Vista pública</span>
+                        </a>
+                        <button
+                          type="button"
+                          className={`liga-flex-copy-btn${copiedLinkKey === "jornada" ? " is-copied" : ""}`}
+                          aria-label="Copiar enlace de la jornada"
+                          onClick={() =>
+                            void copyLink(
+                              publicLigaJornadaUrl(detalle.id, jornada.numero),
+                              "jornada"
+                            )
+                          }
+                        >
+                          <TablerIcon
+                            name={copiedLinkKey === "jornada" ? "check" : "copy"}
+                            size={14}
+                          />
+                          <span>{copiedLinkKey === "jornada" ? "Copiado" : "Copiar enlace"}</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* 3 Sub-pestañas internas */}
@@ -1855,18 +1900,26 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       <a
                         href={publicLigaJornadaUrl(detalle.id, jornada.numero)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                       >
-                        Ver jornada pública
+                        <TablerIcon name="external-link" size={14} />
+                        <span>Ver jornada pública</span>
                       </a>
                       <button
                         type="button"
+                        className={copiedLinkKey === "jornada" ? "is-copied" : undefined}
                         aria-label="Copiar enlace de la jornada"
                         onClick={() =>
-                          void copyLink(publicLigaJornadaUrl(detalle.id, jornada.numero))
+                          void copyLink(
+                            publicLigaJornadaUrl(detalle.id, jornada.numero),
+                            "jornada"
+                          )
                         }
                       >
-                        <TablerIcon name="copy" size={14} />
+                        <TablerIcon
+                          name={copiedLinkKey === "jornada" ? "check" : "copy"}
+                          size={14}
+                        />
                       </button>
                     </div>
                   </section>

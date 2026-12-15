@@ -442,4 +442,44 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     });
     expect(container.querySelectorAll(".liga-flex-match-row")).toHaveLength(2);
   });
+
+  it("muestra acciones claras para abrir y copiar la vista pública de la jornada", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={mockDetalle} pool={mockPool} onReload={jest.fn()} />
+      );
+    });
+
+    const headerLink = container.querySelector(
+      ".liga-flex-workspace__main .liga-flex-public-btn"
+    ) as HTMLAnchorElement | null;
+    expect(headerLink).not.toBeNull();
+    expect(headerLink?.textContent).toContain("Vista pública");
+    expect(headerLink?.getAttribute("href")).toContain("/public/liga/liga-flex-1/jornada/1");
+    expect(headerLink?.getAttribute("target")).toBe("_blank");
+
+    const sidebarLink = container.querySelector(
+      ".liga-flex-ops__links-row a"
+    ) as HTMLAnchorElement | null;
+    expect(sidebarLink?.textContent).toContain("Ver jornada pública");
+    expect(sidebarLink?.getAttribute("href")).toContain("/public/liga/liga-flex-1/jornada/1");
+
+    const copyBtn = container.querySelector(
+      ".liga-flex-workspace__main .liga-flex-copy-btn"
+    ) as HTMLButtonElement | null;
+    expect(copyBtn).not.toBeNull();
+    await act(async () => {
+      copyBtn?.click();
+    });
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("/public/liga/liga-flex-1/jornada/1")
+    );
+    expect(copyBtn?.textContent).toContain("Copiado");
+  });
 });
