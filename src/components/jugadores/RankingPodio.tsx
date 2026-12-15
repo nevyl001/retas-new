@@ -97,14 +97,19 @@ export const RankingPodio: React.FC<{
               if (jugador.slug) onSelect(jugador.slug);
             }}
           >
+            <span className="rjp-podio__head">
+              <span className="rjp-podio__rank" aria-hidden>
+                {displayRank}º
+              </span>
+              <span className="rjp-podio__head-label" aria-hidden>
+                {displayRank === 1 ? "Líder" : `Top ${displayRank}`}
+              </span>
+            </span>
             <span className="rjp-podio__portrait">
               <PodioPortrait
                 fotoUrl={jugador.foto_url}
                 nombre={jugador.nombre}
               />
-              <span className="rjp-podio__rank" aria-hidden>
-                {displayRank}º
-              </span>
               <span className="rjp-podio__shade" aria-hidden />
               <span className="rjp-podio__meta">
                 <span className="rjp-podio__name">{jugador.nombre}</span>

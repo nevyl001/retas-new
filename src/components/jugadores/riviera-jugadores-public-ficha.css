@@ -178,13 +178,48 @@
   width: 100%;
 }
 
+.rjp-ficha-hero__card-frame {
+  width: 100%;
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.rjp-ficha-hero__card-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #111114;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rjp-ficha-hero__card-id {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.rjp-ficha-hero__riviera-id-pill--topbar {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #a1a1aa;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
 .rjp-ficha-hero__media {
   position: relative;
   width: 100%;
   height: clamp(320px, 92vw, 372px);
   overflow: hidden;
   background: rgba(255, 255, 255, 0.04);
-  border-radius: 16px;
+  border-radius: 0;
 }
 
 .rjp-ficha-hero__photo {
@@ -192,39 +227,38 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 18%;
+  object-position: top center;
 }
 
-/* Degradado oscuro únicamente en la parte inferior para legibilidad */
+/* Degradado oscuro únicamente en el borde inferior extremo para legibilidad */
 .rjp-ficha-hero__media-gradient {
   position: absolute;
   inset: auto 0 0;
-  height: 58%;
+  height: 44%;
   pointer-events: none;
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(8, 8, 10, 0.48) 38%,
-    rgba(8, 8, 10, 0.88) 76%,
+    rgba(8, 8, 10, 0.42) 42%,
+    rgba(8, 8, 10, 0.86) 78%,
     rgba(8, 8, 10, 0.96) 100%
   );
 }
 
-/* Arriba a la derecha dentro de la foto: posición oficial #N + puntos oficiales */
+/* Barra superior integrada en la tarjeta: posición oficial #N fuera de la fotografía */
 .rjp-ficha-hero__rank-seal {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding: 7px 11px;
-  border-radius: 12px;
-  background: rgba(8, 8, 10, 0.76);
+  position: static;
+  margin-left: auto;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--rjp-ficha-accent-border);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .rjp-ficha-hero__rank-seal--pending {
@@ -237,21 +271,23 @@
 
 .rjp-ficha-hero__rank-seal-val {
   font-family: var(--rjp-ficha-font-display);
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.02em;
-  color: #ffffff;
+  letter-spacing: -0.01em;
+  color: var(--rjp-ficha-accent);
   font-variant-numeric: tabular-nums;
 }
 
 .rjp-ficha-hero__rank-pts {
-  margin-top: 3px;
+  margin-top: 0;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
   font-family: var(--rjp-ficha-font-body);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 1.1;
-  color: var(--rjp-ficha-accent);
+  line-height: 1;
+  color: #e4e4e7;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1433,32 +1469,39 @@
     gap: 20px;
   }
 
+  .rjp-ficha-hero__card-frame {
+    border-radius: 14px;
+  }
+
   .rjp-ficha-hero__media {
     height: auto;
     aspect-ratio: 5 / 6;
     max-height: 360px;
-    border-radius: 14px;
+    border-radius: 0;
+  }
+
+  .rjp-ficha-hero__media-gradient {
+    height: 36%;
   }
 
   .rjp-ficha-hero__rank-seal {
-    align-items: center;
-    min-width: 52px;
-    padding: 6px 10px 8px;
+    gap: 7px;
+    padding: 4px 10px;
   }
 
   .rjp-ficha-hero__rank-seal-label {
-    display: block;
-    font-size: 8px;
+    display: inline-block;
+    font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--rjp-ficha-accent);
-    line-height: 1.2;
+    color: #a1a1aa;
+    line-height: 1;
   }
 
   .rjp-ficha-hero__rank-seal-val {
-    margin-top: 2px;
-    font-size: 20px;
+    margin-top: 0;
+    font-size: 14px;
   }
 
   /* En escritorio, los puntos van en la franja de resumen y el nombre debajo de la foto */

@@ -14,6 +14,9 @@ import {
   parseSetScoresJson,
   resolveParejasFijasPartidoTotals,
 } from "../liga/parejasFijasMatchScore";
+import { normalizePlayerNameKey } from "./playerNameKey";
+import { isJugadorImportBlocked } from "./jugadorImportBlocklist";
+import type { LigaModalidad } from "../liga/types";
 import {
   computePlayoffsMatchPoints,
   parsePlayoffsSetScoresJson,
@@ -26,7 +29,8 @@ export type RatingModoJuego =
   | "torneo_eliminatoria"
   | "americano"
   | "duelo_2v2"
-  | "liga";
+  | "liga"
+  | "flex_league";
 
 export interface AplicarRatingPartidoParams {
   j1: string;
@@ -141,7 +145,7 @@ async function rebuildRatingFieldsFromHistorial(jugadorId: string): Promise<void
   const partidos = rows.length;
   const rating =
     partidos > 0 ? Number(rows[partidos - 1]?.rating_despues ?? 3) : 3;
-  const fiab = Math.min(0.2 + partidos * 0.04, 0.95);
+  const fiab = Math.min(0.2 + partidos * 0.04, 1.0);
 
   const { error: updateErr } = await supabase
     .from("riviera_jugadores")
@@ -301,6 +305,69 @@ export async function aplicarRatingDesdePairs(
   });
 }
 
+async function resolveLigaSlotJugadorId(
+  organizadorId: string,
+  jugadorId: string,
+  nombre: string
+): Promise<string | null> {
+  const cleanId = jugadorId.trim();
+  if (!cleanId) return null;
+
+  try {
+    const fromFn = (supabase as { from?: unknown }).from;
+    if (typeof fromFn === "function") {
+      const { data: linked } = await supabase
+        .from("riviera_jugadores")
+        .select("id")
+        .eq("organizador_id", organizadorId)
+        .eq("legacy_liga_jugador_id", cleanId)
+        .eq("estado", "activo")
+        .limit(1)
+        .maybeSingle();
+
+      if (linked?.id) {
+        return resolveJugadorIdForRating(organizadorId, String(linked.id));
+      }
+
+      const normTarget = normalizePlayerNameKey(nombre);
+      if (
+        normTarget &&
+        !(await isJugadorImportBlocked(organizadorId, {
+          nombre,
+          legacyLigaJugadorId: cleanId,
+        }))
+      ) {
+        const { data: candidates } = await supabase
+          .from("riviera_jugadores")
+          .select("id, nombre, legacy_liga_jugador_id")
+          .eq("organizador_id", organizadorId)
+          .eq("estado", "activo")
+          .ilike("nombre", nombre.trim());
+
+        const exactMatches = (candidates ?? []).filter(
+          (row) => normalizePlayerNameKey(String(row.nombre ?? "")) === normTarget
+        );
+        // Solo enlazar por nombre si es coincidencia única en el club (protege homónimos).
+        if (exactMatches.length === 1 && exactMatches[0]?.id) {
+          const matchedId = String(exactMatches[0].id);
+          return resolveJugadorIdForRating(organizadorId, matchedId);
+        }
+      }
+    }
+  } catch {
+    // Fallback al resolver estándar
+  }
+
+  const resolvedOp = await resolveJugadorIdForParticipacion({
+    organizadorId,
+    legacyLigaJugadorId: cleanId,
+    nombre,
+    tipoEvento: "liga",
+  });
+  if (!resolvedOp) return null;
+  return resolveJugadorIdForRating(organizadorId, resolvedOp);
+}
+
 export async function resolverRivieraIdsLigaPareja(
   organizadorId: string,
   jugador1Id: string,
@@ -308,23 +375,11 @@ export async function resolverRivieraIdsLigaPareja(
   nombre1: string,
   nombre2: string
 ): Promise<[string, string] | null> {
-  const j1Op = await resolveJugadorIdForParticipacion({
-    organizadorId,
-    legacyLigaJugadorId: jugador1Id,
-    nombre: nombre1,
-    tipoEvento: "liga",
-  });
-  const j2Op = await resolveJugadorIdForParticipacion({
-    organizadorId,
-    legacyLigaJugadorId: jugador2Id,
-    nombre: nombre2,
-    tipoEvento: "liga",
-  });
-  if (!j1Op || !j2Op) return null;
   const [j1, j2] = await Promise.all([
-    resolveJugadorIdForRating(organizadorId, j1Op),
-    resolveJugadorIdForRating(organizadorId, j2Op),
+    resolveLigaSlotJugadorId(organizadorId, jugador1Id, nombre1),
+    resolveLigaSlotJugadorId(organizadorId, jugador2Id, nombre2),
   ]);
+  if (!j1 || !j2) return null;
   return [j1, j2];
 }
 
@@ -489,68 +544,188 @@ export async function aplicarRatingDuelo2v2(params: {
   });
 }
 
-export async function aplicarRatingLigaPartido(
-  partidoId: string,
-  organizadorId: string
-): Promise<void> {
-  const { data: partido } = await supabase
-    .from("liga_partidos")
-    .select(
-      "id, pareja1_id, pareja2_id, score_pareja1, score_pareja2, set_scores"
-    )
-    .eq("id", partidoId)
-    .maybeSingle();
-  if (!partido) return;
+type LigaPartidoRatingRow = {
+  id: string;
+  jornada_id?: string | null;
+  liga_id?: string | null;
+  pareja1_id: string;
+  pareja2_id: string;
+  estado?: string | null;
+  score_pareja1: number | null;
+  score_pareja2: number | null;
+  set_scores?: unknown;
+  ronda?: number | null;
+  cancha?: number | null;
+  created_at?: string | null;
+};
+
+export type LigaRatingMatchContext = {
+  ligaId?: string;
+  modalidad?: LigaModalidad | string;
+  descripcion?: string;
+  ligaNombre?: string;
+  jornadaNumero?: number;
+};
+
+export function resolveLigaPartidoGanadorForRating(partido: {
+  estado?: string | null;
+  score_pareja1: number | null;
+  score_pareja2: number | null;
+  set_scores?: unknown;
+}): "a" | "b" | null {
+  if (partido.estado && partido.estado !== "completed") {
+    return null;
+  }
+
+  const rawSetScores = partido.set_scores as { wo?: unknown; format?: unknown } | null | undefined;
+  if (rawSetScores && rawSetScores.wo === true) {
+    return null;
+  }
+
+  const playoffsPayload = parsePlayoffsSetScoresJson(partido.set_scores);
+  if (playoffsPayload) {
+    if (playoffsPayload.wo) return null;
+    const score1 =
+      partido.score_pareja1 != null ? Number(partido.score_pareja1) : NaN;
+    const score2 =
+      partido.score_pareja2 != null ? Number(partido.score_pareja2) : NaN;
+    if (!Number.isFinite(score1) || !Number.isFinite(score2)) return null;
+    const computed = computePlayoffsMatchPoints(score1, score2, playoffsPayload);
+    if (!computed.ok || computed.result.viaWo) return null;
+    return computed.result.p1Won ? "a" : "b";
+  }
 
   const totals = resolveParejasFijasPartidoTotals({
     score_pareja1:
       partido.score_pareja1 != null ? Number(partido.score_pareja1) : null,
     score_pareja2:
       partido.score_pareja2 != null ? Number(partido.score_pareja2) : null,
-    set_scores: parseSetScoresJson(
-      (partido as { set_scores?: unknown }).set_scores
-    ),
+    set_scores: parseSetScoresJson(partido.set_scores),
   });
-  if (!totals) return;
+  if (!totals) return null;
+  return totals.p1WonMatch ? "a" : "b";
+}
 
-  await aplicarRatingLigaPorGanador(
-    partido,
+function buildLigaRatingDescription(ctx?: LigaRatingMatchContext): string {
+  if (ctx?.descripcion?.trim()) return ctx.descripcion.trim();
+  const base = ctx?.ligaNombre?.trim() || "Liga";
+  if (ctx?.jornadaNumero != null && Number.isFinite(ctx.jornadaNumero)) {
+    return `${base} · Jornada ${ctx.jornadaNumero}`;
+  }
+  return base === "Liga" ? "Liga · jornada" : base;
+}
+
+async function resolveLigaContextForPartido(
+  partido: LigaPartidoRatingRow,
+  fallbackOrgId: string,
+  hint?: LigaRatingMatchContext
+): Promise<{
+  organizadorId: string;
+  modoJuego: RatingModoJuego;
+  descripcion: string;
+}> {
+  let modalidad = hint?.modalidad ? String(hint.modalidad) : undefined;
+  let ligaNombre = hint?.ligaNombre;
+  let jornadaNumero = hint?.jornadaNumero;
+  let organizadorId = fallbackOrgId;
+  let ligaId = partido.liga_id
+    ? String(partido.liga_id)
+    : hint?.ligaId
+      ? String(hint.ligaId)
+      : undefined;
+
+  try {
+    if (partido.jornada_id && (!ligaId || jornadaNumero == null)) {
+      const { data: jRow } = await supabase
+        .from("liga_jornadas")
+        .select("liga_id, numero")
+        .eq("id", String(partido.jornada_id))
+        .maybeSingle();
+      if (jRow?.liga_id) ligaId = String(jRow.liga_id);
+      if (jRow?.numero != null) jornadaNumero = Number(jRow.numero);
+    }
+
+    if (ligaId && (!modalidad || !ligaNombre || !organizadorId)) {
+      const { data: lRow } = await supabase
+        .from("ligas")
+        .select("nombre, modalidad, organizador_id")
+        .eq("id", ligaId)
+        .maybeSingle();
+      if (lRow?.modalidad) modalidad = String(lRow.modalidad);
+      if (lRow?.nombre) ligaNombre = String(lRow.nombre);
+      if (lRow?.organizador_id) organizadorId = String(lRow.organizador_id);
+    }
+  } catch {
+    // Callers con stubs parciales en tests siguen con los valores provistos
+  }
+
+  const modoJuego: RatingModoJuego =
+    modalidad === "flex_league" ? "flex_league" : "liga";
+  return {
     organizadorId,
-    totals.p1WonMatch
+    modoJuego,
+    descripcion: buildLigaRatingDescription({
+      ...hint,
+      modalidad,
+      ligaNombre,
+      jornadaNumero,
+    }),
+  };
+}
+
+export async function aplicarRatingLigaPartidoRow(
+  partido: LigaPartidoRatingRow,
+  organizadorId: string,
+  hint?: LigaRatingMatchContext
+): Promise<boolean> {
+  const ganador = resolveLigaPartidoGanadorForRating(partido);
+  if (!ganador) {
+    await quitarRatingPartido(`liga:${partido.id}`);
+    return false;
+  }
+
+  const ctx = await resolveLigaContextForPartido(partido, organizadorId, hint);
+  return aplicarRatingLigaPorGanador(
+    partido,
+    ctx.organizadorId,
+    ganador === "a",
+    ctx.modoJuego,
+    ctx.descripcion
+  );
+}
+
+export async function aplicarRatingLigaPartido(
+  partidoId: string,
+  organizadorId: string,
+  hint?: LigaRatingMatchContext
+): Promise<boolean> {
+  const { data: partido } = await supabase
+    .from("liga_partidos")
+    .select(
+      "id, jornada_id, liga_id, pareja1_id, pareja2_id, estado, score_pareja1, score_pareja2, set_scores"
+    )
+    .eq("id", partidoId)
+    .maybeSingle();
+  if (!partido) return false;
+
+  return aplicarRatingLigaPartidoRow(
+    partido as LigaPartidoRatingRow,
+    organizadorId,
+    hint
   );
 }
 
 /**
  * Parejas fijas playoffs: el marcador no trae `kind`, así que el helper
- * legacy no puede decidir ganador. Sí mueve el rating de la ficha.
+ * legacy no puede decidir ganador. Sí mueve el rating de la ficha (excluyendo WO).
  */
 export async function aplicarRatingLigaPlayoffsPartido(
   partidoId: string,
   organizadorId: string
-): Promise<void> {
-  const { data: partido } = await supabase
-    .from("liga_partidos")
-    .select(
-      "id, pareja1_id, pareja2_id, score_pareja1, score_pareja2, set_scores"
-    )
-    .eq("id", partidoId)
-    .maybeSingle();
-  if (!partido) return;
-
-  const score1 =
-    partido.score_pareja1 != null ? Number(partido.score_pareja1) : NaN;
-  const score2 =
-    partido.score_pareja2 != null ? Number(partido.score_pareja2) : NaN;
-  const payload = parsePlayoffsSetScoresJson(partido.set_scores);
-  if (!payload || !Number.isFinite(score1) || !Number.isFinite(score2)) return;
-  const computed = computePlayoffsMatchPoints(score1, score2, payload);
-  if (!computed.ok) return;
-
-  await aplicarRatingLigaPorGanador(
-    partido,
-    organizadorId,
-    computed.result.p1Won
-  );
+): Promise<boolean> {
+  return aplicarRatingLigaPartido(partidoId, organizadorId, {
+    modalidad: "parejas_fijas_playoffs",
+  });
 }
 
 async function aplicarRatingLigaPorGanador(
@@ -560,8 +735,10 @@ async function aplicarRatingLigaPorGanador(
     pareja2_id: string;
   },
   organizadorId: string,
-  p1Won: boolean
-): Promise<void> {
+  p1Won: boolean,
+  modoJuego: RatingModoJuego = "liga",
+  descripcion = "Liga · jornada"
+): Promise<boolean> {
   const { data: parejas } = await supabase
     .from("liga_jornada_parejas")
     .select(
@@ -580,7 +757,7 @@ async function aplicarRatingLigaPorGanador(
   const list = (parejas ?? []) as ParejaRow[];
   const p1 = list.find((p) => p.id === partido.pareja1_id);
   const p2 = list.find((p) => p.id === partido.pareja2_id);
-  if (!p1 || !p2) return;
+  if (!p1 || !p2) return false;
 
   const nombre = (j: { nombre?: string } | { nombre?: string }[] | undefined) => {
     if (!j) return "Jugador";
@@ -588,157 +765,191 @@ async function aplicarRatingLigaPorGanador(
     return j.nombre ?? "Jugador";
   };
 
-  const teamA = await resolverRivieraIdsLigaPareja(
-    organizadorId,
-    String(p1.jugador1_id),
-    String(p1.jugador2_id),
-    nombre(p1.jugador1),
-    nombre(p1.jugador2)
-  );
-  const teamB = await resolverRivieraIdsLigaPareja(
-    organizadorId,
-    String(p2.jugador1_id),
-    String(p2.jugador2_id),
-    nombre(p2.jugador1),
-    nombre(p2.jugador2)
-  );
-  if (!teamA || !teamB) return;
+  const [teamA, teamB] = await Promise.all([
+    resolverRivieraIdsLigaPareja(
+      organizadorId,
+      String(p1.jugador1_id),
+      String(p1.jugador2_id),
+      nombre(p1.jugador1),
+      nombre(p1.jugador2)
+    ),
+    resolverRivieraIdsLigaPareja(
+      organizadorId,
+      String(p2.jugador1_id),
+      String(p2.jugador2_id),
+      nombre(p2.jugador1),
+      nombre(p2.jugador2)
+    ),
+  ]);
+  if (!teamA || !teamB) return false;
+  if (new Set([...teamA, ...teamB]).size !== 4) return false;
 
-  await aplicarRatingPartido({
+  return aplicarRatingPartido({
     j1: teamA[0],
     j2: teamA[1],
     j3: teamB[0],
     j4: teamB[1],
     ganador: p1Won ? "a" : "b",
-    modoJuego: "liga",
+    modoJuego,
     partidoRef: `liga:${partido.id}`,
-    descripcion: "Liga · jornada",
+    descripcion,
   });
 }
 
-const ligaPlayoffsRatingSynced = new Set<string>();
-const flexRatingSynced = new Set<string>();
+const ligaRatingSyncedSignature = new Map<string, string>();
 
 /**
- * Las jornadas de parejas fijas playoffs no pasaban por el motor de rating.
- * Aplica, en orden de jornada, cada partido ya completado. El RPC es
- * idempotente por `liga:{partidoId}`: no cuenta dos veces el mismo partido.
+ * Sincroniza rating de todos los partidos finalizados y decididos de CUALQUIER
+ * modalidad de Liga (`individual_rotativo`, `parejas_fijas`,
+ * `parejas_fijas_playoffs`, `flex_league`), en orden cronológico estricto.
+ * Excluye pendientes, cancelados, empates y walkovers (`wo: true`).
+ * Idempotente por `liga:{partidoId}`.
+ */
+export async function aplicarRatingsPendientesLiga(
+  ligaId: string,
+  organizadorId: string,
+  opts?: { jornadaId?: string; force?: boolean }
+): Promise<boolean> {
+  const cleanLigaId = ligaId?.trim();
+  const cleanOrgId = organizadorId?.trim();
+  if (!cleanLigaId || !cleanOrgId) return false;
+
+  const authClient = (
+    supabase as {
+      auth?: {
+        getSession?: () => Promise<{
+          data?: { session?: { user?: { id?: string } | null } | null };
+        }>;
+      };
+    }
+  ).auth;
+  if (!authClient || typeof authClient.getSession !== "function") return false;
+  const { data: sessionData } = await authClient.getSession();
+  if (!sessionData?.session?.user) return false;
+
+  const fromFn = (supabase as { from?: unknown }).from;
+  if (typeof fromFn !== "function") return false;
+
+  const { data: liga, error: ligaErr } = await supabase
+    .from("ligas")
+    .select("id, nombre, modalidad, organizador_id")
+    .eq("id", cleanLigaId)
+    .maybeSingle();
+  if (ligaErr) throw new Error(ligaErr.message);
+
+  const effectiveOrgId = liga?.organizador_id
+    ? String(liga.organizador_id)
+    : cleanOrgId;
+  const modalidad = liga?.modalidad ? String(liga.modalidad) : undefined;
+  const ligaNombre = liga?.nombre ? String(liga.nombre) : "Liga";
+
+  let jQuery = supabase
+    .from("liga_jornadas")
+    .select("id, numero, fecha")
+    .eq("liga_id", cleanLigaId);
+  if (opts?.jornadaId) {
+    jQuery = jQuery.eq("id", opts.jornadaId);
+  }
+  const { data: jornadas, error: jErr } = await jQuery.order("numero", {
+    ascending: true,
+  });
+  if (jErr) throw new Error(jErr.message);
+
+  const jornadaMeta = new Map(
+    (jornadas ?? []).map((j) => [
+      String(j.id),
+      {
+        numero: Number(j.numero ?? 0),
+        fecha: j.fecha ? String(j.fecha) : "",
+      },
+    ])
+  );
+  const jornadaIds = Array.from(jornadaMeta.keys());
+  if (jornadaIds.length === 0) return false;
+
+  const { data: partidos, error: pErr } = await supabase
+    .from("liga_partidos")
+    .select(
+      "id, jornada_id, liga_id, pareja1_id, pareja2_id, ronda, cancha, estado, score_pareja1, score_pareja2, set_scores, created_at"
+    )
+    .in("jornada_id", jornadaIds)
+    .eq("estado", "completed");
+  if (pErr) throw new Error(pErr.message);
+
+  const list = ((partidos ?? []) as LigaPartidoRatingRow[])
+    .slice()
+    .sort((a, b) => {
+      const ja = jornadaMeta.get(String(a.jornada_id ?? ""));
+      const jb = jornadaMeta.get(String(b.jornada_id ?? ""));
+      const fa = ja?.fecha || "";
+      const fb = jb?.fecha || "";
+      if (fa !== fb) {
+        if (!fa) return 1;
+        if (!fb) return -1;
+        return fa.localeCompare(fb);
+      }
+      const na = (ja?.numero ?? 0) - (jb?.numero ?? 0);
+      if (na !== 0) return na;
+      const ra = Number(a.ronda ?? 0) - Number(b.ronda ?? 0);
+      if (ra !== 0) return ra;
+      const ca = Number(a.cancha ?? 0) - Number(b.cancha ?? 0);
+      if (ca !== 0) return ca;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+  if (list.length === 0) return false;
+
+  const signature = list
+    .map(
+      (p) =>
+        `${p.id}:${p.score_pareja1 ?? ""}-${p.score_pareja2 ?? ""}:${JSON.stringify(p.set_scores ?? null)}`
+    )
+    .join("|");
+  const cacheKey = `${cleanLigaId}:${opts?.jornadaId ?? "all"}:${effectiveOrgId}`;
+  if (!opts?.force && ligaRatingSyncedSignature.get(cacheKey) === signature) {
+    return false;
+  }
+
+  let appliedCount = 0;
+  try {
+    for (const partido of list) {
+      const jm = jornadaMeta.get(String(partido.jornada_id ?? ""));
+      const applied = await aplicarRatingLigaPartidoRow(partido, effectiveOrgId, {
+        modalidad,
+        ligaNombre,
+        jornadaNumero: jm?.numero,
+      });
+      if (applied) appliedCount += 1;
+    }
+    ligaRatingSyncedSignature.set(cacheKey, signature);
+    return appliedCount > 0;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.toLowerCase().includes("no autorizado")) {
+      ligaRatingSyncedSignature.set(cacheKey, signature);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Compatibilidad: delega al sincronizador unificado de Ligas.
  */
 export async function aplicarRatingsPendientesLigaPlayoffs(
   ligaId: string,
   organizadorId: string
 ): Promise<void> {
-  const key = `${ligaId}:${organizadorId}`;
-  if (!ligaId || !organizadorId || ligaPlayoffsRatingSynced.has(key)) return;
-  ligaPlayoffsRatingSynced.add(key);
-
-  try {
-    const { data: jornadas, error: jErr } = await supabase
-      .from("liga_jornadas")
-      .select("id, numero")
-      .eq("liga_id", ligaId)
-      .order("numero", { ascending: true });
-    if (jErr) throw new Error(jErr.message);
-
-    const order = new Map(
-      (jornadas ?? []).map((j) => [String(j.id), Number(j.numero ?? 0)])
-    );
-    const jornadaIds = Array.from(order.keys());
-    if (jornadaIds.length === 0) return;
-
-    const { data: partidos, error: pErr } = await supabase
-      .from("liga_partidos")
-      .select("id, jornada_id, ronda, estado, score_pareja1, score_pareja2")
-      .in("jornada_id", jornadaIds)
-      .eq("estado", "completed");
-    if (pErr) throw new Error(pErr.message);
-
-    const list = (partidos ?? []).filter(
-      (p) => p.score_pareja1 != null && p.score_pareja2 != null
-    );
-    list.sort((a, b) => {
-      const ja = order.get(String(a.jornada_id)) ?? 0;
-      const jb = order.get(String(b.jornada_id)) ?? 0;
-      if (ja !== jb) return ja - jb;
-      return Number(a.ronda ?? 0) - Number(b.ronda ?? 0);
-    });
-
-    for (const partido of list) {
-      await aplicarRatingLigaPlayoffsPartido(String(partido.id), organizadorId);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!message.toLowerCase().includes("no autorizado")) {
-      ligaPlayoffsRatingSynced.delete(key);
-    }
-    throw error;
-  }
+  await aplicarRatingsPendientesLiga(ligaId, organizadorId);
 }
 
 /**
- * Flex no pasaba por el motor de rating. Aplica, en orden de jornada y ronda,
- * cada partido ya cerrado. El RPC es idempotente por `liga:{partidoId}` y
- * reconcilia si el ganador cambió. Solo corre con la sesión del organizador.
+ * Compatibilidad: delega al sincronizador unificado de Ligas.
  */
 export async function aplicarRatingsPendientesFlex(
   ligaId: string,
   organizadorId: string
 ): Promise<boolean> {
-  const key = `${ligaId}:${organizadorId}`;
-  if (!ligaId || !organizadorId || flexRatingSynced.has(key)) return false;
-  const { data: sessionData } = await supabase.auth.getSession();
-  if (sessionData.session?.user?.id !== organizadorId) return false;
-  flexRatingSynced.add(key);
-
-  try {
-    const { data: liga, error: ligaErr } = await supabase
-      .from("ligas")
-      .select("id, modalidad")
-      .eq("id", ligaId)
-      .maybeSingle();
-    if (ligaErr) throw new Error(ligaErr.message);
-    if (liga?.modalidad !== "flex_league") return false;
-
-    const { data: jornadas, error: jErr } = await supabase
-      .from("liga_jornadas")
-      .select("id, numero")
-      .eq("liga_id", ligaId)
-      .order("numero", { ascending: true });
-    if (jErr) throw new Error(jErr.message);
-
-    const order = new Map(
-      (jornadas ?? []).map((j) => [String(j.id), Number(j.numero ?? 0)])
-    );
-    const jornadaIds = Array.from(order.keys());
-    if (jornadaIds.length === 0) return false;
-
-    const { data: partidos, error: pErr } = await supabase
-      .from("liga_partidos")
-      .select("id, jornada_id, ronda, cancha, estado, score_pareja1, score_pareja2")
-      .in("jornada_id", jornadaIds)
-      .eq("estado", "completed");
-    if (pErr) throw new Error(pErr.message);
-
-    const list = (partidos ?? []).filter(
-      (p) => p.score_pareja1 != null && p.score_pareja2 != null
-    );
-    list.sort((a, b) => {
-      const ja = order.get(String(a.jornada_id)) ?? 0;
-      const jb = order.get(String(b.jornada_id)) ?? 0;
-      if (ja !== jb) return ja - jb;
-      const ra = Number(a.ronda ?? 0) - Number(b.ronda ?? 0);
-      if (ra !== 0) return ra;
-      return Number(a.cancha ?? 0) - Number(b.cancha ?? 0);
-    });
-
-    for (const partido of list) {
-      await aplicarRatingLigaPartido(String(partido.id), organizadorId);
-    }
-    return list.length > 0;
-  } catch (error) {
-    flexRatingSynced.delete(key);
-    throw error;
-  }
+  return aplicarRatingsPendientesLiga(ligaId, organizadorId);
 }
 
 export async function aplicarRatingAmericanoPartido(

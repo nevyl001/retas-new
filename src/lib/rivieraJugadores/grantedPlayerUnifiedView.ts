@@ -243,7 +243,7 @@ async function loadCanonicalFromDiscoveredProfiles(
   return {
     rating: latest.rating_despues,
     rating_partidos: maxCount,
-    rating_fiabilidad: Math.min(0.2 + maxCount * 0.04, 0.95),
+    rating_fiabilidad: Math.min(0.2 + maxCount * 0.04, 1.0),
     sourceJugadorId: dominantId,
   };
 }

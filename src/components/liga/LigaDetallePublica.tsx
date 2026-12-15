@@ -8,10 +8,9 @@ import type {
 import {
   isEquiposModalidad,
   isFlexLeague,
-  isParejasFijasPlayoffs,
 } from "../../lib/liga/ligaModalidad";
 import { supabase } from "../../lib/supabaseClient";
-import { aplicarRatingsPendientesLigaPlayoffs } from "../../lib/rivieraJugadores/aplicarRatingPartido";
+import { aplicarRatingsPendientesLiga } from "../../lib/rivieraJugadores/aplicarRatingPartido";
 import { compareEquiposRanking } from "../../lib/liga/equiposRanking";
 import { ligaModalidadPublicLabel } from "../../lib/liga/types";
 import {
@@ -298,11 +297,11 @@ export const LigaDetallePublica: React.FC<LigaDetallePublicaProps> = ({
     setParejaFotosReady(true);
     void (async () => {
       // Perfiles (foto + rating Riviera) en paralelo; aplicar pendientes no bloquea.
-      if (isParejasFijasPlayoffs(detalle?.modalidad)) {
+      if (organizadorId) {
         void supabase.auth.getSession().then(({ data: sessionData }) => {
           if (sessionData.session?.user?.id !== organizadorId) return;
-          void aplicarRatingsPendientesLigaPlayoffs(ligaId, organizadorId).catch(
-            (error) => console.warn("[rating] liga playoffs pendientes:", error)
+          void aplicarRatingsPendientesLiga(ligaId, organizadorId).catch(
+            (error) => console.warn("[rating] liga pendientes:", error)
           );
         });
       }

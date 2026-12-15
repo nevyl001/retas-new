@@ -488,6 +488,25 @@
   outline-offset: 2px;
 }
 
+.rjp-podio__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #111114;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rjp-podio__head-label {
+  font-family: var(--rjp-rank-font-body, sans-serif);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a1a1aa;
+}
+
 .rjp-podio__portrait {
   position: relative;
   display: block;
@@ -503,7 +522,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 14%;
+  object-position: top center;
   display: block;
 }
 
@@ -519,24 +538,21 @@
 }
 
 .rjp-podio__rank {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 24px;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(10, 10, 10, 0.76);
+  background: rgba(255, 255, 255, 0.05);
   font-family: var(--rjp-rank-font-display);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: #f5f4f0;
+  font-variant-numeric: tabular-nums;
 }
 
 .rjp-podio__slot--gold .rjp-podio__rank {
@@ -552,7 +568,7 @@
   position: absolute;
   inset: auto 0 0;
   z-index: 1;
-  height: 58%;
+  height: 46%;
   background: linear-gradient(
     180deg,
     rgba(0, 0, 0, 0) 0%,

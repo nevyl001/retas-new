@@ -77,6 +77,19 @@ export async function syncLigaJornada(
           ],
         };
       }
+      if (typeof supabase.from === "function") {
+        try {
+          const { aplicarRatingsPendientesLiga } = await import(
+            "../aplicarRatingPartido"
+          );
+          await aplicarRatingsPendientesLiga(ligaId, organizadorId, {
+            jornadaId: jornadaFlex.id,
+            force: true,
+          });
+        } catch (ratingErr) {
+          console.warn("[rating] syncLigaJornada(flex):", ratingErr);
+        }
+      }
       return { touchedJugadorIds: [], syncFailures: [] };
     }
     const jornada = detalle.jornadas.find((j) => j.numero === jornadaNumero);
@@ -407,6 +420,20 @@ export async function syncLigaJornada(
         },
       }))
     );
+
+    if (typeof supabase.from === "function") {
+      try {
+        const { aplicarRatingsPendientesLiga } = await import(
+          "../aplicarRatingPartido"
+        );
+        await aplicarRatingsPendientesLiga(ligaId, organizadorId, {
+          jornadaId: jornada.id,
+          force: true,
+        });
+      } catch (ratingErr) {
+        console.warn("[rating] syncLigaJornada:", ratingErr);
+      }
+    }
 
     if (
       partidos.length > 0 &&

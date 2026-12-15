@@ -396,6 +396,7 @@ export async function confirmFlexRound(
   if (body.ok === false && !body.needs_resolution) {
     throw new Error(body.error || "No se pudo confirmar la ronda.");
   }
+  await syncFlexJornadaRatings(jornadaId);
   return {
     needsResolution: Boolean(body.needs_resolution),
     error: body.season_error || body.error,
@@ -483,7 +484,7 @@ export async function saveFlexMatchScore(
   });
   if (error) throw new Error(error.message);
   rpcError(data as { ok?: boolean; error?: string }, "No se pudo guardar el marcador.");
-  syncFlexMatchRating(partidoId);
+  await syncFlexMatchRating(partidoId);
 }
 
 export type FlexServerResult = {
@@ -519,9 +520,11 @@ export async function applyFlexJornada(input: {
     season_error?: string;
   };
   if (body.needs_resolution) {
+    await syncFlexJornadaRatings(input.jornadaId);
     return { needsResolution: true, error: body.error, ties: body.ties };
   }
   if (!body.ok) throw new Error(body.error || "No se pudieron asignar los puntos.");
+  await syncFlexJornadaRatings(input.jornadaId);
   return {
     seasonNeedsResolution: Boolean(body.season_needs_resolution),
     seasonClosed: Boolean(body.season_closed),
@@ -555,9 +558,11 @@ export async function correctFlexJornada(input: {
     ties?: string[][];
   };
   if (body.needs_resolution) {
+    await syncFlexJornadaRatings(input.jornadaId);
     return { needsResolution: true, error: body.error, ties: body.ties };
   }
   if (!body.ok) throw new Error(body.error || "No se pudo corregir la jornada.");
+  await syncFlexJornadaRatings(input.jornadaId);
   return {};
 }
 
@@ -592,39 +597,68 @@ export async function correctFlexMatch(input: {
     return { needsResolution: true, error: body.error, ties: body.ties };
   }
   if (!body.ok) throw new Error(body.error || "No se pudo corregir el marcador.");
-  syncFlexMatchRating(input.partidoId);
+  await syncFlexMatchRating(input.partidoId);
   return {};
 }
 
-function syncFlexMatchRating(partidoId: string): void {
-  void (async () => {
+async function resolveFlexLigaContextByJornada(
+  jornadaId: string
+): Promise<{ ligaId: string; organizadorId: string } | null> {
+  if (typeof supabase.from !== "function") return null;
+  const { data: jornada, error: jornadaError } = await supabase
+    .from("liga_jornadas")
+    .select("liga_id")
+    .eq("id", jornadaId)
+    .maybeSingle();
+  if (jornadaError || !jornada?.liga_id) return null;
+  const ligaId = String(jornada.liga_id);
+  const { data: liga, error: ligaError } = await supabase
+    .from("ligas")
+    .select("organizador_id, modalidad")
+    .eq("id", ligaId)
+    .maybeSingle();
+  if (ligaError || !liga?.organizador_id || liga.modalidad !== "flex_league") {
+    return null;
+  }
+  return { ligaId, organizadorId: String(liga.organizador_id) };
+}
+
+async function syncFlexMatchRating(partidoId: string): Promise<void> {
+  try {
+    if (typeof supabase.from !== "function") return;
     const { data: partido, error: partidoError } = await supabase
       .from("liga_partidos")
       .select("jornada_id")
       .eq("id", partidoId)
       .maybeSingle();
     if (partidoError || !partido?.jornada_id) return;
-    const { data: jornada, error: jornadaError } = await supabase
-      .from("liga_jornadas")
-      .select("liga_id")
-      .eq("id", partido.jornada_id)
-      .maybeSingle();
-    if (jornadaError || !jornada?.liga_id) return;
-    const { data: liga, error: ligaError } = await supabase
-      .from("ligas")
-      .select("organizador_id, modalidad")
-      .eq("id", jornada.liga_id)
-      .maybeSingle();
-    if (ligaError || !liga?.organizador_id || liga.modalidad !== "flex_league") {
-      return;
-    }
+    const ctx = await resolveFlexLigaContextByJornada(String(partido.jornada_id));
+    if (!ctx) return;
     const { aplicarRatingLigaPartido } = await import(
       "../lib/rivieraJugadores/aplicarRatingPartido"
     );
-    await aplicarRatingLigaPartido(partidoId, String(liga.organizador_id));
-  })().catch((error) => {
+    await aplicarRatingLigaPartido(partidoId, ctx.organizadorId, {
+      ligaId: ctx.ligaId,
+    });
+  } catch (error) {
     console.warn("[rating] flex:", error);
-  });
+  }
+}
+
+async function syncFlexJornadaRatings(jornadaId: string): Promise<void> {
+  try {
+    const ctx = await resolveFlexLigaContextByJornada(jornadaId);
+    if (!ctx) return;
+    const { aplicarRatingsPendientesLiga } = await import(
+      "../lib/rivieraJugadores/aplicarRatingPartido"
+    );
+    await aplicarRatingsPendientesLiga(ctx.ligaId, ctx.organizadorId, {
+      jornadaId,
+      force: true,
+    });
+  } catch (error) {
+    console.warn("[rating] flex jornada:", error);
+  }
 }
 
 export async function markFlexFinal(input: {

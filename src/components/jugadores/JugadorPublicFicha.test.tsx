@@ -11,7 +11,7 @@
  */
 import React from "react";
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getPublicPlayerProfileData } from "../../lib/rivieraJugadores/getPublicPlayerProfileData";
 import { prefetchOrganizerDisplayNames } from "../../lib/rivieraJugadores/grantedRankingDisplay";
@@ -231,5 +231,32 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     const homeClubBadge = screen.getByLabelText("Club: Hackpadel");
     expect(homeClubBadge).toBeInTheDocument();
     expect(homeClubBadge).toHaveTextContent("Club: Hackpadel");
+  });
+
+  it("coloca el badge de Ranking y Riviera ID en la barra superior fuera de la fotografía para no tapar rostros", async () => {
+    mockGetProfile.mockResolvedValueOnce(
+      profileFixture({
+        jugador: jugador({
+          nombre: "Ignacio Ceron",
+          riviera_id: "RIV-00000587",
+          foto_url: "https://cdn.example.com/ignacio.jpg",
+          rating: 2.91,
+        }),
+        localRankingPos: 24,
+      })
+    );
+
+    render(<JugadorPublicFicha slug="luis-miguel" />);
+
+    await waitFor(() => {
+      expect(screen.getByAltText("Foto de Ignacio Ceron")).toBeInTheDocument();
+    });
+
+    const topbar = screen.getByTestId("ficha-hero-card-topbar");
+    const media = screen.getByTestId("ficha-hero-media");
+    expect(within(topbar).getByText("#24")).toBeInTheDocument();
+    expect(within(topbar).getByText("RIV-00000587")).toBeInTheDocument();
+    expect(within(media).queryByText("#24")).not.toBeInTheDocument();
+    expect(within(media).queryByLabelText(/Ranking/i)).not.toBeInTheDocument();
   });
 });

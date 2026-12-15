@@ -158,6 +158,8 @@ describe("RankingPodio — render fixture top 3", () => {
 
     const slots = container.querySelectorAll(".rjp-podio__slot");
     expect(slots.length).toBe(3);
+    expect(container.querySelectorAll(".rjp-podio__head .rjp-podio__rank").length).toBe(3);
+    expect(container.querySelector(".rjp-podio__portrait .rjp-podio__rank")).toBeNull();
     const names = Array.from(container.querySelectorAll(".rjp-podio__name")).map(
       (el) => el.textContent
     );

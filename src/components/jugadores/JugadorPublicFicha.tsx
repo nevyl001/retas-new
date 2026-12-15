@@ -622,77 +622,92 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
               >
                 {hasPhoto && heroPhoto.src ? (
                   <div className="rjp-ficha-hero__card-col">
-                    <div className="rjp-ficha-hero__media">
-                      <img
-                        className="rjp-ficha-hero__photo"
-                        src={heroPhoto.src}
-                        onError={heroPhoto.onError}
-                        alt={`Foto de ${jugador.nombre}`}
-                        width={800}
-                        height={1067}
-                        decoding="async"
-                        loading="lazy"
-                      />
-                      <div className="rjp-ficha-hero__media-gradient" aria-hidden />
-                      {rankingPos != null || officialPointsValue != null || detailLoading ? (
+                    <div className="rjp-ficha-hero__card-frame">
+                      {(showRivieraId || rankingPos != null || officialPointsValue != null || detailLoading) ? (
                         <div
-                          className={`rjp-ficha-hero__rank-seal${
-                            detailLoading && rankingPos == null
-                              ? " rjp-ficha-hero__rank-seal--pending"
-                              : ""
-                          }`}
-                          aria-label={`${rankingLabel} ${rankingVal}${
-                            officialPointsValue != null
-                              ? `, ${officialPointsValue.toLocaleString("es-MX")} pts`
-                              : ""
-                          }`}
+                          className="rjp-ficha-hero__card-topbar"
+                          data-testid="ficha-hero-card-topbar"
                         >
-                          <span className="rjp-ficha-hero__rank-seal-label">{rankingLabel}</span>
-                          <span className="rjp-ficha-hero__rank-seal-val">
-                            {rankingPos != null ? rankingVal : detailLoading ? "…" : "—"}
-                          </span>
-                          <span className="rjp-ficha-hero__rank-pts">
-                            {officialPointsLoading
-                              ? "…"
-                              : officialPointsValue != null
-                                ? `${officialPointsValue.toLocaleString("es-MX")} pts`
-                                : "Sin datos"}
-                          </span>
+                          <div className="rjp-ficha-hero__card-id">
+                            {showRivieraId ? (
+                              <RivieraIdBadge
+                                rivieraId={jugador.riviera_id!}
+                                size="md"
+                                embedded
+                                className="rjp-ficha-hero__riviera-id-pill rjp-ficha-hero__riviera-id-pill--topbar"
+                              />
+                            ) : null}
+                          </div>
+                          {rankingPos != null || officialPointsValue != null || detailLoading ? (
+                            <div
+                              className={`rjp-ficha-hero__rank-seal${
+                                detailLoading && rankingPos == null
+                                  ? " rjp-ficha-hero__rank-seal--pending"
+                                  : ""
+                              }`}
+                              aria-label={`${rankingLabel} ${rankingVal}${
+                                officialPointsValue != null
+                                  ? `, ${officialPointsValue.toLocaleString("es-MX")} pts`
+                                  : ""
+                              }`}
+                            >
+                              <span className="rjp-ficha-hero__rank-seal-label">{rankingLabel}</span>
+                              <span className="rjp-ficha-hero__rank-seal-val">
+                                {rankingPos != null ? rankingVal : detailLoading ? "…" : "—"}
+                              </span>
+                              <span className="rjp-ficha-hero__rank-pts">
+                                {officialPointsLoading
+                                  ? "…"
+                                  : officialPointsValue != null
+                                    ? `${officialPointsValue.toLocaleString("es-MX")} pts`
+                                    : "Sin datos"}
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
 
-                      <div className="rjp-ficha-hero__media-bottom">
-                        {/* Identidad principal sobre degradado inferior en móvil (< 960px) */}
-                        <div className="rjp-ficha-hero__photo-overlay">
-                          <p className="rjp-ficha-hero__photo-name" aria-hidden="true">
-                            {jugador.nombre}
-                          </p>
-                          <p className="rjp-ficha-hero__photo-meta" aria-hidden="true">
-                            <span>{JUGADOR_CATEGORIA_LABELS[jugador.categoria]}</span>
-                            {registrationClubName && isValidClubDisplayName(registrationClubName) ? (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>{registrationClubName}</span>
-                              </>
-                            ) : null}
-                          </p>
-                        </div>
+                      <div
+                        className="rjp-ficha-hero__media"
+                        data-testid="ficha-hero-media"
+                      >
+                        <img
+                          className="rjp-ficha-hero__photo"
+                          src={heroPhoto.src}
+                          onError={heroPhoto.onError}
+                          alt={`Foto de ${jugador.nombre}`}
+                          width={800}
+                          height={1067}
+                          decoding="async"
+                          loading="lazy"
+                        />
+                        <div className="rjp-ficha-hero__media-gradient" aria-hidden />
 
-                        <div className="rjp-ficha-hero__media-footer">
-                          {showRivieraId ? (
-                            <RivieraIdBadge
-                              rivieraId={jugador.riviera_id!}
-                              size="md"
-                              embedded
-                              className="rjp-ficha-hero__riviera-id-pill"
-                            />
-                          ) : null}
-                          <div
-                            className="rjp-ficha-hero__rating-pill"
-                            aria-label={`Nivel ${ratingDisplay}`}
-                          >
-                            <span className="rjp-ficha-hero__rating-pill-label">Nivel</span>
-                            <span className="rjp-ficha-hero__rating-pill-val">{ratingDisplay}</span>
+                        <div className="rjp-ficha-hero__media-bottom">
+                          {/* Identidad principal sobre degradado inferior en móvil (< 960px) */}
+                          <div className="rjp-ficha-hero__photo-overlay">
+                            <p className="rjp-ficha-hero__photo-name" aria-hidden="true">
+                              {jugador.nombre}
+                            </p>
+                            <p className="rjp-ficha-hero__photo-meta" aria-hidden="true">
+                              <span>{JUGADOR_CATEGORIA_LABELS[jugador.categoria]}</span>
+                              {registrationClubName && isValidClubDisplayName(registrationClubName) ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{registrationClubName}</span>
+                                </>
+                              ) : null}
+                            </p>
+                          </div>
+
+                          <div className="rjp-ficha-hero__media-footer">
+                            <div
+                              className="rjp-ficha-hero__rating-pill"
+                              aria-label={`Nivel ${ratingDisplay}`}
+                            >
+                              <span className="rjp-ficha-hero__rating-pill-label">Nivel</span>
+                              <span className="rjp-ficha-hero__rating-pill-val">{ratingDisplay}</span>
+                            </div>
                           </div>
                         </div>
                       </div>

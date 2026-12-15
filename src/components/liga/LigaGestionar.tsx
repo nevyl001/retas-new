@@ -18,7 +18,7 @@ import {
   isFlexLeague,
   isParejasFijasPlayoffs,
 } from "../../lib/liga/ligaModalidad";
-import { aplicarRatingsPendientesLigaPlayoffs } from "../../lib/rivieraJugadores/aplicarRatingPartido";
+import { aplicarRatingsPendientesLiga } from "../../lib/rivieraJugadores/aplicarRatingPartido";
 import { PLAYOFFS_MIN_TEAMS } from "../../lib/liga/parejasFijasPlayoffsFixture";
 import { copyTextToClipboard } from "../../lib/clipboard/copyTextToClipboard";
 import { formatFechaLegible, dateInputValue } from "../../lib/liga/programacion";
@@ -304,7 +304,6 @@ export const LigaGestionar: React.FC<LigaGestionarProps> = ({ ligaId }) => {
     if (autoJornadasResyncRef.current === detalle.id) return;
 
     const ligaKey = detalle.id;
-    const modalidad = detalle.modalidad;
     const organizadorId = detalle.organizador_id;
     // Reclamar antes del await: un refresh de `detalle` no debe relanzar
     // el repair de todas las jornadas (cada uno relee todas las cesiones).
@@ -315,8 +314,8 @@ export const LigaGestionar: React.FC<LigaGestionarProps> = ({ ligaId }) => {
         const outcome = await resyncCompletedLigaJornadasCareerIfMissing(
           needsCareerCheck.map((jornada) => jornada.id)
         );
-        if (isParejasFijasPlayoffs(modalidad) && organizadorId) {
-          await aplicarRatingsPendientesLigaPlayoffs(ligaKey, organizadorId);
+        if (organizadorId) {
+          await aplicarRatingsPendientesLiga(ligaKey, organizadorId);
         }
         if (!active) return;
         if (outcome.careerSyncOk) {

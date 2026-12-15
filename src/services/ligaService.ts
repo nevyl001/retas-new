@@ -2054,10 +2054,11 @@ export async function resyncLigaJornadaCareer(
   try {
     const ligaId = String(jornada.liga_id);
     const detalle = await getLigaById(ligaId);
+    const organizadorId = String(detalle.organizador_id ?? userId);
     if (isFlexLeague(detalle.modalidad)) {
+      await safeSyncLigaJornadaRatings(ligaId, organizadorId, jornadaId);
       return { careerSyncOk: true, alreadyRecorded: true };
     }
-    const organizadorId = String(detalle.organizador_id ?? userId);
     await ensureLigaInscripcionRankingForLiga(
       ligaId,
       organizadorId,
@@ -2085,6 +2086,8 @@ export async function resyncLigaJornadaCareer(
         }
       );
     }
+
+    await safeSyncLigaJornadaRatings(ligaId, organizadorId, jornadaId);
 
     // Verificación durable SIEMPRE: aunque el pipeline reporte fallos
     // parciales, si ya hay “GANADOR JORNADA” (+ puntos) en BD → OK.
@@ -2429,6 +2432,36 @@ export async function resetPartidoResult(
     .update({ estado: "in_progress", fecha_fin: null })
     .eq("id", ligaId)
     .eq("estado", "completed");
+
+  if (typeof supabase.from === "function") {
+    try {
+      const { quitarRatingPartido } = await import(
+        "../lib/rivieraJugadores/aplicarRatingPartido"
+      );
+      await quitarRatingPartido(`liga:${partidoId}`);
+    } catch (ratingErr) {
+      console.warn("[rating] resetPartidoResult:", ratingErr);
+    }
+  }
+}
+
+async function safeSyncLigaJornadaRatings(
+  ligaId: string,
+  organizadorId: string,
+  jornadaId: string
+): Promise<void> {
+  if (typeof supabase.from !== "function") return;
+  try {
+    const { aplicarRatingsPendientesLiga } = await import(
+      "../lib/rivieraJugadores/aplicarRatingPartido"
+    );
+    await aplicarRatingsPendientesLiga(ligaId, organizadorId, {
+      jornadaId,
+      force: true,
+    });
+  } catch (ratingErr) {
+    console.warn("[rating] liga jornada:", ratingErr);
+  }
 }
 
 export interface CorreccionPuntosLiga {
