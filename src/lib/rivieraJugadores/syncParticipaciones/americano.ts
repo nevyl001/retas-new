@@ -8,14 +8,12 @@ import {
 } from "../../americanoStandings";
 import { isAmericanoTournament } from "../../gameModeMapping";
 import { loadAmericanoDinamicoSnapshot } from "../../americanoDinamicoStorage";
-import { supabase } from "../../supabaseClient";
 import { formatLugarOrdinal } from "../historialDisplay";
 import { buildAmericanoPartidosDetalleForPlayer } from "../buildAmericanoPartidosDetalle";
 import {
   calcularPuntosEventoDesglose,
   type CalcularPuntosEventoParams,
 } from "../rivieraRankingPoints";
-import { adjustRankingPuntosManual } from "../rivieraJugadoresService";
 import {
   resolveJugadorForEventSync,
   runParallelPlayerParticipacionSync,
@@ -36,34 +34,6 @@ import {
   rankingMetadata,
   refreshJugadorStatsBatch,
 } from "./core";
-
-async function getParticipacionAmericanoCierre(
-  jugadorId: string,
-  eventoId: string
-): Promise<{
-  id: string;
-  puntos_obtenidos: number | null;
-  metadata: Record<string, unknown> | null;
-} | null> {
-  try {
-    const { data, error } = await supabase
-      .from("jugador_participaciones")
-      .select("id, puntos_obtenidos, metadata")
-      .eq("jugador_id", jugadorId)
-      .eq("tipo_evento", "americano")
-      .eq("evento_id", eventoId)
-      .filter("metadata->>subtipo", "eq", "americano_cierre")
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as {
-      id: string;
-      puntos_obtenidos: number | null;
-      metadata: Record<string, unknown> | null;
-    };
-  } catch {
-    return null;
-  }
-}
 
 export async function syncAmericanoParticipaciones(
   sesionId: string,
@@ -124,7 +94,7 @@ export async function syncAmericanoParticipaciones(
               victorias_americano: st?.pg ?? 0,
               posicion_final: podioPos,
             };
-            const { total, desglose } = calcularPuntosEventoDesglose({
+            const { desglose } = calcularPuntosEventoDesglose({
               formato: "americano",
               ...calcParams,
             });
@@ -173,23 +143,10 @@ export async function syncAmericanoParticipaciones(
                 ? detSummary.setsContra
                 : jugador.stats.pointsAgainst;
 
-            const existing = await getParticipacionAmericanoCierre(
-              jugadorId,
-              sesionId
-            );
-            if (existing) {
-              const aplicados = existing.puntos_obtenidos ?? 0;
-              const delta = total - aplicados;
-              if (delta !== 0) {
-                await adjustRankingPuntosManual(
-                  userId,
-                  jugadorId,
-                  delta,
-                  `Corrección ${eventoNombre}`,
-                  { bypassPermisoCheck: true }
-                );
-              }
-            }
+            // Re-sync / backfill: solo upsert de americano_cierre.
+            // NUNCA insertar ajuste_manual "Corrección Americano…" — eso
+            // doble-contaba puntos al archivar/re-sincronizar sesiones
+            // finalizadas (bug prod: -40 pts repetidos en historial).
 
             const persisted = await registrarPuntosRanking({
               jugadorId,
