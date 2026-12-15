@@ -259,4 +259,92 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     expect(within(media).queryByText("#24")).not.toBeInTheDocument();
     expect(within(media).queryByLabelText(/Ranking/i)).not.toBeInTheDocument();
   });
+
+  it("muestra rankings individuales por cuenta cuando juega en múltiples clubes y enlaza a cada club", async () => {
+    rememberOrganizerDisplayName("org-padelito", "Padelito Warehouse");
+    rememberOrganizerDisplayName("org-ro", "Riviera Open");
+    rememberOrganizerDisplayName("org-hack", "Hack Pádel");
+
+    mockGetProfile.mockResolvedValueOnce(
+      profileFixture({
+        jugador: jugador({
+          id: "j-multi",
+          nombre: "Yusuke",
+          riviera_id: "RIV-00000046",
+          pointsBreakdown: {
+            currentClubPoints: 375,
+            careerTotalAllClubs: 765,
+            officialGlobalPoints: 765,
+            pointsByClub: [
+              { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 375 },
+              { organizador_id: "org-ro", club_name: "Riviera Open", points: 240 },
+              { organizador_id: "org-hack", club_name: "Hack Pádel", points: 150 },
+            ],
+          },
+        }),
+        viewingOrgId: "org-padelito",
+        hasOrgContext: true,
+        localRankingPos: 7,
+      })
+    );
+
+    render(<JugadorPublicFicha slug="yusuke" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Rankings del jugador")).toBeInTheDocument();
+    });
+
+    const dir = screen.getByRole("region", { name: "Rankings del jugador por club" });
+    expect(within(dir).getByText("3 clubes")).toBeInTheDocument();
+    expect(within(dir).getByText("Ranking Padelito Warehouse")).toBeInTheDocument();
+    expect(within(dir).getByText("Ranking Riviera Open")).toBeInTheDocument();
+    expect(within(dir).getByText("Ranking Hack Pádel")).toBeInTheDocument();
+    expect(within(dir).getByText("375 pts")).toBeInTheDocument();
+    expect(within(dir).getByText("240 pts")).toBeInTheDocument();
+    expect(within(dir).getByText("150 pts")).toBeInTheDocument();
+
+    await userEvent.click(
+      within(dir).getByRole("button", { name: /Ranking Hack Pádel/i })
+    );
+    expect(window.location.pathname).toBe("/ranking/o/org-hack/varonil");
+  });
+
+  it("muestra estado limpio 'Sin clasificación activa aún' cuando no tiene puntos en ningún club", async () => {
+    mockGetProfile.mockResolvedValueOnce(
+      profileFixture({
+        jugador: jugador({
+          id: "j-empty",
+          organizador_id: "org-1",
+          stats: {
+            jugador_id: "j-empty",
+            total_partidos: 0,
+            victorias: 0,
+            derrotas: 0,
+            empates: 0,
+            participaciones_solo: 0,
+            pct_victorias: 0,
+            total_retas: 0,
+            total_torneos_express: 0,
+            total_ligas: 0,
+            total_americanos: 0,
+            sets_favor_total: 0,
+            sets_contra_total: 0,
+            racha_actual: "",
+            ultima_actividad: null,
+            puntos_totales: 0,
+            updated_at: "",
+          },
+        }),
+        viewingOrgId: undefined,
+        hasOrgContext: false,
+        localRankingPos: undefined,
+      })
+    );
+
+    render(<JugadorPublicFicha slug="nuevo" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Sin clasificación activa aún")).toBeInTheDocument();
+    });
+  });
 });

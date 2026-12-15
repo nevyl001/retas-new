@@ -56,6 +56,12 @@ import { JugadoresPublicShell } from "./JugadoresPublicShell";
 import { buildMarketingOfficialRankingsUrl } from "../../lib/rivieraOfficialSite";
 import { buildPublicRankingUrl, navigatePublicJugadores } from "./jugadoresPublicNav";
 import { fetchStudentCoachingOverview } from "../../lib/coaching/coachingApi";
+import { JugadorClubRankingsDirectory } from "./JugadorClubRankingsDirectory";
+import {
+  collectPlayerRankingAccounts,
+  fetchPositionsForPlayerClubs,
+  type PlayerClubRankingEntry,
+} from "../../lib/rivieraJugadores/playerClubRankings";
 import "./riviera-jugadores-public-ficha.css";
 
 interface JugadorPublicFichaProps {
@@ -66,7 +72,13 @@ interface JugadorPublicFichaProps {
   internalClub?: boolean;
 }
 
-function FichaTopbar({ rankingUrl }: { rankingUrl: string }) {
+function FichaTopbar({
+  rankingUrl,
+  label = "Ranking",
+}: {
+  rankingUrl: string;
+  label?: string;
+}) {
   return (
     <nav className="rjp-ficha-topbar" aria-label="Navegación del perfil">
       <button
@@ -75,7 +87,7 @@ function FichaTopbar({ rankingUrl }: { rankingUrl: string }) {
         onClick={() => navigatePublicJugadores(rankingUrl)}
       >
         <TablerIcon name="arrow-left" size={18} />
-        Ranking
+        {label}
       </button>
     </nav>
   );
@@ -186,6 +198,10 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   /** Sube tras prefetch de nombres de club para refrescar labels (Hackpadel ≠ Riviera Open). */
   const [clubLabelsEpoch, setClubLabelsEpoch] = useState(0);
+  const [clubPositionsByOrg, setClubPositionsByOrg] = useState<
+    Record<string, { posicion: number | null; puntos?: number }>
+  >({});
+  const [positionsLoading, setPositionsLoading] = useState(false);
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [coachingBannerInfo, setCoachingBannerInfo] = useState<{
     active: boolean;
@@ -430,6 +446,70 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     [historial, historialOtrosClubes]
   );
 
+  const registrationOrgIdForRankings = jugador
+    ? jugador.grantedAccess?.ownerOrganizadorId?.trim() ??
+      resolveRegistrationOrganizadorIdForPublicFicha(jugador)
+    : null;
+
+  const baseClubAccounts = useMemo<PlayerClubRankingEntry[]>(() => {
+    if (!jugador) return [];
+    return collectPlayerRankingAccounts(jugador, {
+      viewingOrgId,
+      registrationOrgId: registrationOrgIdForRankings,
+      historial,
+      historialOtrosClubes,
+    });
+    // clubLabelsEpoch fuerza refresco de nombres tras prefetchOrganizerDisplayNames
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jugador, viewingOrgId, registrationOrgIdForRankings, historial, historialOtrosClubes, clubLabelsEpoch]);
+
+  const clubAccountsKey = useMemo(
+    () => baseClubAccounts.map((a) => a.organizadorId).join("|"),
+    [baseClubAccounts]
+  );
+
+  useEffect(() => {
+    if (!jugador?.id || baseClubAccounts.length === 0) {
+      setClubPositionsByOrg({});
+      setPositionsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPositionsLoading(true);
+    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador)
+      .then((map) => {
+        if (cancelled) return;
+        setClubPositionsByOrg(map);
+      })
+      .catch(() => {
+        /* mantener valores actuales */
+      })
+      .finally(() => {
+        if (!cancelled) setPositionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jugador?.id, jugador?.categoria, jugador?.genero, clubAccountsKey]);
+
+  const clubRankings = useMemo<PlayerClubRankingEntry[]>(() => {
+    return baseClubAccounts.map((acc) => {
+      const fetched = clubPositionsByOrg[acc.organizadorId];
+      const fallbackPos =
+        acc.isContextClub && rankingPos != null ? rankingPos : null;
+      return {
+        ...acc,
+        posicion: fetched ? fetched.posicion : fallbackPos,
+        posicionLoading: positionsLoading && !fetched && fallbackPos == null,
+        points:
+          fetched?.puntos != null && fetched.puntos > acc.points
+            ? fetched.puntos
+            : acc.points,
+      };
+    });
+  }, [baseClubAccounts, clubPositionsByOrg, positionsLoading, rankingPos]);
+
   const profileStats = useMemo(() => {
     try {
       const fromHist = computePublicProfileStats(historialCompleto);
@@ -555,7 +635,6 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     ? getOrganizerDisplayNameSync(viewingOrgId)
     : null;
   const redes = getRedesPublicas(jugador);
-  const rankingVal = rankingPos != null ? `#${rankingPos}` : "—";
   const showRivieraId = isValidRivieraId(jugador.riviera_id);
   const hasPhoto = Boolean(heroPhoto.src);
 
@@ -601,6 +680,28 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       ? `Ranking ${viewingClubName}`
       : rankingLabel;
 
+  const primaryClubAccount =
+    clubRankings.find((c) => c.isContextClub) ?? clubRankings[0] ?? null;
+  const topbarLabel =
+    hasOrgContext && viewingClubName
+      ? `Ranking ${viewingClubName}`
+      : primaryClubAccount &&
+          primaryClubAccount.clubName.toLowerCase() !== "club"
+        ? `Ranking ${primaryClubAccount.clubName}`
+        : "Ranking";
+  const topbarUrl =
+    hasOrgContext && viewingOrgId
+      ? buildPublicRankingUrl(viewingOrgId, rankingGenero)
+      : primaryClubAccount?.rankingUrl ?? rankingUrl;
+
+  const cardTopbarClubLabel =
+    primaryClubAccount && primaryClubAccount.clubName.toLowerCase() !== "club"
+      ? `Ranking ${primaryClubAccount.clubName}`
+      : rankingLabel;
+  const cardTopbarPos = primaryClubAccount?.posicion ?? rankingPos;
+  const cardTopbarPoints = primaryClubAccount?.points ?? officialPointsValue;
+  const cardTopbarPosText = cardTopbarPos != null ? `#${cardTopbarPos}` : "—";
+
   return (
     <ClubExperienceScope
       organizadorId={viewingOrgId ?? jugador.organizador_id}
@@ -609,7 +710,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     <JugadoresPublicShell variant="ficha">
       <PublicModeShell className="rjp-ficha-shell">
       <div className="rjp-ficha">
-        <FichaTopbar rankingUrl={rankingUrl} />
+        <FichaTopbar rankingUrl={topbarUrl} label={topbarLabel} />
 
         <div className="rjp-ficha__layout">
           {/* Columna izquierda: identidad del jugador */}
@@ -638,28 +739,28 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                               />
                             ) : null}
                           </div>
-                          {rankingPos != null || officialPointsValue != null || detailLoading ? (
+                          {cardTopbarPos != null || cardTopbarPoints != null || detailLoading ? (
                             <div
                               className={`rjp-ficha-hero__rank-seal${
-                                detailLoading && rankingPos == null
+                                detailLoading && cardTopbarPos == null
                                   ? " rjp-ficha-hero__rank-seal--pending"
                                   : ""
                               }`}
-                              aria-label={`${rankingLabel} ${rankingVal}${
-                                officialPointsValue != null
-                                  ? `, ${officialPointsValue.toLocaleString("es-MX")} pts`
+                              aria-label={`${cardTopbarClubLabel} ${cardTopbarPosText}${
+                                cardTopbarPoints != null
+                                  ? `, ${cardTopbarPoints.toLocaleString("es-MX")} pts`
                                   : ""
                               }`}
                             >
-                              <span className="rjp-ficha-hero__rank-seal-label">{rankingLabel}</span>
+                              <span className="rjp-ficha-hero__rank-seal-label">{cardTopbarClubLabel}</span>
                               <span className="rjp-ficha-hero__rank-seal-val">
-                                {rankingPos != null ? rankingVal : detailLoading ? "…" : "—"}
+                                {cardTopbarPos != null ? cardTopbarPosText : detailLoading ? "…" : "—"}
                               </span>
                               <span className="rjp-ficha-hero__rank-pts">
                                 {officialPointsLoading
                                   ? "…"
-                                  : officialPointsValue != null
-                                    ? `${officialPointsValue.toLocaleString("es-MX")} pts`
+                                  : cardTopbarPoints != null
+                                    ? `${cardTopbarPoints.toLocaleString("es-MX")} pts`
                                     : "Sin datos"}
                               </span>
                             </div>
@@ -817,6 +918,13 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                   className="rjp-summary__breakdown"
                 />
               }
+            />
+
+            <JugadorClubRankingsDirectory
+              key={`club-ranks-${clubLabelsEpoch}`}
+              accounts={clubRankings}
+              loading={detailLoading || positionsLoading}
+              onSelectClub={(entry) => navigatePublicJugadores(entry.rankingUrl)}
             />
 
             <section className="rjp-ficha-rating" aria-label="Nivel de juego">

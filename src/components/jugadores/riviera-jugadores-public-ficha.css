@@ -1777,3 +1777,193 @@
     transform: none;
   }
 }
+
+/* ——— Rankings del jugador por cuenta / club ——— */
+.rjp-club-ranks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: #0e0e12;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+}
+
+.rjp-club-ranks__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.rjp-club-ranks__title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rjp-club-ranks__title {
+  margin: 0;
+  font-family: var(--rjp-ficha-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.rjp-club-ranks__count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+  color: #d4d4d8;
+  font-variant-numeric: tabular-nums;
+}
+
+.rjp-club-ranks__hint {
+  font-size: 11.5px;
+  color: var(--rjp-ficha-text-3);
+}
+
+.rjp-club-ranks__empty {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  color: var(--rjp-ficha-text-2);
+}
+
+.rjp-club-ranks__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rjp-club-ranks__card {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.rjp-club-ranks__card:hover {
+  background: #19191f;
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.rjp-club-ranks__card.is-active {
+  border-color: var(--rjp-ficha-accent-border, rgba(212, 255, 0, 0.34));
+  background: rgba(212, 255, 0, 0.035);
+}
+
+.rjp-club-ranks__card:focus-visible {
+  outline: 2px solid var(--rjp-ficha-accent, #d4ff00);
+  outline-offset: 2px;
+}
+
+.rjp-club-ranks__card-left {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rjp-club-ranks__monogram {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--rjp-ficha-font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #e4e4e7;
+  flex-shrink: 0;
+}
+
+.rjp-club-ranks__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rjp-club-ranks__club-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rjp-club-ranks__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #a1a1aa;
+}
+
+.rjp-club-ranks__card:hover .rjp-club-ranks__action {
+  color: #ffffff;
+}
+
+.rjp-club-ranks__card-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.rjp-club-ranks__pos {
+  font-family: var(--rjp-ficha-font-display);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--rjp-ficha-accent, #d4ff00);
+  font-variant-numeric: tabular-nums;
+}
+
+.rjp-club-ranks__pts {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4e4e7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (min-width: 960px) {
+  .rjp-club-ranks__grid--cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rjp-club-ranks__grid--cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,170 @@
+import { rememberOrganizerDisplayName } from "../organizer/organizerDisplayName";
+import { getClubRankingPosicionForJugador } from "./clubRankingPosicion";
+import {
+  collectPlayerRankingAccounts,
+  fetchPositionsForPlayerClubs,
+} from "./playerClubRankings";
+import type { RivieraJugadorWithStats } from "./types";
+
+jest.mock("./clubRankingPosicion", () => ({
+  getClubRankingPosicionForJugador: jest.fn(),
+}));
+
+const mockGetPos = getClubRankingPosicionForJugador as jest.Mock;
+
+function makeJugador(
+  overrides: Partial<RivieraJugadorWithStats> = {}
+): RivieraJugadorWithStats {
+  return {
+    id: "j-yusuke",
+    nombre: "Yusuke",
+    slug: "yusuke",
+    foto_url: null,
+    email: null,
+    telefono: null,
+    whatsapp: null,
+    nivel: "intermedio",
+    categoria: "6ta_fuerza",
+    edad: null,
+    mano_dominante: null,
+    en_cancha: null,
+    pais_codigo: null,
+    instagram_url: null,
+    facebook_url: null,
+    tiktok_url: null,
+    visible_publico: true,
+    suma_ranking: true,
+    genero: "M",
+    fecha_nacimiento: null,
+    club: null,
+    organizador_id: "org-ro",
+    estado: "activo",
+    legacy_player_id: null,
+    legacy_liga_jugador_id: null,
+    created_at: "",
+    updated_at: "",
+    rating: 2.97,
+    rating_partidos: 20,
+    rating_fiabilidad: 1,
+    stats: {
+      jugador_id: "j-yusuke",
+      total_partidos: 14,
+      victorias: 29,
+      derrotas: 34,
+      empates: 0,
+      participaciones_solo: 0,
+      pct_victorias: 46,
+      total_retas: 4,
+      total_torneos_express: 2,
+      total_ligas: 2,
+      total_americanos: 6,
+      sets_favor_total: 0,
+      sets_contra_total: 0,
+      racha_actual: "",
+      ultima_actividad: null,
+      puntos_totales: 765,
+      updated_at: "",
+    },
+    ...overrides,
+  };
+}
+
+describe("playerClubRankings", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    rememberOrganizerDisplayName("org-padelito", "Padelito Warehouse");
+    rememberOrganizerDisplayName("org-ro", "Riviera Open");
+    rememberOrganizerDisplayName("org-hack", "Hack Pádel");
+  });
+
+  it("jugador con 1 solo club devuelve únicamente esa cuenta", () => {
+    const j = makeJugador({
+      organizador_id: "org-hack",
+      pointsBreakdown: {
+        currentClubPoints: 150,
+        careerTotalAllClubs: 150,
+        officialGlobalPoints: 150,
+        pointsByClub: [
+          { organizador_id: "org-hack", club_name: "Hack Pádel", points: 150 },
+        ],
+      },
+      stats: {
+        ...makeJugador().stats!,
+        puntos_totales: 150,
+      },
+    });
+
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-hack",
+      registrationOrgId: "org-hack",
+    });
+
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({
+      organizadorId: "org-hack",
+      clubName: "Hack Pádel",
+      points: 150,
+      rankingUrl: "/ranking/o/org-hack/varonil",
+      isContextClub: true,
+    });
+  });
+
+  it("jugador multiclub agrupa todos los clubes con sus puntos independientes y rutas por cuenta", () => {
+    const j = makeJugador({
+      pointsBreakdown: {
+        currentClubPoints: 375,
+        careerTotalAllClubs: 765,
+        officialGlobalPoints: 765,
+        pointsByClub: [
+          { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 375 },
+          { organizador_id: "org-ro", club_name: "Riviera Open", points: 240 },
+          { organizador_id: "org-hack", club_name: "Hack Pádel", points: 150 },
+        ],
+      },
+    });
+
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-padelito",
+      registrationOrgId: "org-ro",
+    });
+
+    expect(accounts.map((a) => [a.clubName, a.points, a.rankingUrl])).toEqual([
+      ["Padelito Warehouse", 375, "/ranking/o/org-padelito/varonil"],
+      ["Riviera Open", 240, "/ranking/o/org-ro/varonil"],
+      ["Hack Pádel", 150, "/ranking/o/org-hack/varonil"],
+    ]);
+  });
+
+  it("fetchPositionsForPlayerClubs consulta posición independiente para cada club", async () => {
+    mockGetPos.mockImplementation(async (orgId: string) => {
+      if (orgId === "org-padelito") return { jugador_id: "j-yusuke", posicion: 7, puntos: 375 };
+      if (orgId === "org-ro") return { jugador_id: "j-yusuke", posicion: 12, puntos: 240 };
+      if (orgId === "org-hack") return { jugador_id: "j-yusuke", posicion: 4, puntos: 150 };
+      return null;
+    });
+
+    const j = makeJugador({
+      pointsBreakdown: {
+        currentClubPoints: 375,
+        careerTotalAllClubs: 765,
+        officialGlobalPoints: 765,
+        pointsByClub: [
+          { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 375 },
+          { organizador_id: "org-ro", club_name: "Riviera Open", points: 240 },
+          { organizador_id: "org-hack", club_name: "Hack Pádel", points: 150 },
+        ],
+      },
+    });
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-padelito",
+      registrationOrgId: "org-ro",
+    });
+
+    const positions = await fetchPositionsForPlayerClubs(accounts, j);
+    expect(positions).toEqual({
+      "org-padelito": { posicion: 7, puntos: 375 },
+      "org-ro": { posicion: 12, puntos: 240 },
+      "org-hack": { posicion: 4, puntos: 150 },
+    });
+  });
+});
