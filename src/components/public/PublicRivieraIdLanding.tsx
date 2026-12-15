@@ -32,9 +32,11 @@ export const PublicRivieraIdLanding: React.FC = () => {
     setErrorMessage(null);
 
     try {
+      // Misma resolución que la ficha pública: identidad activa por Riviera ID.
+      // No exige visible_publico (eso solo afecta listados/ranking).
       const { data, error } = await supabase.rpc(
-        "get_public_jugador_id_for_riviera_id",
-        { p_riviera_id: normalized }
+        "resolve_public_player_identity",
+        { p_jugador_id: null, p_riviera_id: normalized }
       );
 
       if (error) {
@@ -43,7 +45,16 @@ export const PublicRivieraIdLanding: React.FC = () => {
         return;
       }
 
-      const jugadorId = typeof data === "string" ? data.trim() : "";
+      const rows = Array.isArray(data) ? data : [];
+      const first = rows[0] as
+        | {
+            canonical_jugador_id?: unknown;
+            anchor_jugador_id?: unknown;
+          }
+        | undefined;
+      const jugadorId = String(
+        first?.canonical_jugador_id ?? first?.anchor_jugador_id ?? ""
+      ).trim();
       if (!jugadorId) {
         setErrorMessage(NOT_FOUND_MESSAGE);
         setLoading(false);

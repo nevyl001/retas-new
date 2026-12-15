@@ -49,7 +49,12 @@ describe("PublicRivieraIdLanding", () => {
 
   it("normalizes lowercase and spaces, preserves leading zeros, and opens the official public profile on submit", async () => {
     mockRpc.mockResolvedValue({
-      data: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+      data: [
+        {
+          canonical_jugador_id: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+          anchor_jugador_id: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+        },
+      ],
       error: null,
     });
 
@@ -57,21 +62,47 @@ describe("PublicRivieraIdLanding", () => {
 
     const input = screen.getByLabelText("Riviera ID");
     fireEvent.change(input, { target: { value: "  riv-00000050  " } });
-    fireEvent.submit(input.closest("form")!);
+    fireEvent.submit(screen.getByRole("button", { name: "Ver mi perfil" }));
 
     await waitFor(() => {
-      expect(mockRpc).toHaveBeenCalledWith(
-        "get_public_jugador_id_for_riviera_id",
-        { p_riviera_id: "RIV-00000050" }
-      );
       expect(mockNavigateAppTo).toHaveBeenCalledWith(
         "/ranking/jugador/RIV-00000050"
       );
     });
+    expect(mockRpc).toHaveBeenCalledWith("resolve_public_player_identity", {
+      p_jugador_id: null,
+      p_riviera_id: "RIV-00000050",
+    });
   });
 
-  it("shows the exact not-found message when ID does not exist or is not published", async () => {
-    mockRpc.mockResolvedValue({ data: null, error: null });
+  it("opens the profile even when the player is not published on the public ranking", async () => {
+    mockRpc.mockResolvedValue({
+      data: [
+        {
+          canonical_jugador_id: "540f11e7-2ae2-4d50-9700-e5b29624dbc3",
+          anchor_jugador_id: "540f11e7-2ae2-4d50-9700-e5b29624dbc3",
+          riviera_id: "RIV-00000667",
+        },
+      ],
+      error: null,
+    });
+
+    render(<PublicRivieraIdLanding />);
+
+    const input = screen.getByLabelText("Riviera ID");
+    fireEvent.change(input, { target: { value: "RIV-00000667" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver mi perfil" }));
+
+    await waitFor(() => {
+      expect(mockNavigateAppTo).toHaveBeenCalledWith(
+        "/ranking/jugador/RIV-00000667"
+      );
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the exact not-found message when ID does not exist", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
 
     render(<PublicRivieraIdLanding />);
 
@@ -91,7 +122,12 @@ describe("PublicRivieraIdLanding", () => {
     mockRpc
       .mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } })
       .mockResolvedValueOnce({
-        data: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+        data: [
+          {
+            canonical_jugador_id: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+            anchor_jugador_id: "46e81f7f-916e-445a-a2d5-a75af575ff6d",
+          },
+        ],
         error: null,
       });
 
