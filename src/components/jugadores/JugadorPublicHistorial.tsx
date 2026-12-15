@@ -179,6 +179,66 @@ function buildPublicCareerRow(
     };
   }
 
+  if (row.tipo_evento === "duelo_2v2") {
+    const subMeta = ["Pareja fija", clubLabel].filter(Boolean).join(" · ");
+    const mobileDateVenue = [fechaLabel, clubLabel ?? "Pareja fija"]
+      .filter(Boolean)
+      .join(" · ");
+    const detalleArr = Array.isArray(meta.partidos_detalle)
+      ? (meta.partidos_detalle as Array<Record<string, unknown>>)
+      : [];
+    const firstMatch = detalleArr[0];
+    const rival =
+      metaStr(meta, "rival") ??
+      (firstMatch && typeof firstMatch.rival === "string" && firstMatch.rival.trim()
+        ? firstMatch.rival.trim()
+        : undefined);
+    const setsFavorDuelo = metaNum(meta, "sets_favor_duelo");
+    const setsContraDuelo = metaNum(meta, "sets_contra_duelo");
+    const scoreText =
+      setsFavorDuelo != null && setsContraDuelo != null
+        ? `${setsFavorDuelo}–${setsContraDuelo}`
+        : undefined;
+    const outcomePrefix =
+      row.resultado === "victoria"
+        ? "Victoria"
+        : row.resultado === "derrota"
+          ? "Derrota"
+          : row.resultado === "empate"
+            ? "Empate"
+            : "Participación";
+    const resultadoLabel = [
+      outcomePrefix,
+      scoreText,
+      rival ? `vs ${rival}` : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    let rankingPtsLabel = "0 pts";
+    let rankingPtsTone: PublicCareerRowView["rankingPtsTone"] = "neutral";
+    if ((row.puntos_obtenidos ?? 0) > 0) {
+      rankingPtsLabel = `+${row.puntos_obtenidos.toLocaleString("es-MX")} pts`;
+      rankingPtsTone = "positive";
+    } else if ((row.puntos_obtenidos ?? 0) < 0) {
+      rankingPtsLabel = `−${Math.abs(row.puntos_obtenidos).toLocaleString("es-MX")} pts`;
+      rankingPtsTone = "negative";
+    }
+
+    return {
+      id: row.id,
+      fechaLabel,
+      eventoNombre: "Duelo 2 vs 2",
+      subMeta,
+      mobileDateVenue,
+      resultadoLabel,
+      rankingPtsLabel,
+      rankingPtsTone,
+      isAdjustment: false,
+      isTopResult: row.resultado === "victoria",
+    };
+  }
+
   const flex = isFlexLeagueRow(row);
   const formatoSub =
     row.tipo_evento === "reta" && metaStr(meta, "formato") === "round_robin"

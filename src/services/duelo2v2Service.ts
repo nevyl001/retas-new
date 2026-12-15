@@ -745,10 +745,12 @@ export async function finalizarDuelo2v2(id: string): Promise<FinalizarDuelo2v2Re
     );
   }
 
+  const hostOrganizadorId = duelo.organizador_id || uid;
+
   const runCareer = async (dueloForSync: Duelo2v2) => {
     const pipelineResult = await finalizeCareerEvent({
       kind: "duelo_2v2",
-      organizadorId: uid,
+      organizadorId: dueloForSync.organizador_id || hostOrganizadorId,
       duelo: dueloForSync,
       // Perf batch-1 (2026-08-08): mismo patrón que Reta (identityCache evita
       // resolver la misma identidad 3-4 veces en pre-close/sync/assertions;
@@ -798,7 +800,16 @@ export async function finalizarDuelo2v2(id: string): Promise<FinalizarDuelo2v2Re
 
   // Primer cierre: carrera ANTES de marcar finalizado. Si falla, el evento
   // permanece recuperable (no queda "cerrado" con historial perdido).
-  const career = await runCareer(duelo);
+  // Pasamos estado="finalizado" y finalizado_at al pipeline para que
+  // syncDuelo2v2Participaciones acredite puntos/historial antes de persistir el cierre.
+  const now = new Date().toISOString();
+  const dueloParaCierre: Duelo2v2 = {
+    ...duelo,
+    estado: "finalizado",
+    finalizado_at: duelo.finalizado_at ?? now,
+    updated_at: now,
+  };
+  const career = await runCareer(dueloParaCierre);
   if (!career.careerSyncOk) {
     return {
       duelo,
@@ -806,12 +817,11 @@ export async function finalizarDuelo2v2(id: string): Promise<FinalizarDuelo2v2Re
     };
   }
 
-  const now = new Date().toISOString();
   const { data, error } = await supabase
     .from("duelos_2v2")
     .update({
       estado: "finalizado",
-      finalizado_at: now,
+      finalizado_at: dueloParaCierre.finalizado_at,
       updated_at: now,
     })
     .eq("id", id)

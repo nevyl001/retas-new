@@ -132,6 +132,10 @@ export async function syncDuelo2v2Participaciones(params: {
         const setsContra =
           detSummary.jugados > 0 ? detSummary.setsContra : slot.setsContra;
 
+        const rivalLabel = slot.esParejaA
+          ? `${duelo.pareja_b_j1_nombre} / ${duelo.pareja_b_j2_nombre}`
+          : `${duelo.pareja_a_j1_nombre} / ${duelo.pareja_a_j2_nombre}`;
+
         const metadata = enrichMetadataWithPartidosDetalle(
           {
             subtipo: "duelo_2v2_cierre",
@@ -139,6 +143,9 @@ export async function syncDuelo2v2Participaciones(params: {
             modalidad_label: "Duelo 2 vs 2",
             organizador_id: organizadorId,
             club_name: getOrganizerDisplayNameSync(organizadorId),
+            rival: rivalLabel,
+            sets_favor_duelo: slot.setsFavor,
+            sets_contra_duelo: slot.setsContra,
             posicion: posicion,
             posicion_final: posicion,
             total_participantes: 4,

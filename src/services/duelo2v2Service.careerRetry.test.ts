@@ -183,4 +183,43 @@ describe("finalizarDuelo2v2 — career sync / retry", () => {
     expect(result.careerSyncOk).toBe(false);
     expect(result.duelo.estado).not.toBe("finalizado");
   });
+
+  it("primer cierre pasa estado='finalizado' y finalizado_at al pipeline para que syncDuelo2v2Participaciones acredite puntos e historial", async () => {
+    const enJuego = mockDueloRow({ estado: "en_juego" });
+    let updatePayload: Record<string, unknown> | null = null;
+
+    supabase.from.mockImplementation((table: string) => {
+      if (table === "duelos_2v2") {
+        return duelosFromMock(enJuego, (payload) => {
+          updatePayload = payload;
+        });
+      }
+      return { select: jest.fn(), update: jest.fn() };
+    });
+
+    finalizeMock.mockResolvedValue({
+      ok: true,
+      resultSaved: true,
+      careerSynced: true,
+      warnings: [],
+      criticalFailures: [],
+      failures: [],
+    });
+
+    const result = await finalizarDuelo2v2("duelo-1");
+
+    expect(finalizeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "duelo_2v2",
+        organizadorId: "org-owner",
+        duelo: expect.objectContaining({
+          id: "duelo-1",
+          estado: "finalizado",
+        }),
+      })
+    );
+    expect(updatePayload).toMatchObject({ estado: "finalizado" });
+    expect(result.careerSyncOk).toBe(true);
+    expect(result.duelo.estado).toBe("finalizado");
+  });
 });
