@@ -13,6 +13,27 @@ export const PUNTOS_LIGA = {
   TERCER_LUGAR: 100,
 } as const;
 
+/**
+ * Puntos de Ranking del Club por posición final en una jornada de
+ * Riviera League Flex. Independiente de los pts de jornada internos.
+ */
+export const PUNTOS_FLEX_LEAGUE = {
+  PRIMER_LUGAR: 100,
+  SEGUNDO_LUGAR: 75,
+  TERCER_LUGAR: 50,
+  /** 4.º lugar en adelante (participación completada). */
+  PARTICIPACION: 25,
+} as const;
+
+/** Ranking del Club por posición en jornada Flex (no altera pts de jornada). */
+export function flexLeagueClubRankingPoints(posicion: number): number {
+  if (!Number.isInteger(posicion) || posicion < 1) return 0;
+  if (posicion === 1) return PUNTOS_FLEX_LEAGUE.PRIMER_LUGAR;
+  if (posicion === 2) return PUNTOS_FLEX_LEAGUE.SEGUNDO_LUGAR;
+  if (posicion === 3) return PUNTOS_FLEX_LEAGUE.TERCER_LUGAR;
+  return PUNTOS_FLEX_LEAGUE.PARTICIPACION;
+}
+
 export const PUNTOS_RETA = {
   /** 4.º lugar en adelante (solo participar). */
   PARTICIPACION: 25,
@@ -56,6 +77,7 @@ export const PUNTOS_EXPRESS = {
 
 export type RivieraRankingFormato =
   | "liga"
+  | "flex_league"
   | "reta"
   | "reta_equipos"
   | "americano"
@@ -117,6 +139,16 @@ export function calcularPuntosEventoDesglose(
       if (pos === 1) add(desglose, "liga_podio_1", PUNTOS_LIGA.PRIMER_LUGAR);
       else if (pos === 2) add(desglose, "liga_podio_2", PUNTOS_LIGA.SEGUNDO_LUGAR);
       else if (pos === 3) add(desglose, "liga_podio_3", PUNTOS_LIGA.TERCER_LUGAR);
+      break;
+    }
+    case "flex_league": {
+      const posFlex = params.posicion_final;
+      if (posFlex == null) break;
+      const pts = flexLeagueClubRankingPoints(posFlex);
+      if (posFlex === 1) add(desglose, "flex_league_podio_1", pts);
+      else if (posFlex === 2) add(desglose, "flex_league_podio_2", pts);
+      else if (posFlex === 3) add(desglose, "flex_league_podio_3", pts);
+      else if (pts > 0) add(desglose, "flex_league_participacion", pts);
       break;
     }
     case "reta": {

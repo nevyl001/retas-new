@@ -84,7 +84,7 @@ describe("Clasificación de ajustes manuales, Flex League, filtros y paginación
     tipo_evento: "liga",
     evento_nombre: "Riviera League Flex · Jornada 1",
     fecha: "2026-11-20",
-    puntos_obtenidos: 0,
+    puntos_obtenidos: 100,
     metadata: {
       modalidad: "flex_league",
       modalidad_label: "Liga Flex",
@@ -95,10 +95,11 @@ describe("Clasificación de ajustes manuales, Flex League, filtros y paginación
       partidos_ganados: 3,
       partidos_perdidos: 1,
       flex_puntos_jornada: 12,
+      puntos_evento: 100,
     },
   });
 
-  it("clasifica ajustes manuales, omite motivos redundantes y distingue Flex League (pts de jornada / No aplica en ranking)", () => {
+  it("clasifica ajustes manuales, omite motivos redundantes y distingue Flex League (pts de jornada + ranking del club)", () => {
     const itemPos = participacionToHistorialItem(ajustePositivo, {
       categoriaFallback: "5ta_fuerza",
     });
@@ -144,9 +145,10 @@ describe("Clasificación de ajustes manuales, Flex League, filtros y paginación
     expect(screen.getByText("Corrección de captura")).toBeInTheDocument();
     expect(screen.getByText("Bono de jornada")).toBeInTheDocument();
 
-    // Flex League muestra pts de jornada y "No aplica" en puntos de ranking global
+    // Flex League conserva pts de jornada internos y acredita Ranking del Club
     expect(screen.getByText("12 pts de jornada")).toBeInTheDocument();
-    expect(screen.getByText("No aplica")).toBeInTheDocument();
+    expect(screen.getByText("+100 pts")).toBeInTheDocument();
+    expect(screen.queryByText("No aplica")).not.toBeInTheDocument();
 
     // Al pulsar Liga (1), solo aparece la participación real de liga (ningún ajuste manual)
     fireEvent.click(screen.getByRole("tab", { name: "Liga (1)" }));

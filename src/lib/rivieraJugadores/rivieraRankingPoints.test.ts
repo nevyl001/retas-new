@@ -1,8 +1,11 @@
+import { FLEX_POSITION_POINTS } from "../liga/flex/constants";
 import {
   calcularPuntosEvento,
+  flexLeagueClubRankingPoints,
   PUNTOS_AMERICANO,
   PUNTOS_DUELO_2V2,
   PUNTOS_EXPRESS,
+  PUNTOS_FLEX_LEAGUE,
   PUNTOS_LIGA,
   PUNTOS_RETA,
   PUNTOS_RETA_EQUIPOS,
@@ -140,5 +143,33 @@ describe("calcularPuntosEvento", () => {
     expect(
       calcularPuntosEvento({ formato: "reta", posicion_final: 5 })
     ).toBe(PUNTOS_RETA.PARTICIPACION);
+  });
+
+  it("flex_league: Ranking del Club 1°/2°/3°/4°+ sin alterar pts de jornada", () => {
+    expect(flexLeagueClubRankingPoints(1)).toBe(PUNTOS_FLEX_LEAGUE.PRIMER_LUGAR);
+    expect(flexLeagueClubRankingPoints(2)).toBe(PUNTOS_FLEX_LEAGUE.SEGUNDO_LUGAR);
+    expect(flexLeagueClubRankingPoints(3)).toBe(PUNTOS_FLEX_LEAGUE.TERCER_LUGAR);
+    expect(flexLeagueClubRankingPoints(4)).toBe(PUNTOS_FLEX_LEAGUE.PARTICIPACION);
+    expect(flexLeagueClubRankingPoints(6)).toBe(25);
+    expect(flexLeagueClubRankingPoints(16)).toBe(25);
+    expect(flexLeagueClubRankingPoints(0)).toBe(0);
+
+    expect(
+      calcularPuntosEvento({ formato: "flex_league", posicion_final: 1 })
+    ).toBe(100);
+    expect(
+      calcularPuntosEvento({ formato: "flex_league", posicion_final: 2 })
+    ).toBe(75);
+    expect(
+      calcularPuntosEvento({ formato: "flex_league", posicion_final: 3 })
+    ).toBe(50);
+    expect(
+      calcularPuntosEvento({ formato: "flex_league", posicion_final: 8 })
+    ).toBe(25);
+
+    // pts de jornada internos de Flex League permanecen intactos
+    expect(FLEX_POSITION_POINTS[0]).toBe(100);
+    expect(FLEX_POSITION_POINTS[5]).toBe(60);
+    expect(FLEX_POSITION_POINTS[15]).toBe(10);
   });
 });

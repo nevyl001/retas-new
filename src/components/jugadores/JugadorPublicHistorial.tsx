@@ -216,10 +216,7 @@ function buildPublicCareerRow(
   let rankingPtsLabel = "0 pts";
   let rankingPtsTone: PublicCareerRowView["rankingPtsTone"] = "neutral";
 
-  if (flex && (row.puntos_obtenidos ?? 0) === 0) {
-    rankingPtsLabel = "No aplica";
-    rankingPtsTone = "na";
-  } else if ((row.puntos_obtenidos ?? 0) > 0) {
+  if ((row.puntos_obtenidos ?? 0) > 0) {
     rankingPtsLabel = `+${row.puntos_obtenidos.toLocaleString("es-MX")} pts`;
     rankingPtsTone = "positive";
   } else if ((row.puntos_obtenidos ?? 0) < 0) {

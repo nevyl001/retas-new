@@ -190,13 +190,14 @@ function withSeverity(
 }
 
 /**
- * Liga jornada: solo el ganador recibe +50 (PUNTOS_LIGA.GANAR_JORNADA).
+ * Liga jornada clásica: solo el ganador recibe +50 (PUNTOS_LIGA.GANAR_JORNADA).
  * El resto escribe participación con 0 pts y puntos_aplicados=true a propósito.
- * No es corrupción de ledger — no debe fallar integrity.
+ * Flex League NO aplica: toda posición completada acredita Ranking del Club.
  */
 function isIntentionalZeroPuntosLigaJornada(
   meta: Record<string, unknown>
 ): boolean {
+  if (meta.modalidad === "flex_league") return false;
   return meta.subtipo === "liga_jornada" && meta.jornada_ganada === false;
 }
 
