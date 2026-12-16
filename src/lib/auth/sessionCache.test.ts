@@ -10,8 +10,11 @@ const mockOnAuthStateChange = jest.fn();
 jest.mock("../supabaseClient", () => ({
   supabase: {
     auth: {
+      _debug: false,
       getSession: () => mockGetSession(),
-      onAuthStateChange: (cb: unknown) => {
+      onAuthStateChange(this: { _debug?: boolean }, cb: unknown) {
+        // Replica GoTrueClient: si se extrae el método, `this` es undefined.
+        void this._debug;
         mockOnAuthStateChange(cb);
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       },
@@ -36,5 +39,12 @@ describe("sessionCache", () => {
 
     await expect(getCachedSessionUserId()).resolves.toBe("org-1");
     expect(mockGetSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("enlaza onAuthStateChange al cliente auth (no extrae el método)", async () => {
+    await expect(getCachedSession()).resolves.toMatchObject({
+      user: { id: "org-1" },
+    });
+    expect(mockOnAuthStateChange).toHaveBeenCalledTimes(1);
   });
 });

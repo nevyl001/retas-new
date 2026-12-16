@@ -8,14 +8,13 @@ let listenerBound = false;
 function ensureAuthListener(): void {
   if (listenerBound) return;
   listenerBound = true;
-  const bind = supabase.auth?.onAuthStateChange;
-  if (typeof bind !== "function") return;
-  // Tipado laxo: mocks de test y versiones de supabase-js varían el callback.
-  (bind as (cb: (event: string, session: Session | null) => void) => unknown)(
-    (_event, session) => {
-      cachedSession = session;
-    }
-  );
+  const auth = supabase.auth;
+  if (!auth || typeof auth.onAuthStateChange !== "function") return;
+  // Llamar como método: extraer onAuthStateChange pierde `this` y GoTrueClient
+  // revienta con "Cannot read properties of undefined (reading '_debug')".
+  auth.onAuthStateChange((_event, session) => {
+    cachedSession = session;
+  });
 }
 
 /** Sesión en memoria + dedupe; se actualiza con onAuthStateChange. */

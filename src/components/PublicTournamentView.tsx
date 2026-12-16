@@ -342,12 +342,17 @@ const PublicTournamentView: React.FC<PublicTournamentViewProps> = ({
           ? t.user_id.trim()
           : null;
       if (orgId && pairsData.length > 0) {
-        const pairPlayers = await resolvePublicRetaTournamentPairPlayers(
-          orgId,
-          tournamentId,
-          pairsData,
-          { publicOnly: true }
-        );
+        let pairPlayers: Record<string, PublicRetaPairPlayer[]> = {};
+        try {
+          pairPlayers = await resolvePublicRetaTournamentPairPlayers(
+            orgId,
+            tournamentId,
+            pairsData,
+            { publicOnly: true }
+          );
+        } catch (identityErr) {
+          console.error("Error resolving public pair players:", identityErr);
+        }
         setPairPlayersByPairId(pairPlayers);
 
         if (resolvedTeamConfig) {
