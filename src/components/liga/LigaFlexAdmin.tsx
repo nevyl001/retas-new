@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as clubExperience from "../../club-experience";
 import type { LigaDetalle, LigaJornada, LigaJugadorPoolItem, LigaPartido } from "../../lib/liga/types";
-import { FLEX_MAX_ROUNDS } from "../../lib/liga/flex/constants";
+import {
+  FLEX_MAX_ROUNDS,
+  FLEX_MAX_SEASON_JORNADAS,
+  FLEX_MIN_SEASON_JORNADAS,
+} from "../../lib/liga/flex/constants";
+import { clampFlexSeasonJornadas } from "../../lib/liga/flex/season";
 import {
   adjustFlexTarget,
   flexActiveRound,
@@ -35,7 +40,6 @@ import {
   saveFlexJornadaSetup,
   saveFlexMatchScore,
   saveFlexRound,
-  updateFlexSeasonConfig,
   setFlexParticipantes,
   startFlexJornada,
   type FlexBundle,
@@ -154,6 +158,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [savedMatchId, setSavedMatchId] = useState<string | null>(null);
   const [reopenMotivo, setReopenMotivo] = useState("");
+  const [calendarTarget, setCalendarTarget] = useState(FLEX_MIN_SEASON_JORNADAS);
   const [copiedLinkKey, setCopiedLinkKey] = useState<"liga" | "jornada" | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -604,10 +609,45 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       });
   }, [participantIds, playerDetailsById, names, query]);
 
-  const totalJornadas = sortedJornadas.length || bundle?.config.jornadasPlaneadas || 12;
+  const totalJornadas =
+    sortedJornadas.length || bundle?.config.jornadasPlaneadas || FLEX_MIN_SEASON_JORNADAS;
   const progressPercent = Math.round(
     (completedJornadasCount / Math.max(1, totalJornadas)) * 100
   );
+  const lastJornada = sortedJornadas[sortedJornadas.length - 1] ?? null;
+  const lastJornadaHasOfficialResults = Boolean(
+    lastJornada &&
+      (bundle?.posiciones ?? []).some((row) => row.jornadaId === lastJornada.id)
+  );
+  const calendarLocked = detalle.estado === "completed";
+
+  useEffect(() => {
+    setCalendarTarget(
+      clampFlexSeasonJornadas(
+        sortedJornadas.length || bundle?.config.jornadasPlaneadas || FLEX_MIN_SEASON_JORNADAS
+      )
+    );
+  }, [sortedJornadas.length, bundle?.config.jornadasPlaneadas]);
+
+  const jornadaResizePayload = () =>
+    detalle.jornadas.map((item) => ({
+      id: item.id,
+      numero: item.numero,
+      hasOfficialResults: (bundle?.posiciones ?? []).some(
+        (row) => row.jornadaId === item.id
+      ),
+    }));
+
+  const applyCalendarTarget = (targetCount: number) => {
+    const next = clampFlexSeasonJornadas(targetCount);
+    setCalendarTarget(next);
+    return resizeFlexCalendar({
+      ligaId: detalle.id,
+      targetCount: next,
+      canchas: detalle.canchas_disponibles,
+      jornadas: jornadaResizePayload(),
+    });
+  };
 
   const toggleParticipant = (jugadorId: string, selected: boolean) => {
     if (!jornada) return;
@@ -953,7 +993,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
               </div>
 
               <p className="liga-flex-card__desc">
-                Temporada oficial de 12 jornadas. La asistencia de cada fecha es voluntaria y los puntos se suman por posición oficial en cada jornada cerrada.
+                Temporada de {totalJornadas} jornada{totalJornadas === 1 ? "" : "s"}. Puedes sumar o quitar fechas desde aquí. La asistencia de cada fecha es voluntaria y los puntos se suman por posición oficial en cada jornada cerrada.
               </p>
 
               <div className="liga-flex-progress">
@@ -969,17 +1009,77 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                 </div>
               </div>
 
-              <SeasonEconomyEditor
-                ligaId={detalle.id}
-                config={bundle?.config}
-                disabled={busy}
-                onSave={(action) =>
-                  void run(async () => {
-                    await action();
-                    setNotice("Premios y costos actualizados.");
-                  })
-                }
-              />
+              <div className="liga-flex-calendar-controls">
+                <label className="liga-flex-calendar-controls__label" htmlFor="flex-jornadas-count">
+                  Jornadas de la temporada
+                </label>
+                <div className="liga-flex-calendar-controls__row">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      calendarLocked ||
+                      totalJornadas <= FLEX_MIN_SEASON_JORNADAS ||
+                      lastJornadaHasOfficialResults
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await applyCalendarTarget(totalJornadas - 1);
+                        setNotice("Se quitó la última jornada.");
+                      })
+                    }
+                  >
+                    Quitar jornada
+                  </Button>
+                  <input
+                    id="flex-jornadas-count"
+                    className="liga-flex-input liga-flex-calendar-controls__input"
+                    type="number"
+                    min={FLEX_MIN_SEASON_JORNADAS}
+                    max={FLEX_MAX_SEASON_JORNADAS}
+                    value={calendarTarget}
+                    disabled={busy || calendarLocked}
+                    onChange={(event) =>
+                      setCalendarTarget(
+                        clampFlexSeasonJornadas(Number(event.target.value))
+                      )
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      calendarLocked ||
+                      totalJornadas >= FLEX_MAX_SEASON_JORNADAS
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await applyCalendarTarget(totalJornadas + 1);
+                        setNotice("Se agregó una jornada.");
+                      })
+                    }
+                  >
+                    Agregar jornada
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={
+                      busy || calendarLocked || calendarTarget === totalJornadas
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await applyCalendarTarget(calendarTarget);
+                        setNotice(`Calendario actualizado a ${calendarTarget} jornadas.`);
+                      })
+                    }
+                  >
+                    Aplicar
+                  </Button>
+                </div>
+              </div>
 
               <div className="liga-flex-season-actions">
                 <Button
@@ -996,32 +1096,6 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                 >
                   Copiar enlace de liga
                 </Button>
-                {detalle.jornadas.length !== 12 ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        await resizeFlexCalendar({
-                          ligaId: detalle.id,
-                          targetCount: 12,
-                          canchas: detalle.canchas_disponibles,
-                          jornadas: detalle.jornadas.map((item) => ({
-                            id: item.id,
-                            numero: item.numero,
-                            hasOfficialResults: (bundle?.posiciones ?? []).some(
-                              (row) => row.jornadaId === item.id
-                            ),
-                          })),
-                        });
-                      })
-                    }
-                  >
-                    Ajustar a 12 jornadas
-                  </Button>
-                ) : null}
-
                 {detalle.estado === "completed" ? (
                   <div className="liga-flex-reopen-bar">
                     <input
@@ -1233,6 +1307,42 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                   <span className="liga-flex-legend-item is-en_curso">En curso</span>
                   <span className="liga-flex-legend-item is-finalizada">Finalizada</span>
                 </div>
+              </div>
+
+              <div className="liga-flex-calendar-controls liga-flex-calendar-controls--inline">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={
+                    busy ||
+                    calendarLocked ||
+                    totalJornadas <= FLEX_MIN_SEASON_JORNADAS ||
+                    lastJornadaHasOfficialResults
+                  }
+                  onClick={() =>
+                    void run(async () => {
+                      await applyCalendarTarget(totalJornadas - 1);
+                      setNotice("Se quitó la última jornada.");
+                    })
+                  }
+                >
+                  Quitar última
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={
+                    busy || calendarLocked || totalJornadas >= FLEX_MAX_SEASON_JORNADAS
+                  }
+                  onClick={() =>
+                    void run(async () => {
+                      await applyCalendarTarget(totalJornadas + 1);
+                      setNotice("Se agregó una jornada.");
+                    })
+                  }
+                >
+                  Agregar jornada
+                </Button>
               </div>
 
               <div className="liga-flex__jornadas" role="tablist" aria-label="Selector de jornadas">
@@ -2434,144 +2544,6 @@ function FlexRegistroUnicoHint() {
       </div>
       <Button type="button" variant="secondary" onClick={() => navigateJugadoresLista()}>
         Ir al registro único
-      </Button>
-    </div>
-  );
-}
-
-function parseMoney(raw: string, label: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`${label} tiene que ser un monto en pesos, cero o mayor.`);
-  }
-  return value;
-}
-
-function SeasonEconomyEditor({
-  ligaId,
-  config,
-  disabled,
-  onSave,
-}: {
-  ligaId: string;
-  config: FlexBundle["config"] | null | undefined;
-  disabled: boolean;
-  onSave: (action: () => Promise<void>) => void;
-}) {
-  const [inscripcion, setInscripcion] = useState("");
-  const [participacion, setParticipacion] = useState("");
-  const [campeon, setCampeon] = useState("");
-  const [subcampeon, setSubcampeon] = useState("");
-  const [tercer, setTercer] = useState("");
-
-  useEffect(() => {
-    setInscripcion(
-      config?.inscripcionTemporadaMxn == null ? "" : String(config.inscripcionTemporadaMxn)
-    );
-    setParticipacion(
-      config?.participacionJornadaMxn == null ? "" : String(config.participacionJornadaMxn)
-    );
-    setCampeon(config?.premioCampeon ?? "");
-    setSubcampeon(config?.premioSubcampeon ?? "");
-    setTercer(config?.premioTercer ?? "");
-  }, [config]);
-
-  return (
-    <div className="liga-flex-season-economy">
-      <div className="liga-flex-season-specs">
-        <label className="liga-flex-season-spec">
-          <span className="liga-flex-season-spec__label">Inscripción temporada</span>
-          <span className="liga-flex-season-spec__money">
-            <span>$</span>
-            <input
-              id="flex-inscripcion"
-              className="liga-flex-season-spec__input liga-flex-season-spec__input--money"
-              type="number"
-              min={0}
-              step="1"
-              inputMode="decimal"
-              value={inscripcion}
-              disabled={disabled}
-              onChange={(event) => setInscripcion(event.target.value)}
-            />
-            <span>MXN</span>
-          </span>
-        </label>
-        <label className="liga-flex-season-spec">
-          <span className="liga-flex-season-spec__label">Participación jornada</span>
-          <span className="liga-flex-season-spec__money">
-            <span>$</span>
-            <input
-              id="flex-participacion"
-              className="liga-flex-season-spec__input liga-flex-season-spec__input--money"
-              type="number"
-              min={0}
-              step="1"
-              inputMode="decimal"
-              value={participacion}
-              disabled={disabled}
-              onChange={(event) => setParticipacion(event.target.value)}
-            />
-            <span>MXN</span>
-          </span>
-        </label>
-        <label className="liga-flex-season-spec">
-          <span className="liga-flex-season-spec__label">Premio campeón</span>
-          <input
-            id="flex-premio-campeon"
-            className="liga-flex-season-spec__input"
-            type="text"
-            placeholder="Escribe el premio"
-            value={campeon}
-            disabled={disabled}
-            onChange={(event) => setCampeon(event.target.value)}
-          />
-        </label>
-        <label className="liga-flex-season-spec">
-          <span className="liga-flex-season-spec__label">Premio subcampeón</span>
-          <input
-            id="flex-premio-sub"
-            className="liga-flex-season-spec__input"
-            type="text"
-            placeholder="Escribe el premio"
-            value={subcampeon}
-            disabled={disabled}
-            onChange={(event) => setSubcampeon(event.target.value)}
-          />
-        </label>
-        <label className="liga-flex-season-spec">
-          <span className="liga-flex-season-spec__label">Premio tercer lugar</span>
-          <input
-            id="flex-premio-tercer"
-            className="liga-flex-season-spec__input"
-            type="text"
-            placeholder="Escribe el premio"
-            value={tercer}
-            disabled={disabled}
-            onChange={(event) => setTercer(event.target.value)}
-          />
-        </label>
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        className="liga-flex-season-save"
-        disabled={disabled}
-        onClick={() =>
-          onSave(async () => {
-            await updateFlexSeasonConfig(ligaId, {
-              inscripcionTemporadaMxn: parseMoney(inscripcion, "La inscripción"),
-              participacionJornadaMxn: parseMoney(participacion, "La participación"),
-              premioCampeon: campeon.trim() || null,
-              premioSubcampeon: subcampeon.trim() || null,
-              premioTercer: tercer.trim() || null,
-            });
-          })
-        }
-      >
-        Guardar premios y costos
       </Button>
     </div>
   );

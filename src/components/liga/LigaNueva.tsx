@@ -2,6 +2,12 @@ import React, { useState } from "react";
 import { useClubModeEyebrow } from "../../club-experience";
 import { navigateToAppHome } from "../../lib/appRouting";
 import type { LigaModalidad, LigaVueltas } from "../../lib/liga/types";
+import {
+  FLEX_DEFAULT_JORNADAS,
+  FLEX_MAX_SEASON_JORNADAS,
+  FLEX_MIN_SEASON_JORNADAS,
+} from "../../lib/liga/flex/constants";
+import { clampFlexSeasonJornadas } from "../../lib/liga/flex/season";
 import { createLiga } from "../../services/ligaService";
 import { Button } from "../ui";
 import { TablerIcon } from "../ui/TablerIcon";
@@ -76,7 +82,7 @@ export const LigaNueva: React.FC = () => {
   const [canchas, setCanchas] = useState(3);
   const [modalidad, setModalidad] = useState<LigaModalidad>("individual_rotativo");
   const [vueltas, setVueltas] = useState<LigaVueltas>(1);
-  const flexJornadas = 12;
+  const [flexJornadas, setFlexJornadas] = useState(FLEX_DEFAULT_JORNADAS);
   const [flexCategoria, setFlexCategoria] = useState("6ª alta / 5ª baja");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -261,7 +267,16 @@ export const LigaNueva: React.FC = () => {
                   <div className="liga-form-row">
                     <div className="liga-field">
                       <label htmlFor="liga-flex-jornadas">Jornadas de la temporada</label>
-                      <input id="liga-flex-jornadas" value="12" readOnly />
+                      <input
+                        id="liga-flex-jornadas"
+                        type="number"
+                        min={FLEX_MIN_SEASON_JORNADAS}
+                        max={FLEX_MAX_SEASON_JORNADAS}
+                        value={flexJornadas}
+                        onChange={(e) =>
+                          setFlexJornadas(clampFlexSeasonJornadas(Number(e.target.value)))
+                        }
+                      />
                     </div>
                     <div className="liga-field">
                       <label htmlFor="liga-flex-categoria">Categoría</label>

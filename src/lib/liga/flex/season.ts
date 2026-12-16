@@ -1,4 +1,17 @@
-import { FLEX_MAX_PLAYERS, FLEX_POSITION_POINTS } from "./constants";
+import {
+  FLEX_MAX_PLAYERS,
+  FLEX_MAX_SEASON_JORNADAS,
+  FLEX_MIN_SEASON_JORNADAS,
+  FLEX_POSITION_POINTS,
+} from "./constants";
+
+export function clampFlexSeasonJornadas(value: number): number {
+  if (!Number.isFinite(value)) return FLEX_MIN_SEASON_JORNADAS;
+  return Math.min(
+    FLEX_MAX_SEASON_JORNADAS,
+    Math.max(FLEX_MIN_SEASON_JORNADAS, Math.floor(value))
+  );
+}
 
 export type FlexAward = {
   jornadaNumero: number;
@@ -134,8 +147,15 @@ export function resizeFlexSeason(input: {
   | { ok: true; removeNumeros: number[]; addNumeros: number[] }
   | { ok: false; error: string } {
   const target = Math.floor(input.targetCount);
-  if (target !== 12) {
-    return { ok: false, error: "Riviera Flex League se juega a 12 jornadas." };
+  if (
+    !Number.isInteger(target) ||
+    target < FLEX_MIN_SEASON_JORNADAS ||
+    target > FLEX_MAX_SEASON_JORNADAS
+  ) {
+    return {
+      ok: false,
+      error: `La temporada puede tener entre ${FLEX_MIN_SEASON_JORNADAS} y ${FLEX_MAX_SEASON_JORNADAS} jornadas.`,
+    };
   }
   const numeros = input.jornadas.map((j) => j.numero).sort((a, b) => a - b);
   const max = numeros.length ? numeros[numeros.length - 1]! : 0;
@@ -202,10 +222,18 @@ export function assertFlexSeasonCloseable(input: {
   jornadasPlaneadas: number;
   jornadas: readonly { numero: number; estado: string; hasPosiciones: boolean }[];
 }): { ok: true } | { ok: false; error: string } {
-  if (input.jornadasPlaneadas !== 12 || input.jornadas.length !== 12) {
-    return { ok: false, error: "La temporada oficial es de 12 jornadas. No se cierra una temporada incompleta." };
+  const planeadas = Math.floor(input.jornadasPlaneadas);
+  if (
+    planeadas < FLEX_MIN_SEASON_JORNADAS ||
+    planeadas > FLEX_MAX_SEASON_JORNADAS ||
+    input.jornadas.length !== planeadas
+  ) {
+    return {
+      ok: false,
+      error: "La temporada todavía no tiene todas las jornadas programadas.",
+    };
   }
-  for (let numero = 1; numero <= 12; numero += 1) {
+  for (let numero = 1; numero <= planeadas; numero += 1) {
     const row = input.jornadas.find((jornada) => jornada.numero === numero);
     if (!row || row.estado !== "completed" || !row.hasPosiciones) {
       return {

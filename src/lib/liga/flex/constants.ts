@@ -3,6 +3,8 @@
 export const FLEX_LEAGUE_MODALIDAD = "flex_league" as const;
 
 export const FLEX_DEFAULT_JORNADAS = 12;
+export const FLEX_MIN_SEASON_JORNADAS = 1;
+export const FLEX_MAX_SEASON_JORNADAS = 48;
 export const FLEX_MIN_PLAYERS = 12;
 export const FLEX_MAX_PLAYERS = 16;
 export const FLEX_DEFAULT_ROUNDS = 5;
@@ -12,7 +14,6 @@ export const FLEX_DEFAULT_COURTS = 3;
 /** Rotación acotada: compañeros distintos dentro de las rondas pedidas, sin todos contra todos. */
 export const FLEX_ALGORITHM_VERSION = "flex-rotacion-v2";
 export const FLEX_MAX_ROUNDS = 24;
-export const FLEX_MAX_SEASON_JORNADAS = 48;
 
 export const FLEX_DEFAULT_CATEGORIA = "6ª alta / 5ª baja";
 export const FLEX_DEFAULT_INSCRIPCION_MXN = 200;

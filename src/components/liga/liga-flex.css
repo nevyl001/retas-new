@@ -660,8 +660,39 @@
   min-width: 0;
 }
 
-.liga-flex-season-save {
-  margin-top: 0.85rem;
+.liga-flex-calendar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.85rem 0 0.35rem;
+}
+
+.liga-flex-calendar-controls--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0.65rem 0 0.15rem;
+}
+
+.liga-flex-calendar-controls__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lf-text-muted);
+}
+
+.liga-flex-calendar-controls__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.liga-flex-calendar-controls__input {
+  width: 4.5rem;
+  min-height: 40px;
+  text-align: center;
 }
 
 .liga-flex-season-actions {

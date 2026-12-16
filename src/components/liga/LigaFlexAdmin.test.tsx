@@ -315,23 +315,18 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     expect(container.textContent).not.toContain("Duración por ronda");
     expect(container.textContent).not.toContain("Descanso entre rondas");
 
-    // Pestaña Resumen (control de temporada y costos/premios)
+    // Pestaña Resumen (control de temporada; sin premios/costos)
     const resumenTab = tabs.find((t) => t.textContent?.includes("Resumen")) as HTMLButtonElement;
     await act(async () => {
       resumenTab.click();
     });
-    expect((container.querySelector("#flex-inscripcion") as HTMLInputElement).value).toBe("200");
-    expect((container.querySelector("#flex-participacion") as HTMLInputElement).value).toBe("300");
-    expect((container.querySelector("#flex-premio-campeon") as HTMLInputElement).value).toBe(
-      "$3,000 MXN"
-    );
-    expect((container.querySelector("#flex-premio-sub") as HTMLInputElement).value).toBe(
-      "2 clases gratuitas"
-    );
-    expect((container.querySelector("#flex-premio-tercer") as HTMLInputElement).value).toBe(
-      "Kit Riviera Open"
-    );
-    expect(container.textContent).toContain("Guardar premios y costos");
+    expect(container.querySelector("#flex-inscripcion")).toBeNull();
+    expect(container.querySelector("#flex-premio-campeon")).toBeNull();
+    expect(container.textContent).not.toContain("Guardar premios y costos");
+    expect(container.textContent).not.toContain("Inscripción temporada");
+    expect(container.textContent).toContain("Jornadas de la temporada");
+    expect(container.textContent).toContain("Agregar jornada");
+    expect(container.textContent).toContain("Quitar jornada");
     expect(container.textContent).toContain("Estado general y progreso");
     expect(container.textContent).toContain("Líderes de la temporada");
 

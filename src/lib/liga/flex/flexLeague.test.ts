@@ -479,7 +479,11 @@ describe("Riviera Flex League — puntos y temporada", () => {
       hasOfficialResults: i < 4,
     }));
     const grown = resizeFlexSeason({ jornadas: twelve, targetCount: 16 });
-    expect(grown.ok).toBe(false);
+    expect(grown).toEqual({
+      ok: true,
+      addNumeros: [13, 14, 15, 16],
+      removeNumeros: [],
+    });
     const blocked = resizeFlexSeason({ jornadas: twelve, targetCount: 3 });
     expect(blocked.ok).toBe(false);
     const same = resizeFlexSeason({ jornadas: twelve, targetCount: 12 });
@@ -494,11 +498,30 @@ describe("Riviera Flex League — puntos y temporada", () => {
         })),
       }).ok
     ).toBe(false);
+    expect(
+      assertFlexSeasonCloseable({
+        jornadasPlaneadas: 4,
+        jornadas: [1, 2, 3, 4].map((numero) => ({
+          numero,
+          estado: "completed",
+          hasPosiciones: true,
+        })),
+      }).ok
+    ).toBe(true);
     const shrunk = resizeFlexSeason({
       jornadas: twelve.map((j) => ({ ...j, hasOfficialResults: j.numero <= 9 })),
       targetCount: 10,
     });
-    expect(shrunk.ok).toBe(false);
+    expect(shrunk).toEqual({
+      ok: true,
+      addNumeros: [],
+      removeNumeros: [12, 11],
+    });
+    const blockedHistory = resizeFlexSeason({
+      jornadas: twelve.map((j) => ({ ...j, hasOfficialResults: j.numero <= 9 })),
+      targetCount: 8,
+    });
+    expect(blockedHistory.ok).toBe(false);
 
     expect(
       assertFlexFinalJornada({

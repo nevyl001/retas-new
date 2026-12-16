@@ -4,6 +4,8 @@ import {
   FLEX_DEFAULT_INSCRIPCION_MXN,
   FLEX_DEFAULT_JORNADA_MXN,
   FLEX_DEFAULT_JORNADAS,
+  FLEX_MAX_SEASON_JORNADAS,
+  FLEX_MIN_SEASON_JORNADAS,
   FLEX_DEFAULT_PREMIO_CAMPEON,
   FLEX_DEFAULT_PREMIO_SUBCAMPEON,
   FLEX_DEFAULT_PREMIO_TERCER,
@@ -11,7 +13,11 @@ import {
   FLEX_DEFAULT_ROUND_MINUTES,
   FLEX_DEFAULT_ROUNDS,
 } from "../lib/liga/flex/constants";
-import { assertFlexFinalJornada, resizeFlexSeason } from "../lib/liga/flex/season";
+import {
+  assertFlexFinalJornada,
+  clampFlexSeasonJornadas,
+  resizeFlexSeason,
+} from "../lib/liga/flex/season";
 import type { FlexSchedule, FlexScheduleQuality } from "../lib/liga/flex/schedule";
 import { assertLigaJugadoresDelOrganizador } from "../lib/rivieraJugadores/playerPoolSync";
 
@@ -102,7 +108,9 @@ export async function bootstrapFlexLeague(
   options?: FlexLeagueCreateOptions
 ): Promise<void> {
   await requireUserId();
-  const jornadas = FLEX_DEFAULT_JORNADAS;
+  const jornadas = clampFlexSeasonJornadas(
+    options?.jornadas ?? FLEX_DEFAULT_JORNADAS
+  );
   const { data: config, error: cErr } = await supabase
     .from("liga_flex_config")
     .select("liga_id")
@@ -237,10 +245,17 @@ export async function updateFlexSeasonConfig(
   if (patch.premioSubcampeon !== undefined) row.premio_subcampeon = patch.premioSubcampeon;
   if (patch.premioTercer !== undefined) row.premio_tercer = patch.premioTercer;
   if (patch.jornadasPlaneadas !== undefined) {
-    if (patch.jornadasPlaneadas !== FLEX_DEFAULT_JORNADAS) {
-      throw new Error("Riviera Flex League se juega a 12 jornadas.");
+    const next = Math.floor(patch.jornadasPlaneadas);
+    if (
+      !Number.isInteger(next) ||
+      next < FLEX_MIN_SEASON_JORNADAS ||
+      next > FLEX_MAX_SEASON_JORNADAS
+    ) {
+      throw new Error(
+        `La temporada puede tener entre ${FLEX_MIN_SEASON_JORNADAS} y ${FLEX_MAX_SEASON_JORNADAS} jornadas.`
+      );
     }
-    row.jornadas_planeadas = FLEX_DEFAULT_JORNADAS;
+    row.jornadas_planeadas = next;
   }
   const { error } = await supabase.from("liga_flex_config").update(row).eq("liga_id", ligaId);
   if (error) throw new Error(error.message);
