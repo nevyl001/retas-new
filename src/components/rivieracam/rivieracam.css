@@ -2201,6 +2201,22 @@ body.rcam-fs-open .rcam-mobile-subbar,
   text-align: center;
 }
 
+/* Badge técnico solo para admin/organizador (showAdminDiagnostics). */
+.rcam-live-overlay__tech {
+  margin: 0.15rem 0 0;
+  max-width: 22rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: #8e8e93;
+  word-break: break-word;
+}
+
 /* Loader / Estado vacío en escenario */
 .rcam-player__frame--status {
   padding: 1.5rem;

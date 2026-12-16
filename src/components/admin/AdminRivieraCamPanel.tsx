@@ -1344,6 +1344,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
                     <div className="admin-rcam__preview-live">
                       <RivieraCamLivePlayer
                         hlsUrl={livePreviewUrl}
+                        showAdminDiagnostics
                         onReceivingChange={setLiveReceiving}
                         onFatal={() =>
                           setLivePreviewError(
