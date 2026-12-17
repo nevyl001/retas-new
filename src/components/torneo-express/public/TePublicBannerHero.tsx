@@ -8,6 +8,8 @@ export interface TePublicBannerHeroProps {
   bannerFit?: TorneoExpressBannerFit | null;
   bannerPositionY?: number | null;
   title: string;
+  /** "hero": entrada principal 960px 16:9; "compact": vista grupos 760px 16:9 */
+  layout?: "hero" | "compact";
 }
 
 export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
@@ -15,6 +17,7 @@ export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
   bannerFit,
   bannerPositionY,
   title,
+  layout = "hero",
 }) => {
   const cleanUrl = (bannerUrl ?? "").trim();
   const [imageBroken, setImageBroken] = useState(false);
@@ -42,15 +45,20 @@ export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
     return null;
   }
 
+  const wrapClass =
+    layout === "compact"
+      ? "te-public-banner-wrap te-public-banner-wrap--compact"
+      : "te-public-banner-wrap te-public-banner-wrap--hero";
+
   return (
     <>
-      <div className="te-public-banner-wrap">
+      <div className={wrapClass}>
         <TeBannerStage
           bannerUrl={cleanUrl}
           bannerFit={bannerFit}
           bannerPositionY={bannerPositionY}
           alt={title}
-          variant="public"
+          variant={layout === "compact" ? "compact" : "public"}
           onClick={() => setLightboxOpen(true)}
           onLoadError={() => setImageBroken(true)}
         />
@@ -71,9 +79,10 @@ export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
             <button
               type="button"
               className="te-banner-lightbox__close"
+              aria-label="Cerrar flyer"
               onClick={() => setLightboxOpen(false)}
             >
-              Cerrar ✕
+              ✕
             </button>
             <TeBannerStage
               bannerUrl={cleanUrl}

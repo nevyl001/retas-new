@@ -9,9 +9,27 @@ import {
 } from "../../services/torneoExpressService";
 
 describe("TorneoExpressRouter compatibilidad y URL principal", () => {
-  it("resuelve tanto la raíz /torneo-express/:id como /torneo-express/:id/grupos hacia la entrada pública principal", () => {
-    expect(parseTorneoExpressPath("/torneo-express/te-99")).toEqual({
+  it("resuelve /torneo-express/:id hacia la vista previa inicio y preserva ?vista=grupos/?grupo= y /grupos hacia TEPublicGrupos", () => {
+    expect(parseTorneoExpressPath("/torneo-express/te-99", "")).toEqual({
+      kind: "inicio",
+      torneoId: "te-99",
+    });
+    expect(
+      parseTorneoExpressPath("/torneo-express/te-99", "?vista=grupos&grupo=A")
+    ).toEqual({
       kind: "grupos",
+      torneoId: "te-99",
+    });
+    expect(
+      parseTorneoExpressPath("/torneo-express/te-99", "?grupo=g-2")
+    ).toEqual({
+      kind: "grupos",
+      torneoId: "te-99",
+    });
+    expect(
+      parseTorneoExpressPath("/torneo-express/te-99", "?vista=eliminatoria")
+    ).toEqual({
+      kind: "eliminatoria",
       torneoId: "te-99",
     });
     expect(parseTorneoExpressPath("/torneo-express/te-99/grupos")).toEqual({
@@ -59,11 +77,14 @@ describe("TorneoExpressRouter compatibilidad y URL principal", () => {
     });
   });
 
-  it("publicJugadoresUrl coincide con publicGruposUrl canónica", () => {
-    expect(publicJugadoresUrl("te-99")).toBe(publicGruposUrl("te-99"));
+  it("publicJugadoresUrl apunta a la nueva vista previa /torneo-express/:id y publicGruposUrl conserva /grupos", () => {
     expect(publicJugadoresUrl("te-99")).toBe(
+      `${window.location.origin}/torneo-express/te-99`
+    );
+    expect(publicGruposUrl("te-99")).toBe(
       `${window.location.origin}/torneo-express/te-99/grupos`
     );
+    expect(publicJugadoresUrl("te-99")).not.toBe(publicGruposUrl("te-99"));
   });
 
   it("genera metadatos OG completos con banner horizontal y fallback oficial", () => {

@@ -24,7 +24,8 @@ import {
   RIVIERA_PRODUCT_NAME,
 } from "../../../club-experience/motherBrand";
 import { useClubExperience } from "../../../club-experience";
-import { resolvePlayerPublicProfiles } from "../../../lib/rivieraJugadores/publicPlayerAvatars";
+import { navigateAppTo } from "../../../lib/appRouting";
+import { usePublicTorneoPlayerProfiles } from "../../../hooks/usePublicTorneoPlayerProfiles";
 import { reglaClasificacion } from "../../../lib/torneoExpress/reglaClasificacion";
 import { useOrganizerDisplayName } from "../../../club-experience/useOrganizerDisplayName";
 import {
@@ -44,7 +45,6 @@ import { useTorneoExpressOgMeta } from "../../../lib/torneoExpress/syncPublicOgM
 import { TePublicBannerHero } from "./TePublicBannerHero";
 import { TablerIcon } from "../../ui/TablerIcon";
 import {
-  collectPairPlayerEntries,
   paintPairSide,
   pairSideFromRoster,
   TEPublicPairIdentity,
@@ -93,6 +93,7 @@ export interface TEPublicGruposAchievementPlayer {
 }
 
 export interface TEPublicGruposProps {
+  torneoId?: string;
   grupos: TEPublicGruposGrupo[];
   torneoNombre: string;
   categoria: string;
@@ -280,6 +281,7 @@ export function buildTEPublicGruposProps(
   });
 
   return {
+    torneoId: bundle.torneo.id,
     grupos,
     torneoNombre: bundle.torneo.nombre,
     categoria: bundle.torneo.categoria?.trim() ?? "",
@@ -361,10 +363,12 @@ function PartidoRow({
   partido,
   photos,
   ratings,
+  highlighted = false,
 }: {
   partido: TEPublicGruposPartido;
   photos: Readonly<Record<string, string | null>>;
   ratings: Readonly<Record<string, number | null>>;
+  highlighted?: boolean;
 }) {
   const local = paintPairSide(partido.local, photos, ratings);
   const visitante = paintPairSide(partido.visitante, photos, ratings);
@@ -383,7 +387,9 @@ function PartidoRow({
     <article
       className={`te-partido-item te-match-card${
         played ? " te-partido-item--played" : ""
-      }${isTie ? " te-partido-item--tie" : ""}`}
+      }${isTie ? " te-partido-item--tie" : ""}${
+        highlighted ? " te-match-card--highlighted" : ""
+      }`}
     >
       <header className="te-partido-item__top">
         <div className="te-partido-meta">
@@ -555,54 +561,21 @@ function usePublicGruposPlayerPhotos(grupos: TEPublicGruposGrupo[]): {
   photos: Record<string, string | null>;
   ratings: Record<string, number | null>;
 } {
-  const { organizadorId } = useClubExperience();
-  const [lookups, setLookups] = useState<{
-    photos: Record<string, string | null>;
-    ratings: Record<string, number | null>;
-  }>({ photos: {}, ratings: {} });
-  const lookupKey = useMemo(() => {
-    const sides: TEPublicPairSide[] = [];
-    const extra: Array<{ id?: string | null; name?: string | null }> = [];
-    for (const grupo of grupos) {
-      sides.push(...Object.values(grupo.pairsById));
-      for (const player of grupo.achievementPlayers ?? []) {
-        extra.push({ id: player.playerId, name: player.name });
-      }
-    }
-    return JSON.stringify(collectPairPlayerEntries(sides, extra));
-  }, [grupos]);
-
-  useEffect(() => {
-    if (!organizadorId || lookupKey === "[]") {
-      setLookups({ photos: {}, ratings: {} });
-      return;
-    }
-    const entries = JSON.parse(lookupKey) as Array<{ id: string; name: string }>;
-    let cancelled = false;
-    void resolvePlayerPublicProfiles(organizadorId, entries, { publicOnly: true })
-      .then((profiles) => {
-        if (cancelled) return;
-        const photos: Record<string, string | null> = {};
-        const ratings: Record<string, number | null> = {};
-        for (const entry of entries) {
-          const profile = profiles[entry.id];
-          photos[entry.id] = profile?.fotoUrl ?? null;
-          ratings[entry.id] =
-            profile?.rating != null && Number.isFinite(profile.rating)
-              ? profile.rating
-              : null;
-        }
-        setLookups({ photos, ratings });
-      })
-      .catch(() => {
-        if (!cancelled) setLookups({ photos: {}, ratings: {} });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [organizadorId, lookupKey]);
-
-  return lookups;
+  const sides = useMemo(
+    () => grupos.flatMap((g) => Object.values(g.pairsById)),
+    [grupos]
+  );
+  const extra = useMemo(
+    () =>
+      grupos.flatMap((g) =>
+        (g.achievementPlayers ?? []).map((p) => ({
+          id: p.playerId,
+          name: p.name,
+        }))
+      ),
+    [grupos]
+  );
+  return usePublicTorneoPlayerProfiles(sides, extra);
 }
 
 function withAchievementPhotos(
@@ -675,11 +648,13 @@ function GrupoStandings({
   clasificacionModo,
   pairsById,
   photos,
+  highlightedParejaId = null,
 }: {
   rows: StandingRowExpress[];
   clasificacionModo: TorneoExpressClasificacionModo;
   pairsById: Record<string, TEPublicPairSide>;
   photos: Readonly<Record<string, string | null>>;
+  highlightedParejaId?: string | null;
 }) {
   const headerSource = rows[0];
   const headerInput = headerSource
@@ -744,7 +719,11 @@ function GrupoStandings({
                   key={`${row.grupoId}-${row.parejaId}`}
                   className={`te-standing-row${
                     position === 1 ? " te-standing-row--leader" : ""
-                  }${tied ? " te-standing-row--tied" : ""}`}
+                  }${tied ? " te-standing-row--tied" : ""}${
+                    highlightedParejaId && row.parejaId === highlightedParejaId
+                      ? " te-standing-row--highlighted"
+                      : ""
+                  }`}
                 >
                   <span
                     className="te-standing-row__position"
@@ -1003,7 +982,30 @@ function resolveGrupoIdFromQuery(
   }
 }
 
+function resolveParejaIdFromQuery(
+  grupos: TEPublicGruposGrupo[],
+  search: string
+): string | null {
+  if (!search || grupos.length === 0) return null;
+  try {
+    const raw = (new URLSearchParams(search).get("pareja") ?? "").trim();
+    if (!raw) return null;
+    for (const g of grupos) {
+      if (
+        g.standingRows.some((r) => r.parejaId === raw) ||
+        Object.prototype.hasOwnProperty.call(g.pairsById, raw)
+      ) {
+        return raw;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
+  torneoId,
   grupos,
   torneoNombre,
   categoria,
@@ -1021,7 +1023,15 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   clasificacionModo = "dif_puntos",
 }) => {
   const [selectedGrupoId, setSelectedGrupoId] = useState<string | null>(null);
+  const [highlightedParejaId, setHighlightedParejaId] = useState<string | null>(
+    null
+  );
   const manualGrupoSelectionRef = React.useRef(false);
+  const appliedInitialDeepLinkRef = React.useRef(false);
+  const pillRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const groupSectionRefs = React.useRef<Record<string, HTMLDivElement | null>>(
+    {}
+  );
   const { branding, isScopeBrandingReady } = useClubExperience();
   const { photos: playerPhotos, ratings: playerRatings } =
     usePublicGruposPlayerPhotos(grupos);
@@ -1032,12 +1042,42 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   const showGrupoIndex = !singleGrupo && grupos.length > 1;
 
   useEffect(() => {
-    if (singleGrupo || manualGrupoSelectionRef.current) return;
+    if (singleGrupo || manualGrupoSelectionRef.current || grupos.length === 0) {
+      return;
+    }
     const search =
       typeof window !== "undefined" ? window.location.search : "";
-    const matched = resolveGrupoIdFromQuery(grupos, search);
-    if (matched) {
-      setSelectedGrupoId(matched);
+    const matchedGrupoId = resolveGrupoIdFromQuery(grupos, search);
+    const matchedParejaId = resolveParejaIdFromQuery(grupos, search);
+    if (matchedGrupoId) {
+      setSelectedGrupoId(matchedGrupoId);
+      if (!appliedInitialDeepLinkRef.current) {
+        appliedInitialDeepLinkRef.current = true;
+        const reduced =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
+        window.requestAnimationFrame(() => {
+          const pillEl = pillRefs.current[matchedGrupoId];
+          if (pillEl && typeof pillEl.scrollIntoView === "function") {
+            pillEl.scrollIntoView({ behavior, inline: "center", block: "nearest" });
+          }
+          const groupEl = groupSectionRefs.current[matchedGrupoId];
+          if (groupEl && typeof groupEl.scrollIntoView === "function") {
+            groupEl.scrollIntoView({ behavior, block: "start" });
+          }
+        });
+      }
+    }
+    if (matchedParejaId) {
+      setHighlightedParejaId(matchedParejaId);
+      const timer = window.setTimeout(() => {
+        setHighlightedParejaId(null);
+      }, 2200);
+      return () => {
+        window.clearTimeout(timer);
+      };
     }
   }, [grupos, singleGrupo]);
 
@@ -1114,6 +1154,8 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
       ? "te-grupos-grid te-grupos-grid--single"
       : "te-grupos-grid";
 
+  const inicioHref = torneoId ? `/torneo-express/${torneoId}` : null;
+
   return (
     <div className="te-grupos-page">
       {standaloneMode ? (
@@ -1122,17 +1164,42 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
           bannerFit={bannerFit}
           bannerPositionY={bannerPositionY}
           title={heroTitle}
+          layout="compact"
         />
       ) : null}
       <header className="te-grupos-hero">
-        {eventoHref ? (
-          <a
-            href={eventoHref}
-            className="te-grupos-back-evento"
-            aria-label="Volver al evento y ver todas las categorías"
-          >
-            ← Volver al evento
-          </a>
+        {inicioHref || eventoHref ? (
+          <div className="te-grupos-back-row">
+            {inicioHref ? (
+              <a
+                href={inicioHref}
+                className="te-grupos-back-inicio"
+                onClick={(e) => {
+                  if (
+                    !e.metaKey &&
+                    !e.ctrlKey &&
+                    !e.shiftKey &&
+                    !e.altKey &&
+                    e.button === 0
+                  ) {
+                    e.preventDefault();
+                    navigateAppTo(inicioHref);
+                  }
+                }}
+              >
+                ← Ver flyer y grupos
+              </a>
+            ) : null}
+            {eventoHref ? (
+              <a
+                href={eventoHref}
+                className="te-grupos-back-evento"
+                aria-label="Volver al evento y ver todas las categorías"
+              >
+                ← Volver al evento
+              </a>
+            ) : null}
+          </div>
         ) : null}
         <div className="te-grupos-hero__top">
           <div className="te-grupos-hero__copy">
@@ -1243,6 +1310,9 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
             return (
               <button
                 key={grupo.id}
+                ref={(el) => {
+                  pillRefs.current[grupo.id] = el;
+                }}
                 type="button"
                 className={`te-grupos-index__btn${
                   active ? " te-grupos-index__btn--active" : ""
@@ -1277,7 +1347,13 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
           data-groups-parity={isOddGroups ? "odd" : undefined}
         >
         {visibleGrupos.map((grupo) => (
-          <div key={grupo.id} className="te-grupo-block">
+          <div
+            key={grupo.id}
+            ref={(el) => {
+              groupSectionRefs.current[grupo.id] = el;
+            }}
+            className="te-grupo-block"
+          >
           <section className="te-grupo-wrap">
             <div className="te-grupo-head">
               <h2 className="te-grupo-label">{grupo.nombre}</h2>
@@ -1298,6 +1374,13 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
                       partido={partido}
                       photos={playerPhotos}
                       ratings={playerRatings}
+                      highlighted={Boolean(
+                        highlightedParejaId &&
+                          (partido.partidoExpress.pareja_local_id ===
+                            highlightedParejaId ||
+                            partido.partidoExpress.pareja_visitante_id ===
+                              highlightedParejaId)
+                      )}
                     />
                   ))
                 )}
@@ -1310,6 +1393,7 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
                     clasificacionModo={clasificacionModo}
                     pairsById={grupo.pairsById}
                     photos={playerPhotos}
+                    highlightedParejaId={highlightedParejaId}
                   />
                 </div>
               </div>

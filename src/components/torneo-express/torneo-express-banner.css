@@ -13,12 +13,30 @@
 }
 
 .te-banner-stage--public {
-  aspect-ratio: 21 / 9;
-  min-height: 200px;
-  max-height: 360px;
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  height: auto;
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.85);
+}
+
+.te-banner-stage--compact {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.8);
+}
+
+.te-banner-stage--public.te-banner-stage--tall-asset,
+.te-banner-stage--compact.te-banner-stage--tall-asset {
+  max-height: 540px;
 }
 
 .te-banner-stage--preview {
@@ -117,10 +135,19 @@
   opacity: 1;
 }
 
-/* Wrapper público encima del header editorial */
+/* Wrapper público encima del header editorial — contenido y centrado */
 .te-public-banner-wrap {
   width: 100%;
-  margin: 0 0 18px;
+  margin: 0 auto 20px;
+}
+
+.te-public-banner-wrap--hero {
+  max-width: 960px;
+}
+
+.te-public-banner-wrap--compact {
+  max-width: 760px;
+  margin-bottom: 18px;
 }
 
 /* Lightbox modal público */
@@ -149,14 +176,17 @@
 .te-banner-lightbox__close {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(16, 18, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(16, 18, 22, 0.94);
   color: #fff;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -168,11 +198,18 @@
 }
 
 @media (max-width: 768px) {
-  .te-banner-stage--public {
+  .te-banner-stage--public,
+  .te-banner-stage--compact {
+    width: 100%;
     aspect-ratio: 16 / 9;
-    min-height: 150px;
-    max-height: 220px;
+    height: auto;
+    max-height: none;
     border-radius: 16px;
+  }
+
+  .te-banner-stage--public.te-banner-stage--tall-asset,
+  .te-banner-stage--compact.te-banner-stage--tall-asset {
+    max-height: 420px;
   }
 
   .te-banner-stage__zoom-hint {
@@ -184,7 +221,7 @@
   }
 
   .te-public-banner-wrap {
-    margin: 0 0 14px;
+    margin: 0 auto 14px;
   }
 }
 

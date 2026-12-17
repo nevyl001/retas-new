@@ -93,11 +93,17 @@ export function paintPairSide(
   ratings?: Readonly<Record<string, number | null>>
 ): TEPublicPairSide {
   const paint = (player: TEPublicPairPlayer): TEPublicPairPlayer => {
-    if (!player.id) return { ...player, fotoUrl: null, rating: null };
+    if (!player.id) {
+      return {
+        ...player,
+        fotoUrl: player.fotoUrl ?? null,
+        rating: player.rating ?? null,
+      };
+    }
     return {
       ...player,
-      fotoUrl: photos[player.id] ?? null,
-      rating: ratings?.[player.id] ?? null,
+      fotoUrl: photos[player.id] ?? player.fotoUrl ?? null,
+      rating: ratings?.[player.id] ?? player.rating ?? null,
     };
   };
   return {

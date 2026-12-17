@@ -14,6 +14,7 @@ import { VistaAvisoCuadro } from "./public/VistaAvisoCuadro";
 import { VistaPublicaGeneral } from "./VistaPublicaGeneral";
 import { VistaPublicaGrupo } from "./VistaPublicaGrupo";
 import { VistaPublicaGrupos } from "./VistaPublicaGrupos";
+import { VistaPublicaInicio } from "./VistaPublicaInicio";
 
 export type TorneoExpressRoute =
   | { kind: "home" }
@@ -26,6 +27,7 @@ export type TorneoExpressRoute =
   | { kind: "evento-en-vivo"; slug: string }
   | { kind: "torneo-en-vivo"; torneoId: string }
   | { kind: "gestionar"; torneoId: string }
+  | { kind: "inicio"; torneoId: string }
   | { kind: "grupo"; torneoId: string; grupoId: string }
   | { kind: "general"; torneoId: string }
   | { kind: "grupos"; torneoId: string }
@@ -33,8 +35,17 @@ export type TorneoExpressRoute =
   | { kind: "aviso-cuadro" }
   | { kind: "unknown" };
 
-export function parseTorneoExpressPath(pathname: string): TorneoExpressRoute {
+export function parseTorneoExpressPath(
+  pathname: string,
+  search?: string
+): TorneoExpressRoute {
   const path = pathname.replace(/\/+$/, "") || "/";
+  const query =
+    search !== undefined
+      ? search
+      : typeof window !== "undefined"
+        ? window.location.search
+        : "";
   if (path === "/torneo-express") return { kind: "home" };
   if (path === "/torneo-express/nuevo") return { kind: "nuevo" };
   if (path === "/torneo-express/eventos") return { kind: "eventos" };
@@ -83,7 +94,22 @@ export function parseTorneoExpressPath(pathname: string): TorneoExpressRoute {
   if (torneoRoot) {
     const torneoId = decodeURIComponent(torneoRoot[1]);
     if (torneoId !== "evento") {
-      return { kind: "grupos", torneoId };
+      if (query) {
+        try {
+          const sp = new URLSearchParams(query);
+          const vista = (sp.get("vista") ?? "").trim().toLowerCase();
+          const hasGrupo = Boolean((sp.get("grupo") ?? "").trim());
+          if (vista === "grupos" || hasGrupo) {
+            return { kind: "grupos", torneoId };
+          }
+          if (vista === "eliminatoria") {
+            return { kind: "eliminatoria", torneoId };
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      return { kind: "inicio", torneoId };
     }
   }
   return { kind: "unknown" };
@@ -92,6 +118,7 @@ export function parseTorneoExpressPath(pathname: string): TorneoExpressRoute {
 export function isTorneoExpressPublicPath(pathname: string): boolean {
   const route = parseTorneoExpressPath(pathname);
   return (
+    route.kind === "inicio" ||
     route.kind === "evento-publico" ||
     route.kind === "evento-en-vivo" ||
     route.kind === "torneo-en-vivo" ||
@@ -129,6 +156,8 @@ export const TorneoExpressRouter: React.FC<{ pathname: string }> = ({
       return <VistaPublicaEventoEnVivo torneoId={route.torneoId} />;
     case "gestionar":
       return <GestionGrupos torneoId={route.torneoId} />;
+    case "inicio":
+      return <VistaPublicaInicio torneoId={route.torneoId} />;
     case "grupo":
       return (
         <VistaPublicaGrupo torneoId={route.torneoId} grupoId={route.grupoId} />

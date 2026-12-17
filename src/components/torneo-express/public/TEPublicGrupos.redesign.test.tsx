@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { TorneoExpressBundle } from "../../../lib/torneoExpress/types";
 import {
   buildTEPublicGruposProps,
@@ -236,6 +236,52 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
       ).not.toBeInTheDocument();
     } finally {
       window.history.replaceState({}, "", prevUrl);
+    }
+  });
+
+  it("usa banner compacto, muestra ← Ver flyer y grupos cuando hay torneoId y filtra/resalta ?grupo=&pareja=", () => {
+    jest.useFakeTimers();
+    const prevUrl = window.location.pathname + window.location.search;
+    window.history.replaceState(
+      {},
+      "",
+      "/torneo-express/te-1/grupos?grupo=g-1&pareja=pair-a-1"
+    );
+    try {
+      render(
+        <TEPublicGrupos
+          torneoId="te-1"
+          torneoNombre="Daamn The Last Shot"
+          categoria="Suma 9"
+          fecha="Jueves 17 dic"
+          lugar=""
+          isStandalone
+          bannerUrl="https://cdn.example.com/banner.webp"
+          grupos={makeGrupos(3)}
+        />
+      );
+
+      expect(
+        screen.getByRole("link", { name: /Ver flyer y grupos/i })
+      ).toHaveAttribute("href", "/torneo-express/te-1");
+
+      expect(
+        screen.getByRole("button", { name: /Ampliar flyer de Daamn The Last Shot/i })
+      ).toHaveClass("te-banner-stage--compact");
+
+      expect(
+        screen.getByRole("button", { name: "Grupo B" })
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        screen.getByRole("heading", { name: "Grupo B" })
+      ).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(2500);
+      });
+    } finally {
+      window.history.replaceState({}, "", prevUrl);
+      jest.useRealTimers();
     }
   });
 });

@@ -155,7 +155,7 @@ describe("GestionGrupos — ENLACES PÚBLICOS y Vista para jugadores", () => {
     });
     expect(mainLink).toHaveAttribute(
       "href",
-      `${window.location.origin}/torneo-express/te-123/grupos`
+      `${window.location.origin}/torneo-express/te-123`
     );
     expect(mainLink).toHaveAttribute("target", "_blank");
     expect(mainLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -187,7 +187,7 @@ describe("GestionGrupos — ENLACES PÚBLICOS y Vista para jugadores", () => {
       })
     );
 
-    const expectedUrl = `${window.location.origin}/torneo-express/te-123/grupos`;
+    const expectedUrl = `${window.location.origin}/torneo-express/te-123`;
     expect(await screen.findByText("✓ Copiado")).toBeInTheDocument();
     expect(mockCopyToClipboard).toHaveBeenCalledTimes(1);
     expect(mockCopyToClipboard).toHaveBeenCalledWith(expectedUrl);
@@ -238,7 +238,7 @@ describe("GestionGrupos — ENLACES PÚBLICOS y Vista para jugadores", () => {
       screen.getByRole("link", { name: /Vista para jugadores/i })
     ).toHaveAttribute(
       "href",
-      `${window.location.origin}/torneo-express/te-123/grupos`
+      `${window.location.origin}/torneo-express/te-123`
     );
     expect(
       screen.getByRole("button", {
