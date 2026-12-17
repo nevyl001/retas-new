@@ -109,7 +109,7 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
     jest.useRealTimers();
   });
 
-  it("muestra únicamente flyer, cabecera, buscador, grupos y parejas con Ir a mi grupo → (sin partidos ni tabla de clasificación)", () => {
+  it("muestra únicamente flyer, cabecera, buscador, grupos y parejas con un solo botón por grupo (sin partidos, tabla ni botones repetidos)", () => {
     render(
       <TEPublicInicio
         torneoId="te-1"
@@ -134,29 +134,39 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
     expect(screen.queryByText(/CLASIFICACIÓN/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/CANCHA 1/i)).not.toBeInTheDocument();
 
+    // Sin botones en el hero ni botón repetido en cada tarjeta de pareja
+    expect(
+      screen.queryByRole("button", { name: /Copiar enlace/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Ver juegos y tablas/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Ir a mi grupo/i })
+    ).not.toBeInTheDocument();
+
     // Suma solo aparece cuando ambos jugadores tienen rating real
     expect(screen.getByText("Suma 6.33")).toBeInTheDocument();
     expect(screen.getByText("Suma 6.50")).toBeInTheDocument();
     expect(screen.queryByText("Suma 3.15")).not.toBeInTheDocument();
 
-    // Enlace de entrada a juegos y enlaces Ir a mi grupo →
-    expect(
-      screen.getByRole("link", { name: /Ver juegos y tablas/i })
-    ).toHaveAttribute("href", "/torneo-express/te-1/grupos");
-
-    const groupLinks = screen.getAllByRole("link", { name: /Ir a mi grupo/i });
+    // Un solo enlace por grupo en el encabezado de cada grupo
+    const groupLinks = screen.getAllByRole("link", {
+      name: /Ver juegos y tabla/i,
+    });
+    expect(groupLinks).toHaveLength(2);
     expect(groupLinks[0]).toHaveAttribute(
       "href",
-      "/torneo-express/te-1/grupos?grupo=g-a&pareja=pair-1"
+      "/torneo-express/te-1/grupos?grupo=g-a"
     );
-    expect(groupLinks[2]).toHaveAttribute(
+    expect(groupLinks[1]).toHaveAttribute(
       "href",
-      "/torneo-express/te-1/grupos?grupo=g-b&pareja=pair-3"
+      "/torneo-express/te-1/grupos?grupo=g-b"
     );
 
-    fireEvent.click(groupLinks[2]!);
+    fireEvent.click(groupLinks[1]!);
     expect(mockNavigateAppTo).toHaveBeenCalledWith(
-      "/torneo-express/te-1/grupos?grupo=g-b&pareja=pair-3"
+      "/torneo-express/te-1/grupos?grupo=g-b"
     );
   });
 

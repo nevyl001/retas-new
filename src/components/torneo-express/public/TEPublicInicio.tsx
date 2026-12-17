@@ -200,16 +200,12 @@ const InicioPortrait: React.FC<{ player: TEPublicPairPlayer }> = ({ player }) =>
 };
 
 const InicioPairCard: React.FC<{
-  torneoId: string;
-  grupoId: string | null;
   grupoNombre: string;
   pair: TEPublicInicioPairItem;
   photos: Readonly<Record<string, string | null>>;
   ratings: Readonly<Record<string, number | null>>;
   matched: boolean;
 }> = ({
-  torneoId,
-  grupoId,
   grupoNombre,
   pair,
   photos,
@@ -228,9 +224,6 @@ const InicioPairCard: React.FC<{
       : null;
 
   const paddedIndex = String(pair.indexInGroup).padStart(2, "0");
-  const targetHref = grupoId
-    ? `/torneo-express/${torneoId}/grupos?grupo=${encodeURIComponent(grupoId)}&pareja=${encodeURIComponent(pair.parejaId)}`
-    : `/torneo-express/${torneoId}/grupos`;
 
   return (
     <article
@@ -254,23 +247,11 @@ const InicioPairCard: React.FC<{
         {painted.player2 ? <InicioPortrait player={painted.player2} /> : null}
       </div>
 
-      <footer className="te-inicio-pair__foot">
-        {pairSum ? (
+      {pairSum ? (
+        <footer className="te-inicio-pair__foot">
           <span className="te-inicio-pair__sum">Suma {pairSum}</span>
-        ) : (
-          <span />
-        )}
-        {grupoId ? (
-          <a
-            href={targetHref}
-            className="te-inicio-pair__cta"
-            onClick={(e) => handleSpaNavigation(e, targetHref)}
-          >
-            <span>Ir a mi grupo</span>
-            <span aria-hidden="true">→</span>
-          </a>
-        ) : null}
-      </footer>
+        </footer>
+      ) : null}
     </article>
   );
 };
@@ -286,8 +267,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
   bannerFit = null,
   bannerPositionY = 50,
   eventoHref = null,
-  onCopyLink,
-  copyMsg,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedGrupoId, setSelectedGrupoId] = useState<string | null>(null);
@@ -365,7 +344,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
   }, [hasSearch, normalizedQuery, unassignedParejas]);
 
   const cleanCat = categoria.trim();
-  const gamesHref = `/torneo-express/${torneoId}/grupos`;
   const subParts = [
     hasGrupos
       ? `${grupos.length} ${grupos.length === 1 ? "grupo" : "grupos"}`
@@ -403,30 +381,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
             ) : null}
             <h1 className="te-inicio-pub__title">{torneoNombre}</h1>
             <p className="te-inicio-pub__sub">{subParts.join(" · ")}</p>
-          </div>
-
-          <div className="te-inicio-pub__actions">
-            {onCopyLink ? (
-              <button
-                type="button"
-                className={`te-inicio-pub__share-btn${
-                  copyMsg ? " te-inicio-pub__share-btn--done" : ""
-                }`}
-                onClick={onCopyLink}
-                aria-live="polite"
-              >
-                <TablerIcon name={copyMsg ? "check" : "share"} size={15} />
-                <span>{copyMsg || "Copiar enlace"}</span>
-              </button>
-            ) : null}
-            <a
-              href={gamesHref}
-              className="te-inicio-pub__games-link"
-              onClick={(e) => handleSpaNavigation(e, gamesHref)}
-            >
-              <span>Ver juegos y tablas</span>
-              <span aria-hidden="true">→</span>
-            </a>
           </div>
         </div>
       </header>
@@ -538,8 +492,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
                     {grupo.parejas.map((pair) => (
                       <InicioPairCard
                         key={pair.parejaId}
-                        torneoId={torneoId}
-                        grupoId={grupo.id}
                         grupoNombre={grupo.nombre}
                         pair={pair}
                         photos={photos}
@@ -582,8 +534,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
             {filteredUnassigned.map((pair) => (
               <InicioPairCard
                 key={pair.parejaId}
-                torneoId={torneoId}
-                grupoId={null}
                 grupoNombre="Grupo por asignar"
                 pair={pair}
                 photos={photos}
