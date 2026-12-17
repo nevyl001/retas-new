@@ -42,7 +42,6 @@ import type {
   TorneoExpressPartido,
 } from "../../../lib/torneoExpress/types";
 import { useTorneoExpressOgMeta } from "../../../lib/torneoExpress/syncPublicOgMeta";
-import { TePublicBannerHero } from "./TePublicBannerHero";
 import { TablerIcon } from "../../ui/TablerIcon";
 import {
   paintPairSide,
@@ -1014,8 +1013,6 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   singleGrupo = false,
   isStandalone,
   bannerUrl = null,
-  bannerFit = null,
-  bannerPositionY = 50,
   onCopyLink,
   copyMsg,
   faseFinalHref,
@@ -1158,15 +1155,6 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
 
   return (
     <div className="te-grupos-page">
-      {standaloneMode ? (
-        <TePublicBannerHero
-          bannerUrl={bannerUrl}
-          bannerFit={bannerFit}
-          bannerPositionY={bannerPositionY}
-          title={heroTitle}
-          layout="compact"
-        />
-      ) : null}
       <header className="te-grupos-hero">
         {inicioHref || eventoHref ? (
           <div className="te-grupos-back-row">

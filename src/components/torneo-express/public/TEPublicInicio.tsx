@@ -381,7 +381,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
         bannerFit={bannerFit}
         bannerPositionY={bannerPositionY}
         title={torneoNombre}
-        layout="hero"
       />
 
       <header className="te-inicio-pub__hero">

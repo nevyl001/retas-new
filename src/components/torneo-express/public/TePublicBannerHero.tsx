@@ -8,8 +8,6 @@ export interface TePublicBannerHeroProps {
   bannerFit?: TorneoExpressBannerFit | null;
   bannerPositionY?: number | null;
   title: string;
-  /** "hero": entrada principal 960px 16:9; "compact": vista grupos 760px 16:9 */
-  layout?: "hero" | "compact";
 }
 
 export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
@@ -17,7 +15,6 @@ export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
   bannerFit,
   bannerPositionY,
   title,
-  layout = "hero",
 }) => {
   const cleanUrl = (bannerUrl ?? "").trim();
   const [imageBroken, setImageBroken] = useState(false);
@@ -45,20 +42,15 @@ export const TePublicBannerHero: React.FC<TePublicBannerHeroProps> = ({
     return null;
   }
 
-  const wrapClass =
-    layout === "compact"
-      ? "te-public-banner-wrap te-public-banner-wrap--compact"
-      : "te-public-banner-wrap te-public-banner-wrap--hero";
-
   return (
     <>
-      <div className={wrapClass}>
+      <div className="te-public-banner-wrap te-public-banner-wrap--hero">
         <TeBannerStage
           bannerUrl={cleanUrl}
           bannerFit={bannerFit}
           bannerPositionY={bannerPositionY}
           alt={title}
-          variant={layout === "compact" ? "compact" : "public"}
+          variant="public"
           onClick={() => setLightboxOpen(true)}
           onLoadError={() => setImageBroken(true)}
         />

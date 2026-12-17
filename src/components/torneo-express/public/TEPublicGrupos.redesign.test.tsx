@@ -1,7 +1,8 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { TorneoExpressBundle } from "../../../lib/torneoExpress/types";
+import * as syncOgMetaModule from "../../../lib/torneoExpress/syncPublicOgMeta";
 import {
   buildTEPublicGruposProps,
   TEPublicGrupos,
@@ -145,35 +146,78 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     expect(screen.getByText("Copa Verano")).toBeTruthy();
   });
 
-  it("muestra el banner horizontal cuando existe URL y abre lightbox al hacer clic", () => {
+  it("NO renderiza el banner/flyer ni su lightbox en TEPublicGrupos aunque tenga bannerUrl, conservando ← Ver flyer y grupos y og:image", () => {
+    const ogSpy = jest.spyOn(syncOgMetaModule, "useTorneoExpressOgMeta");
+    try {
+      render(
+        <TEPublicGrupos
+          torneoId="te-1"
+          torneoNombre="Daamn The Last Shot"
+          categoria="Suma 9"
+          fecha="Jueves 17 dic"
+          lugar=""
+          isStandalone
+          bannerUrl="https://cdn.example.com/flyer.jpg"
+          bannerFit="cover"
+          bannerPositionY={20}
+          grupos={makeGrupos(4)}
+        />
+      );
+
+      expect(screen.queryByAltText("Daamn The Last Shot")).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: /Ampliar flyer de Daamn The Last Shot/i,
+        })
+      ).toBeNull();
+      expect(
+        screen.queryByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
+      ).toBeNull();
+      expect(
+        screen.getByRole("link", { name: /Ver flyer y grupos/i })
+      ).toHaveAttribute("href", "/torneo-express/te-1");
+
+      expect(ogSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bannerUrl: "https://cdn.example.com/flyer.jpg",
+        })
+      );
+      expect(
+        syncOgMetaModule.buildTorneoExpressOgMeta({
+          torneoNombre: "Daamn The Last Shot",
+          categoria: "Suma 9",
+          gruposCount: 4,
+          parejasCount: 4,
+          bannerUrl: "https://cdn.example.com/flyer.jpg",
+        }).image
+      ).toBe("https://cdn.example.com/flyer.jpg");
+    } finally {
+      ogSpy.mockRestore();
+    }
+  });
+
+  it("tampoco renderiza el banner/flyer en la vista de grupo individual (/grupo/:grupoId)", () => {
     render(
       <TEPublicGrupos
+        torneoId="te-1"
         torneoNombre="Daamn The Last Shot"
         categoria="Suma 9"
         fecha="Jueves 17 dic"
         lugar=""
+        singleGrupo
         isStandalone
         bannerUrl="https://cdn.example.com/flyer.jpg"
-        bannerFit="cover"
-        bannerPositionY={20}
-        grupos={makeGrupos(4)}
+        grupos={makeGrupos(1)}
       />
     );
 
-    const img = screen.getByAltText("Daamn The Last Shot") as HTMLImageElement;
-    expect(img.style.objectPosition).toBe("50% 20%");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Ampliar flyer de Daamn The Last Shot/i })
-    );
+    expect(screen.queryByAltText("Daamn The Last Shot")).toBeNull();
     expect(
-      screen.getByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
-    ).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar/i }));
-    expect(
-      screen.queryByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
+      screen.queryByRole("button", { name: /Ampliar flyer/i })
     ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /Ver flyer y grupos/i })
+    ).toHaveAttribute("href", "/torneo-express/te-1");
   });
 
   it("propaga banner y modo standalone en buildTEPublicGruposProps", () => {
@@ -239,7 +283,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     }
   });
 
-  it("usa banner compacto, muestra ← Ver flyer y grupos cuando hay torneoId y filtra/resalta ?grupo=&pareja=", () => {
+  it("muestra ← Ver flyer y grupos sin renderizar banner cuando hay torneoId y filtra/resalta ?grupo=&pareja=", () => {
     jest.useFakeTimers();
     const prevUrl = window.location.pathname + window.location.search;
     window.history.replaceState(
@@ -265,9 +309,10 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
         screen.getByRole("link", { name: /Ver flyer y grupos/i })
       ).toHaveAttribute("href", "/torneo-express/te-1");
 
+      expect(screen.queryByAltText("Daamn The Last Shot")).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: /Ampliar flyer de Daamn The Last Shot/i })
-      ).toHaveClass("te-banner-stage--compact");
+        screen.queryByRole("button", { name: /Ampliar flyer de Daamn The Last Shot/i })
+      ).not.toBeInTheDocument();
 
       expect(
         screen.getByRole("button", { name: "Grupo B" })

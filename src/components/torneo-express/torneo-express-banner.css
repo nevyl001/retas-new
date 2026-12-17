@@ -23,19 +23,7 @@
   box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.85);
 }
 
-.te-banner-stage--compact {
-  width: 100%;
-  max-width: 760px;
-  margin-inline: auto;
-  aspect-ratio: 16 / 9;
-  height: auto;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.8);
-}
-
-.te-banner-stage--public.te-banner-stage--tall-asset,
-.te-banner-stage--compact.te-banner-stage--tall-asset {
+.te-banner-stage--public.te-banner-stage--tall-asset {
   max-height: 540px;
 }
 
@@ -145,11 +133,6 @@
   max-width: 960px;
 }
 
-.te-public-banner-wrap--compact {
-  max-width: 760px;
-  margin-bottom: 18px;
-}
-
 /* Lightbox modal público */
 .te-banner-lightbox {
   position: fixed;
@@ -198,8 +181,7 @@
 }
 
 @media (max-width: 768px) {
-  .te-banner-stage--public,
-  .te-banner-stage--compact {
+  .te-banner-stage--public {
     width: 100%;
     aspect-ratio: 16 / 9;
     height: auto;
@@ -207,8 +189,7 @@
     border-radius: 16px;
   }
 
-  .te-banner-stage--public.te-banner-stage--tall-asset,
-  .te-banner-stage--compact.te-banner-stage--tall-asset {
+  .te-banner-stage--public.te-banner-stage--tall-asset {
     max-height: 420px;
   }
 

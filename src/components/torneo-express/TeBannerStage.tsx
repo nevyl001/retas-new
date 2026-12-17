@@ -10,7 +10,7 @@ export interface TeBannerStageProps {
   bannerFit?: TorneoExpressBannerFit | null;
   bannerPositionY?: number | null;
   alt: string;
-  variant?: "public" | "compact" | "preview" | "thumb" | "lightbox";
+  variant?: "public" | "preview" | "thumb" | "lightbox";
   onClick?: () => void;
   onLoadError?: () => void;
   className?: string;
@@ -42,9 +42,7 @@ export const TeBannerStage: React.FC<TeBannerStageProps> = ({
   const fit = normalizeBannerFit(bannerFit);
   const posY = clampBannerPositionY(bannerPositionY);
   const useContain = variant === "lightbox" || fit === "contain";
-  const isInteractive = Boolean(
-    onClick && (variant === "public" || variant === "compact")
-  );
+  const isInteractive = Boolean(onClick && variant === "public");
   const showBlurredBackdrop = useContain && variant !== "lightbox" && needsBackdrop;
 
   const content = (

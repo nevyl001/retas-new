@@ -5215,7 +5215,7 @@
   width: 100%;
   max-width: none;
   margin-inline: auto;
-  padding: 16px clamp(14px, 2.2vw, 32px) 36px;
+  padding: 12px clamp(14px, 2.2vw, 32px) 36px;
   overflow-x: clip;
 }
 
@@ -5548,12 +5548,19 @@
 }
 
 /* Regreso a vista previa (TEPublicInicio) y resaltado temporal desde ?pareja= */
+.te-public.te-public--grupos-wide
+  .te-public-brand-bar.te-public-brand-bar--pending {
+  min-height: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
 .te-grupos-back-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
 }
 
 .te-grupos-back-row .te-grupos-back-evento {
