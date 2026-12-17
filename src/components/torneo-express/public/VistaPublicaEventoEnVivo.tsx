@@ -1,5 +1,4 @@
 import React, {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -331,9 +330,6 @@ const UpcomingItem: React.FC<{
 
 function useFullscreen() {
   const [active, setActive] = useState(false);
-  const supported =
-    typeof document !== "undefined" &&
-    Boolean(document.documentElement?.requestFullscreen);
 
   useEffect(() => {
     const onChange = () => setActive(Boolean(document.fullscreenElement));
@@ -341,15 +337,7 @@ function useFullscreen() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const toggle = useCallback(() => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen?.().catch(() => undefined);
-    } else {
-      void document.documentElement.requestFullscreen().catch(() => undefined);
-    }
-  }, []);
-
-  return { active, supported, toggle };
+  return { active };
 }
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
@@ -407,8 +395,7 @@ const EnVivoBoard: React.FC<BoardProps> = ({ estructura }) => {
   const [photos, setPhotos] = useState<PhotoMap>({});
   const rosterCacheRef = useRef<EnVivoRosterCache>(new Map());
   const requestedPhotosRef = useRef<Set<string>>(new Set());
-  const { active: fullscreen, supported: fullscreenSupported, toggle } =
-    useFullscreen();
+  const { active: fullscreen } = useFullscreen();
 
   useScreenWakeLock(true);
 
@@ -530,22 +517,6 @@ const EnVivoBoard: React.FC<BoardProps> = ({ estructura }) => {
           <div className="te-live-clock" aria-label="Hora actual">
             <span className="te-live-clock__time">{clockTime}</span>
             <span className="te-live-clock__date">{clockDate}</span>
-          </div>
-          <div className="te-live-header__actions">
-            {estructura.hubHref ? (
-              <a className="te-live-action" href={estructura.hubHref}>
-                {evento.slug ? "Ver evento" : "Ver tablas"}
-              </a>
-            ) : null}
-            {fullscreenSupported ? (
-              <button
-                type="button"
-                className="te-live-action"
-                onClick={toggle}
-              >
-                {fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
-              </button>
-            ) : null}
           </div>
         </div>
       </header>

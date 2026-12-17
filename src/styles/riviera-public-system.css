@@ -227,9 +227,8 @@
   color: #fff;
 }
 
-/* Estas vistas ya traen su propio control. */
-.App:has(.flex-pub-live) .ro-public-fullscreen,
-.App:has(.te-live) .ro-public-fullscreen {
+/* Esta vista ya trae su propio control. */
+.App:has(.flex-pub-live) .ro-public-fullscreen {
   display: none;
 }
 
