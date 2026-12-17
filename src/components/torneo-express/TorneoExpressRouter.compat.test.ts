@@ -1,0 +1,99 @@
+import {
+  isTorneoExpressPublicPath,
+  parseTorneoExpressPath,
+} from "./TorneoExpressRouter";
+import { buildTorneoExpressOgMeta } from "../../lib/torneoExpress/syncPublicOgMeta";
+import {
+  publicGruposUrl,
+  publicJugadoresUrl,
+} from "../../services/torneoExpressService";
+
+describe("TorneoExpressRouter compatibilidad y URL principal", () => {
+  it("resuelve tanto la raíz /torneo-express/:id como /torneo-express/:id/grupos hacia la entrada pública principal", () => {
+    expect(parseTorneoExpressPath("/torneo-express/te-99")).toEqual({
+      kind: "grupos",
+      torneoId: "te-99",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/te-99/grupos")).toEqual({
+      kind: "grupos",
+      torneoId: "te-99",
+    });
+    expect(isTorneoExpressPublicPath("/torneo-express/te-99")).toBe(true);
+    expect(isTorneoExpressPublicPath("/torneo-express/te-99/grupos")).toBe(
+      true
+    );
+  });
+
+  it("no rompe rutas reservadas de gestión ni enlaces existentes", () => {
+    expect(parseTorneoExpressPath("/torneo-express/nuevo")).toEqual({
+      kind: "nuevo",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/lista")).toEqual({
+      kind: "lista-express",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/eventos")).toEqual({
+      kind: "eventos",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/te-99/gestionar")).toEqual({
+      kind: "gestionar",
+      torneoId: "te-99",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/te-99/general")).toEqual({
+      kind: "general",
+      torneoId: "te-99",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/te-99/en-vivo")).toEqual({
+      kind: "torneo-en-vivo",
+      torneoId: "te-99",
+    });
+    expect(parseTorneoExpressPath("/torneo-express/te-99/grupo/g-1")).toEqual({
+      kind: "grupo",
+      torneoId: "te-99",
+      grupoId: "g-1",
+    });
+    expect(
+      parseTorneoExpressPath("/torneo-express/te-99/eliminatoria")
+    ).toEqual({
+      kind: "eliminatoria",
+      torneoId: "te-99",
+    });
+  });
+
+  it("publicJugadoresUrl coincide con publicGruposUrl canónica", () => {
+    expect(publicJugadoresUrl("te-99")).toBe(publicGruposUrl("te-99"));
+    expect(publicJugadoresUrl("te-99")).toBe(
+      `${window.location.origin}/torneo-express/te-99/grupos`
+    );
+  });
+
+  it("genera metadatos OG completos con banner horizontal y fallback oficial", () => {
+    const withBanner = buildTorneoExpressOgMeta({
+      torneoNombre: "Daamn The Last Shot",
+      categoria: "Suma 9",
+      gruposCount: 5,
+      parejasCount: 15,
+      bannerUrl: "https://cdn.example.com/flyer.webp",
+    });
+    expect(withBanner.title).toBe("Daamn The Last Shot · Suma 9 | Riviera Open");
+    expect(withBanner.description).toBe(
+      "Consulta 15 parejas, 5 grupos, horarios y resultados en vivo en Riviera Open."
+    );
+    expect(withBanner.image).toBe("https://cdn.example.com/flyer.webp");
+    expect(withBanner.twitterCard).toBe("summary_large_image");
+
+    const withoutBanner = buildTorneoExpressOgMeta({
+      torneoNombre: "Daamn The Last Shot",
+      categoria: "Suma 9",
+    });
+    expect(withoutBanner.title).toBe(
+      "Daamn The Last Shot · Suma 9 | Riviera Open"
+    );
+    expect(withoutBanner.description).toBe(
+      "Consulta parejas, grupos, horarios y resultados en vivo en Riviera Open."
+    );
+    expect(withoutBanner.image).toBe(
+      `${window.location.origin}/logo-riviera.png`
+    );
+    expect(withoutBanner.twitterCard).toBe("summary");
+  });
+});

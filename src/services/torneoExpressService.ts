@@ -2752,6 +2752,11 @@ export function publicGruposUrl(torneoId: string): string {
   return `${window.location.origin}/torneo-express/${torneoId}/grupos`;
 }
 
+/** Entrada principal pública para compartir con jugadores por WhatsApp. */
+export function publicJugadoresUrl(torneoId: string): string {
+  return publicGruposUrl(torneoId);
+}
+
 /** Vista pública: cuadro eliminatorio y partidos. */
 export function publicEliminatoriaUrl(torneoId: string): string {
   return `${window.location.origin}/torneo-express/${torneoId}/eliminatoria`;

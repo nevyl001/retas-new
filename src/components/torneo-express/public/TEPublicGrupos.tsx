@@ -40,6 +40,7 @@ import type {
   TorneoExpressClasificacionModo,
   TorneoExpressPartido,
 } from "../../../lib/torneoExpress/types";
+import { useTorneoExpressOgMeta } from "../../../lib/torneoExpress/syncPublicOgMeta";
 import { TePublicBannerHero } from "./TePublicBannerHero";
 import { TablerIcon } from "../../ui/TablerIcon";
 import {
@@ -978,6 +979,30 @@ function GrupoWinnerSummary({
   );
 }
 
+function resolveGrupoIdFromQuery(
+  grupos: TEPublicGruposGrupo[],
+  search: string
+): string | null {
+  if (!search || grupos.length === 0) return null;
+  try {
+    const params = new URLSearchParams(search);
+    const raw = (params.get("grupo") ?? "").trim();
+    if (!raw) return null;
+    const norm = raw.toLowerCase();
+    const byId = grupos.find((g) => g.id === raw);
+    if (byId) return byId.id;
+    const byName = grupos.find((g) => g.nombre.trim().toLowerCase() === norm);
+    if (byName) return byName.id;
+    const bySuffix = grupos.find((g) => {
+      const n = g.nombre.trim().toLowerCase();
+      return n === `grupo ${norm}` || n.endsWith(` ${norm}`);
+    });
+    return bySuffix ? bySuffix.id : null;
+  } catch {
+    return null;
+  }
+}
+
 export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   grupos,
   torneoNombre,
@@ -996,6 +1021,7 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   clasificacionModo = "dif_puntos",
 }) => {
   const [selectedGrupoId, setSelectedGrupoId] = useState<string | null>(null);
+  const manualGrupoSelectionRef = React.useRef(false);
   const { branding, isScopeBrandingReady } = useClubExperience();
   const { photos: playerPhotos, ratings: playerRatings } =
     usePublicGruposPlayerPhotos(grupos);
@@ -1006,8 +1032,19 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   const showGrupoIndex = !singleGrupo && grupos.length > 1;
 
   useEffect(() => {
+    if (singleGrupo || manualGrupoSelectionRef.current) return;
+    const search =
+      typeof window !== "undefined" ? window.location.search : "";
+    const matched = resolveGrupoIdFromQuery(grupos, search);
+    if (matched) {
+      setSelectedGrupoId(matched);
+    }
+  }, [grupos, singleGrupo]);
+
+  useEffect(() => {
     if (
       selectedGrupoId &&
+      grupos.length > 0 &&
       !grupos.some((grupo) => grupo.id === selectedGrupoId)
     ) {
       setSelectedGrupoId(null);
@@ -1044,15 +1081,18 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   const standaloneMode =
     typeof isStandalone === "boolean" ? isStandalone : !eventoHref;
   const cleanCat = categoria.trim();
+  const totalParejasCount = grupos.reduce(
+    (sum, g) => sum + g.standingRows.length,
+    0
+  );
 
-  useEffect(() => {
-    const prev = document.title;
-    const catPart = cleanCat ? ` · ${cleanCat}` : "";
-    document.title = `${torneoNombre}${catPart} | Riviera Open`;
-    return () => {
-      document.title = prev;
-    };
-  }, [cleanCat, torneoNombre]);
+  useTorneoExpressOgMeta({
+    torneoNombre,
+    categoria: cleanCat,
+    gruposCount: grupos.length,
+    parejasCount: totalParejasCount,
+    bannerUrl,
+  });
 
   const heroTitle = standaloneMode
     ? torneoNombre.trim() || cleanCat || grupoNombre
@@ -1191,7 +1231,10 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
               selectedGrupoId == null ? " te-grupos-index__btn--active" : ""
             }`}
             aria-pressed={selectedGrupoId == null}
-            onClick={() => setSelectedGrupoId(null)}
+            onClick={() => {
+              manualGrupoSelectionRef.current = true;
+              setSelectedGrupoId(null);
+            }}
           >
             Todos
           </button>
@@ -1205,7 +1248,10 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
                   active ? " te-grupos-index__btn--active" : ""
                 }`}
                 aria-pressed={active}
-                onClick={() => setSelectedGrupoId(grupo.id)}
+                onClick={() => {
+                  manualGrupoSelectionRef.current = true;
+                  setSelectedGrupoId(grupo.id);
+                }}
               >
                 {grupo.nombre}
               </button>

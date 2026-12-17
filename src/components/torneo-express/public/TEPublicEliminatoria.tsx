@@ -21,6 +21,7 @@ import { useTorneoPublicEventoNav } from "../../../hooks/useTorneoPublicDisplayN
 import { Badge, Button } from "../../ui";
 import { TEPublicBracketVisual } from "./TEPublicBracketVisual";
 import { usePublicBracketPairPlayers } from "../../../hooks/usePublicBracketPairPlayers";
+import { useTorneoExpressOgMeta } from "../../../lib/torneoExpress/syncPublicOgMeta";
 import { TePublicBannerHero } from "./TePublicBannerHero";
 import {
   AVISO_CUADRO_HREF,
@@ -122,15 +123,18 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
   const standaloneMode = !bundle.torneo.evento_id?.trim() && !eventoHref;
   const displayNombre =
     useTorneoPublicEventoNav(bundle.torneo).displayNombre || bundle.torneo.nombre;
+  const parejasCount = Object.values(bundle.parejasPorGrupo).reduce(
+    (sum, list) => sum + list.length,
+    0
+  );
 
-  useEffect(() => {
-    const prev = document.title;
-    const catPart = categoria ? ` · ${categoria}` : "";
-    document.title = `${displayNombre}${catPart} | Riviera Open`;
-    return () => {
-      document.title = prev;
-    };
-  }, [categoria, displayNombre]);
+  useTorneoExpressOgMeta({
+    torneoNombre: displayNombre,
+    categoria,
+    gruposCount: bundle.grupos.length,
+    parejasCount,
+    bannerUrl: bundle.torneo.banner_url ?? null,
+  });
   const { branding, isScopeBrandingReady } = useClubExperience();
   const organizerName = useOrganizerDisplayName(
     bundle.torneo.organizador_id

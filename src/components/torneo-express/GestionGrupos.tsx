@@ -1,5 +1,5 @@
 import { useClubModeEyebrow } from "../../club-experience";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useUser } from "../../contexts/UserContext";
 import { useMobileViewport } from "../../hooks/useMobileViewport";
 import { useTorneoExpress } from "../../hooks/useTorneoExpress";
@@ -12,7 +12,7 @@ import {
   publicEnVivoUrl,
   publicGeneralUrl,
   publicGrupoUrl,
-  publicGruposUrl,
+  publicJugadoresUrl,
 } from "../../services/torneoExpressService";
 import {
   courtSlotsFromPartidos,
@@ -123,6 +123,9 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
   const [editingGrupoId, setEditingGrupoId] = useState<string | null>(null);
   const [draftGrupoNombre, setDraftGrupoNombre] = useState("");
   const [copyMsg, setCopyMsg] = useState("");
+  const [primaryCopied, setPrimaryCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const primaryCopyTimerRef = useRef<number | null>(null);
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
   const [bracketOpen, setBracketOpen] = useState(false);
   const [resetElimOpen, setResetElimOpen] = useState(false);
@@ -767,6 +770,15 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
     </div>
   );
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+      if (primaryCopyTimerRef.current != null) {
+        window.clearTimeout(primaryCopyTimerRef.current);
+      }
+    };
+  }, []);
+
   const showActionToast = (
     message: string,
     type: "success" | "error"
@@ -778,7 +790,29 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
   const copyLink = async (url: string) => {
     const ok = await copyToClipboard(url);
     setCopyMsg(ok ? "Enlace copiado" : "No se pudo copiar");
-    setTimeout(() => setCopyMsg(""), 2000);
+    if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyMsg(""), 2000);
+  };
+
+  const copyPrimaryLink = async (url: string) => {
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setPrimaryCopied(true);
+      if (primaryCopyTimerRef.current != null) {
+        window.clearTimeout(primaryCopyTimerRef.current);
+      }
+      primaryCopyTimerRef.current = window.setTimeout(
+        () => setPrimaryCopied(false),
+        2000
+      );
+      setCopyMsg("Enlace de Vista para jugadores copiado");
+      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyMsg(""), 2000);
+    } else {
+      setCopyMsg("No se pudo copiar");
+      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyMsg(""), 2000);
+    }
   };
 
   if (loading && !bundle) {
@@ -834,6 +868,8 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
       earliestProgramadoEnFromPartidos(allPartidosForSchedule),
   });
 
+  const vistaJugadoresUrl = publicJugadoresUrl(torneoId);
+
   const publicLinks = (
     <div
       className="te-public-links-compact"
@@ -841,7 +877,13 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
       aria-label="Enlaces públicos"
     >
       <div className="te-public-links-compact__head">
-        <p className="te-public-links-compact__label">Enlaces públicos</p>
+        <div className="te-public-links-compact__heading">
+          <p className="te-public-links-compact__label">Enlaces públicos</p>
+          <p className="te-public-links-compact__hint">
+            Comparte <strong>Vista para jugadores</strong> en WhatsApp para que
+            todos vean el flyer, las parejas y sus grupos.
+          </p>
+        </div>
         {isStandalone ? (
           <Button
             type="button"
@@ -858,6 +900,32 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
         ) : null}
       </div>
       <div className="te-public-links-compact__row">
+        <div className="te-public-link-primary">
+          <a
+            href={vistaJugadoresUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="te-public-link-primary__open"
+          >
+            <TablerIcon name="users" size={16} />
+            <span className="te-public-link-primary__title">
+              Vista para jugadores
+            </span>
+            <span className="te-public-link-primary__tag">Principal</span>
+          </a>
+          <span className="te-public-link-primary__sep" aria-hidden="true" />
+          <button
+            type="button"
+            className={`te-public-link-primary__copy${
+              primaryCopied ? " is-copied" : ""
+            }`}
+            aria-label="Copiar enlace de Vista para jugadores"
+            onClick={() => void copyPrimaryLink(vistaJugadoresUrl)}
+          >
+            <TablerIcon name={primaryCopied ? "check" : "copy"} size={15} />
+            <span>{primaryCopied ? "✓ Copiado" : "Copiar enlace"}</span>
+          </button>
+        </div>
         {enEliminatoria ? (
           <Button
             type="button"
@@ -872,18 +940,6 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
             <span className="te-public-link-btn__text">Cuadro eliminatorio</span>
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="te-public-link-btn"
-          onClick={() => copyLink(publicGruposUrl(torneoId))}
-        >
-          <span className="te-public-link-btn__icon" aria-hidden>
-            ⎘
-          </span>
-          <span className="te-public-link-btn__text">Tablas por grupo</span>
-        </Button>
         <Button
           type="button"
           variant="secondary"
@@ -923,7 +979,13 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
           </Button>
         ) : null}
       </div>
-      {copyMsg ? <span className="te-copy-ok">{copyMsg}</span> : null}
+      <span
+        className="te-copy-ok"
+        role="status"
+        aria-live="polite"
+      >
+        {copyMsg}
+      </span>
     </div>
   );
 

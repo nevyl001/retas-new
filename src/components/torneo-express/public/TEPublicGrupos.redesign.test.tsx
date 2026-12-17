@@ -1,4 +1,5 @@
 import React from "react";
+import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TorneoExpressBundle } from "../../../lib/torneoExpress/types";
 import {
@@ -203,5 +204,38 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     expect(props.bannerUrl).toBe("https://cdn.example.com/banner.webp");
     expect(props.bannerFit).toBe("contain");
     expect(props.bannerPositionY).toBe(35);
+  });
+
+  it("soporta query params heredados (?vista=grupos&grupo=B) abriendo el grupo solicitado", () => {
+    const prevUrl = window.location.pathname + window.location.search;
+    window.history.replaceState(
+      {},
+      "",
+      "/torneo-express/te-1/grupos?vista=grupos&grupo=B"
+    );
+    try {
+      render(
+        <TEPublicGrupos
+          torneoNombre="Daamn The Last Shot"
+          categoria="Suma 9"
+          fecha="Jueves 17 dic"
+          lugar=""
+          isStandalone
+          grupos={makeGrupos(3)}
+        />
+      );
+
+      expect(
+        screen.getByRole("button", { name: "Grupo B" })
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(
+        screen.getByRole("heading", { name: "Grupo B" })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Grupo A" })
+      ).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, "", prevUrl);
+    }
   });
 });

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useUser } from "../../contexts/UserContext";
 import { useTorneoExpress } from "../../hooks/useTorneoExpress";
 import { useTorneoPublicEventoNav } from "../../hooks/useTorneoPublicDisplayNombre";
 import { copyToClipboard, publicGeneralUrl } from "../../services/torneoExpressService";
 import { buildSharePublicOgUrlFromPlayUrl } from "../../lib/retaAbierta/shareOgUrl";
+import { useTorneoExpressOgMeta } from "../../lib/torneoExpress/syncPublicOgMeta";
 import { PublicStandingsSection } from "./public/PublicStandingsSection";
 import { PublicTorneoExpressHeader } from "./public/PublicTorneoExpressHeader";
 import { PublicTorneoExpressShell } from "./public/PublicTorneoExpressShell";
@@ -30,15 +31,14 @@ export const VistaPublicaGeneral: React.FC<{ torneoId: string }> = ({ torneoId }
   const generalNombre = displayNombre || bundle?.torneo.nombre || "";
   const generalCat = bundle?.torneo.categoria?.trim() || "";
 
-  useEffect(() => {
-    if (!generalNombre) return;
-    const prev = document.title;
-    const catPart = generalCat ? ` · ${generalCat}` : "";
-    document.title = `${generalNombre}${catPart} | Riviera Open`;
-    return () => {
-      document.title = prev;
-    };
-  }, [generalCat, generalNombre]);
+  useTorneoExpressOgMeta({
+    torneoNombre: generalNombre,
+    categoria: generalCat,
+    gruposCount: bundle?.grupos.length ?? 0,
+    parejasCount: standingsGeneral.length,
+    bannerUrl: bundle?.torneo.banner_url ?? null,
+    enabled: Boolean(bundle && generalNombre),
+  });
 
   const goBack = () => {
     navigateTorneoExpress(getTorneoExpressGeneralBack(torneoId));

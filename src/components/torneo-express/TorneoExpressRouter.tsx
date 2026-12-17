@@ -79,6 +79,13 @@ export function parseTorneoExpressPath(pathname: string): TorneoExpressRoute {
   if (grupos) return { kind: "grupos", torneoId: grupos[1] };
   const eliminatoria = path.match(/^\/torneo-express\/([^/]+)\/eliminatoria$/);
   if (eliminatoria) return { kind: "eliminatoria", torneoId: eliminatoria[1] };
+  const torneoRoot = path.match(/^\/torneo-express\/([^/]+)$/);
+  if (torneoRoot) {
+    const torneoId = decodeURIComponent(torneoRoot[1]);
+    if (torneoId !== "evento") {
+      return { kind: "grupos", torneoId };
+    }
+  }
   return { kind: "unknown" };
 }
 
