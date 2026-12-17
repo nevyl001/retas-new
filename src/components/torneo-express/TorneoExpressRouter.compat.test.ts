@@ -3,6 +3,9 @@ import {
   parseTorneoExpressPath,
 } from "./TorneoExpressRouter";
 import { buildTorneoExpressOgMeta } from "../../lib/torneoExpress/syncPublicOgMeta";
+import { pathRequiresUserSession } from "../../lib/appRouting";
+import { isPublicWebPath } from "../../lib/pwa/publicWebPath";
+import { shouldKeepDocumentMotherBrand } from "../../branding/documentMotherBrandPath";
 import {
   publicGruposUrl,
   publicJugadoresUrl,
@@ -116,5 +119,31 @@ describe("TorneoExpressRouter compatibilidad y URL principal", () => {
       `${window.location.origin}/logo-riviera.png`
     );
     expect(withoutBanner.twitterCard).toBe("summary");
+  });
+
+  it("permite acceso anónimo sin sesión en /torneo-express/:id y protege rutas administrativas", () => {
+    const publicRoot = "/torneo-express/5c177319-5021-4123-befc-d2a3aaf7b853";
+    expect(pathRequiresUserSession(publicRoot)).toBe(false);
+    expect(isTorneoExpressPublicPath(publicRoot)).toBe(true);
+    expect(isPublicWebPath(publicRoot)).toBe(true);
+    expect(shouldKeepDocumentMotherBrand(publicRoot)).toBe(true);
+
+    expect(pathRequiresUserSession(`${publicRoot}/grupos`)).toBe(false);
+    expect(pathRequiresUserSession(`${publicRoot}/general`)).toBe(false);
+    expect(pathRequiresUserSession(`${publicRoot}/en-vivo`)).toBe(false);
+    expect(shouldKeepDocumentMotherBrand(`${publicRoot}/en-vivo`)).toBe(true);
+
+    expect(pathRequiresUserSession("/torneo-express")).toBe(true);
+    expect(pathRequiresUserSession("/torneo-express/nuevo")).toBe(true);
+    expect(pathRequiresUserSession("/torneo-express/lista")).toBe(true);
+    expect(pathRequiresUserSession("/torneo-express/eventos")).toBe(true);
+    expect(pathRequiresUserSession("/torneo-express/evento/ev-1")).toBe(true);
+    expect(
+      pathRequiresUserSession("/torneo-express/evento/ev-1/nueva-categoria")
+    ).toBe(true);
+    expect(pathRequiresUserSession(`${publicRoot}/gestionar`)).toBe(true);
+    expect(shouldKeepDocumentMotherBrand(`${publicRoot}/gestionar`)).toBe(
+      false
+    );
   });
 });

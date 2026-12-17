@@ -302,9 +302,12 @@ export function pathRequiresUserSession(pathname: string): boolean {
   if (path === "/public/ranking-puntos") return false;
   if (path.startsWith("/jugadores")) return true;
   if (
+    path === "/torneo-express/aviso-cuadro" ||
+    /^\/torneo-express\/(?!(?:nuevo|lista|eventos|evento)\/?$)[^/]+$/i.test(
+      path
+    ) ||
     (path.startsWith("/torneo-express/") &&
-      /\/(grupo\/[^/]+|general|grupos|eliminatoria|en-vivo)\/?$/i.test(path)) ||
-    path === "/torneo-express/aviso-cuadro"
+      /\/(grupo\/[^/]+|general|grupos|eliminatoria|en-vivo)\/?$/i.test(path))
   ) {
     return false;
   }

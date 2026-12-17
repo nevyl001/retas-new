@@ -138,4 +138,38 @@ describe("Public root vs /login routing, session restore, and disabled self-regi
 
     expect(screen.getByText("Private Panel")).toBeInTheDocument();
   });
+
+  it("allows unauthenticated visitors to view /torneo-express/:id without resetting to /", () => {
+    const publicPath = "/torneo-express/5c177319-5021-4123-befc-d2a3aaf7b853";
+    window.history.replaceState({}, "", publicPath);
+    render(
+      <ProtectedRoute>
+        <div>Vista para jugadores</div>
+      </ProtectedRoute>
+    );
+
+    expect(screen.getByText("Vista para jugadores")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Riviera Open" })
+    ).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe(publicPath);
+  });
+
+  it("continues protecting /torneo-express/:id/gestionar for unauthenticated visitors", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/torneo-express/5c177319-5021-4123-befc-d2a3aaf7b853/gestionar"
+    );
+    render(
+      <ProtectedRoute>
+        <div>Private Panel</div>
+      </ProtectedRoute>
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Riviera Open" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Private Panel")).not.toBeInTheDocument();
+  });
 });

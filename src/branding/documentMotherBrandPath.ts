@@ -23,8 +23,12 @@ export function shouldKeepDocumentMotherBrand(pathname: string): boolean {
   if (path === "/rivieracam" || path.startsWith("/rivieracam/")) return true;
 
   if (
-    path.startsWith("/torneo-express/") &&
-    /\/(grupo\/[^/]+|general|grupos|eliminatoria)\/?$/i.test(path)
+    path === "/torneo-express/aviso-cuadro" ||
+    /^\/torneo-express\/(?!(?:nuevo|lista|eventos|evento)\/?$)[^/]+$/i.test(
+      path
+    ) ||
+    (path.startsWith("/torneo-express/") &&
+      /\/(grupo\/[^/]+|general|grupos|eliminatoria|en-vivo)\/?$/i.test(path))
   ) {
     return true;
   }
