@@ -1,0 +1,203 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { TorneoExpressBundle } from "../../../lib/torneoExpress/types";
+import {
+  buildTEPublicGruposProps,
+  TEPublicGrupos,
+  type TEPublicGruposGrupo,
+} from "./TEPublicGrupos";
+
+jest.mock("../../../club-experience", () => ({
+  useClubExperience: () => ({ brand: "riviera", isClubBranded: false }),
+}));
+
+jest.mock("../../../club-experience/useOrganizerDisplayName", () => ({
+  useOrganizerDisplayName: () => "Riviera Open",
+}));
+
+jest.mock("../../../lib/rivieraJugadores/publicPlayerAvatars", () => ({
+  resolvePlayerPublicProfiles: jest.fn().mockResolvedValue({}),
+}));
+
+function makeGrupos(count: number): TEPublicGruposGrupo[] {
+  return Array.from({ length: count }, (_, idx) => {
+    const letter = String.fromCharCode(65 + idx);
+    const localSide = {
+      player1: { id: `p1-${idx}`, nombre: "Jugador Uno" },
+      player2: { id: `p2-${idx}`, nombre: "Jugador Dos" },
+    };
+    const visitSide = {
+      player1: { id: `p3-${idx}`, nombre: "Jugador Tres" },
+      player2: { id: `p4-${idx}`, nombre: "Jugador Cuatro" },
+    };
+    const rawMatch = {
+      id: `m-${idx}`,
+      grupo_id: `g-${idx}`,
+      pareja_local_id: `pair-a-${idx}`,
+      pareja_visitante_id: `pair-b-${idx}`,
+      puntos_local: null,
+      puntos_visitante: null,
+      sets_resultado: null,
+      ganador_id: null,
+      estado: "pendiente" as const,
+      cancha: `Cancha ${idx + 1}`,
+      programado_en: "2026-12-17T16:00:00Z",
+      created_at: "2026-12-17T10:00:00Z",
+    };
+
+    return {
+      id: `g-${idx}`,
+      nombre: `Grupo ${letter}`,
+      partidos: [
+        {
+          id: rawMatch.id,
+          fechaDia: "Jueves",
+          fechaNumero: "17 dic",
+          hora: "4:00 p.m.",
+          cancha: `Cancha ${idx + 1}`,
+          pareja1: "Jugador Uno / Jugador Dos",
+          pareja2: "Jugador Tres / Jugador Cuatro",
+          local: localSide,
+          visitante: visitSide,
+          score1: null,
+          score2: null,
+          estado: "pendiente",
+          partidoExpress: rawMatch,
+        },
+      ],
+      partidosExpress: [rawMatch],
+      standingRows: [
+        {
+          parejaId: `pair-a-${idx}`,
+          parejaLabel: "Jugador Uno / Jugador Dos",
+          grupoId: `g-${idx}`,
+          grupoNombre: `Grupo ${letter}`,
+          grupoOrden: idx + 1,
+          posicion: 1,
+          tie: { status: "resolved" },
+          pj: 0,
+          pg: 0,
+          pp: 0,
+          ptsFav: 0,
+          ptsCon: 0,
+          dif: 0,
+          puntos: 0,
+        },
+      ],
+      pairsById: {
+        [`pair-a-${idx}`]: localSide,
+        [`pair-b-${idx}`]: visitSide,
+      },
+      clasifican: 2,
+      mejorSegundo: false,
+    };
+  });
+}
+
+describe("TEPublicGrupos — Torneo Express redesign", () => {
+  it("prioriza el nombre del torneo en h1 y muestra la categoría en pill en torneos standalone", () => {
+    render(
+      <TEPublicGrupos
+        torneoNombre="Daamn The Last Shot"
+        categoria="Suma 9"
+        fecha="Jueves 17 dic"
+        lugar=""
+        isStandalone
+        grupos={makeGrupos(5)}
+      />
+    );
+
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Daamn The Last Shot");
+    expect(screen.getByText("Suma 9")).toBeTruthy();
+    expect(screen.getByText(/Fase de grupos · 5 grupos · 5 parejas/)).toBeTruthy();
+    expect(document.title).toBe("Daamn The Last Shot · Suma 9 | Riviera Open");
+
+    // No renderiza placeholder cuando no hay bannerUrl
+    expect(screen.queryByRole("button", { name: /Ampliar flyer/i })).toBeNull();
+
+    // Grid de 5 grupos marca paridad impar para centrar Grupo E
+    const grid = screen.getByTestId("te-grupos-grid");
+    expect(grid.getAttribute("data-groups")).toBe("5");
+    expect(grid.getAttribute("data-groups-parity")).toBe("odd");
+  });
+
+  it("conserva la jerarquía de categoría protagonista dentro de un Evento multi-categoría", () => {
+    render(
+      <TEPublicGrupos
+        torneoNombre="Copa Verano"
+        categoria="Suma 9"
+        fecha="Sábado 19 dic"
+        lugar=""
+        isStandalone={false}
+        eventoHref="/torneo-express/evento/ev-1"
+        grupos={makeGrupos(2)}
+      />
+    );
+
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Suma 9");
+    expect(screen.getByText("Copa Verano")).toBeTruthy();
+  });
+
+  it("muestra el banner horizontal cuando existe URL y abre lightbox al hacer clic", () => {
+    render(
+      <TEPublicGrupos
+        torneoNombre="Daamn The Last Shot"
+        categoria="Suma 9"
+        fecha="Jueves 17 dic"
+        lugar=""
+        isStandalone
+        bannerUrl="https://cdn.example.com/flyer.jpg"
+        bannerFit="cover"
+        bannerPositionY={20}
+        grupos={makeGrupos(4)}
+      />
+    );
+
+    const img = screen.getByAltText("Daamn The Last Shot") as HTMLImageElement;
+    expect(img.style.objectPosition).toBe("50% 20%");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Ampliar flyer de Daamn The Last Shot/i })
+    );
+    expect(
+      screen.getByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar/i }));
+    expect(
+      screen.queryByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
+    ).toBeNull();
+  });
+
+  it("propaga banner y modo standalone en buildTEPublicGruposProps", () => {
+    const bundle: TorneoExpressBundle = {
+      torneo: {
+        id: "te-1",
+        nombre: "Daamn The Last Shot",
+        categoria: "Suma 9",
+        organizador_id: "org-1",
+        estado: "en_curso",
+        source_tournament_id: null,
+        created_at: "2026-12-17T10:00:00Z",
+        evento_id: null,
+        banner_url: "https://cdn.example.com/banner.webp",
+        banner_fit: "contain",
+        banner_position_y: 35,
+      },
+      grupos: [],
+      parejasPorGrupo: {},
+      partidosPorGrupo: {},
+      eliminatoriaPartidos: [],
+      clasificacion_modo: "dif_puntos",
+      partido_formato: "flexible",
+    };
+
+    const props = buildTEPublicGruposProps(bundle, {});
+    expect(props.isStandalone).toBe(true);
+    expect(props.bannerUrl).toBe("https://cdn.example.com/banner.webp");
+    expect(props.bannerFit).toBe("contain");
+    expect(props.bannerPositionY).toBe(35);
+  });
+});

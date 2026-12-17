@@ -4376,3 +4376,57 @@ export async function linkTorneoToEvento(
   }
   throwIfError(error, "linkTorneoToEvento");
 }
+
+export async function updateTorneoExpressBanner(
+  torneoId: string,
+  patch: {
+    banner_url?: string | null;
+    banner_fit?: "cover" | "contain" | null;
+    banner_position_y?: number | null;
+  }
+): Promise<TorneoExpress> {
+  await requireAuthUser();
+  const id = torneoId.trim();
+  if (!id) throw new Error("torneoId inválido");
+
+  const payload: Record<string, unknown> = {};
+  if (patch.banner_url !== undefined) {
+    payload.banner_url = patch.banner_url?.trim() || null;
+  }
+  if (patch.banner_fit !== undefined) {
+    payload.banner_fit =
+      patch.banner_fit === "contain"
+        ? "contain"
+        : patch.banner_fit === "cover"
+          ? "cover"
+          : null;
+  }
+  if (patch.banner_position_y !== undefined) {
+    payload.banner_position_y =
+      typeof patch.banner_position_y === "number" &&
+      Number.isFinite(patch.banner_position_y)
+        ? Math.max(0, Math.min(100, Math.round(patch.banner_position_y)))
+        : null;
+  }
+
+  const { data, error } = await supabase
+    .from("torneo_express")
+    .update(payload)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (
+    error &&
+    (isMissingColumnError(error, "torneo_express", "banner_url") ||
+      isMissingColumnError(error, "torneo_express", "banner_fit") ||
+      isMissingColumnError(error, "torneo_express", "banner_position_y"))
+  ) {
+    throw new Error(
+      "Falta aplicar la migración 0181_torneo_express_banner.sql en la base de datos."
+    );
+  }
+  throwIfError(error, "updateTorneoExpressBanner");
+  if (!data) throw new Error("No se pudo actualizar el banner del torneo.");
+  return data as TorneoExpress;
+}

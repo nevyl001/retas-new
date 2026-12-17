@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useUser } from "../../contexts/UserContext";
 import { useTorneoExpress } from "../../hooks/useTorneoExpress";
 import { useTorneoPublicEventoNav } from "../../hooks/useTorneoPublicDisplayNombre";
@@ -8,6 +8,7 @@ import { PublicStandingsSection } from "./public/PublicStandingsSection";
 import { PublicTorneoExpressHeader } from "./public/PublicTorneoExpressHeader";
 import { PublicTorneoExpressShell } from "./public/PublicTorneoExpressShell";
 import { PublicTorneoExpressSyncFooter } from "./public/PublicTorneoExpressSyncFooter";
+import { TePublicBannerHero } from "./public/TePublicBannerHero";
 import { PublicEventNeutralLoading } from "../../club-experience";
 import { TE_PUBLIC_POLL_INTERVAL_MS } from "../../lib/torneoExpress/publicPoll";
 import { Button } from "../ui";
@@ -26,6 +27,18 @@ export const VistaPublicaGeneral: React.FC<{ torneoId: string }> = ({ torneoId }
     });
   const { displayNombre, eventoHref } = useTorneoPublicEventoNav(bundle?.torneo);
   const [copyMsg, setCopyMsg] = useState("");
+  const generalNombre = displayNombre || bundle?.torneo.nombre || "";
+  const generalCat = bundle?.torneo.categoria?.trim() || "";
+
+  useEffect(() => {
+    if (!generalNombre) return;
+    const prev = document.title;
+    const catPart = generalCat ? ` · ${generalCat}` : "";
+    document.title = `${generalNombre}${catPart} | Riviera Open`;
+    return () => {
+      document.title = prev;
+    };
+  }, [generalCat, generalNombre]);
 
   const goBack = () => {
     navigateTorneoExpress(getTorneoExpressGeneralBack(torneoId));
@@ -54,6 +67,14 @@ export const VistaPublicaGeneral: React.FC<{ torneoId: string }> = ({ torneoId }
       ) : null}
       {bundle ? (
         <div className="te-public-general">
+          {!eventoHref ? (
+            <TePublicBannerHero
+              bannerUrl={bundle.torneo.banner_url ?? null}
+              bannerFit={bundle.torneo.banner_fit ?? null}
+              bannerPositionY={bundle.torneo.banner_position_y ?? 50}
+              title={displayNombre || bundle.torneo.nombre}
+            />
+          ) : null}
           <PublicTorneoExpressHeader
             torneoNombre={displayNombre || bundle.torneo.nombre}
             categoria={bundle.torneo.categoria}

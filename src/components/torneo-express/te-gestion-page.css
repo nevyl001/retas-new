@@ -2,15 +2,15 @@
 
 .te-gestion-page.rv-page,
 .torneo-express-page.te-gestion-page {
-  --te-gestion-max: none;
+  --te-gestion-max: 1280px;
   --te-gestion-pad-x: clamp(1rem, 2.5vw, 2rem);
   --te-gestion-card-shadow: none;
   --te-gestion-surface: transparent;
-  --ro-page-max: 100%;
+  --ro-page-max: 1280px;
   width: 100%;
-  max-width: none;
-  margin-left: 0;
-  margin-right: 0;
+  max-width: var(--te-gestion-max);
+  margin-left: auto;
+  margin-right: auto;
   padding: 0.75rem var(--te-gestion-pad-x) 2rem;
   box-sizing: border-box;
   background: var(--bg-canvas);
@@ -278,6 +278,14 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
+.te-gestion-page .te-public-links-compact__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
 .te-gestion-page .te-public-links-compact__label {
   margin: 0;
   font-size: 0.6875rem;
@@ -285,6 +293,17 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ro-text-muted, var(--text-muted));
+}
+
+.te-gestion-page .te-banner-trigger-btn.riviera-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .te-gestion-page .te-public-links-compact__row {

@@ -20,7 +20,13 @@ import {
   formatSupabaseError,
   linkTorneoToEvento,
   pruneDraftPairsForTournament,
+  updateTorneoExpressBanner,
 } from "../../services/torneoExpressService";
+import { uploadTorneoExpressBanner } from "../../lib/torneoExpress/uploadTorneoBanner";
+import {
+  TorneoExpressBannerManager,
+  type DraftBannerState,
+} from "./TorneoExpressBannerManager";
 import { courtSlotsFromPartidos } from "../../lib/torneoExpress/courtCheckScope";
 import type { TeOccupiedCourtSlot } from "../../lib/torneoExpress/courtCheckScope";
 import { navigateTorneoExpress } from "./torneoExpressNav";
@@ -139,6 +145,13 @@ export const CrearTorneoExpress: React.FC<CrearTorneoExpressProps> = ({
   const [loadingJugadores, setLoadingJugadores] = useState(false);
   /** Evita crear el torneo con un doble clic al pasar de programación → confirmar. */
   const [confirmArmed, setConfirmArmed] = useState(false);
+  const [showBannerStep, setShowBannerStep] = useState(false);
+  const [draftBanner, setDraftBanner] = useState<DraftBannerState>({
+    file: null,
+    previewUrl: null,
+    fit: "cover",
+    positionY: 50,
+  });
 
   useEffect(() => {
     const id = eventoId?.trim();
@@ -700,6 +713,24 @@ export const CrearTorneoExpress: React.FC<CrearTorneoExpressProps> = ({
       const linkedEventoId = eventoId?.trim() || null;
       if (linkedEventoId) {
         await linkTorneoToEvento(torneoId, linkedEventoId);
+      } else if (draftBanner.file) {
+        try {
+          const uploaded = await uploadTorneoExpressBanner(
+            torneoId,
+            draftBanner.file
+          );
+          await updateTorneoExpressBanner(torneoId, {
+            banner_url: uploaded.url,
+            banner_fit: draftBanner.fit,
+            banner_position_y: draftBanner.positionY,
+          });
+        } catch (bannerErr) {
+          console.warn("[torneoExpress] banner post-create:", bannerErr);
+        } finally {
+          if (draftBanner.previewUrl) {
+            URL.revokeObjectURL(draftBanner.previewUrl);
+          }
+        }
       }
 
       onTorneoCreated?.(torneoId);
@@ -896,6 +927,32 @@ export const CrearTorneoExpress: React.FC<CrearTorneoExpressProps> = ({
                         />
                       </div>
                     </div>
+
+                    {!eventoId?.trim() ? (
+                      <div style={{ marginTop: "14px" }}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setShowBannerStep((v) => !v)}
+                        >
+                          {draftBanner.previewUrl
+                            ? "Flyer cargado ✓ (editar)"
+                            : showBannerStep
+                              ? "Ocultar banner / flyer"
+                              : "+ Agregar banner / flyer del evento (opcional)"}
+                        </Button>
+                        {showBannerStep ? (
+                          <div style={{ marginTop: "12px" }}>
+                            <TorneoExpressBannerManager
+                              torneoNombre={nombre}
+                              draftValue={draftBanner}
+                              onDraftChange={setDraftBanner}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     {TE_CREATE_NOTIFS_ENABLED ? (
                       <div className="te-crear-form__notices">

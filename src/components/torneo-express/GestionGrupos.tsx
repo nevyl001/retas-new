@@ -51,7 +51,8 @@ import {
   setTorneoExpressGeneralBack,
 } from "./torneoExpressNav";
 import type { TorneoExpressGrupo } from "../../lib/torneoExpress/types";
-import { Badge, Button } from "../ui";
+import { Badge, Button, Modal } from "../ui";
+import { TorneoExpressBannerManager } from "./TorneoExpressBannerManager";
 import { ActionBar } from "../platform/ActionBar";
 import {
   EmptyState,
@@ -122,6 +123,7 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
   const [editingGrupoId, setEditingGrupoId] = useState<string | null>(null);
   const [draftGrupoNombre, setDraftGrupoNombre] = useState("");
   const [copyMsg, setCopyMsg] = useState("");
+  const [bannerModalOpen, setBannerModalOpen] = useState(false);
   const [bracketOpen, setBracketOpen] = useState(false);
   const [resetElimOpen, setResetElimOpen] = useState(false);
   const [reprogramOpen, setReprogramOpen] = useState(false);
@@ -171,6 +173,20 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
       setVista("eliminatoria");
     }
   }, [bundle?.torneo.fase_torneo, bundle?.torneo.id]);
+
+  const titleTorneoNombre = bundle?.torneo.nombre?.trim() || "";
+  const titleCategoria = formatTorneoExpressCategoria(
+    bundle?.torneo.categoria
+  );
+  useEffect(() => {
+    if (!titleTorneoNombre) return;
+    const prev = document.title;
+    const catSuffix = titleCategoria ? ` · ${titleCategoria}` : "";
+    document.title = `${titleTorneoNombre}${catSuffix} | Riviera Open`;
+    return () => {
+      document.title = prev;
+    };
+  }, [titleCategoria, titleTorneoNombre]);
 
   const fasePill = useMemo(
     () => torneoExpressFaseLabel(faseTorneo),
@@ -792,13 +808,19 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
 
   const mostrarEliminatoria = enEliminatoria && vista === "eliminatoria";
   const stickyActionLabel = isMobile && teNextAction ? teNextAction.label : null;
+  const parentEventoId = bundle.torneo.evento_id?.trim() || null;
+  const isStandalone = !parentEventoId;
   const categoriaLabel = formatTorneoExpressCategoria(bundle.torneo.categoria);
-  const headerTitle = categoriaLabel || bundle.torneo.nombre;
+  const headerTitle = isStandalone
+    ? bundle.torneo.nombre
+    : categoriaLabel || bundle.torneo.nombre;
   const headerEventName =
-    categoriaLabel && categoriaLabel !== bundle.torneo.nombre
+    !isStandalone &&
+    categoriaLabel &&
+    categoriaLabel !== bundle.torneo.nombre
       ? bundle.torneo.nombre
       : null;
-  const parentEventoId = bundle.torneo.evento_id?.trim() || null;
+  const hasBanner = Boolean(bundle.torneo.banner_url?.trim());
   const backHref = parentEventoId
     ? `/torneo-express/evento/${parentEventoId}`
     : "/torneo-express/lista";
@@ -818,7 +840,23 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
       role="group"
       aria-label="Enlaces públicos"
     >
-      <p className="te-public-links-compact__label">Enlaces públicos</p>
+      <div className="te-public-links-compact__head">
+        <p className="te-public-links-compact__label">Enlaces públicos</p>
+        {isStandalone ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="te-banner-trigger-btn"
+            onClick={() => setBannerModalOpen(true)}
+          >
+            <TablerIcon name={hasBanner ? "photo" : "photo-up"} size={15} />
+            <span>
+              {hasBanner ? "Editar banner / flyer" : "Banner / Flyer del evento"}
+            </span>
+          </Button>
+        ) : null}
+      </div>
       <div className="te-public-links-compact__row">
         {enEliminatoria ? (
           <Button
@@ -910,7 +948,12 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
           <ModeEventHeader
             eyebrow={modeEyebrow}
             title={headerTitle}
-            modality={[headerEventName, fasePill].filter(Boolean).join(" · ")}
+            modality={[
+              isStandalone ? categoriaLabel : headerEventName,
+              fasePill,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             statusLabel={teStatus.label}
             statusVariant={teStatus.variant}
             summary={teSummary}
@@ -1047,6 +1090,11 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
             <p className="te-gestion-header__event">{headerEventName}</p>
           ) : null}
           <div className="te-gestion-header__pills">
+            {isStandalone && categoriaLabel ? (
+              <Badge variant="scheduled" className="te-categoria-pill te-categoria-pill--neutral">
+                {categoriaLabel}
+              </Badge>
+            ) : null}
             {fasePill ? (
               <Badge variant="scheduled" className="te-gestion-fase-pill">
                 {fasePill}
@@ -1621,6 +1669,32 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
             });
         }}
       />
+
+      <Modal
+        open={bannerModalOpen}
+        onClose={() => setBannerModalOpen(false)}
+        title="Banner / Flyer del evento"
+        size="lg"
+      >
+        <TorneoExpressBannerManager
+          torneoId={torneoId}
+          torneoNombre={bundle.torneo.nombre}
+          initialBannerUrl={bundle.torneo.banner_url ?? null}
+          initialBannerFit={bundle.torneo.banner_fit ?? null}
+          initialBannerPositionY={bundle.torneo.banner_position_y ?? 50}
+          onClose={() => setBannerModalOpen(false)}
+          onSaved={({ removed }) => {
+            setBannerModalOpen(false);
+            void reload({ silent: true });
+            showActionToast(
+              removed
+                ? "Banner eliminado del torneo."
+                : "Banner guardado y publicado.",
+              "success"
+            );
+          }}
+        />
+      </Modal>
 
     </TePageShell>
   );

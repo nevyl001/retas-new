@@ -150,6 +150,18 @@
   padding: clamp(16px, 2.5vw, 22px) clamp(18px, 2.5vw, 26px);
 }
 
+.torneo-express-page.te-inicio-page .te-torneo-card__banner {
+  margin-bottom: 14px;
+  max-height: 150px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.torneo-express-page.te-inicio-page .te-torneo-card__banner .te-banner-stage--thumb {
+  aspect-ratio: 3 / 1;
+  max-height: 150px;
+}
+
 .torneo-express-page.te-inicio-page .te-torneo-card__body {
   display: flex;
   flex-direction: column;

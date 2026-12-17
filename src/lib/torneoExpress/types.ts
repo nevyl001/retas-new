@@ -120,6 +120,8 @@ export interface ExpectedPairs {
   visitante: ExpectedPairSide;
 }
 
+export type TorneoExpressBannerFit = "cover" | "contain";
+
 export interface TorneoExpress {
   id: string;
   nombre: string;
@@ -140,6 +142,10 @@ export interface TorneoExpress {
    * 2 = V2. Lo asigna el servidor al crear el torneo.
    */
   bracket_algorithm_version?: number | null;
+  /** Banner horizontal / flyer del torneo (opcional). */
+  banner_url?: string | null;
+  banner_fit?: TorneoExpressBannerFit | null;
+  banner_position_y?: number | null;
 }
 
 export interface TorneoExpressEliminatoriaPartido {

@@ -128,9 +128,16 @@ function MatchPortrait({ player }: { player: TEPublicPairPlayer }) {
           onError={onError}
         />
       ) : (
-        <span className="te-public-pair__fallback" aria-hidden="true">
-          {initials}
-        </span>
+        <div className="te-public-pair__fallback" aria-hidden="true">
+          <img
+            className="te-public-pair__club-mark"
+            data-testid="match-portrait-club-mark"
+            src="/riviera-open-isotipo-white.png"
+            alt=""
+            decoding="async"
+          />
+          <span className="te-public-pair__initials">{initials}</span>
+        </div>
       )}
       <span className="te-public-pair__shade" aria-hidden="true" />
       <span className="te-public-pair__caption">

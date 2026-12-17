@@ -35,10 +35,12 @@ import {
 import { groupWinnerOfficialStatRows } from "../../../lib/torneoExpress/groupWinnerStats";
 import type {
   StandingRowExpress,
+  TorneoExpressBannerFit,
   TorneoExpressBundle,
   TorneoExpressClasificacionModo,
   TorneoExpressPartido,
 } from "../../../lib/torneoExpress/types";
+import { TePublicBannerHero } from "./TePublicBannerHero";
 import { TablerIcon } from "../../ui/TablerIcon";
 import {
   collectPairPlayerEntries,
@@ -97,6 +99,11 @@ export interface TEPublicGruposProps {
   lugar: string;
   /** Vista de un solo grupo (enlace /grupo/:id) */
   singleGrupo?: boolean;
+  /** Torneo suelto sin Evento contenedor: nombre protagonista arriba, categoría en pill. */
+  isStandalone?: boolean;
+  bannerUrl?: string | null;
+  bannerFit?: TorneoExpressBannerFit | null;
+  bannerPositionY?: number | null;
   onCopyLink?: () => void;
   copyMsg?: string;
   /** Si la categoría ya tiene cuadro, enlace a la vista pública de eliminatoria. */
@@ -277,6 +284,10 @@ export function buildTEPublicGruposProps(
     categoria: bundle.torneo.categoria?.trim() ?? "",
     fecha,
     lugar: options?.lugar?.trim() ?? "",
+    isStandalone: !bundle.torneo.evento_id?.trim(),
+    bannerUrl: bundle.torneo.banner_url?.trim() || null,
+    bannerFit: bundle.torneo.banner_fit ?? null,
+    bannerPositionY: bundle.torneo.banner_position_y ?? 50,
     clasificacionModo: bundle.clasificacion_modo,
   };
 }
@@ -982,6 +993,10 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   fecha,
   lugar,
   singleGrupo = false,
+  isStandalone,
+  bannerUrl = null,
+  bannerFit = null,
+  bannerPositionY = 50,
   onCopyLink,
   copyMsg,
   faseFinalHref,
@@ -1034,18 +1049,33 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   }, [grupos, lugar, fecha, singleGrupo]);
 
   const grupoNombre = singleGrupo ? grupos[0]?.nombre?.trim() : "";
-  const heroTitle = singleGrupo && grupoNombre
-    ? categoria.trim()
-      ? categoria.trim()
-      : grupoNombre
-    : categoria.trim()
-      ? categoria.trim()
-      : torneoNombre;
-  const eyebrow = torneoNombre.trim();
+  const standaloneMode =
+    typeof isStandalone === "boolean" ? isStandalone : !eventoHref;
+  const cleanCat = categoria.trim();
+
+  useEffect(() => {
+    const prev = document.title;
+    const catPart = cleanCat ? ` · ${cleanCat}` : "";
+    document.title = `${torneoNombre}${catPart} | Riviera Open`;
+    return () => {
+      document.title = prev;
+    };
+  }, [cleanCat, torneoNombre]);
+
+  const heroTitle = standaloneMode
+    ? torneoNombre.trim() || cleanCat || grupoNombre
+    : singleGrupo && grupoNombre
+      ? cleanCat || grupoNombre
+      : cleanCat || torneoNombre;
+  const eyebrow = standaloneMode ? "" : torneoNombre.trim();
   const phaseMeta = singleGrupo && grupoNombre
-    ? `Fase de grupos · ${grupoNombre}`
+    ? [`Fase de grupos · ${grupoNombre}`, fecha.trim()].filter(Boolean).join(" · ")
     : `Fase de grupos · ${subInfo}`;
   const copyLabel = copyMsg || "Copiar enlace";
+  const isOddGroups =
+    !singleGrupo &&
+    visibleGrupos.length > 1 &&
+    visibleGrupos.length % 2 === 1;
 
   const gridClass =
     singleGrupo || showingFiltered
@@ -1054,6 +1084,14 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
 
   return (
     <div className="te-grupos-page">
+      {standaloneMode ? (
+        <TePublicBannerHero
+          bannerUrl={bannerUrl}
+          bannerFit={bannerFit}
+          bannerPositionY={bannerPositionY}
+          title={heroTitle}
+        />
+      ) : null}
       <header className="te-grupos-hero">
         {eventoHref ? (
           <a
@@ -1066,7 +1104,27 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
         ) : null}
         <div className="te-grupos-hero__top">
           <div>
-            <p className="te-grupos-eyebrow">{eyebrow}</p>
+            {standaloneMode ? (
+              <div className="te-grupos-eyebrow-row">
+                <span className="te-grupos-brand-eyebrow">
+                  <img
+                    src="/riviera-open-isotipo-white.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="te-grupos-brand-eyebrow__mark"
+                  />
+                  <span>RIVIERA OPEN</span>
+                </span>
+                {cleanCat ? (
+                  <span className="te-grupos-categoria-pill">{cleanCat}</span>
+                ) : null}
+                {singleGrupo && grupoNombre ? (
+                  <span className="te-grupos-grupo-pill">{grupoNombre}</span>
+                ) : null}
+              </div>
+            ) : (
+              <p className="te-grupos-eyebrow">{eyebrow}</p>
+            )}
             <h1 className="te-grupos-title">{heroTitle}</h1>
             <p className="te-grupos-sub">{phaseMeta}</p>
           </div>
@@ -1179,7 +1237,12 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
       {grupos.length === 0 ? (
         <p className="te-grupos-empty">Sin grupos en este torneo.</p>
       ) : (
-        <div className={gridClass} data-groups={visibleGrupos.length}>
+        <div
+          className={gridClass}
+          data-testid="te-grupos-grid"
+          data-groups={visibleGrupos.length}
+          data-groups-parity={isOddGroups ? "odd" : undefined}
+        >
         {visibleGrupos.map((grupo) => (
           <div key={grupo.id} className="te-grupo-block">
           <section className="te-grupo-wrap">

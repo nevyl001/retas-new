@@ -13,6 +13,7 @@ import { navigateTorneoExpress } from "./torneoExpressNav";
 import type { TorneoExpress } from "../../lib/torneoExpress/types";
 import { formatTorneoExpressCategoria } from "../../lib/torneoExpress/formatCategoria";
 import { Badge, Button } from "../ui";
+import { TeBannerStage } from "./TeBannerStage";
 
 const MAX_VISIBLE = 5;
 
@@ -171,9 +172,20 @@ export const TorneoExpressTorneosSection: React.FC<
     return (
       <li
         key={t.id}
-        className={`te-torneo-card rv-card${activo ? " te-torneo-card--activo" : " te-torneo-card--finalizado"}`}
+        className={`te-torneo-card rv-card${activo ? " te-torneo-card--activo" : " te-torneo-card--finalizado"}${t.banner_url?.trim() ? " te-torneo-card--has-banner" : ""}`}
       >
         <div className="te-torneo-card__inner">
+          {t.banner_url?.trim() ? (
+            <div className="te-torneo-card__banner">
+              <TeBannerStage
+                bannerUrl={t.banner_url}
+                bannerFit={t.banner_fit}
+                bannerPositionY={t.banner_position_y}
+                alt={`Banner de ${t.nombre}`}
+                variant="thumb"
+              />
+            </div>
+          ) : null}
           <div className="te-torneo-card__body">
             <div className="te-torneo-card__meta-top">
               {enEliminatoria ? (

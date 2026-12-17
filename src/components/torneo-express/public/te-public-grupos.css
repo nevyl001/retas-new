@@ -5205,3 +5205,328 @@
   margin-top: 6px;
   padding-top: 8px;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Pulido editorial 2026: jerarquía, contenedor centrado, grupo impar y cards */
+/* Preserva estrictamente los colores del sistema madre.                      */
+/* -------------------------------------------------------------------------- */
+
+.te-public.te-public--grupos-wide .te-public__inner {
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: 20px 24px 36px;
+  overflow-x: clip;
+}
+
+.te-grupos-eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.6rem;
+  margin: 0 0 0.55rem;
+}
+
+.te-grupos-brand-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.te-grupos-brand-eyebrow__mark {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+.te-grupos-categoria-pill,
+.te-grupos-grupo-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--brand-accent, var(--ro-accent)) 36%,
+      rgba(255, 255, 255, 0.14)
+    );
+  background: color-mix(
+    in srgb,
+    var(--brand-accent, var(--ro-accent)) 8%,
+    rgba(255, 255, 255, 0.04)
+  );
+  color: var(--text-primary, #fafafa);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.te-grupos-grupo-pill {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.te-public.te-public--grupos-wide .te-grupos-title {
+  margin: 0 0 0.45rem;
+  color: var(--text-primary, #ffffff);
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.te-public.te-public--grupos-wide .te-grupos-title::after {
+  display: none;
+}
+
+.te-public.te-public--grupos-wide .te-grupos-sub {
+  margin: 0;
+  color: var(--text-secondary, #a1a1aa);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grid simétrico en escritorio + último grupo impar centrado con mismo ancho */
+@media (min-width: 1040px) {
+  .te-public.te-public--grupos-wide
+    .te-grupos-page
+    .te-grupos-grid[data-groups]:not(.te-grupos-grid--single) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .te-public.te-public--grupos-wide
+    .te-grupos-page
+    .te-grupos-grid[data-groups][data-groups-parity="odd"]:not(.te-grupos-grid--single)
+    > .te-grupo-block:last-child {
+    grid-column: 1 / -1;
+    width: calc(50% - 10px);
+    justify-self: center;
+  }
+}
+
+.te-public.te-public--grupos-wide
+  .te-grupos-page
+  .te-grupos-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+/* Contraste de cabeceras de grupo, meta pills, VS y clasificación */
+.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-wrap {
+  border-color: rgba(255, 255, 255, 0.08);
+  padding: 0.9rem 1rem 1rem;
+  border-radius: 16px;
+}
+
+.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-head {
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.75rem;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-label {
+  color: var(--text-primary, #fafafa);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-clasifican-badge {
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary, #e4e4e7);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* Corrige especificidad sobre pills de hora/cancha para contraste limpio sin tinte rojizo tenue */
+.te-public.te-public--grupos-wide
+  .te-grupos-page
+  .te-partido-item
+  .te-partido-meta
+  .te-partido-hora,
+.te-public.te-public--grupos-wide
+  .te-grupos-page
+  .te-partido-item
+  .te-partido-meta
+  .te-partido-cancha {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary, #fafafa);
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.te-public.te-public--grupos-wide
+  .te-grupos-page
+  .te-match-card
+  .te-partido-faceoff__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary, #e4e4e7);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.te-public.te-public--grupos-wide .te-grupo-standings__header h3 {
+  color: var(--text-secondary, #a1a1aa);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.te-public.te-public--grupos-wide .te-standing-row--qualifies {
+  border-left: 2px solid var(--brand-accent, var(--ro-accent, #d4ff00));
+  padding-left: 0.5rem;
+}
+
+.te-public.te-public--grupos-wide .te-standing-row__pts,
+.te-public.te-public--grupos-wide .te-standing-row__stats {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards de jugador sin foto -> tarjeta oficial Riviera Open */
+.te-public .te-public-pair__portrait {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.te-public .te-public-pair__photo {
+  object-fit: cover;
+  object-position: top center;
+}
+
+.te-public .te-public-pair__fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle at 50% 36%,
+    rgba(255, 255, 255, 0.08) 0%,
+    #0e0e12 78%
+  );
+}
+
+.te-public .te-public-pair__club-mark {
+  width: 52%;
+  max-width: 78px;
+  height: auto;
+  object-fit: contain;
+  opacity: 0.14;
+  filter: brightness(0) invert(1);
+  pointer-events: none;
+  transform: translateY(-8%);
+}
+
+.te-public .te-public-pair__initials {
+  position: absolute;
+  top: 43%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e4e4e7;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.te-public .te-public-pair--match .te-public-pair__name {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.te-public .te-public-pair__level {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .te-public.te-public--grupos-wide .te-public__inner {
+    padding: 16px 16px 28px;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-hero__top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-hero__actions {
+    align-self: flex-start;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-title {
+    font-size: clamp(1.5rem, 6.4vw, 1.95rem);
+    line-height: 1.08;
+  }
+
+  .te-public.te-public--grupos-wide .te-phase-segment {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    width: auto;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .te-public.te-public--grupos-wide .te-phase-segment::-webkit-scrollbar {
+    display: none;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-page .te-grupos-index {
+    flex-wrap: nowrap;
+    width: 100%;
+    margin-inline: 0;
+    padding: 0 0 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-page .te-grupos-index::-webkit-scrollbar {
+    display: none;
+  }
+
+  .te-public .te-public-pair__initials {
+    width: 34px;
+    height: 34px;
+    font-size: 0.75rem;
+  }
+}

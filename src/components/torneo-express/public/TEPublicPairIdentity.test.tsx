@@ -150,6 +150,9 @@ describe("TEPublicPairIdentity", () => {
 
       expect(screen.getByText(largo)).toBeTruthy();
       expect(screen.getByText("MH")).toBeTruthy();
+      expect(
+        screen.getByTestId("match-portrait-club-mark").getAttribute("src")
+      ).toBe("/riviera-open-isotipo-white.png");
       expect(screen.getByText("Josue")).toBeTruthy();
       expect(screen.queryByText("JE")).toBeNull();
     });

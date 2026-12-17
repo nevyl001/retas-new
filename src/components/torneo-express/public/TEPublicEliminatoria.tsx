@@ -21,6 +21,7 @@ import { useTorneoPublicEventoNav } from "../../../hooks/useTorneoPublicDisplayN
 import { Badge, Button } from "../../ui";
 import { TEPublicBracketVisual } from "./TEPublicBracketVisual";
 import { usePublicBracketPairPlayers } from "../../../hooks/usePublicBracketPairPlayers";
+import { TePublicBannerHero } from "./TePublicBannerHero";
 import {
   AVISO_CUADRO_HREF,
   AVISO_CUADRO_TITULO,
@@ -118,8 +119,18 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
   );
 
   const categoria = formatTorneoExpressCategoria(bundle.torneo.categoria);
+  const standaloneMode = !bundle.torneo.evento_id?.trim() && !eventoHref;
   const displayNombre =
     useTorneoPublicEventoNav(bundle.torneo).displayNombre || bundle.torneo.nombre;
+
+  useEffect(() => {
+    const prev = document.title;
+    const catPart = categoria ? ` · ${categoria}` : "";
+    document.title = `${displayNombre}${catPart} | Riviera Open`;
+    return () => {
+      document.title = prev;
+    };
+  }, [categoria, displayNombre]);
   const { branding, isScopeBrandingReady } = useClubExperience();
   const organizerName = useOrganizerDisplayName(
     bundle.torneo.organizador_id
@@ -203,6 +214,14 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
 
   return (
     <div className="te-grupos-page te-elim-public">
+      {standaloneMode ? (
+        <TePublicBannerHero
+          bannerUrl={bundle.torneo.banner_url ?? null}
+          bannerFit={bundle.torneo.banner_fit ?? null}
+          bannerPositionY={bundle.torneo.banner_position_y ?? 50}
+          title={displayNombre}
+        />
+      ) : null}
       <p className="te-elim-schedule-note">
         Todos los horarios son tentativos, de acuerdo con la duración de los
         partidos o el atraso de los mismos. Favor de tomarlo en cuenta. Gracias.
@@ -219,8 +238,32 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
         ) : null}
         <div className="te-elim-public__header-top">
           <div>
-            <h1 className="te-elim-public__title">
-              {categoria ? `${displayNombre} · ${categoria}` : displayNombre}
+            {standaloneMode ? (
+              <div className="te-grupos-eyebrow-row">
+                <span className="te-grupos-brand-eyebrow">
+                  <img
+                    src="/riviera-open-isotipo-white.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="te-grupos-brand-eyebrow__mark"
+                  />
+                  <span>RIVIERA OPEN</span>
+                </span>
+                {categoria ? (
+                  <span className="te-grupos-categoria-pill">{categoria}</span>
+                ) : null}
+              </div>
+            ) : null}
+            <h1
+              className={`te-elim-public__title${
+                standaloneMode ? " te-elim-public__title--standalone" : ""
+              }`}
+            >
+              {standaloneMode
+                ? displayNombre
+                : categoria
+                  ? `${displayNombre} · ${categoria}`
+                  : displayNombre}
             </h1>
             {phaseLine || hasVisibleLiveMatch ? (
               <p className="te-elim-public__subtitle">
