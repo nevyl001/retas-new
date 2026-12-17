@@ -2,15 +2,15 @@
 
 .te-gestion-page.rv-page,
 .torneo-express-page.te-gestion-page {
-  --te-gestion-max: 1280px;
-  --te-gestion-pad-x: clamp(1rem, 2.5vw, 2rem);
+  --te-gestion-max: none;
+  --te-gestion-pad-x: clamp(0.75rem, 1.5vw, 1.5rem);
   --te-gestion-card-shadow: none;
   --te-gestion-surface: transparent;
-  --ro-page-max: 1280px;
+  --ro-page-max: 100%;
   width: 100%;
-  max-width: var(--te-gestion-max);
-  margin-left: auto;
-  margin-right: auto;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
   padding: 0.75rem var(--te-gestion-pad-x) 2rem;
   box-sizing: border-box;
   background: var(--bg-canvas);
