@@ -5207,49 +5207,53 @@
 }
 
 /* -------------------------------------------------------------------------- */
-/* Pulido editorial 2026: jerarquía, contenedor centrado, grupo impar y cards */
+/* Pulido editorial 2026: ancho completo fluido, cero duplicados, cards       */
 /* Preserva estrictamente los colores del sistema madre.                      */
 /* -------------------------------------------------------------------------- */
 
 .te-public.te-public--grupos-wide .te-public__inner {
   width: 100%;
-  max-width: 1400px;
+  max-width: none;
   margin-inline: auto;
-  padding: 20px 24px 36px;
+  padding: 16px clamp(14px, 2.2vw, 32px) 36px;
   overflow-x: clip;
+}
+
+.te-grupos-hero__copy {
+  width: 100%;
+  min-width: 0;
 }
 
 .te-grupos-eyebrow-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.6rem;
-  margin: 0 0 0.55rem;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.5rem;
 }
 
-.te-grupos-brand-eyebrow {
-  display: inline-flex;
+.te-grupos-eyebrow-row__pills {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.72));
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
-.te-grupos-brand-eyebrow__mark {
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
-  opacity: 0.9;
+.te-public.te-public--grupos-wide .te-grupos-share {
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.78rem;
+  border-radius: 999px;
+  gap: 0.4rem;
 }
 
 .te-grupos-categoria-pill,
 .te-grupos-grupo-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.22rem 0.62rem;
+  padding: 0.24rem 0.68rem;
   border-radius: 999px;
   border: 1px solid
     color-mix(
@@ -5297,7 +5301,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Grid simétrico en escritorio + último grupo impar centrado con mismo ancho */
+/* Grid simétrico ocupando 100% del ancho disponible + último grupo impar centrado */
 @media (min-width: 1040px) {
   .te-public.te-public--grupos-wide
     .te-grupos-page
@@ -5321,7 +5325,7 @@
   .te-grupos-grid--single {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
-  max-width: 820px;
+  max-width: 960px;
   margin-inline: auto;
 }
 
@@ -5345,15 +5349,11 @@
   letter-spacing: 0.08em;
 }
 
-.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-clasifican-badge {
-  padding: 0.22rem 0.6rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-primary, #e4e4e7);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+.te-public.te-public--grupos-wide .te-grupos-page .te-grupo-count-meta {
+  color: var(--text-secondary, #a1a1aa);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Corrige especificidad sobre pills de hora/cancha para contraste limpio sin tinte rojizo tenue */
@@ -5399,11 +5399,6 @@
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-}
-
-.te-public.te-public--grupos-wide .te-standing-row--qualifies {
-  border-left: 2px solid var(--brand-accent, var(--ro-accent, #d4ff00));
-  padding-left: 0.5rem;
 }
 
 .te-public.te-public--grupos-wide .te-standing-row__pts,
@@ -5477,19 +5472,18 @@
 }
 
 @media (max-width: 768px) {
+  /* Aprovecha al máximo todo el ancho de móvil sin aire desperdiciado a los lados */
   .te-public.te-public--grupos-wide .te-public__inner {
-    padding: 16px 16px 28px;
+    padding: 10px 10px 24px;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-hero {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
   }
 
   .te-public.te-public--grupos-wide .te-grupos-hero__top {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .te-public.te-public--grupos-wide .te-grupos-hero__actions {
-    align-self: flex-start;
+    display: block;
   }
 
   .te-public.te-public--grupos-wide .te-grupos-title {
@@ -5497,10 +5491,32 @@
     line-height: 1.08;
   }
 
+  .te-public.te-public--grupos-wide .te-grupos-page .te-grupo-wrap {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-page .te-match-card {
+    padding: 0.55rem 0.45rem 0.6rem;
+    border-radius: 14px;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-page .te-match-card .te-team-row {
+    width: 100%;
+    padding: 0.35rem 0.25rem 0.45rem;
+    border-radius: 10px;
+  }
+
+  .te-public.te-public--grupos-wide .te-grupos-page .te-match-card .te-public-pair__portrait {
+    max-width: none;
+  }
+
   .te-public.te-public--grupos-wide .te-phase-segment {
     display: inline-flex;
     flex-wrap: nowrap;
-    width: auto;
+    width: 100%;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;

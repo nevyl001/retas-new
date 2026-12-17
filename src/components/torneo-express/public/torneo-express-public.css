@@ -191,10 +191,10 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  max-width: 1400px;
+  max-width: none;
   width: 100%;
   margin: 0 auto;
-  padding: 20px 24px 3rem;
+  padding: 16px clamp(14px, 2.2vw, 32px) 3rem;
   box-sizing: border-box;
 }
 
@@ -1441,7 +1441,7 @@
   }
 
   .te-public__inner {
-    padding: 16px 16px 2.5rem;
+    padding: 12px 10px 2.25rem;
   }
 
   .te-pub-standings-table-wrap {

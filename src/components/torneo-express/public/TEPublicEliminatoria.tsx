@@ -238,20 +238,9 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
         ) : null}
         <div className="te-elim-public__header-top">
           <div>
-            {standaloneMode ? (
+            {standaloneMode && categoria ? (
               <div className="te-grupos-eyebrow-row">
-                <span className="te-grupos-brand-eyebrow">
-                  <img
-                    src="/riviera-open-isotipo-white.png"
-                    alt=""
-                    aria-hidden="true"
-                    className="te-grupos-brand-eyebrow__mark"
-                  />
-                  <span>RIVIERA OPEN</span>
-                </span>
-                {categoria ? (
-                  <span className="te-grupos-categoria-pill">{categoria}</span>
-                ) : null}
+                <span className="te-grupos-categoria-pill">{categoria}</span>
               </div>
             ) : null}
             <h1

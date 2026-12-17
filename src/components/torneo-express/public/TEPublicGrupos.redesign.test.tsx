@@ -95,7 +95,7 @@ function makeGrupos(count: number): TEPublicGruposGrupo[] {
 }
 
 describe("TEPublicGrupos — Torneo Express redesign", () => {
-  it("prioriza el nombre del torneo en h1 y muestra la categoría en pill en torneos standalone", () => {
+  it("prioriza el nombre del torneo en h1, evita repetir Riviera Open y no muestra Clasifican X", () => {
     render(
       <TEPublicGrupos
         torneoNombre="Daamn The Last Shot"
@@ -103,6 +103,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
         fecha="Jueves 17 dic"
         lugar=""
         isStandalone
+        onCopyLink={jest.fn()}
         grupos={makeGrupos(5)}
       />
     );
@@ -110,6 +111,9 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("Daamn The Last Shot");
     expect(screen.getByText("Suma 9")).toBeTruthy();
+    expect(screen.queryByText(/RIVIERA OPEN/i)).toBeNull();
+    expect(screen.queryByText(/Clasifican/i)).toBeNull();
+    expect(screen.queryByText(/Clasifica 1°/i)).toBeNull();
     expect(screen.getByText(/Fase de grupos · 5 grupos · 5 parejas/)).toBeTruthy();
     expect(document.title).toBe("Daamn The Last Shot · Suma 9 | Riviera Open");
 

@@ -37,22 +37,13 @@ export const PublicTorneoExpressHeader: React.FC<{
       <div className="te-public-header__top">
       <div className="te-public-header__brand">
         {!backHref ? (
-          <div className="te-public-header__eyebrow-row">
-            <span className="te-public-header__brand-eyebrow">
-              <img
-                src="/riviera-open-isotipo-white.png"
-                alt=""
-                aria-hidden="true"
-                className="te-public-header__brand-mark"
-              />
-              <span>{isClubBranded ? organizerName : "RIVIERA OPEN"}</span>
-            </span>
-            {categoria?.trim() ? (
+          categoria?.trim() ? (
+            <div className="te-public-header__eyebrow-row">
               <span className="te-public-header__categoria-pill">
                 {categoria.trim()}
               </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null
         ) : isClubBranded ? (
           <p className="te-public-header__kicker te-label-eyebrow">
             {organizerName}

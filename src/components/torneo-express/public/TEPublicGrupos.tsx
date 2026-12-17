@@ -671,18 +671,15 @@ function ParejaStandingName({ side }: { side: TEPublicPairSide }) {
 
 function GrupoStandings({
   rows,
-  clasifican,
   clasificacionModo,
   pairsById,
   photos,
 }: {
   rows: StandingRowExpress[];
-  clasifican: number;
   clasificacionModo: TorneoExpressClasificacionModo;
   pairsById: Record<string, TEPublicPairSide>;
   photos: Readonly<Record<string, string | null>>;
 }) {
-  const grupoIniciado = rows.some((r) => r.pj > 0);
   const headerSource = rows[0];
   const headerInput = headerSource
     ? {
@@ -722,8 +719,7 @@ function GrupoStandings({
             <span>{headerHighlight.label}</span>
           </div>
           <ol className="te-grupo-standings__list">
-            {rows.map((row, index) => {
-              const clasifica = grupoIniciado && index < clasifican;
+            {rows.map((row) => {
               const rowInput = {
                 pg: row.pg,
                 pp: row.pp,
@@ -747,9 +743,7 @@ function GrupoStandings({
                   key={`${row.grupoId}-${row.parejaId}`}
                   className={`te-standing-row${
                     position === 1 ? " te-standing-row--leader" : ""
-                  }${clasifica ? " te-standing-row--qualifies" : ""}${
-                    tied ? " te-standing-row--tied" : ""
-                  }`}
+                  }${tied ? " te-standing-row--tied" : ""}`}
                 >
                   <span
                     className="te-standing-row__position"
@@ -757,9 +751,7 @@ function GrupoStandings({
                     aria-label={
                       tied
                         ? `Posición ${position}, empate sin resolver`
-                        : clasifica
-                          ? `Posición ${position}, clasificado`
-                          : `Posición ${position}`
+                        : `Posición ${position}`
                     }
                   >
                     {position}
@@ -1103,73 +1095,68 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
           </a>
         ) : null}
         <div className="te-grupos-hero__top">
-          <div>
-            {standaloneMode ? (
-              <div className="te-grupos-eyebrow-row">
-                <span className="te-grupos-brand-eyebrow">
-                  <img
-                    src="/riviera-open-isotipo-white.png"
-                    alt=""
-                    aria-hidden="true"
-                    className="te-grupos-brand-eyebrow__mark"
-                  />
-                  <span>RIVIERA OPEN</span>
-                </span>
-                {cleanCat ? (
-                  <span className="te-grupos-categoria-pill">{cleanCat}</span>
-                ) : null}
-                {singleGrupo && grupoNombre ? (
-                  <span className="te-grupos-grupo-pill">{grupoNombre}</span>
-                ) : null}
+          <div className="te-grupos-hero__copy">
+            <div className="te-grupos-eyebrow-row">
+              <div className="te-grupos-eyebrow-row__pills">
+                {standaloneMode ? (
+                  <>
+                    {cleanCat ? (
+                      <span className="te-grupos-categoria-pill">{cleanCat}</span>
+                    ) : null}
+                    {singleGrupo && grupoNombre ? (
+                      <span className="te-grupos-grupo-pill">{grupoNombre}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="te-grupos-eyebrow">{eyebrow}</p>
+                )}
               </div>
-            ) : (
-              <p className="te-grupos-eyebrow">{eyebrow}</p>
-            )}
+              {onCopyLink ? (
+                <div className="te-grupos-hero__actions">
+                  <button
+                    type="button"
+                    className={`te-grupos-share${
+                      copyMsg ? " te-grupos-share--done" : ""
+                    }`}
+                    onClick={onCopyLink}
+                    aria-live="polite"
+                  >
+                    {copyMsg ? (
+                      <svg
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        aria-hidden
+                      >
+                        <path d="M5 12.5 9.2 17 19 7" />
+                      </svg>
+                    ) : (
+                      <svg
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        aria-hidden
+                      >
+                        <circle cx="18" cy="5" r="3" />
+                        <circle cx="6" cy="12" r="3" />
+                        <circle cx="18" cy="19" r="3" />
+                        <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+                      </svg>
+                    )}
+                    {copyLabel}
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <h1 className="te-grupos-title">{heroTitle}</h1>
             <p className="te-grupos-sub">{phaseMeta}</p>
           </div>
-          {onCopyLink ? (
-            <div className="te-grupos-hero__actions">
-              <button
-                type="button"
-                className={`te-grupos-share${
-                  copyMsg ? " te-grupos-share--done" : ""
-                }`}
-                onClick={onCopyLink}
-                aria-live="polite"
-              >
-                {copyMsg ? (
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden
-                  >
-                    <path d="M5 12.5 9.2 17 19 7" />
-                  </svg>
-                ) : (
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden
-                  >
-                    <circle cx="18" cy="5" r="3" />
-                    <circle cx="6" cy="12" r="3" />
-                    <circle cx="18" cy="19" r="3" />
-                    <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
-                  </svg>
-                )}
-                {copyLabel}
-              </button>
-            </div>
-          ) : null}
         </div>
       </header>
 
@@ -1248,10 +1235,9 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
           <section className="te-grupo-wrap">
             <div className="te-grupo-head">
               <h2 className="te-grupo-label">{grupo.nombre}</h2>
-              <span className="te-grupo-clasifican-badge">
-                {grupo.mejorSegundo
-                  ? "Clasifica 1° + mejor 2°"
-                  : `Clasifican ${grupo.clasifican}`}
+              <span className="te-grupo-count-meta">
+                {grupo.standingRows.length}{" "}
+                {grupo.standingRows.length === 1 ? "pareja" : "parejas"}
               </span>
             </div>
 
@@ -1275,7 +1261,6 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
                 <div className="te-grupo-standings-panel">
                   <GrupoStandings
                     rows={grupo.standingRows}
-                    clasifican={grupo.clasifican}
                     clasificacionModo={clasificacionModo}
                     pairsById={grupo.pairsById}
                     photos={playerPhotos}
