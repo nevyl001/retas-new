@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { navigateAppTo } from "../../../lib/appRouting";
 import { formatMatchDateShort, toMexicoCalendarDate } from "../../../lib/matchDate";
 import { formatCanchaDisplay } from "../../../lib/torneoExpress/canchaDisplay";
 import {
@@ -110,6 +111,8 @@ export interface TEPublicGruposProps {
   faseFinalHref?: string;
   /** Enlace al hub del Evento (todas las categorías). */
   eventoHref?: string | null;
+  /** Enlace a la vista con el flyer y todos los grupos del torneo. */
+  gruposHref?: string | null;
   clasificacionModo?: TorneoExpressClasificacionModo;
 }
 
@@ -1015,6 +1018,7 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   copyMsg,
   faseFinalHref,
   eventoHref,
+  gruposHref,
   clasificacionModo = "dif_puntos",
 }) => {
   const [selectedGrupoId, setSelectedGrupoId] = useState<string | null>(null);
@@ -1152,7 +1156,27 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   return (
     <div className="te-grupos-page">
       <header className="te-grupos-hero">
-        {eventoHref ? (
+        {gruposHref ? (
+          <a
+            href={gruposHref}
+            className="te-grupos-back-evento"
+            onClick={(e) => {
+              if (
+                e.metaKey ||
+                e.ctrlKey ||
+                e.shiftKey ||
+                e.altKey ||
+                e.button !== 0
+              ) {
+                return;
+              }
+              e.preventDefault();
+              navigateAppTo(gruposHref);
+            }}
+          >
+            ← Volver a los grupos
+          </a>
+        ) : eventoHref ? (
           <a
             href={eventoHref}
             className="te-grupos-back-evento"
