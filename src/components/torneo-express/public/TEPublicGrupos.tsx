@@ -1112,7 +1112,7 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
       parts.push(`${totalParejas} pareja${totalParejas === 1 ? "" : "s"}`);
     }
     if (lugar.trim()) parts.push(lugar.trim());
-    if (fecha.trim()) parts.push(fecha.trim());
+    if (!singleGrupo && fecha.trim()) parts.push(fecha.trim());
     return parts.join(" · ");
   }, [grupos, lugar, fecha, singleGrupo]);
 
@@ -1139,9 +1139,8 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
       ? cleanCat || grupoNombre
       : cleanCat || torneoNombre;
   const eyebrow = standaloneMode ? "" : torneoNombre.trim();
-  const phaseMeta = singleGrupo && grupoNombre
-    ? [`Fase de grupos · ${grupoNombre}`, fecha.trim()].filter(Boolean).join(" · ")
-    : `Fase de grupos · ${subInfo}`;
+  const phaseMeta = `Fase de grupos · ${subInfo}`;
+  const hideGrupoHead = singleGrupo && standaloneMode && Boolean(grupoNombre);
   const copyLabel = copyMsg || "Copiar enlace";
   const isOddGroups =
     !singleGrupo &&
@@ -1339,13 +1338,15 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
             className="te-grupo-block"
           >
           <section className="te-grupo-wrap">
-            <div className="te-grupo-head">
-              <h2 className="te-grupo-label">{grupo.nombre}</h2>
-              <span className="te-grupo-count-meta">
-                {grupo.standingRows.length}{" "}
-                {grupo.standingRows.length === 1 ? "pareja" : "parejas"}
-              </span>
-            </div>
+            {hideGrupoHead ? null : (
+              <div className="te-grupo-head">
+                <h2 className="te-grupo-label">{grupo.nombre}</h2>
+                <span className="te-grupo-count-meta">
+                  {grupo.standingRows.length}{" "}
+                  {grupo.standingRows.length === 1 ? "pareja" : "parejas"}
+                </span>
+              </div>
+            )}
 
             <div className="te-grupo-inner">
               <div className="te-grupo-partidos">
