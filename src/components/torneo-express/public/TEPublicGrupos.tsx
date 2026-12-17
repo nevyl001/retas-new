@@ -24,7 +24,6 @@ import {
   RIVIERA_PRODUCT_NAME,
 } from "../../../club-experience/motherBrand";
 import { useClubExperience } from "../../../club-experience";
-import { navigateAppTo } from "../../../lib/appRouting";
 import { usePublicTorneoPlayerProfiles } from "../../../hooks/usePublicTorneoPlayerProfiles";
 import { reglaClasificacion } from "../../../lib/torneoExpress/reglaClasificacion";
 import { useOrganizerDisplayName } from "../../../club-experience/useOrganizerDisplayName";
@@ -1004,7 +1003,6 @@ function resolveParejaIdFromQuery(
 }
 
 export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
-  torneoId,
   grupos,
   torneoNombre,
   categoria,
@@ -1151,43 +1149,17 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
       ? "te-grupos-grid te-grupos-grid--single"
       : "te-grupos-grid";
 
-  const inicioHref = torneoId ? `/torneo-express/${torneoId}` : null;
-
   return (
     <div className="te-grupos-page">
       <header className="te-grupos-hero">
-        {inicioHref || eventoHref ? (
-          <div className="te-grupos-back-row">
-            {inicioHref ? (
-              <a
-                href={inicioHref}
-                className="te-grupos-back-inicio"
-                onClick={(e) => {
-                  if (
-                    !e.metaKey &&
-                    !e.ctrlKey &&
-                    !e.shiftKey &&
-                    !e.altKey &&
-                    e.button === 0
-                  ) {
-                    e.preventDefault();
-                    navigateAppTo(inicioHref);
-                  }
-                }}
-              >
-                ← Ver flyer y grupos
-              </a>
-            ) : null}
-            {eventoHref ? (
-              <a
-                href={eventoHref}
-                className="te-grupos-back-evento"
-                aria-label="Volver al evento y ver todas las categorías"
-              >
-                ← Volver al evento
-              </a>
-            ) : null}
-          </div>
+        {eventoHref ? (
+          <a
+            href={eventoHref}
+            className="te-grupos-back-evento"
+            aria-label="Volver al evento y ver todas las categorías"
+          >
+            ← Volver al evento
+          </a>
         ) : null}
         <div className="te-grupos-hero__top">
           <div className="te-grupos-hero__copy">

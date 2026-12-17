@@ -146,7 +146,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     expect(screen.getByText("Copa Verano")).toBeTruthy();
   });
 
-  it("NO renderiza el banner/flyer ni su lightbox en TEPublicGrupos aunque tenga bannerUrl, conservando ← Ver flyer y grupos y og:image", () => {
+  it("NO renderiza el banner/flyer ni su lightbox ni el botón ← Ver flyer en TEPublicGrupos aunque tenga bannerUrl, conservando og:image", () => {
     const ogSpy = jest.spyOn(syncOgMetaModule, "useTorneoExpressOgMeta");
     try {
       render(
@@ -174,8 +174,8 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
         screen.queryByRole("dialog", { name: /Flyer de Daamn The Last Shot/i })
       ).toBeNull();
       expect(
-        screen.getByRole("link", { name: /Ver flyer y grupos/i })
-      ).toHaveAttribute("href", "/torneo-express/te-1");
+        screen.queryByRole("link", { name: /Ver flyer/i })
+      ).toBeNull();
 
       expect(ogSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -196,7 +196,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     }
   });
 
-  it("tampoco renderiza el banner/flyer en la vista de grupo individual (/grupo/:grupoId)", () => {
+  it("tampoco renderiza el banner/flyer ni el botón Ver flyer en la vista de grupo individual (/grupo/:grupoId)", () => {
     render(
       <TEPublicGrupos
         torneoId="te-1"
@@ -216,8 +216,8 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
       screen.queryByRole("button", { name: /Ampliar flyer/i })
     ).toBeNull();
     expect(
-      screen.getByRole("link", { name: /Ver flyer y grupos/i })
-    ).toHaveAttribute("href", "/torneo-express/te-1");
+      screen.queryByRole("link", { name: /Ver flyer/i })
+    ).toBeNull();
   });
 
   it("propaga banner y modo standalone en buildTEPublicGruposProps", () => {
@@ -283,7 +283,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     }
   });
 
-  it("muestra ← Ver flyer y grupos sin renderizar banner cuando hay torneoId y filtra/resalta ?grupo=&pareja=", () => {
+  it("filtra/resalta ?grupo=&pareja= sin renderizar banner ni botón Ver flyer cuando hay torneoId", () => {
     jest.useFakeTimers();
     const prevUrl = window.location.pathname + window.location.search;
     window.history.replaceState(
@@ -306,8 +306,8 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
       );
 
       expect(
-        screen.getByRole("link", { name: /Ver flyer y grupos/i })
-      ).toHaveAttribute("href", "/torneo-express/te-1");
+        screen.queryByRole("link", { name: /Ver flyer/i })
+      ).not.toBeInTheDocument();
 
       expect(screen.queryByAltText("Daamn The Last Shot")).not.toBeInTheDocument();
       expect(

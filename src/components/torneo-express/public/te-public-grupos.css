@@ -5547,7 +5547,7 @@
   }
 }
 
-/* Regreso a vista previa (TEPublicInicio) y resaltado temporal desde ?pareja= */
+/* Resaltado temporal desde ?pareja= */
 .te-public.te-public--grupos-wide
   .te-public-brand-bar.te-public-brand-bar--pending {
   min-height: 0;
@@ -5555,55 +5555,38 @@
   padding-bottom: 0;
 }
 
-.te-grupos-back-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin: 0 0 8px;
-}
-
-.te-grupos-back-row .te-grupos-back-evento {
-  margin: 0;
-}
-
-.te-grupos-back-inicio {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0.35rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fafafa;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.te-grupos-back-inicio:hover,
-.te-grupos-back-inicio:focus-visible {
-  border-color: rgba(212, 255, 0, 0.48);
-  background: rgba(212, 255, 0, 0.09);
-  outline: none;
-}
-
 .te-public.te-public--grupos-wide
   .te-grupos-page
   .te-match-card.te-match-card--highlighted {
-  border-color: rgba(212, 255, 0, 0.55);
+  border-color: color-mix(
+    in srgb,
+    var(--brand-accent, var(--ro-accent, #ffffff)) 55%,
+    rgba(255, 255, 255, 0.24)
+  );
   box-shadow:
-    0 0 0 1px rgba(212, 255, 0, 0.25),
-    0 12px 30px -14px rgba(212, 255, 0, 0.35);
+    0 0 0 1px
+      color-mix(
+        in srgb,
+        var(--brand-accent, var(--ro-accent, #ffffff)) 25%,
+        transparent
+      ),
+    0 14px 32px -16px rgba(0, 0, 0, 0.7);
   transition: border-color 240ms ease, box-shadow 240ms ease;
 }
 
 .te-public.te-public--grupos-wide .te-standing-row.te-standing-row--highlighted {
-  border-left: 3px solid rgba(212, 255, 0, 0.85);
+  border-left: 3px solid
+    color-mix(
+      in srgb,
+      var(--brand-accent, var(--ro-accent, #ffffff)) 80%,
+      rgba(255, 255, 255, 0.35)
+    );
   padding-left: 0.55rem;
-  background: rgba(212, 255, 0, 0.08);
+  background: color-mix(
+    in srgb,
+    var(--brand-accent, var(--ro-accent, #ffffff)) 10%,
+    rgba(255, 255, 255, 0.04)
+  );
   border-radius: 8px;
   transition: background-color 240ms ease, border-color 240ms ease;
 }
