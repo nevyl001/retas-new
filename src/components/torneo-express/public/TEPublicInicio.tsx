@@ -253,7 +253,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
   eventoHref = null,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedGrupoId, setSelectedGrupoId] = useState<string | null>(null);
 
   const allSides = useMemo(
     () => [
@@ -283,19 +282,11 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
   const hasGrupos = grupos.length > 0;
 
   const filteredGrupos = useMemo(() => {
-    const base =
-      selectedGrupoId && !hasSearch
-        ? grupos.filter((g) => g.id === selectedGrupoId)
-        : grupos;
-
     if (!hasSearch) {
-      return base.map((g) => ({
-        ...g,
-        parejas: g.parejas,
-      }));
+      return grupos;
     }
 
-    return base
+    return grupos
       .map((g) => ({
         ...g,
         parejas: g.parejas.filter((pair) => {
@@ -311,7 +302,7 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
         }),
       }))
       .filter((g) => g.parejas.length > 0);
-  }, [grupos, hasSearch, normalizedQuery, selectedGrupoId]);
+  }, [grupos, hasSearch, normalizedQuery]);
 
   const filteredUnassigned = useMemo(() => {
     if (!hasSearch) return unassignedParejas;
@@ -398,37 +389,6 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
             </button>
           ) : null}
         </div>
-
-        {hasGrupos && grupos.length > 1 ? (
-          <nav className="te-inicio-pub__pills" aria-label="Filtrar por grupo">
-            <button
-              type="button"
-              className={`te-inicio-pub__pill${
-                selectedGrupoId == null ? " te-inicio-pub__pill--active" : ""
-              }`}
-              aria-pressed={selectedGrupoId == null}
-              onClick={() => setSelectedGrupoId(null)}
-            >
-              Todos
-            </button>
-            {grupos.map((g) => {
-              const active = selectedGrupoId === g.id;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  className={`te-inicio-pub__pill${
-                    active ? " te-inicio-pub__pill--active" : ""
-                  }`}
-                  aria-pressed={active}
-                  onClick={() => setSelectedGrupoId(g.id)}
-                >
-                  {g.nombre}
-                </button>
-              );
-            })}
-          </nav>
-        ) : null}
       </section>
 
       {hasGrupos ? (

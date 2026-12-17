@@ -212,7 +212,7 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
     ).not.toBeInTheDocument();
   });
 
-  it("filtra sin acentos ni mayúsculas y también por pills de grupo", () => {
+  it("filtra por nombre sin acentos ni mayúsculas y no muestra pills de filtro por grupo", () => {
     render(
       <TEPublicInicio
         torneoId="te-1"
@@ -222,6 +222,13 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
         grupos={makeGruposSample()}
       />
     );
+
+    expect(
+      screen.queryByRole("navigation", { name: /Filtrar por grupo/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Todos" })
+    ).not.toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", {
       name: /Busca tu nombre o tu pareja/i,
@@ -238,13 +245,6 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
     fireEvent.change(search, { target: { value: "jose" } });
     expect(screen.getByText("José Pérez")).toBeInTheDocument();
     expect(screen.queryByText("Daniel Núñez")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
-    fireEvent.click(screen.getByRole("button", { name: "Grupo B" }));
-    expect(screen.getByRole("heading", { name: "Grupo B" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Grupo A" })
-    ).not.toBeInTheDocument();
   });
 
   it("renderiza Tarjeta Oficial del Club cuando falta foto o falla tras reintentos", () => {
