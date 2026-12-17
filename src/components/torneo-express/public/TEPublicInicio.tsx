@@ -405,7 +405,7 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
                   : grupo.parejas.length === 4
                     ? 4
                     : 3;
-              const groupHref = `/torneo-express/${torneoId}/grupos?grupo=${encodeURIComponent(grupo.id)}`;
+              const groupHref = `/torneo-express/${torneoId}/grupo/${encodeURIComponent(grupo.id)}`;
               return (
                 <section
                   key={grupo.id}
@@ -427,7 +427,7 @@ export const TEPublicInicio: React.FC<TEPublicInicioProps> = ({
                       className="te-inicio-pub__group-link"
                       onClick={(e) => handleSpaNavigation(e, groupHref)}
                     >
-                      <span>Ver juegos y tabla</span>
+                      <span>Ver mi grupo</span>
                       <span aria-hidden="true">→</span>
                     </a>
                   </div>

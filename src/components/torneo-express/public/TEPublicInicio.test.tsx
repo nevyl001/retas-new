@@ -150,23 +150,23 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
     expect(screen.queryByText(/Suma 6\.50/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Suma 3\.15/i)).not.toBeInTheDocument();
 
-    // Un solo enlace por grupo en el encabezado de cada grupo
+    // Un solo enlace por grupo que lleva directo a la vista de ese grupo
     const groupLinks = screen.getAllByRole("link", {
-      name: /Ver juegos y tabla/i,
+      name: /Ver mi grupo/i,
     });
     expect(groupLinks).toHaveLength(2);
     expect(groupLinks[0]).toHaveAttribute(
       "href",
-      "/torneo-express/te-1/grupos?grupo=g-a"
+      "/torneo-express/te-1/grupo/g-a"
     );
     expect(groupLinks[1]).toHaveAttribute(
       "href",
-      "/torneo-express/te-1/grupos?grupo=g-b"
+      "/torneo-express/te-1/grupo/g-b"
     );
 
     fireEvent.click(groupLinks[1]!);
     expect(mockNavigateAppTo).toHaveBeenCalledWith(
-      "/torneo-express/te-1/grupos?grupo=g-b"
+      "/torneo-express/te-1/grupo/g-b"
     );
   });
 
