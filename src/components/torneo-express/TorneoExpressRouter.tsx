@@ -24,6 +24,7 @@ export type TorneoExpressRoute =
   | { kind: "evento-nueva-categoria"; eventoId: string }
   | { kind: "evento-publico"; slug: string }
   | { kind: "evento-en-vivo"; slug: string }
+  | { kind: "torneo-en-vivo"; torneoId: string }
   | { kind: "gestionar"; torneoId: string }
   | { kind: "grupo"; torneoId: string; grupoId: string }
   | { kind: "general"; torneoId: string }
@@ -62,6 +63,14 @@ export function parseTorneoExpressPath(pathname: string): TorneoExpressRoute {
   if (evento) return { kind: "evento", eventoId: evento[1] };
   const gestionar = path.match(/^\/torneo-express\/([^/]+)\/gestionar$/);
   if (gestionar) return { kind: "gestionar", torneoId: gestionar[1] };
+  // Público: /torneo-express/{id}/en-vivo (pantalla de canchas de una categoría)
+  const torneoEnVivo = path.match(/^\/torneo-express\/([^/]+)\/en-vivo$/);
+  if (torneoEnVivo) {
+    return {
+      kind: "torneo-en-vivo",
+      torneoId: decodeURIComponent(torneoEnVivo[1]),
+    };
+  }
   const grupo = path.match(/^\/torneo-express\/([^/]+)\/grupo\/([^/]+)$/);
   if (grupo) return { kind: "grupo", torneoId: grupo[1], grupoId: grupo[2] };
   const general = path.match(/^\/torneo-express\/([^/]+)\/general$/);
@@ -78,6 +87,7 @@ export function isTorneoExpressPublicPath(pathname: string): boolean {
   return (
     route.kind === "evento-publico" ||
     route.kind === "evento-en-vivo" ||
+    route.kind === "torneo-en-vivo" ||
     route.kind === "grupo" ||
     route.kind === "general" ||
     route.kind === "grupos" ||
@@ -108,6 +118,8 @@ export const TorneoExpressRouter: React.FC<{ pathname: string }> = ({
       return <VistaPublicaEvento slug={route.slug} />;
     case "evento-en-vivo":
       return <VistaPublicaEventoEnVivo slug={route.slug} />;
+    case "torneo-en-vivo":
+      return <VistaPublicaEventoEnVivo torneoId={route.torneoId} />;
     case "gestionar":
       return <GestionGrupos torneoId={route.torneoId} />;
     case "grupo":

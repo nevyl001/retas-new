@@ -9,6 +9,7 @@ import {
   copyToClipboard,
   fetchCourtCheckPartidosForTorneo,
   publicEliminatoriaUrl,
+  publicEnVivoUrl,
   publicGeneralUrl,
   publicGrupoUrl,
   publicGruposUrl,
@@ -856,6 +857,18 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
             ⎘
           </span>
           <span className="te-public-link-btn__text">Tabla general</span>
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="te-public-link-btn"
+          onClick={() => copyLink(publicEnVivoUrl(torneoId))}
+        >
+          <span className="te-public-link-btn__icon" aria-hidden>
+            ⎘
+          </span>
+          <span className="te-public-link-btn__text">Pantalla de canchas</span>
         </Button>
         {grupo && !mostrarEliminatoria ? (
           <Button

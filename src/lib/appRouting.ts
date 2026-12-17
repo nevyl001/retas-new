@@ -303,7 +303,7 @@ export function pathRequiresUserSession(pathname: string): boolean {
   if (path.startsWith("/jugadores")) return true;
   if (
     (path.startsWith("/torneo-express/") &&
-      /\/(grupo\/[^/]+|general|grupos|eliminatoria)\/?$/i.test(path)) ||
+      /\/(grupo\/[^/]+|general|grupos|eliminatoria|en-vivo)\/?$/i.test(path)) ||
     path === "/torneo-express/aviso-cuadro"
   ) {
     return false;

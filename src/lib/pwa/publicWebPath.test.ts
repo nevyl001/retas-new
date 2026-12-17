@@ -24,6 +24,7 @@ describe("isPublicWebPath", () => {
     "/torneo-express/te1/grupos",
     "/torneo-express/te1/grupo/g1",
     "/torneo-express/te1/eliminatoria",
+    "/torneo-express/te1/en-vivo",
     "/jugar/ra-abc123",
     "/reta-abierta/ra-abc123",
     "/privacidad-terminos",

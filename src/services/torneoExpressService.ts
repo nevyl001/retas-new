@@ -2757,6 +2757,11 @@ export function publicEliminatoriaUrl(torneoId: string): string {
   return `${window.location.origin}/torneo-express/${torneoId}/eliminatoria`;
 }
 
+/** Vista pública: pantalla de canchas para TV / proyector. */
+export function publicEnVivoUrl(torneoId: string): string {
+  return `${window.location.origin}/torneo-express/${torneoId}/en-vivo`;
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

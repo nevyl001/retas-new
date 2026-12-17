@@ -10,19 +10,23 @@ import type {
 } from "../lib/torneoExpress/eventoEnVivo";
 import { formatTorneoExpressCategoria } from "../lib/torneoExpress/formatCategoria";
 import { parseProgramadoEnMs } from "../lib/torneoExpress/partidoEnVivo";
-import type {
-  TorneoExpress,
-  TorneoExpressEvento,
+import {
+  DEFAULT_CLASIFICACION_MODO,
+  DEFAULT_PARTIDO_FORMATO,
+  type TorneoExpress,
+  type TorneoExpressEvento,
 } from "../lib/torneoExpress/types";
 import {
   fetchEventoPublicoPorSlug,
   fetchPairRostersByIds,
+  fetchTorneoExpress,
   formatSupabaseError,
   type PairRoster,
 } from "./torneoExpressService";
 
 /**
- * Lectura pública de solo-lectura para la pantalla de canchas de un Evento.
+ * Lectura pública de solo-lectura para la pantalla de canchas de un Evento
+ * o de un Torneo Express standalone.
  *
  * - La estructura (categorías, grupos) se pide UNA vez al abrir la pantalla.
  * - Cada refresco solo pide los partidos programados dentro de una ventana
@@ -39,6 +43,8 @@ export type EnVivoEstructura = {
   evento: TorneoExpressEvento;
   categoriaByTorneoId: Map<string, TorneoExpress>;
   grupoById: Map<string, { torneoId: string; nombre: string }>;
+  /** Enlace de vuelta a la vista pública del evento o del torneo. */
+  hubHref: string | null;
 };
 
 export type EnVivoRosterCache = Map<
@@ -69,6 +75,24 @@ type ElimPartidoRow = {
   programado_en: string | null;
 };
 
+function syntheticEventoFromTorneo(torneo: TorneoExpress): TorneoExpressEvento {
+  return {
+    id: torneo.evento_id?.trim() || torneo.id,
+    nombre: torneo.nombre,
+    organizador_id: torneo.organizador_id,
+    slug: null,
+    estado: "published",
+    flyer_url: null,
+    logo_source: "club",
+    timezone: "America/Mexico_City",
+    fecha_inicio: null,
+    fecha_fin: null,
+    clasificacion_modo: DEFAULT_CLASIFICACION_MODO,
+    partido_formato: DEFAULT_PARTIDO_FORMATO,
+    created_at: torneo.created_at,
+  };
+}
+
 export async function fetchEnVivoEstructura(
   slug: string
 ): Promise<EnVivoEstructura | null> {
@@ -85,7 +109,46 @@ export async function fetchEnVivoEstructura(
     }
   }
 
-  return { evento: data.evento, categoriaByTorneoId, grupoById };
+  const hubSlug = data.evento.slug?.trim();
+  return {
+    evento: data.evento,
+    categoriaByTorneoId,
+    grupoById,
+    hubHref: hubSlug
+      ? `/eventos/${encodeURIComponent(hubSlug)}`
+      : null,
+  };
+}
+
+/** Pantalla de canchas para un Torneo Express (standalone o categoría suelta). */
+export async function fetchEnVivoEstructuraPorTorneo(
+  torneoId: string
+): Promise<EnVivoEstructura | null> {
+  const torneo = await fetchTorneoExpress(torneoId, true);
+  if (!torneo) return null;
+
+  const { data: grupos, error } = await supabasePublicRead
+    .from("torneo_express_grupos")
+    .select("id, torneo_id, nombre, orden")
+    .eq("torneo_id", torneoId)
+    .order("orden", { ascending: true });
+  if (error) throw new Error(formatSupabaseError(error));
+
+  const categoriaByTorneoId = new Map<string, TorneoExpress>([
+    [torneo.id, torneo],
+  ]);
+  const grupoById = new Map<string, { torneoId: string; nombre: string }>();
+  for (const g of grupos ?? []) {
+    const row = g as { id: string; torneo_id: string; nombre: string };
+    grupoById.set(row.id, { torneoId: row.torneo_id, nombre: row.nombre });
+  }
+
+  return {
+    evento: syntheticEventoFromTorneo(torneo),
+    categoriaByTorneoId,
+    grupoById,
+    hubHref: `/torneo-express/${encodeURIComponent(torneo.id)}/general`,
+  };
 }
 
 function categoriaLabel(cat: TorneoExpress | undefined): string {

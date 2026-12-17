@@ -25,6 +25,7 @@ import { resolvePlayerPublicProfiles } from "../../../lib/rivieraJugadores/publi
 import {
   fetchEnVivoPartidos,
   fetchEnVivoEstructura,
+  fetchEnVivoEstructuraPorTorneo,
   type EnVivoEstructura,
   type EnVivoRosterCache,
 } from "../../../services/torneoExpressEnVivo";
@@ -531,12 +532,11 @@ const EnVivoBoard: React.FC<BoardProps> = ({ estructura }) => {
             <span className="te-live-clock__date">{clockDate}</span>
           </div>
           <div className="te-live-header__actions">
-            <a
-              className="te-live-action"
-              href={`/eventos/${encodeURIComponent(evento.slug ?? "")}`}
-            >
-              Ver evento
-            </a>
+            {estructura.hubHref ? (
+              <a className="te-live-action" href={estructura.hubHref}>
+                {evento.slug ? "Ver evento" : "Ver tablas"}
+              </a>
+            ) : null}
             {fullscreenSupported ? (
               <button
                 type="button"
@@ -647,15 +647,20 @@ const EnVivoBoard: React.FC<BoardProps> = ({ estructura }) => {
   );
 };
 
-type VistaPublicaEventoEnVivoProps = { slug: string };
+type VistaPublicaEventoEnVivoProps =
+  | { slug: string; torneoId?: never }
+  | { torneoId: string; slug?: never };
 
 /**
  * Pantalla pública para TV / proyector: partidos que se juegan al mismo tiempo,
  * con cancha y categoría. Solo lectura; el refresco respeta pestaña visible.
+ * Acepta un Evento multi-categoría (`slug`) o un Torneo Express suelto (`torneoId`).
  */
 export const VistaPublicaEventoEnVivo: React.FC<
   VistaPublicaEventoEnVivoProps
-> = ({ slug }) => {
+> = (props) => {
+  const slug = "slug" in props ? props.slug : undefined;
+  const torneoId = "torneoId" in props ? props.torneoId : undefined;
   const [estructura, setEstructura] = useState<EnVivoEstructura | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -666,11 +671,19 @@ export const VistaPublicaEventoEnVivo: React.FC<
     setError(null);
     void (async () => {
       try {
-        const data = await fetchEnVivoEstructura(slug);
+        const data = slug
+          ? await fetchEnVivoEstructura(slug)
+          : torneoId
+            ? await fetchEnVivoEstructuraPorTorneo(torneoId)
+            : null;
         if (cancelled) return;
         if (!data) {
           setEstructura(null);
-          setError("Evento no encontrado o no publicado");
+          setError(
+            slug
+              ? "Evento no encontrado o no publicado"
+              : "Torneo no encontrado"
+          );
           return;
         }
         setEstructura(data);
@@ -686,7 +699,7 @@ export const VistaPublicaEventoEnVivo: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, torneoId]);
 
   return (
     <PublicTorneoExpressShell
@@ -694,7 +707,9 @@ export const VistaPublicaEventoEnVivo: React.FC<
       organizadorId={estructura?.evento.organizador_id ?? null}
     >
       {loading ? (
-        <PublicEventNeutralLoading message="Cargando evento…" />
+        <PublicEventNeutralLoading
+          message={slug ? "Cargando evento…" : "Cargando canchas…"}
+        />
       ) : null}
       {error ? <p className="te-error">{error}</p> : null}
       {!loading && estructura ? <EnVivoBoard estructura={estructura} /> : null}

@@ -139,3 +139,15 @@ describe("ruta /eventos/{slug}/en-vivo", () => {
     expect(pathRequiresUserSession("/torneo-express/aviso-cuadro")).toBe(false);
   });
 });
+
+describe("ruta /torneo-express/{id}/en-vivo", () => {
+  it("se reconoce como pantalla de canchas pública sin sesión", () => {
+    expect(parseTorneoExpressPath("/torneo-express/te-abc/en-vivo")).toEqual({
+      kind: "torneo-en-vivo",
+      torneoId: "te-abc",
+    });
+    expect(pathRequiresUserSession("/torneo-express/te-abc/en-vivo")).toBe(
+      false
+    );
+  });
+});
