@@ -213,16 +213,6 @@ const InicioPairCard: React.FC<{
   matched,
 }) => {
   const painted = paintPairSide(pair.side, photos, ratings);
-  const r1 = painted.player1.rating;
-  const r2 = painted.player2?.rating;
-  const pairSum =
-    r1 != null &&
-    Number.isFinite(r1) &&
-    r2 != null &&
-    Number.isFinite(r2)
-      ? (r1 + r2).toFixed(2)
-      : null;
-
   const paddedIndex = String(pair.indexInGroup).padStart(2, "0");
 
   return (
@@ -246,12 +236,6 @@ const InicioPairCard: React.FC<{
         <InicioPortrait player={painted.player1} />
         {painted.player2 ? <InicioPortrait player={painted.player2} /> : null}
       </div>
-
-      {pairSum ? (
-        <footer className="te-inicio-pair__foot">
-          <span className="te-inicio-pair__sum">Suma {pairSum}</span>
-        </footer>
-      ) : null}
     </article>
   );
 };

@@ -145,10 +145,10 @@ describe("TEPublicInicio — vista previa oficial de Vista para jugadores", () =
       screen.queryByRole("link", { name: /Ir a mi grupo/i })
     ).not.toBeInTheDocument();
 
-    // Suma solo aparece cuando ambos jugadores tienen rating real
-    expect(screen.getByText("Suma 6.33")).toBeInTheDocument();
-    expect(screen.getByText("Suma 6.50")).toBeInTheDocument();
-    expect(screen.queryByText("Suma 3.15")).not.toBeInTheDocument();
+    // Sin suma de ratings en el pie de las tarjetas de pareja
+    expect(screen.queryByText(/Suma 6\.33/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suma 6\.50/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suma 3\.15/i)).not.toBeInTheDocument();
 
     // Un solo enlace por grupo en el encabezado de cada grupo
     const groupLinks = screen.getAllByRole("link", {
