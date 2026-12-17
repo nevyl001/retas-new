@@ -102,9 +102,6 @@ export const TeBannerStage: React.FC<TeBannerStageProps> = ({
         aria-label={`Ampliar flyer de ${alt}`}
       >
         {content}
-        <span className="te-banner-stage__zoom-hint" aria-hidden="true">
-          Ver completo ↗
-        </span>
       </button>
     );
   }

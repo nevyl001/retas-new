@@ -42,7 +42,10 @@ import {
   readAmericanoActiveTournamentId,
   readAmericanoTournamentIdFromSession,
 } from "./lib/americanoDinamicoStorage";
-import { isTorneoExpressPublicPath } from "./components/torneo-express/TorneoExpressRouter";
+import {
+  isTorneoExpressPublicPath,
+  parseTorneoExpressPath,
+} from "./components/torneo-express/TorneoExpressRouter";
 import {
   isLigaPublicFullscreenPath,
   isLigaPublicPath,
@@ -978,11 +981,16 @@ function AppContent() {
     .filter(Boolean)
     .join(" ");
 
+  const isTorneoExpressInicioPublic =
+    isTorneoExpressPublic &&
+    parseTorneoExpressPath(appPathname).kind === "inicio";
+
   const showPublicFullscreenButton =
     isPublicSpectatorView &&
     !isRetaAbiertaPublic &&
     !isJugadoresPublic &&
     !isRivieraCam &&
+    !isTorneoExpressInicioPublic &&
     (!isLigaPublic || isLigaPublicFullscreenPath(appPathname));
 
   return (
