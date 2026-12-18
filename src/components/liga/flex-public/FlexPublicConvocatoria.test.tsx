@@ -19,15 +19,14 @@ const join = joinFlexConvocatoria as jest.Mock;
 const base = {
   ligaNombre: "Riviera League Flex",
   club: "Padelito Warehouse",
-  categoria: "6ª alta",
+  categoria: "6ª alta / 5ª baja",
   jornadaNumero: 3,
   jornadaId: "jornada-3",
   whenLabel: "21 dic · 7:00 – 9:00 p.m.",
   minJugadores: 12,
-  maxJugadores: 16,
+  maxJugadores: 12,
   closed: false,
   ligaHref: "/public/liga/liga-1",
-  shareUrl: "https://example.com/public/liga/liga-1/jornada/3",
   confirmados: [],
   onJoined: jest.fn(),
 };
@@ -38,7 +37,7 @@ describe("FlexPublicConvocatoria", () => {
     join.mockReset();
   });
 
-  it("normaliza el Riviera ID, confirma y lo suma a la lista", async () => {
+  it("normaliza el Riviera ID, muestra cupo de 12 y suma al confirmado sin botones de compartir", async () => {
     preview.mockResolvedValue({
       ok: true,
       card: {
@@ -61,6 +60,18 @@ describe("FlexPublicConvocatoria", () => {
     });
 
     render(<FlexPublicConvocatoria {...base} />);
+    expect(screen.queryByRole("button", { name: /compartir|copiar/i })).toBeNull();
+    expect(screen.getByText("12 disponibles")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          /Cupo:\s*12\s*jugadores · Faltan\s*12\s*lugares/i.test(
+            element.textContent ?? ""
+          )
+      )
+    ).toBeInTheDocument();
+
     const input = screen.getByLabelText("Riviera ID");
     fireEvent.change(input, { target: { value: "00000630" } });
     expect(input).toHaveValue("RIV-00000630");
@@ -74,19 +85,31 @@ describe("FlexPublicConvocatoria", () => {
     expect(
       screen.getByText(
         (_, element) =>
-          element?.tagName === "SPAN" && element.textContent === "1 / 16"
+          element?.tagName === "SPAN" && element.textContent === "1 / 12"
       )
     ).toBeInTheDocument();
-    expect(screen.getByText("15 disponibles")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /copiar|compartir/i })).toBeInTheDocument();
+    expect(screen.getByText("11 disponibles")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          /Cupo:\s*12\s*jugadores · Faltan\s*11\s*lugares/i.test(
+            element.textContent ?? ""
+          )
+      )
+    ).toBeInTheDocument();
     expect(screen.queryByText(/aún no hay confirmados/i)).toBeNull();
   });
 
-  it("muestra estado vacío editorial, chip de categoría completo y validación inline con input vacío", async () => {
-    render(<FlexPublicConvocatoria {...base} categoria="6ª alta / 5ª baja" />);
-    expect(screen.getByText("Sé el primero en abrir la lista")).toBeInTheDocument();
+  it("muestra estado vacío limpio, chip de categoría completo y validación inline", async () => {
+    render(<FlexPublicConvocatoria {...base} />);
+    expect(screen.getByText("Aún no hay confirmados")).toBeInTheDocument();
+    expect(
+      screen.getByText("Aparecerás aquí en cuanto confirmes tu Riviera ID.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("01")).toBeNull();
+    expect(screen.queryByText("06")).toBeNull();
     expect(screen.getByText("6ª alta / 5ª baja")).toBeInTheDocument();
-    expect(screen.getByText("16 disponibles")).toBeInTheDocument();
     expect(screen.queryByText(/clasificación general/i)).toBeNull();
 
     const cta = screen.getByRole("button", { name: "Continuar" });
@@ -94,6 +117,19 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(cta);
     expect(await screen.findByRole("alert")).toHaveTextContent(/escribe tu riviera id/i);
     expect(preview).not.toHaveBeenCalled();
+  });
+
+  it("muestra texto de mínimo cuando minJugadores < maxJugadores y confirma al llegar al mínimo", () => {
+    render(<FlexPublicConvocatoria {...base} minJugadores={12} maxJugadores={16} />);
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          /Mín\.\s*12\s*para abrir · Faltan\s*16\s*lugares/i.test(
+            element.textContent ?? ""
+          )
+      )
+    ).toBeInTheDocument();
   });
 
   it("muestra el error cuando el Riviera ID no existe y no duplica un confirmado", async () => {

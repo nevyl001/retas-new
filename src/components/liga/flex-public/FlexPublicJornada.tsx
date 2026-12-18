@@ -26,7 +26,7 @@ import {
   loadFlexLeague,
   type FlexBundle,
 } from "../../../services/ligaFlexService";
-import { getLigaById, publicLigaJornadaUrl, publicLigaUrl } from "../../../services/ligaService";
+import { getLigaById, publicLigaUrl } from "../../../services/ligaService";
 import { PublicModeShell } from "../../platform/PublicModeShell";
 import { StatusBadge } from "../../platform/StatusBadge";
 import { PublicHero } from "../../public/peds";
@@ -494,6 +494,18 @@ const FlexPublicJornadaBody: React.FC<{
   const convocatoriaPublica = partidos.length === 0 && !pantalla;
 
   if (convocatoriaPublica) {
+    const canchasJornada =
+      flex?.canchas ?? detalle.canchas_disponibles ?? null;
+    const cupoPorCanchas =
+      canchasJornada != null
+        ? Math.max(12, Math.min(16, canchasJornada * 4))
+        : null;
+    const maxJugadores =
+      cupoPorCanchas ?? bundle?.config.jugadoresMax ?? 12;
+    const minJugadores =
+      bundle?.config.jugadoresMin != null
+        ? Math.min(bundle.config.jugadoresMin, maxJugadores)
+        : Math.min(12, maxJugadores);
     const roster = orderedConvocados.map((id) => {
       const profile = profiles[id];
       return {
@@ -514,13 +526,12 @@ const FlexPublicJornadaBody: React.FC<{
             jornadaNumero={jornada.numero}
             jornadaId={jornada.id}
             whenLabel={whenLabel}
-            minJugadores={bundle?.config.jugadoresMin ?? null}
-            maxJugadores={bundle?.config.jugadoresMax ?? null}
+            minJugadores={minJugadores}
+            maxJugadores={maxJugadores}
             closed={
               jornada.estado !== "upcoming" || detalle.estado === "completed"
             }
             ligaHref={publicLigaUrl(detalle.id)}
-            shareUrl={publicLigaJornadaUrl(detalle.id, jornada.numero)}
             confirmados={roster}
             onJoined={() => {
               void reload();

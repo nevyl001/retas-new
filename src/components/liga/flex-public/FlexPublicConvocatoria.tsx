@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   JugadorPhotoFallback,
   RIVIERA_ISOTIPO_SRC,
@@ -34,7 +34,6 @@ type Props = {
   maxJugadores: number | null;
   closed: boolean;
   ligaHref: string;
-  shareUrl: string;
   confirmados: FlexConvocatoriaRosterPlayer[];
   onJoined: () => void;
 };
@@ -70,41 +69,6 @@ const MapPinIcon: React.FC = () => (
   >
     <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
     <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const CopyIcon: React.FC = () => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden
-  >
-    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-  </svg>
-);
-
-const ShareIcon: React.FC = () => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden
-  >
-    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-    <polyline points="16 6 12 2 8 6" />
-    <line x1="12" x2="12" y1="2" y2="15" />
   </svg>
 );
 
@@ -220,7 +184,6 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   maxJugadores,
   closed,
   ligaHref,
-  shareUrl,
   confirmados,
   onJoined,
 }) => {
@@ -230,22 +193,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [errorTone, setErrorTone] = useState<"warn" | "danger">("danger");
   const [success, setSuccess] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [full, setFull] = useState(false);
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<FlexConvocatoriaRosterPlayer[]>([]);
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current != null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
-
-  const canNativeShare =
-    typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const extraById = new Map(extra.map((player) => [player.id, player]));
   const roster = [
@@ -266,6 +216,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
 
   const count = roster.length;
   const cap = maxJugadores != null && maxJugadores > 0 ? maxJugadores : null;
+  const minVal =
+    minJugadores != null && minJugadores > 0 ? minJugadores : null;
   const cupoLleno = full || (cap != null && count >= cap);
   const formClosed = closed || cupoLleno;
   const statusTone = closed ? "closed" : cupoLleno ? "full" : "open";
@@ -275,22 +227,17 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       ? "CUPO LLENO"
       : "CONVOCATORIA ABIERTA";
   const progress = cap ? Math.min(100, Math.round((count / cap) * 100)) : 0;
-  const minRatio =
-    cap != null && minJugadores != null && minJugadores > 0 && minJugadores < cap
-      ? Math.min(100, Math.max(0, (minJugadores / cap) * 100))
-      : null;
-  const faltan =
-    minJugadores != null && minJugadores > 0
-      ? Math.max(0, minJugadores - count)
-      : null;
+  const hasLowerMin = cap != null && minVal != null && minVal < cap;
+  const minRatio = hasLowerMin
+    ? Math.min(100, Math.max(0, (minVal / cap) * 100))
+    : null;
   const available = cap != null ? Math.max(0, cap - count) : null;
   const confirmedList = cap != null ? roster.slice(0, cap) : roster;
-  const waitlistList = cap != null && roster.length > cap ? roster.slice(cap) : [];
+  const waitlistList =
+    cap != null && roster.length > cap ? roster.slice(cap) : [];
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
   const cleanCategoria = categoria?.trim() || "";
   const cleanClub = club.trim();
-  const emptyPreviewSlots =
-    cap != null ? Math.min(6, cap) : 6;
 
   const showError = (message: string, tone: "warn" | "danger") => {
     setErrorTone(tone);
@@ -355,40 +302,6 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     onJoined();
   };
 
-  const markCopied = () => {
-    setCopied(true);
-    if (copyTimerRef.current != null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopied(false);
-      copyTimerRef.current = null;
-    }, 2000);
-  };
-
-  const shareOrCopy = async () => {
-    if (canNativeShare) {
-      try {
-        await navigator.share({
-          title: `${ligaNombre} · Jornada ${jornadaNumero}`,
-          url: shareUrl,
-        });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          return;
-        }
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      markCopied();
-    } catch {
-      showError("No se pudo copiar el enlace.", "warn");
-    }
-  };
-
   const renderRosterRow = (
     player: FlexConvocatoriaRosterPlayer,
     orderNumber: number,
@@ -422,7 +335,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         {player.rating != null ? (
           <em className="flex-call__rating">{player.rating.toFixed(2)}</em>
         ) : (
-          <span className={`flex-call__status-pill${isWaitlist ? " is-waitlist" : ""}`}>
+          <span
+            className={`flex-call__status-pill${isWaitlist ? " is-waitlist" : ""}`}
+          >
             {isWaitlist ? "Espera" : "Confirmado"}
           </span>
         )}
@@ -436,37 +351,52 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     </li>
   );
 
+  const renderMinStatus = () => {
+    if (cupoLleno) {
+      return (
+        <p className="flex-call__min is-full">
+          <span className="flex-call__min-dot" aria-hidden />
+          Cupo completo
+        </p>
+      );
+    }
+    if (cap == null) return null;
+    if (hasLowerMin && minVal != null) {
+      if (count >= minVal) {
+        return (
+          <p className="flex-call__min is-confirmed">
+            <span className="flex-call__min-dot" aria-hidden />
+            Jornada confirmada
+          </p>
+        );
+      }
+      const faltan = Math.max(0, cap - count);
+      return (
+        <p className="flex-call__min">
+          Mín. <strong>{minVal}</strong> para abrir · Faltan{" "}
+          <strong>{faltan}</strong> {faltan === 1 ? "lugar" : "lugares"}
+        </p>
+      );
+    }
+    const faltan = Math.max(0, cap - count);
+    return (
+      <p className="flex-call__min">
+        Cupo: <strong>{cap}</strong> jugadores · Faltan{" "}
+        <strong>{faltan}</strong> {faltan === 1 ? "lugar" : "lugares"}
+      </p>
+    );
+  };
+
   return (
     <div className="flex-call">
       <header className="flex-call__bar">
         <a className="flex-call__back" href={ligaHref}>
           ← Ver liga y tabla
         </a>
-        <div className="flex-call__bar-right">
-          <button
-            type="button"
-            className={`flex-call__share${copied ? " is-copied" : ""}`}
-            onClick={() => void shareOrCopy()}
-          >
-            {copied ? (
-              <CheckIcon />
-            ) : canNativeShare ? (
-              <ShareIcon />
-            ) : (
-              <CopyIcon />
-            )}
-            <span>
-              {copied ? "Copiado" : canNativeShare ? "Compartir" : "Copiar"}
-            </span>
-          </button>
-          <span className="flex-call__live" aria-live="polite">
-            {copied ? "Enlace copiado" : ""}
-          </span>
-          <span className="flex-call__brand" aria-label="Riviera Open">
-            <img src={RIVIERA_ISOTIPO_SRC} alt="" />
-            <span className="flex-call__brand-label">Riviera Open</span>
-          </span>
-        </div>
+        <span className="flex-call__brand" aria-label="Riviera Open">
+          <img src={RIVIERA_ISOTIPO_SRC} alt="" />
+          <span className="flex-call__brand-label">Riviera Open</span>
+        </span>
       </header>
 
       <section className="flex-call__hero">
@@ -497,7 +427,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
           </div>
         ) : null}
         <p className="flex-call__lead">
-          Cada partido suma en tu tabla de liga, ranking del club y nivel oficial.
+          Asegura tu lugar ingresando tu Riviera ID.
         </p>
       </section>
 
@@ -519,7 +449,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
           {cap != null ? (
             <div className="flex-call__meter" aria-hidden>
               <span
-                className={`flex-call__meter-fill${progress > 0 ? " is-active" : ""}`}
+                className="flex-call__meter-fill"
                 style={{ width: `${progress}%` }}
               />
               {minRatio != null ? (
@@ -531,27 +461,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
             </div>
           ) : null}
 
-          {cupoLleno ? (
-            <p className="flex-call__min is-full">
-              <span className="flex-call__min-dot" aria-hidden />
-              Cupo lleno
-            </p>
-          ) : faltan != null ? (
-            <p className={`flex-call__min${faltan === 0 ? " is-confirmed" : ""}`}>
-              {faltan === 0 ? (
-                <>
-                  <span className="flex-call__min-dot" aria-hidden />
-                  Jornada confirmada
-                </>
-              ) : (
-                <>
-                  Mín. <strong>{minJugadores}</strong> para abrir · Faltan{" "}
-                  <strong>{faltan}</strong>{" "}
-                  {faltan === 1 ? "lugar" : "lugares"}
-                </>
-              )}
-            </p>
-          ) : null}
+          {renderMinStatus()}
 
           {formClosed ? (
             <p className="flex-call__closed" role="status">
@@ -672,7 +582,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
             <span className={`flex-call__roster-badge${cupoLleno ? " is-full" : ""}`}>
               {available != null
                 ? available === 0
-                  ? "Cupo lleno"
+                  ? "Cupo completo"
                   : `${available} ${available === 1 ? "disponible" : "disponibles"}`
                 : `${count} confirmados`}
             </span>
@@ -680,16 +590,13 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
 
           {roster.length === 0 ? (
             <div className="flex-call__empty">
-              <div className="flex-call__empty-halo" aria-hidden>
-                <img src={RIVIERA_ISOTIPO_SRC} alt="" />
-              </div>
-              <strong>Sé el primero en abrir la lista</strong>
-              <p>Tu nombre aparecerá aquí en cuanto confirmes tu Riviera ID.</p>
-              <div className="flex-call__empty-slots" aria-hidden>
-                {Array.from({ length: emptyPreviewSlots }, (_, idx) => (
-                  <span key={idx}>{String(idx + 1).padStart(2, "0")}</span>
-                ))}
-              </div>
+              <img
+                className="flex-call__empty-logo"
+                src={RIVIERA_ISOTIPO_SRC}
+                alt=""
+              />
+              <strong>Aún no hay confirmados</strong>
+              <p>Aparecerás aquí en cuanto confirmes tu Riviera ID.</p>
             </div>
           ) : (
             <>

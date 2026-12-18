@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-container, testing-library/no-node-access */
 import React from "react";
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -7,6 +8,7 @@ import {
   FlexPublicJornada,
   resolveFlexCourtsGridVariant,
 } from "./FlexPublicJornada";
+import * as flexPublicConvocatoriaModule from "../../../lib/ligaFlex/flexPublicConvocatoria";
 
 const mockLoadFlexLeague = jest.fn();
 const mockResolveProfiles = jest.fn();
@@ -690,8 +692,34 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     ).toHaveLength(4);
   });
 
-  it("la convocatoria pública no muestra la clasificación general y enlaza a la liga", async () => {
+  it("la convocatoria pública respeta el cupo de 12 por canchas, omite Compartir/clasificación y completa el alta por Riviera ID", async () => {
+    const previewSpy = jest
+      .spyOn(flexPublicConvocatoriaModule, "previewFlexConvocatoriaRivieraId")
+      .mockResolvedValue({
+        ok: true,
+        card: {
+          jugadorId: "p1",
+          rivieraId: "RIV-00000630",
+          nombre: "Oswaldo M",
+          fotoUrl: null,
+          rating: 4.15,
+        },
+      });
+    const joinSpy = jest
+      .spyOn(flexPublicConvocatoriaModule, "joinFlexConvocatoria")
+      .mockResolvedValue({
+        ok: true,
+        card: {
+          jugadorId: "p1",
+          rivieraId: "RIV-00000630",
+          nombre: "Oswaldo M",
+          fotoUrl: null,
+          rating: 4.15,
+        },
+      });
+
     const detalle = buildMockDetalle();
+    detalle.canchas_disponibles = 3;
     detalle.jornadas[0] = {
       ...detalle.jornadas[0]!,
       partidos: [],
@@ -707,7 +735,7 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
         rondasSugeridas: 5,
         duracionRondaMin: 20,
         descansoMin: 3,
-        categoria: "6ª alta",
+        categoria: "6ª alta / 5ª baja",
         horarioSugerido: null,
         inscripcionTemporadaMxn: null,
         participacionJornadaMxn: null,
@@ -717,25 +745,74 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
         jornadaFinalId: null,
         cerradoAt: null,
       },
-      jornadas: [],
+      jornadas: [
+        {
+          jornadaId: "j1",
+          ligaId: "liga-flex-1",
+          canchas: 3,
+          rondas: 5,
+          duracionRondaMin: 20,
+          descansoMin: 3,
+          horaInicio: "19:00",
+          horaFin: "21:00",
+          seed: null,
+          programacionEstado: "vacia",
+          advertencia: null,
+          esFinal: false,
+          calidad: null,
+        },
+      ],
       participantes: { j1: [] },
       posiciones: [],
       honores: null,
     });
 
-    render(<FlexPublicJornada detalle={detalle} numero={1} />);
+    try {
+      render(<FlexPublicJornada detalle={detalle} numero={1} />);
 
-    expect(await screen.findByRole("heading", { name: "Riviera Flex League Test" })).toBeInTheDocument();
-    expect(screen.queryByText(/clasificación general/i)).toBeNull();
-    expect(screen.getAllByText(/convocatoria abierta/i)).toHaveLength(1);
-    expect(screen.getAllByText(/jornada 1/i)).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "← Ver liga y tabla" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/public/liga/liga-flex-1")
-    );
-    expect(screen.getAllByText(/Club Test/)).toHaveLength(1);
-    expect(screen.getAllByText(/23 nov/)).toHaveLength(1);
-    expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Riviera Flex League Test" })).toBeInTheDocument();
+      expect(screen.queryByText(/clasificación general/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /compartir|copiar/i })).toBeNull();
+      expect(screen.getAllByText(/convocatoria abierta/i)).toHaveLength(1);
+      expect(screen.getAllByText(/jornada 1/i)).toHaveLength(1);
+      expect(screen.getByRole("link", { name: "← Ver liga y tabla" })).toHaveAttribute(
+        "href",
+        expect.stringContaining("/public/liga/liga-flex-1")
+      );
+      expect(screen.getAllByText(/Club Test/)).toHaveLength(1);
+      expect(screen.getAllByText(/23 nov/)).toHaveLength(1);
+      expect(screen.getByText("6ª alta / 5ª baja")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          (_, element) =>
+            element?.tagName === "SPAN" && element.textContent === "0 / 12"
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText("12 disponibles")).toBeInTheDocument();
+      expect(screen.queryByText(/16/)).toBeNull();
+
+      fireEvent.change(screen.getByLabelText("Riviera ID"), {
+        target: { value: "00000630" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+      expect(await screen.findByRole("button", { name: "Confirmar asistencia" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar asistencia" }));
+
+      expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          (_, element) =>
+            element?.tagName === "SPAN" && element.textContent === "1 / 12"
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText("11 disponibles")).toBeInTheDocument();
+      expect(previewSpy).toHaveBeenCalledWith("j1", "RIV-00000630");
+      expect(joinSpy).toHaveBeenCalledWith("j1", "RIV-00000630");
+    } finally {
+      previewSpy.mockRestore();
+      joinSpy.mockRestore();
+    }
   });
 
   it("la convocatoria cerrada oculta el formulario de Riviera ID", async () => {
