@@ -261,9 +261,9 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
               </p>
             ) : null}
           </div>
-          {onCopyLink || gruposHref ? (
+          {onCopyLink || (gruposHref && !schedule) ? (
             <div className="te-elim-public__actions">
-              {gruposHref ? (
+              {gruposHref && !schedule ? (
                 <a href={gruposHref} className="te-public-phase-nav-link">
                   Ver grupos
                 </a>
