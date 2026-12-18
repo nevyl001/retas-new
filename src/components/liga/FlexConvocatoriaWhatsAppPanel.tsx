@@ -384,22 +384,6 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
 
         <div className="liga-flex-wa__grid">
           <label>
-            Mínimo
-            <input
-              inputMode="numeric"
-              value={draft.minText}
-              onChange={(event) => patch({ minText: event.target.value })}
-            />
-          </label>
-          <label>
-            Máximo
-            <input
-              inputMode="numeric"
-              value={draft.maxText}
-              onChange={(event) => patch({ maxText: event.target.value })}
-            />
-          </label>
-          <label>
             Fecha
             <input
               type="date"

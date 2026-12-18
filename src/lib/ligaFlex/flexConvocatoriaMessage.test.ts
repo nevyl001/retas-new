@@ -54,10 +54,9 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("📍 Hack Pádel");
     expect(message).not.toContain("Mín.");
     expect(message).not.toContain("Máx.");
-    expect(message).toContain("1. Ana López");
-    expect(message).toContain("2. Luis Pérez");
-    expect(message).toContain("\n3.\n");
-    expect(message).toContain("12.");
+    expect(message).toContain("Confirmados:\n1. Ana López\n2. Luis Pérez");
+    expect(message).not.toContain("Confirmados:\n1. Ana López\n2. Luis Pérez\n3.");
+    expect(message).not.toContain("12.");
     expect(message).toContain("/public/liga/liga-1/jornada/4");
   });
 
@@ -65,7 +64,7 @@ describe("flex convocatoria message", () => {
     const message = buildFlexConvocatoriaMessage(
       input({ preloadConfirmed: false, maxJugadores: 2, includeTop3: false, includeLink: false })
     );
-    expect(message).toContain("1.\n2.");
+    expect(message).not.toContain("1.");
     expect(message).not.toContain("Ana López");
   });
 
@@ -116,9 +115,9 @@ describe("flex convocatoria message", () => {
     expect(message).not.toContain("Así va el Top 3:");
   });
 
-  it("reports how many players are missing and blocks an invalid window", () => {
-    expect(flexConvocatoriaStatus(8, 12, 5)).toContain("faltan 3 para abrir jornada");
-    expect(flexConvocatoriaStatus(8, 12, 12)).toBe("Cupo lleno (12/12)");
+  it("reports the confirmed player count and blocks an invalid window", () => {
+    expect(flexConvocatoriaStatus(5)).toBe("5 jugadores confirmados");
+    expect(flexConvocatoriaStatus(1)).toBe("1 jugador confirmado");
     const low = validateFlexConvocatoria({
       minJugadores: 0,
       maxJugadores: 12,
@@ -126,17 +125,7 @@ describe("flex convocatoria message", () => {
       horaFin: "21:00",
       confirmados: [],
     });
-    expect(low.ok).toBe(false);
-    expect(low.errors.join(" ")).toMatch(/entero de 1/);
-    const inverted = validateFlexConvocatoria({
-      minJugadores: 14,
-      maxJugadores: 12,
-      horaInicio: "19:00",
-      horaFin: "21:00",
-      confirmados: [],
-    });
-    expect(inverted.ok).toBe(false);
-    expect(inverted.errors.join(" ")).toMatch(/mayor que el máximo/);
+    expect(low.ok).toBe(true);
     const hours = validateFlexConvocatoria({
       minJugadores: 8,
       maxJugadores: 12,

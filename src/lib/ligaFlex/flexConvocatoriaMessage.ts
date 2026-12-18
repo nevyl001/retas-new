@@ -84,19 +84,10 @@ export function formatFlexFecha(fecha: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export function flexConvocatoriaStatus(
-  minJugadores: number,
-  maxJugadores: number,
-  confirmados: number
-): string {
-  if (confirmados >= maxJugadores && maxJugadores >= 1) {
-    return `Cupo lleno (${confirmados}/${maxJugadores})`;
-  }
-  if (confirmados < minJugadores) {
-    const faltan = minJugadores - confirmados;
-    return `Mín. ${minJugadores} · Máx. ${maxJugadores} · Confirmados: ${confirmados} (faltan ${faltan} para abrir jornada)`;
-  }
-  return `Mín. ${minJugadores} · Máx. ${maxJugadores} · Confirmados: ${confirmados}`;
+export function flexConvocatoriaStatus(confirmados: number): string {
+  return confirmados === 1
+    ? "1 jugador confirmado"
+    : `${confirmados} jugadores confirmados`;
 }
 
 export function validateFlexConvocatoria(
@@ -106,17 +97,6 @@ export function validateFlexConvocatoria(
   >
 ): FlexConvocatoriaValidation {
   const errors: string[] = [];
-  const min = input.minJugadores;
-  const max = input.maxJugadores;
-  if (!Number.isInteger(min) || min < 1) {
-    errors.push("El mínimo de jugadores debe ser un entero de 1 o más.");
-  }
-  if (!Number.isInteger(max) || max < 1) {
-    errors.push("El máximo de jugadores debe ser un entero de 1 o más.");
-  }
-  if (Number.isInteger(min) && Number.isInteger(max) && min > max) {
-    errors.push("El mínimo no puede ser mayor que el máximo.");
-  }
   const start = parseClock(input.horaInicio);
   const end = parseClock(input.horaFin);
   if (start == null || end == null) {
@@ -124,12 +104,10 @@ export function validateFlexConvocatoria(
   } else if (end <= start) {
     errors.push("La hora de cierre debe ser posterior a la hora de inicio.");
   }
-  const safeMin = Number.isInteger(min) && min >= 1 ? min : 0;
-  const safeMax = Number.isInteger(max) && max >= 1 ? max : 0;
   return {
     ok: errors.length === 0,
     errors,
-    status: flexConvocatoriaStatus(safeMin, safeMax, input.confirmados.length),
+    status: flexConvocatoriaStatus(input.confirmados.length),
   };
 }
 
@@ -164,13 +142,10 @@ function leaderPressure(standings: readonly FlexConvocatoriaTopPlayer[]): string
 }
 
 function numberedList(input: FlexConvocatoriaInput): string[] {
-  const lines = ["Confirma tu lugar:"];
-  const names = input.preloadConfirmed ? input.confirmados : [];
-  for (let place = 1; place <= input.maxJugadores; place += 1) {
-    const name = names[place - 1]?.trim() ?? "";
-    lines.push(name ? `${place}. ${name}` : `${place}.`);
-  }
-  return lines;
+  if (!input.preloadConfirmed) return [];
+  const names = input.confirmados.map((name) => name.trim()).filter(Boolean);
+  if (names.length === 0) return [];
+  return ["Confirmados:", ...names.map((name, index) => `${index + 1}. ${name}`)];
 }
 
 function logistics(input: FlexConvocatoriaInput): string[] {
@@ -234,7 +209,7 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
   const top = input.template === "corta" ? [] : topBlock(input);
   if (top.length > 0) blocks.push(top);
   if (input.template !== "corta") blocks.push(logistics(input));
-  if (input.includeNumberedList && input.maxJugadores >= 1) {
+  if (input.includeNumberedList) {
     blocks.push(numberedList(input));
   }
   const link = linkLine(input);

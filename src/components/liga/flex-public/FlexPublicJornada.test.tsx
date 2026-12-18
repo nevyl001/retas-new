@@ -783,13 +783,8 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       expect(screen.getAllByText(/Club Test/)).toHaveLength(1);
       expect(screen.getAllByText(/23 nov/)).toHaveLength(1);
       expect(screen.getByText("6ª alta / 5ª baja")).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          (_, element) =>
-            element?.tagName === "SPAN" && element.textContent === "0 / 12"
-        )
-      ).toBeInTheDocument();
-      expect(screen.getByText("12 disponibles")).toBeInTheDocument();
+      expect(screen.getAllByText("0 jugadores").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/disponibles|0 \/ 12|mínimo|máximo/i)).toBeNull();
       expect(screen.queryByText(/16/)).toBeNull();
 
       fireEvent.change(screen.getByLabelText("Riviera ID"), {
@@ -801,13 +796,8 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirmar asistencia" }));
 
       expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          (_, element) =>
-            element?.tagName === "SPAN" && element.textContent === "1 / 12"
-        )
-      ).toBeInTheDocument();
-      expect(screen.getByText("11 disponibles")).toBeInTheDocument();
+      expect(screen.getAllByText("1 jugador").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/disponibles|1 \/ 12/i)).toBeNull();
       expect(previewSpy).toHaveBeenCalledWith("j1", "RIV-00000630");
       expect(joinSpy).toHaveBeenCalledWith("j1", "RIV-00000630");
     } finally {

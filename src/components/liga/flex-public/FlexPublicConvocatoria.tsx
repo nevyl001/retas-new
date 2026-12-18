@@ -182,7 +182,6 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   jornadaNumero,
   jornadaId,
   whenLabel,
-  minJugadores,
   maxJugadores,
   closed,
   ligaHref,
@@ -248,8 +247,6 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
 
   const count = roster.length;
   const cap = maxJugadores != null && maxJugadores > 0 ? maxJugadores : null;
-  const minVal =
-    minJugadores != null && minJugadores > 0 ? minJugadores : null;
   const cupoLleno = full || (cap != null && count >= cap);
   const formClosed = closed || cupoLleno;
   const statusTone = closed ? "closed" : cupoLleno ? "full" : "open";
@@ -258,15 +255,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     : cupoLleno
       ? "CUPO LLENO"
       : "CONVOCATORIA ABIERTA";
-  const progress = cap ? Math.min(100, Math.round((count / cap) * 100)) : 0;
-  const hasLowerMin = cap != null && minVal != null && minVal < cap;
-  const minRatio = hasLowerMin
-    ? Math.min(100, Math.max(0, (minVal / cap) * 100))
-    : null;
-  const available = cap != null ? Math.max(0, cap - count) : null;
-  const confirmedList = cap != null ? roster.slice(0, cap) : roster;
-  const waitlistList =
-    cap != null && roster.length > cap ? roster.slice(cap) : [];
+  const playerCountLabel = count === 1 ? "1 jugador" : `${count} jugadores`;
+  const confirmedList = roster;
+  const waitlistList: FlexConvocatoriaRosterPlayer[] = [];
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
   const cleanCategoria = categoria?.trim() || "";
   const cleanClub = club.trim();
@@ -456,42 +447,6 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     </li>
   );
 
-  const renderMinStatus = () => {
-    if (cupoLleno) {
-      return (
-        <p className="flex-call__min is-full">
-          <span className="flex-call__min-dot" aria-hidden />
-          Cupo completo
-        </p>
-      );
-    }
-    if (cap == null) return null;
-    if (hasLowerMin && minVal != null) {
-      if (count >= minVal) {
-        return (
-          <p className="flex-call__min is-confirmed">
-            <span className="flex-call__min-dot" aria-hidden />
-            Jornada confirmada
-          </p>
-        );
-      }
-      const faltan = Math.max(0, cap - count);
-      return (
-        <p className="flex-call__min">
-          Mín. <strong>{minVal}</strong> para abrir · Faltan{" "}
-          <strong>{faltan}</strong> {faltan === 1 ? "lugar" : "lugares"}
-        </p>
-      );
-    }
-    const faltan = Math.max(0, cap - count);
-    return (
-      <p className="flex-call__min">
-        Cupo: <strong>{cap}</strong> jugadores · Faltan{" "}
-        <strong>{faltan}</strong> {faltan === 1 ? "lugar" : "lugares"}
-      </p>
-    );
-  };
-
   return (
     <div className="flex-call">
       <header className="flex-call__bar">
@@ -546,33 +501,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         >
           <div className="flex-call__card-head">
             <h2>Confirma tu lugar</h2>
-            {cap != null ? (
-              <span className="flex-call__counter">
-                {count} <small>/ {cap}</small>
-              </span>
-            ) : (
-              <span className="flex-call__counter-text">
-                {count} confirmados
-              </span>
-            )}
+            <span className="flex-call__counter-text">{playerCountLabel}</span>
           </div>
-
-          {cap != null ? (
-            <div className="flex-call__meter" aria-hidden>
-              <span
-                className="flex-call__meter-fill"
-                style={{ width: `${progress}%` }}
-              />
-              {minRatio != null ? (
-                <span
-                  className="flex-call__meter-min"
-                  style={{ left: `${minRatio}%` }}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          {renderMinStatus()}
 
           {leaveTarget ? (
             <form
@@ -787,13 +717,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         <section className="flex-call__roster" aria-label="Confirmados">
           <header className="flex-call__roster-head">
             <h2>Confirmados</h2>
-            <span className={`flex-call__roster-badge${cupoLleno ? " is-full" : ""}`}>
-              {available != null
-                ? available === 0
-                  ? "Cupo completo"
-                  : `${available} ${available === 1 ? "disponible" : "disponibles"}`
-                : `${count} confirmados`}
-            </span>
+            <span className="flex-call__roster-badge">{playerCountLabel}</span>
           </header>
 
           {roster.length === 0 ? (

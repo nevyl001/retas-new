@@ -78,29 +78,32 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     jest.useRealTimers();
   });
 
-  it("updates the message, blocks an invalid cupo and opens the encoded WhatsApp link", async () => {
+  it("updates the message, blocks an invalid window and opens the encoded WhatsApp link", async () => {
     const { host, root } = renderPanel();
     const message = host.querySelector("textarea") as HTMLTextAreaElement;
     expect(message.value).toContain("JORNADA 4 DE 12");
     expect(message.value).toContain("7:00 – 9:00 p.m.");
-    expect(host.textContent).toContain("faltan 6 para abrir jornada");
+    expect(host.textContent).toContain("2 jugadores confirmados");
+    expect(host.textContent).not.toContain("Mínimo");
+    expect(host.textContent).not.toContain("Máximo");
+    expect(message.value).not.toContain("Mín.");
+    expect(message.value).not.toContain("Máx.");
 
-    const min = host.querySelectorAll("input")[0] as HTMLInputElement;
+    const close = Array.from(host.querySelectorAll('input[type="time"]'))[1] as HTMLInputElement;
+    const whatsApp = host.querySelector("a") as HTMLAnchorElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(min, "14");
-      min.dispatchEvent(new Event("input", { bubbles: true }));
+      setter?.call(close, "18:00");
+      close.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(host.textContent).toContain("El mínimo no puede ser mayor que el máximo.");
-    const whatsApp = host.querySelector("a") as HTMLAnchorElement;
+    expect(host.textContent).toContain("La hora de cierre debe ser posterior a la hora de inicio.");
     expect(whatsApp.getAttribute("aria-disabled")).toBe("true");
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(min, "8");
-      min.dispatchEvent(new Event("input", { bubbles: true }));
+      setter?.call(close, "21:00");
+      close.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const close = Array.from(host.querySelectorAll('input[type="time"]'))[1] as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(close, "22:00");

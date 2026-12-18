@@ -65,16 +65,8 @@ describe("FlexPublicConvocatoria", () => {
 
     render(<FlexPublicConvocatoria {...base} />);
     expect(screen.queryByRole("button", { name: /compartir|copiar/i })).toBeNull();
-    expect(screen.getByText("12 disponibles")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          /Cupo:\s*12\s*jugadores · Faltan\s*12\s*lugares/i.test(
-            element.textContent ?? ""
-          )
-      )
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("0 jugadores").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/mínimo|máximo|disponibles|mín\./i)).toBeNull();
 
     const input = screen.getByLabelText("Riviera ID");
     fireEvent.change(input, { target: { value: "00000630" } });
@@ -86,22 +78,8 @@ describe("FlexPublicConvocatoria", () => {
 
     expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
     expect(screen.getByText("Oswaldo M")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "SPAN" && element.textContent === "1 / 12"
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByText("11 disponibles")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          /Cupo:\s*12\s*jugadores · Faltan\s*11\s*lugares/i.test(
-            element.textContent ?? ""
-          )
-      )
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("1 jugador").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/disponibles|1 \/ 12|mín\./i)).toBeNull();
     expect(screen.queryByText(/aún no hay confirmados/i)).toBeNull();
   });
 
@@ -123,17 +101,10 @@ describe("FlexPublicConvocatoria", () => {
     expect(preview).not.toHaveBeenCalled();
   });
 
-  it("muestra texto de mínimo cuando minJugadores < maxJugadores y confirma al llegar al mínimo", () => {
+  it("muestra solo la cantidad de jugadores, sin mínimo ni máximo", () => {
     render(<FlexPublicConvocatoria {...base} minJugadores={12} maxJugadores={16} />);
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          /Mín\.\s*12\s*para abrir · Faltan\s*16\s*lugares/i.test(
-            element.textContent ?? ""
-          )
-      )
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("0 jugadores").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/mínimo|máximo|mín\.|máx\.|disponibles|\/ 16/i)).toBeNull();
   });
 
   it("muestra el error cuando el Riviera ID no existe y no duplica un confirmado", async () => {
@@ -230,7 +201,7 @@ describe("FlexPublicConvocatoria", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Lugar liberado")).toBeInTheDocument();
     expect(screen.queryByText("Jugador 12")).toBeNull();
-    expect(screen.getByText("1 disponible")).toBeInTheDocument();
+    expect(screen.getAllByText("11 jugadores").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
     expect(onJoined).toHaveBeenCalledTimes(1);
 
