@@ -51,7 +51,9 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("3. María Ruiz — 140 pts");
     expect(message).not.toContain("Extra");
     expect(message).toContain("7:00 – 9:00 p.m.");
-    expect(message).toContain("Mín. 8 / Máx. 12 jugadores");
+    expect(message).toContain("📍 Hack Pádel");
+    expect(message).not.toContain("Mín.");
+    expect(message).not.toContain("Máx.");
     expect(message).toContain("1. Ana López");
     expect(message).toContain("2. Luis Pérez");
     expect(message).toContain("\n3.\n");
@@ -108,7 +110,8 @@ describe("flex convocatoria message", () => {
     const message = buildFlexConvocatoriaMessage(
       input({ template: "corta", includeNumberedList: false, includeLink: false })
     );
-    expect(message).toContain("Confirmados: 2/12.");
+    expect(message).toContain("Confirmados: 2.");
+    expect(message).not.toContain("Máx.");
     expect(message).not.toContain("La temporada avanza");
     expect(message).not.toContain("Así va el Top 3:");
   });

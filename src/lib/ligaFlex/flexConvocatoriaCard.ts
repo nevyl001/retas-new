@@ -323,11 +323,7 @@ function paintCard(
     ctx.fillText(`${fecha} · ${horario}`, 72, height - 150);
     ctx.fillStyle = "#A1A1AA";
     ctx.font = "500 24px Inter, system-ui, sans-serif";
-    ctx.fillText(
-      `${sede} · Mín. ${input.minJugadores} · Máx. ${input.maxJugadores} jugadores`,
-      72,
-      height - 108
-    );
+    ctx.fillText(sede, 72, height - 108);
     ctx.fillText(input.domain.trim() || "rivieraopen.com", 72, height - 68);
   }
 }

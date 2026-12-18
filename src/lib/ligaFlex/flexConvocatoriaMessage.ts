@@ -180,7 +180,7 @@ function logistics(input: FlexConvocatoriaInput): string[] {
   const sede = input.sede.trim() || "Sede por confirmar";
   return [
     `🗓️ ${fecha} · ${formatFlexTimeRange(input.horaInicio, input.horaFin)}`,
-    `📍 ${sede} · Mín. ${input.minJugadores} / Máx. ${input.maxJugadores} jugadores`,
+    `📍 ${sede}`,
   ];
 }
 
@@ -212,7 +212,7 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
       header,
       categoria,
       ...logistics(input),
-      `Confirmados: ${input.confirmados.length}/${input.maxJugadores}.`,
+      `Confirmados: ${input.confirmados.length}.`,
     ]);
   } else if (input.template === "competitiva") {
     const pressure = leaderPressure(input.standings);
