@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   flexConvocatoriaFileName,
   renderFlexConvocatoriaPng,
@@ -50,6 +50,11 @@ type Props = {
   jornadas: readonly FlexConvocatoriaOption[];
   nextJornadaId: string | null;
   onSelectJornada: (jornadaId: string) => void;
+  onPersistSchedule?: (schedule: {
+    fecha: string;
+    horaInicio: string;
+    horaFin: string;
+  }) => Promise<void>;
 };
 
 type Draft = {
@@ -119,6 +124,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   jornadas,
   nextJornadaId,
   onSelectJornada,
+  onPersistSchedule,
 }) => {
   const defaults = useMemo<Draft>(
     () => ({
@@ -146,6 +152,8 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [imageNote, setImageNote] = useState<string | null>(null);
   const [format, setFormat] = useState<FlexCardFormat>("convocatoria");
+  const persistRef = useRef(onPersistSchedule);
+  persistRef.current = onPersistSchedule;
 
   useEffect(() => {
     setDraft(readDraft(ligaId, jornadaId, defaults));
@@ -168,6 +176,23 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     horaFin: draft.horaFin,
     confirmados: confirmados.map((player) => player.nombre),
   });
+
+  useEffect(() => {
+    if (!validation.ok || !/^\d{4}-\d{2}-\d{2}$/.test(draft.fecha)) return undefined;
+    const timer = window.setTimeout(() => {
+      const persist = persistRef.current;
+      if (!persist) return;
+      void persist({
+        fecha: draft.fecha,
+        horaInicio: draft.horaInicio,
+        horaFin: draft.horaFin,
+      }).catch(() => {
+        setImageNote("No se pudo guardar la fecha de la convocatoria.");
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [draft.fecha, draft.horaFin, draft.horaInicio, validation.ok]);
+
   const leaders = selectFlexCardLeaders(
     standings.map((row) => ({
       nombre: row.nombre,

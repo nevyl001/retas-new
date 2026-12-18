@@ -1781,6 +1781,18 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                           }))}
                           nextJornadaId={nextJornada?.id ?? null}
                           onSelectJornada={setSelectedId}
+                          onPersistSchedule={async (schedule) => {
+                            if (!flex) return;
+                            await saveFlexJornadaSetup(jornada.id, {
+                              fecha: schedule.fecha,
+                              horaInicio: schedule.horaInicio,
+                              horaFin: schedule.horaFin,
+                              canchas: flex.canchas,
+                              rondas: flex.rondas,
+                              duracionRondaMin: flex.duracionRondaMin,
+                              descansoMin: flex.descansoMin,
+                            });
+                          }}
                         />
                         <div
                           className={`liga-flex-capacity-banner${

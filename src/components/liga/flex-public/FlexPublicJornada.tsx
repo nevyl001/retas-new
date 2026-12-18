@@ -482,6 +482,13 @@ const FlexPublicJornadaBody: React.FC<{
 
   const fecha = fechaCorta(jornada.fecha);
   const horario = horarioFlex(flex?.horaInicio, flex?.horaFin);
+  const convocatoriaAbierta = partidos.length === 0 && jornada.estado !== "completed";
+  const whenLabel =
+    fecha === "Por programar"
+      ? "Fecha por confirmar"
+      : horario === "Hora por definir"
+        ? fecha
+        : `${fecha} · ${horario}`;
   const badgeVariant =
     status.key === "finalizada"
       ? "muted"
@@ -549,20 +556,20 @@ const FlexPublicJornadaBody: React.FC<{
                 <PublicEventBrandIdentity className="peds-hero__club-identity" />
               }
               estado={
-                <StatusBadge variant={badgeVariant}>{status.label}</StatusBadge>
+                <StatusBadge variant={badgeVariant}>
+                  {convocatoriaAbierta ? "Convocatoria" : status.label}
+                </StatusBadge>
               }
               nombreEvento={detalle.nombre}
               club={club || undefined}
               categoria={`Jornada ${String(jornada.numero).padStart(2, "0")}`}
-              fecha={
-                fecha === "Por programar"
-                  ? "Por programar"
-                  : `${fecha} · ${horario}`
-              }
+              fecha={convocatoriaAbierta ? whenLabel : fecha === "Por programar" ? "Por programar" : `${fecha} · ${horario}`}
               meta={
                 pantalla && visibleRound
                   ? `Ronda ${String(visibleRound).padStart(2, "0")} · ${flex?.canchas ?? canchasEnRonda} canchas`
-                  : `${flex?.canchas ?? canchasEnRonda} canchas · ${flex?.rondas ?? (programmedRounds.length || "—")} rondas · ${convocados.length} jugadores`
+                  : convocatoriaAbierta
+                    ? `${convocados.length} ${convocados.length === 1 ? "confirmado" : "confirmados"}`
+                    : `${flex?.canchas ?? canchasEnRonda} canchas · ${flex?.rondas ?? (programmedRounds.length || "—")} rondas · ${convocados.length} jugadores`
               }
             />
           ) : (
@@ -585,17 +592,23 @@ const FlexPublicJornadaBody: React.FC<{
               </a>
               <div className="flex-pub-toolbar__pills">
                 <span className="flex-pub-toolbar__pill">
-                  Jornada {String(jornada.numero).padStart(2, "0")}
+                  {convocatoriaAbierta ? "Convocatoria" : `Jornada ${String(jornada.numero).padStart(2, "0")}`}
                 </span>
-                <span className="flex-pub-toolbar__pill">
-                  {flex?.canchas ?? canchasEnRonda} canchas
-                </span>
-                <span className="flex-pub-toolbar__pill">
-                  {flex?.rondas ?? (programmedRounds.length || "—")} rondas
-                </span>
-                <span className="flex-pub-toolbar__pill">
-                  {convocados.length} participantes
-                </span>
+                {convocatoriaAbierta ? (
+                  <span className="flex-pub-toolbar__pill">{whenLabel}</span>
+                ) : (
+                  <>
+                    <span className="flex-pub-toolbar__pill">
+                      {flex?.canchas ?? canchasEnRonda} canchas
+                    </span>
+                    <span className="flex-pub-toolbar__pill">
+                      {flex?.rondas ?? (programmedRounds.length || "—")} rondas
+                    </span>
+                    <span className="flex-pub-toolbar__pill">
+                      {convocados.length} participantes
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -604,24 +617,20 @@ const FlexPublicJornadaBody: React.FC<{
             {/* 3. RONDA ACTUAL Y PARTIDOS (PROTAGONISTAS) */}
             <section
               className="flex-pub-matches-section"
-              aria-label="Ronda actual y partidos"
+              aria-label={partidos.length === 0 ? "Convocatoria" : "Ronda actual y partidos"}
             >
               {partidos.length === 0 ? (
-                <>
-                  <header className="flex-pub-rounds-header">
-                    <div className="flex-pub-rounds-header__titles">
-                      <h2 className="flex-pub-rounds-header__title">
-                        PROGRAMACIÓN DE PARTIDOS
-                      </h2>
-                      <p className="flex-pub-rounds-header__subtitle">
-                        {flex?.canchas ?? 3} CANCHAS · PENDIENTE DE CONFIRMACIÓN
-                      </p>
-                    </div>
-                  </header>
-                  <div className="flex-pub-empty-card">
-                    La programación todavía no está confirmada.
-                  </div>
-                </>
+                <section className="flex-pub-call" aria-label="Convocatoria">
+                  <p className="flex-pub-call__kicker">Convocatoria</p>
+                  <h2 className="flex-pub-call__title">
+                    Jornada {String(jornada.numero).padStart(2, "0")}
+                  </h2>
+                  <p className="flex-pub-call__when">{whenLabel}</p>
+                  {club ? <p className="flex-pub-call__where">{club}</p> : null}
+                  <p className="flex-pub-call__note">
+                    Los lugares se confirman aquí. Cada jugador que se suma aparece en esta lista.
+                  </p>
+                </section>
               ) : (
                 <>
                   <header className="flex-pub-rounds-header">
@@ -712,10 +721,12 @@ const FlexPublicJornadaBody: React.FC<{
                 <header className="flex-pub-section-head">
                   <div className="flex-pub-section-head__titles">
                     <h2 className="flex-pub-section-head__title">
-                      Participantes
+                      {convocatoriaAbierta ? "Confirmados" : "Participantes"}
                     </h2>
                     <p className="flex-pub-section-head__subtitle">
-                      Jugadores convocados y puntos individuales de la jornada
+                      {convocatoriaAbierta
+                        ? "La lista crece conforme se cierra cada lugar"
+                        : "Jugadores convocados y puntos individuales de la jornada"}
                     </p>
                   </div>
                   <span className="flex-pub-section-head__count">
@@ -726,7 +737,9 @@ const FlexPublicJornadaBody: React.FC<{
 
                 {convocados.length === 0 ? (
                   <div className="flex-pub-empty-card">
-                    Todavía no hay jugadores convocados.
+                    {convocatoriaAbierta
+                      ? "Todavía no hay lugares confirmados."
+                      : "Todavía no hay jugadores convocados."}
                   </div>
                 ) : (
                   <div className="flex-pub-participants-grid">

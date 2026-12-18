@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { FlexPointsPoint } from "../../../lib/liga/flex/publicView";
+import { formatFlexTimeRange } from "../../../lib/ligaFlex/flexConvocatoriaMessage";
 import { isPhotographicSplitVsFoto } from "../jornada-public/ligaJornadaMatchNames";
 
 export function useFlexPublicTitle(title: string): void {
@@ -122,6 +123,11 @@ export function fechaCorta(fecha: string | null | undefined): string {
 }
 
 export function horarioFlex(inicio: string | null | undefined, fin: string | null | undefined): string {
+  const start = inicio?.trim().slice(0, 5) ?? "";
+  const end = fin?.trim().slice(0, 5) ?? "";
+  if (/^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end)) {
+    return formatFlexTimeRange(start, end);
+  }
   const hours = [inicio, fin].filter(Boolean).join(" – ");
   return hours || "Hora por definir";
 }
