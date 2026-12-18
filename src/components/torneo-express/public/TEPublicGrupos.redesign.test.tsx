@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { TorneoExpressBundle } from "../../../lib/torneoExpress/types";
 import * as syncOgMetaModule from "../../../lib/torneoExpress/syncPublicOgMeta";
 import {
@@ -327,6 +327,70 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     } finally {
       window.history.replaceState({}, "", prevUrl);
       jest.useRealTimers();
+    }
+  });
+
+  it("renderiza segmented control simétrico Grupos | Eliminatoria, tabs underline y Criterios de clasificación", () => {
+    const scrollIntoViewMock = jest.fn();
+    const prevScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+    try {
+      render(
+        <TEPublicGrupos
+          torneoNombre="Daamn The Last Shot"
+          categoria="Suma 9"
+          fecha="Jueves 17 dic"
+          lugar=""
+          isStandalone
+          faseFinalHref="/torneo-express/te-1/eliminatoria"
+          grupos={makeGrupos(5)}
+        />
+      );
+
+      const phaseNav = screen.getByRole("navigation", {
+        name: "Fase del torneo",
+      });
+      expect(phaseNav).toHaveClass("te-phase-segment");
+
+      const gruposTab = screen.getByText("Grupos");
+      expect(gruposTab).toHaveClass(
+        "te-phase-segment__item",
+        "te-phase-segment__item--active"
+      );
+      expect(gruposTab).toHaveAttribute("aria-current", "page");
+
+      const elimTab = screen.getByRole("link", { name: "Eliminatoria" });
+      expect(elimTab).toHaveClass("te-phase-segment__item");
+      expect(elimTab).toHaveAttribute(
+        "href",
+        "/torneo-express/te-1/eliminatoria"
+      );
+
+      const todosBtn = screen.getByRole("button", { name: "Todos" });
+      expect(todosBtn).toHaveClass(
+        "te-grupos-index__btn",
+        "te-grupos-index__btn--active"
+      );
+      expect(todosBtn).toHaveAttribute("aria-pressed", "true");
+
+      const grupoCBtn = screen.getByRole("button", { name: "Grupo C" });
+      fireEvent.click(grupoCBtn);
+      expect(grupoCBtn).toHaveClass(
+        "te-grupos-index__btn",
+        "te-grupos-index__btn--active"
+      );
+      expect(grupoCBtn).toHaveAttribute("aria-pressed", "true");
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+
+      const criteriaTrigger = screen.getByText("Criterios de clasificación");
+      fireEvent.click(criteriaTrigger);
+      expect(screen.getByText(/FAV → DIF → PG → H2H/i)).toBeVisible();
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = prevScrollIntoView;
     }
   });
 });

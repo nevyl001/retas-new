@@ -1028,6 +1028,8 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   const manualGrupoSelectionRef = React.useRef(false);
   const appliedInitialDeepLinkRef = React.useRef(false);
   const pillRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const indexScrollerRef = React.useRef<HTMLElement | null>(null);
+  const [hasIndexOverflow, setHasIndexOverflow] = useState(false);
   const groupSectionRefs = React.useRef<Record<string, HTMLDivElement | null>>(
     {}
   );
@@ -1039,6 +1041,52 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   const showMotherAttribution = !isRivieraOwnAccountName(clubName);
   const clubLogoUrl = isScopeBrandingReady ? branding.logoUrl : null;
   const showGrupoIndex = !singleGrupo && grupos.length > 1;
+
+  const syncIndexOverflow = React.useCallback(() => {
+    const el = indexScrollerRef.current;
+    if (!el) {
+      setHasIndexOverflow(false);
+      return;
+    }
+    const canScroll = el.scrollWidth > el.clientWidth + 2;
+    const moreRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setHasIndexOverflow(canScroll && moreRight);
+  }, []);
+
+  useEffect(() => {
+    syncIndexOverflow();
+    if (typeof window === "undefined") return;
+    const el = indexScrollerRef.current;
+    const onResize = () => syncIndexOverflow();
+    window.addEventListener("resize", onResize);
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => syncIndexOverflow());
+      observer.observe(el);
+    }
+    return () => {
+      window.removeEventListener("resize", onResize);
+      observer?.disconnect();
+    };
+  }, [syncIndexOverflow, grupos.length, showGrupoIndex]);
+
+  const handleSelectGrupoTab = (grupoId: string | null) => {
+    manualGrupoSelectionRef.current = true;
+    setSelectedGrupoId(grupoId);
+    const pillKey = grupoId ?? "__all__";
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pillEl = pillRefs.current[pillKey];
+    if (pillEl && typeof pillEl.scrollIntoView === "function") {
+      pillEl.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  };
 
   useEffect(() => {
     if (singleGrupo || manualGrupoSelectionRef.current || grupos.length === 0) {
@@ -1273,52 +1321,80 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
         </nav>
       ) : null}
 
-      {showGrupoIndex ? (
-        <nav className="te-grupos-index" aria-label="Índice de grupos">
-          <button
-            type="button"
-            className={`te-grupos-index__btn${
-              selectedGrupoId == null ? " te-grupos-index__btn--active" : ""
-            }`}
-            aria-pressed={selectedGrupoId == null}
-            onClick={() => {
-              manualGrupoSelectionRef.current = true;
-              setSelectedGrupoId(null);
-            }}
-          >
-            Todos
-          </button>
-          {grupos.map((grupo) => {
-            const active = selectedGrupoId === grupo.id;
-            return (
-              <button
-                key={grupo.id}
-                ref={(el) => {
-                  pillRefs.current[grupo.id] = el;
-                }}
-                type="button"
-                className={`te-grupos-index__btn${
-                  active ? " te-grupos-index__btn--active" : ""
-                }`}
-                aria-pressed={active}
-                onClick={() => {
-                  manualGrupoSelectionRef.current = true;
-                  setSelectedGrupoId(grupo.id);
-                }}
+      {showGrupoIndex || grupos.length > 0 ? (
+        <div className="te-grupos-controls-row">
+          {showGrupoIndex ? (
+            <div
+              className={`te-grupos-index-wrap${
+                hasIndexOverflow ? " te-grupos-index-wrap--overflow" : ""
+              }`}
+            >
+              <nav
+                ref={indexScrollerRef}
+                className="te-grupos-index"
+                aria-label="Índice de grupos"
+                onScroll={syncIndexOverflow}
               >
-                {grupo.nombre}
-              </button>
-            );
-          })}
-        </nav>
-      ) : null}
+                <button
+                  ref={(el) => {
+                    pillRefs.current["__all__"] = el;
+                  }}
+                  type="button"
+                  className={`te-grupos-index__btn${
+                    selectedGrupoId == null ? " te-grupos-index__btn--active" : ""
+                  }`}
+                  aria-pressed={selectedGrupoId == null}
+                  onClick={() => handleSelectGrupoTab(null)}
+                >
+                  Todos
+                </button>
+                {grupos.map((grupo) => {
+                  const active = selectedGrupoId === grupo.id;
+                  return (
+                    <button
+                      key={grupo.id}
+                      ref={(el) => {
+                        pillRefs.current[grupo.id] = el;
+                      }}
+                      type="button"
+                      className={`te-grupos-index__btn${
+                        active ? " te-grupos-index__btn--active" : ""
+                      }`}
+                      aria-pressed={active}
+                      onClick={() => handleSelectGrupoTab(grupo.id)}
+                    >
+                      {grupo.nombre}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          ) : null}
 
-      {grupos.length > 0 && (
-        <details className="te-grupos-scoring-help">
-          <summary>Criterios de clasificación</summary>
-          <p>{clasificacionOrderSummary(clasificacionModo)}</p>
-        </details>
-      )}
+          {grupos.length > 0 ? (
+            <details className="te-grupos-scoring-help">
+              <summary>
+                <svg
+                  className="te-grupos-scoring-help__chevron"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4.5 2.5 8 6l-3.5 3.5" />
+                </svg>
+                <span>Criterios de clasificación</span>
+              </summary>
+              <p>{clasificacionOrderSummary(clasificacionModo)}</p>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
 
       {grupos.length === 0 ? (
         <p className="te-grupos-empty">Sin grupos en este torneo.</p>
