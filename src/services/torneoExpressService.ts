@@ -70,7 +70,10 @@ import {
   totalRondasEliminatoria,
   type EliminatoriaPartidoInsert,
 } from "../lib/torneoExpress/bracketRounds";
-import { serializeBracketSlotsDocument } from "../lib/torneoExpress/bracketPersistence";
+import {
+  parseBracketSlotsDocument,
+  serializeBracketSlotsDocument,
+} from "../lib/torneoExpress/bracketPersistence";
 import { resolveBracketAlgorithmVersion } from "../lib/torneoExpress/bracketAlgorithmVersion";
 import { validarAntesDeConfirmar } from "../lib/torneoExpress/bracket";
 import {
@@ -2365,6 +2368,7 @@ export async function saveTorneoEliminatoriaPlan(
     canchas: string[];
     duraciones: unknown;
     fase: TorneoExpressFaseEliminacion;
+    thirdPlaceMatchEnabled?: boolean;
   }
 ): Promise<TorneoExpress> {
   const user = await requireAuthUser();
@@ -2385,6 +2389,13 @@ export async function saveTorneoEliminatoriaPlan(
   const faseTorneo = String(current.fase_torneo ?? "grupos");
   if (faseTorneo !== "eliminatoria" && faseTorneo !== "cerrado") {
     payload.fase_eliminacion = plan.fase;
+  }
+  if (plan.thirdPlaceMatchEnabled !== undefined && faseTorneo !== "cerrado") {
+    const existingSlots = parseBracketSlotsDocument(current.bracket_slots).slots;
+    payload.bracket_slots = serializeBracketSlotsDocument(
+      existingSlots,
+      plan.thirdPlaceMatchEnabled
+    );
   }
 
   const { data, error } = await supabase

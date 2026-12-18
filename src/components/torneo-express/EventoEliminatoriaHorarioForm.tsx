@@ -65,15 +65,6 @@ function moveId(ids: string[], index: number, delta: number): string[] {
   return next;
 }
 
-function nextCourtName(canchas: readonly string[]): string {
-  const used = new Set(canchas.map((name) => name.trim().toLowerCase()));
-  for (let n = 1; n <= ELIMINATORIA_CANCHAS_MAX; n += 1) {
-    const candidate = String(n);
-    if (!used.has(candidate)) return candidate;
-  }
-  return String(canchas.length + 1);
-}
-
 function splitInicioLocal(value: string): { date: string; time: string } {
   const [date = "", time = ""] = value.split("T");
   return { date, time: time.slice(0, 5) };
@@ -389,12 +380,13 @@ export const EventoEliminatoriaHorarioForm: React.FC<
                     className="te-evd-elim-horario__court-label"
                     htmlFor={inputId}
                   >
-                    Cancha {index + 1}
+                    Cancha
                   </label>
                   <input
                     id={inputId}
                     type="text"
                     className="te-evd-elim-horario__input te-evd-elim-horario__input--court"
+                    placeholder="Nombre de la cancha"
                     value={cancha}
                     onChange={(event) => {
                       const next = canchas.slice();
@@ -421,7 +413,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
           type="button"
           className="te-evd-elim-horario__add"
           disabled={canchas.length >= ELIMINATORIA_CANCHAS_MAX}
-          onClick={() => onCanchasChange([...canchas, nextCourtName(canchas)])}
+          onClick={() => onCanchasChange([...canchas, ""])}
         >
           Agregar cancha
         </button>

@@ -23,6 +23,7 @@ import type {
 import { BRACKET_FASE_SLOTS } from "../../lib/torneoExpress/bracketTypes";
 import type { TorneoExpressBundle } from "../../lib/torneoExpress/types";
 import { resolveBracketAlgorithmVersion } from "../../lib/torneoExpress/bracketAlgorithmVersion";
+import { readThirdPlaceMatchEnabled } from "../../lib/torneoExpress/bracketPersistence";
 import { validateBracketV2 } from "../../lib/torneoExpress/bracketV2";
 
 import {
@@ -110,6 +111,9 @@ export const TorneoExpressBracketModal: React.FC<
       setFase(sugerida);
       const maxTer = mejoresTercerosNecesarios(data.grupos.length, sugerida);
       setCantidadTerceros(maxTer);
+      setThirdPlaceMatchEnabled(
+        readThirdPlaceMatchEnabled(data.torneo.bracket_slots)
+      );
     } catch (e) {
       setError(formatSupabaseError(e));
     } finally {

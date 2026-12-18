@@ -14,6 +14,7 @@ import {
 } from "../../lib/torneoExpress/eliminatoriaCategoriaOrden";
 import { projectEliminatoriaMatchSlots } from "../../lib/torneoExpress/eliminatoriaPreviewBracket";
 import { labelRondaEliminatoria } from "../../lib/torneoExpress/bracketRounds";
+import { readThirdPlaceMatchEnabled } from "../../lib/torneoExpress/bracketPersistence";
 import {
   formatZonedDateTimeLocal,
   zonedDateTimeIso,
@@ -46,6 +47,7 @@ export const TeEliminatoriaPlanModal: React.FC<Props> = ({
     DEFAULT_ELIMINATORIA_DURACIONES
   );
   const [rondas, setRondas] = useState<EliminatoriaRondaKey[]>([]);
+  const [thirdPlaceMatchEnabled, setThirdPlaceMatchEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,6 +59,7 @@ export const TeEliminatoriaPlanModal: React.FC<Props> = ({
     setCanchas(normalizeEliminatoriaCanchas(torneo.eliminatoria_canchas));
     setDuraciones(normalizeEliminatoriaDuraciones(torneo.eliminatoria_duraciones));
     setRondas(rondasFromFase(torneo.fase_eliminacion));
+    setThirdPlaceMatchEnabled(readThirdPlaceMatchEnabled(torneo.bracket_slots));
     setError(null);
   }, [open, torneo]);
 
@@ -96,6 +99,7 @@ export const TeEliminatoriaPlanModal: React.FC<Props> = ({
         canchas: normalizeEliminatoriaCanchas(canchas),
         duraciones: serializeEliminatoriaDuraciones(duraciones, rondas),
         fase,
+        thirdPlaceMatchEnabled,
       });
       onSaved(saved);
     } catch (e) {
@@ -146,6 +150,30 @@ export const TeEliminatoriaPlanModal: React.FC<Props> = ({
         faseBloques={[]}
         onFaseBloquesChange={() => undefined}
       />
+      <section className="te-evd-elim-block">
+        <header className="te-evd-elim-block__head">
+          <h3 className="te-evd-elim-block__title">Tercer lugar</h3>
+          <p className="te-evd-elim-horario__hint">
+            {thirdPlaceMatchEnabled
+              ? "Los perdedores de semifinales jugarán el partido por el tercer lugar."
+              : "Solo se jugará la Final (sin partido por tercer lugar)."}
+          </p>
+        </header>
+        <div className="te-evd-elim-cat__rounds">
+          <label
+            className={`te-evd-elim-round-check${
+              thirdPlaceMatchEnabled ? " te-evd-elim-round-check--on" : ""
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={thirdPlaceMatchEnabled}
+              onChange={(e) => setThirdPlaceMatchEnabled(e.target.checked)}
+            />
+            <span>Partido por 3er lugar</span>
+          </label>
+        </div>
+      </section>
       <section className="te-evd-elim-block">
         <header className="te-evd-elim-block__head">
           <h3 className="te-evd-elim-block__title">Horario tentativo</h3>
