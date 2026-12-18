@@ -1,4 +1,5 @@
 import { defaultCourtNames } from "./assignRoundRobinSchedule";
+import { formatCanchaDisplay } from "./canchaDisplay";
 import {
   attachFallbackCourts,
   defaultScheduleDay,
@@ -108,6 +109,14 @@ function inferDurationMinutes(partidos: TorneoExpressPartido[]): number {
   return bestGap;
 }
 
+function canonicalCourtName(raw: string | null | undefined): string {
+  return raw?.trim() ? formatCanchaDisplay(raw) : "";
+}
+
+function compareCourtNames(a: string, b: string): number {
+  return a.localeCompare(b, "es", { numeric: true, sensitivity: "base" });
+}
+
 function inferDaysFromPartidos(
   partidos: TorneoExpressPartido[],
   durationMinutes: number
@@ -121,7 +130,7 @@ function inferDaysFromPartidos(
     const draft = programadoDraftFromPartido(partido);
     if (!draft.date || !draft.time) continue;
     const existing = byDate.get(draft.date);
-    const court = partido.cancha?.trim() ?? "";
+    const court = canonicalCourtName(partido.cancha);
     if (!existing) {
       const courts = new Map<string, { min: string; max: string }>();
       if (court) courts.set(court, { min: draft.time, max: draft.time });
@@ -159,8 +168,9 @@ function inferDaysFromPartidos(
           : DEFAULT_SCHEDULE.days[0]!.endTime;
       };
       const endTime = closeOf(times.max);
-      const courtHours = Array.from(times.courts.entries()).map(
-        ([name, window]) => ({
+      const courtHours = Array.from(times.courts.entries())
+        .sort(([a], [b]) => compareCourtNames(a, b))
+        .map(([name, window]) => ({
           name,
           startTime: window.min,
           endTime: closeOf(window.max),
@@ -197,13 +207,13 @@ export function inferScheduleDraftFromPartidos(
 
   const courtSet = new Set<string>();
   for (const partido of partidos) {
-    const raw = partido.cancha?.trim();
+    const raw = canonicalCourtName(partido.cancha);
     if (raw) courtSet.add(raw);
   }
 
   const courtNames =
     courtSet.size > 0
-      ? Array.from(courtSet)
+      ? Array.from(courtSet).sort(compareCourtNames)
       : defaultCourtNames(DEFAULT_SCHEDULE.courtCount);
 
   return normalizeScheduleDraft({
