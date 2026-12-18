@@ -37,6 +37,7 @@ import { TorneoExpressNotificacionesPanel } from "./TorneoExpressNotificacionesP
 import { TorneoExpressResetEliminatoriaModal } from "./TorneoExpressResetEliminatoriaModal";
 import { TeProgramacionMenu } from "./TeProgramacionMenu";
 import { TeReiniciarFaseGruposAction } from "./TeReiniciarFaseGruposAction";
+import { TeEliminatoriaPlanModal } from "./TeEliminatoriaPlanModal";
 import { TeProgramarGrupoModal } from "./TeProgramarGrupoModal";
 import { DefinirParejaVirtualModal } from "./DefinirParejaVirtualModal";
 import { CambiarJugadorParejaModal } from "./CambiarJugadorParejaModal";
@@ -127,6 +128,7 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
   const copyTimerRef = useRef<number | null>(null);
   const primaryCopyTimerRef = useRef<number | null>(null);
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
+  const [elimPlanOpen, setElimPlanOpen] = useState(false);
   const [bracketOpen, setBracketOpen] = useState(false);
   const [resetElimOpen, setResetElimOpen] = useState(false);
   const [reprogramOpen, setReprogramOpen] = useState(false);
@@ -268,6 +270,19 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
         onReload={() => reload()}
         onDone={(message) => setActionToast({ message, type: "success" })}
       />
+    ) : null;
+
+  const renderProgramarEliminatoria = () =>
+    bundle && !bundle.torneo.evento_id?.trim() && faseTorneo !== "cerrado" ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="te-btn-tabla-general"
+        onClick={() => setElimPlanOpen(true)}
+      >
+        Programar eliminatoria
+      </Button>
     ) : null;
 
   const renderProgramacionMenu = () =>
@@ -762,6 +777,7 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
         >
           Ver tabla general
         </Button>
+        {renderProgramarEliminatoria()}
         {renderReiniciarFase()}
       </ActionBar>
       {showNotifPanel && (
@@ -1300,6 +1316,7 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
           >
             Ver tabla general
           </Button>
+          {renderProgramarEliminatoria()}
           {renderReiniciarFase()}
         </ActionBar>
       </header>
@@ -1757,6 +1774,19 @@ export const GestionGrupos: React.FC<{ torneoId: string }> = ({ torneoId }) => {
           }}
         />
       </Modal>
+
+      {elimPlanOpen ? (
+        <TeEliminatoriaPlanModal
+          open={elimPlanOpen}
+          torneo={bundle.torneo}
+          onClose={() => setElimPlanOpen(false)}
+          onSaved={() => {
+            setElimPlanOpen(false);
+            void reload({ silent: true });
+            showActionToast("Eliminatoria programada.", "success");
+          }}
+        />
+      ) : null}
 
     </TePageShell>
   );

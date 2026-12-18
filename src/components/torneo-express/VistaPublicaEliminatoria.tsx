@@ -125,12 +125,19 @@ export const VistaPublicaEliminatoria: React.FC<{ torneoId: string }> = ({
       {
         torneoId,
         label: categoriaLabel,
-        startsAt: null,
+        startsAt: parseEliminatoriaInicio(bundle?.torneo.eliminatoria_inicio),
         href: `/torneo-express/${torneoId}/eliminatoria`,
-        courts: [],
+        courts: bundle?.torneo.eliminatoria_canchas ?? [],
       },
     ]);
-  }, [categoriaLabel, eventoId, hasBundle, torneoId]);
+  }, [
+    bundle?.torneo.eliminatoria_canchas,
+    bundle?.torneo.eliminatoria_inicio,
+    categoriaLabel,
+    eventoId,
+    hasBundle,
+    torneoId,
+  ]);
 
   const copyLink = async () => {
     const play = publicEliminatoriaUrl(torneoId);
@@ -159,22 +166,22 @@ export const VistaPublicaEliminatoria: React.FC<{ torneoId: string }> = ({
       if (!faseSlots) return undefined;
       return { slots: faseSlots, timeZone: evento?.timezone };
     }
+    const standaloneDuraciones = bundle.torneo.eliminatoria_duraciones;
     const projected = projectEliminatoriaMatchSlots({
       fase: inferFaseEliminacion(
         bundle.torneo.fase_eliminacion,
-        evento?.eliminatoria_duraciones
+        standaloneDuraciones
       ),
       startAt: scheduleStartAt,
       courts: scheduleCourts,
-      duraciones: evento?.eliminatoria_duraciones,
+      duraciones: standaloneDuraciones,
     });
     return {
       slots: projected.slots,
-      timeZone: evento?.timezone,
+      timeZone: "America/Mexico_City",
     };
   }, [
     bundle,
-    evento?.eliminatoria_duraciones,
     evento?.timezone,
     eventoId,
     faseSlots,

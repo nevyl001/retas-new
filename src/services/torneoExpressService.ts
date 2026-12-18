@@ -14,7 +14,10 @@ import {
   mapPersistedScheduleToPartidoUpdates,
 } from "../lib/torneoExpress/draftScheduleMatch";
 import { parseEliminatoriaInicio } from "../lib/torneoExpress/eliminatoriaCategoriaOrden";
-import { matchSlotsFromFaseTimeline } from "../lib/torneoExpress/eliminatoriaPreviewBracket";
+import {
+  matchSlotsFromFaseTimeline,
+  projectEliminatoriaMatchSlots,
+} from "../lib/torneoExpress/eliminatoriaPreviewBracket";
 import type { ProjectedEliminatoriaMatchSlot } from "../lib/torneoExpress/eliminatoriaPreviewBracket";
 import {
   buildEliminatoriaRoundScheduleMatches,
@@ -2337,6 +2340,76 @@ export async function applyEventoEliminatoriaHorario(
   return stamped;
 }
 
+/** Estampa horario/cancha tentativos en la eliminatoria de un torneo sin evento. */
+export async function applyTorneoEliminatoriaHorario(
+  torneoId: string
+): Promise<number> {
+  const torneo = await fetchTorneoExpress(torneoId);
+  if (!torneo || torneo.evento_id?.trim()) return 0;
+  if (torneo.fase_torneo !== "eliminatoria") return 0;
+  const startAt = parseEliminatoriaInicio(torneo.eliminatoria_inicio);
+  if (!startAt) return 0;
+  const { slots } = projectEliminatoriaMatchSlots({
+    fase: torneo.fase_eliminacion,
+    startAt,
+    courts: torneo.eliminatoria_canchas,
+    duraciones: torneo.eliminatoria_duraciones,
+  });
+  return applyEliminatoriaProjectedSchedule(torneo.id, slots);
+}
+
+export async function saveTorneoEliminatoriaPlan(
+  torneoId: string,
+  plan: {
+    inicio: string | null;
+    canchas: string[];
+    duraciones: unknown;
+    fase: TorneoExpressFaseEliminacion;
+  }
+): Promise<TorneoExpress> {
+  const user = await requireAuthUser();
+  const id = torneoId.trim();
+  if (!id) throw new Error("torneoId inválido");
+
+  const current = await fetchTorneoExpress(id);
+  if (!current) throw new Error("Torneo no encontrado");
+  if (current.organizador_id !== user.id) {
+    throw new Error("No tienes permiso para editar este torneo");
+  }
+
+  const payload: Record<string, unknown> = {
+    eliminatoria_inicio: plan.inicio,
+    eliminatoria_canchas: plan.canchas.length > 0 ? plan.canchas : null,
+    eliminatoria_duraciones: plan.duraciones,
+  };
+  const faseTorneo = String(current.fase_torneo ?? "grupos");
+  if (faseTorneo !== "eliminatoria" && faseTorneo !== "cerrado") {
+    payload.fase_eliminacion = plan.fase;
+  }
+
+  const { data, error } = await supabase
+    .from("torneo_express")
+    .update(payload)
+    .eq("id", id)
+    .select()
+    .single();
+  if (
+    error &&
+    (isMissingColumnError(error, "torneo_express", "eliminatoria_inicio") ||
+      isMissingColumnError(error, "torneo_express", "eliminatoria_canchas") ||
+      isMissingColumnError(error, "torneo_express", "eliminatoria_duraciones"))
+  ) {
+    throw new Error(
+      "Falta aplicar la migración 0182_torneo_express_eliminatoria_horario.sql en la base de datos."
+    );
+  }
+  throwIfError(error, "saveTorneoEliminatoriaPlan");
+  if (!data) throw new Error("No se pudo guardar la eliminatoria.");
+
+  await applyTorneoEliminatoriaHorario(id);
+  return data as TorneoExpress;
+}
+
 export async function saveGrupoNombre(
   grupoId: string,
   nombre: string
@@ -2927,6 +3000,10 @@ export async function confirmarFaseEliminatoria(
   const eventoId = mappedTorneo.evento_id?.trim();
   if (eventoId) {
     await applyEventoEliminatoriaHorario(eventoId, mappedTorneo.id);
+  } else {
+    await applyTorneoEliminatoriaHorario(mappedTorneo.id).catch((e) =>
+      console.warn("[torneo-express] horario eliminatoria:", e)
+    );
   }
 
   return mappedTorneo;
@@ -3559,6 +3636,10 @@ export async function saveEliminatoriaResultado(
     const eventoId = torneo.evento_id?.trim();
     if (eventoId) {
       void applyEventoEliminatoriaHorario(eventoId, torneoId).catch((e) =>
+        console.warn("[torneo-express] horario siguiente ronda:", e)
+      );
+    } else {
+      void applyTorneoEliminatoriaHorario(torneoId).catch((e) =>
         console.warn("[torneo-express] horario siguiente ronda:", e)
       );
     }

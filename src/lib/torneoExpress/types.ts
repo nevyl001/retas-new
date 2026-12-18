@@ -146,6 +146,10 @@ export interface TorneoExpress {
   banner_url?: string | null;
   banner_fit?: TorneoExpressBannerFit | null;
   banner_position_y?: number | null;
+  /** Programación tentativa de la eliminatoria (solo sin evento_id). */
+  eliminatoria_inicio?: string | null;
+  eliminatoria_canchas?: string[] | null;
+  eliminatoria_duraciones?: unknown;
 }
 
 export interface TorneoExpressEliminatoriaPartido {

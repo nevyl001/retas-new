@@ -1155,26 +1155,35 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
   return (
     <div className="te-grupos-page">
       <header className="te-grupos-hero">
-        {gruposHref ? (
-          <a
-            href={gruposHref}
-            className="te-grupos-back-evento"
-            onClick={(e) => {
-              if (
-                e.metaKey ||
-                e.ctrlKey ||
-                e.shiftKey ||
-                e.altKey ||
-                e.button !== 0
-              ) {
-                return;
-              }
-              e.preventDefault();
-              navigateAppTo(gruposHref);
-            }}
-          >
-            ← Volver a los grupos
-          </a>
+        {gruposHref || (singleGrupo && faseFinalHref) ? (
+          <div className="te-grupos-hero__nav">
+            {gruposHref ? (
+              <a
+                href={gruposHref}
+                className="te-grupos-back-evento"
+                onClick={(e) => {
+                  if (
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.shiftKey ||
+                    e.altKey ||
+                    e.button !== 0
+                  ) {
+                    return;
+                  }
+                  e.preventDefault();
+                  navigateAppTo(gruposHref);
+                }}
+              >
+                ← Volver a los grupos
+              </a>
+            ) : null}
+            {singleGrupo && faseFinalHref ? (
+              <a href={faseFinalHref} className="te-grupos-elim-link">
+                Ver eliminatoria →
+              </a>
+            ) : null}
+          </div>
         ) : eventoHref ? (
           <a
             href={eventoHref}

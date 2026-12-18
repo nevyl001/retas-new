@@ -102,7 +102,11 @@ export const TorneoExpressBracketModal: React.FC<
         return;
       }
       setBundle(data);
-      const sugerida = sugerirFaseAutomatica(data.grupos.length);
+      const planeada = data.torneo.fase_eliminacion;
+      const sugerida =
+        planeada && validarFaseElegible(data.grupos.length, planeada).ok
+          ? planeada
+          : sugerirFaseAutomatica(data.grupos.length);
       setFase(sugerida);
       const maxTer = mejoresTercerosNecesarios(data.grupos.length, sugerida);
       setCantidadTerceros(maxTer);

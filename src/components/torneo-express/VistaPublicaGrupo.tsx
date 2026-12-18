@@ -67,6 +67,7 @@ export const VistaPublicaGrupo: React.FC<{
             copyMsg={copyMsg || undefined}
             eventoHref={eventoHref}
             gruposHref={`/torneo-express/${encodeURIComponent(torneoId)}`}
+            faseFinalHref={`/torneo-express/${encodeURIComponent(torneoId)}/eliminatoria`}
           />
           <PublicTorneoExpressSyncFooter
             lastRefreshedAt={lastRefreshedAt}

@@ -38,6 +38,8 @@ export type EventoEliminatoriaHorarioFormProps = {
   ) => void;
   faseBloques: EliminatoriaFaseBloque[];
   onFaseBloquesChange: (bloques: EliminatoriaFaseBloque[]) => void;
+  /** Torneo de una sola categoría: sin orden entre categorías ni fases. */
+  singleCategory?: boolean;
   footer?: React.ReactNode;
 };
 
@@ -99,6 +101,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
   onCategoriaRondasChange,
   faseBloques,
   onFaseBloquesChange,
+  singleCategory = false,
   footer,
 }) => {
   const byId = new Map(categorias.map((cat) => [cat.id, cat]));
@@ -117,8 +120,9 @@ export const EventoEliminatoriaHorarioForm: React.FC<
         <header className="te-evd-elim-block__head">
           <h3 className="te-evd-elim-block__title">Inicio</h3>
           <p className="te-evd-elim-horario__hint">
-            La primera categoría arranca a esta hora. La siguiente empieza
-            cuando termina el cuadro de la anterior.
+            {singleCategory
+              ? "La eliminatoria arranca a esta hora. Cada ronda empieza cuando termina la anterior."
+              : "La primera categoría arranca a esta hora. La siguiente empieza cuando termina el cuadro de la anterior."}
           </p>
         </header>
         <div className="te-evd-elim-inicio">
@@ -154,10 +158,13 @@ export const EventoEliminatoriaHorarioForm: React.FC<
 
       <section className="te-evd-elim-block">
         <header className="te-evd-elim-block__head">
-          <h3 className="te-evd-elim-block__title">Categorías y cuadro</h3>
+          <h3 className="te-evd-elim-block__title">
+            {singleCategory ? "Cuadro" : "Categorías y cuadro"}
+          </h3>
           <p className="te-evd-elim-horario__hint">
-            Cada categoría elige sus rondas. Las flechas cambian quién juega
-            antes dentro de la misma fase. Semis y final siempre se juegan.
+            {singleCategory
+              ? "Elige si arranca en octavos, cuartos o directo a semifinales. Semis y final siempre se juegan."
+              : "Cada categoría elige sus rondas. Las flechas cambian quién juega antes dentro de la misma fase. Semis y final siempre se juegan."}
           </p>
         </header>
         {ordered.length === 0 ? (
@@ -173,9 +180,11 @@ export const EventoEliminatoriaHorarioForm: React.FC<
               return (
                 <li key={cat.id} className="te-evd-elim-cat">
                   <div className="te-evd-elim-cat__top">
-                    <span className="te-evd-elim-horario__index">
-                      {index + 1}
-                    </span>
+                    {singleCategory ? null : (
+                      <span className="te-evd-elim-horario__index">
+                        {index + 1}
+                      </span>
+                    )}
                     <span className="te-evd-elim-horario__copy">
                       <span className="te-evd-elim-horario__name">
                         {categoriaOrdenLabel(cat)}
@@ -186,6 +195,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
                           : rondaPathLabel(rondas)}
                       </span>
                     </span>
+                    {singleCategory ? null : (
                     <span className="te-evd-elim-horario__move">
                       <button
                         type="button"
@@ -210,6 +220,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
                         ↓
                       </button>
                     </span>
+                    )}
                   </div>
                   <div
                     className="te-evd-elim-cat__rondas"
@@ -255,6 +266,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
         )}
       </section>
 
+      {singleCategory ? null : (
       <section className="te-evd-elim-block">
         <header className="te-evd-elim-block__head">
           <h3 className="te-evd-elim-block__title">Orden de las fases</h3>
@@ -312,6 +324,7 @@ export const EventoEliminatoriaHorarioForm: React.FC<
           </ol>
         )}
       </section>
+      )}
 
       <section className="te-evd-elim-block">
         <header className="te-evd-elim-block__head">
