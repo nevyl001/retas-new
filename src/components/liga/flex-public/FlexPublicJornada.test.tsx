@@ -689,4 +689,92 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       gridScope.getAllByLabelText(/Partido por jugar|Resultado \d+ a \d+/)
     ).toHaveLength(4);
   });
+
+  it("la convocatoria pública no muestra la clasificación general y enlaza a la liga", async () => {
+    const detalle = buildMockDetalle();
+    detalle.jornadas[0] = {
+      ...detalle.jornadas[0]!,
+      partidos: [],
+      parejas: [],
+      estado: "upcoming",
+    };
+    mockLoadFlexLeague.mockResolvedValue({
+      config: {
+        ligaId: "liga-flex-1",
+        jornadasPlaneadas: 12,
+        jugadoresMin: 12,
+        jugadoresMax: 16,
+        rondasSugeridas: 5,
+        duracionRondaMin: 20,
+        descansoMin: 3,
+        categoria: "6ª alta",
+        horarioSugerido: null,
+        inscripcionTemporadaMxn: null,
+        participacionJornadaMxn: null,
+        premioCampeon: null,
+        premioSubcampeon: null,
+        premioTercer: null,
+        jornadaFinalId: null,
+        cerradoAt: null,
+      },
+      jornadas: [],
+      participantes: { j1: [] },
+      posiciones: [],
+      honores: null,
+    });
+
+    render(<FlexPublicJornada detalle={detalle} numero={1} />);
+
+    expect(await screen.findByRole("heading", { name: "Riviera Flex League Test" })).toBeInTheDocument();
+    expect(screen.queryByText(/clasificación general/i)).toBeNull();
+    expect(screen.getAllByText(/convocatoria abierta/i)).toHaveLength(1);
+    expect(screen.getAllByText(/jornada 1/i)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "← Ver liga y tabla" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/public/liga/liga-flex-1")
+    );
+    expect(screen.getAllByText(/Club Test/)).toHaveLength(1);
+    expect(screen.getAllByText(/23 nov/)).toHaveLength(1);
+    expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
+  });
+
+  it("la convocatoria cerrada oculta el formulario de Riviera ID", async () => {
+    const detalle = buildMockDetalle({ jornadaCompleted: true });
+    detalle.jornadas[0] = {
+      ...detalle.jornadas[0]!,
+      partidos: [],
+      parejas: [],
+      estado: "completed",
+    };
+    mockLoadFlexLeague.mockResolvedValue({
+      config: {
+        ligaId: "liga-flex-1",
+        jornadasPlaneadas: 12,
+        jugadoresMin: 12,
+        jugadoresMax: 16,
+        rondasSugeridas: 5,
+        duracionRondaMin: 20,
+        descansoMin: 3,
+        categoria: "6ª alta",
+        horarioSugerido: null,
+        inscripcionTemporadaMxn: null,
+        participacionJornadaMxn: null,
+        premioCampeon: null,
+        premioSubcampeon: null,
+        premioTercer: null,
+        jornadaFinalId: null,
+        cerradoAt: null,
+      },
+      jornadas: [],
+      participantes: { j1: [] },
+      posiciones: [],
+      honores: null,
+    });
+
+    render(<FlexPublicJornada detalle={detalle} numero={1} />);
+
+    expect(await screen.findByText(/ya cerró/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Riviera ID")).toBeNull();
+    expect(screen.queryByText(/clasificación general/i)).toBeNull();
+  });
 });

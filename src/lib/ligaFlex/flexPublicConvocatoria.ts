@@ -1,0 +1,126 @@
+import { normalizeRivieraIdLoose } from "../retaAbierta/normalizeRivieraId";
+import { supabase } from "../supabaseClient";
+
+export type FlexPublicPlayerCard = {
+  rivieraId: string;
+  jugadorId: string;
+  nombre: string;
+  fotoUrl: string | null;
+  rating: number | null;
+};
+
+export type FlexPublicConvocatoriaError =
+  | "invalid_riviera_id"
+  | "riviera_id_not_found"
+  | "already_registered"
+  | "full"
+  | "closed"
+  | "not_in_club"
+  | "not_found"
+  | "rate_limited"
+  | "unavailable";
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function readCard(row: Record<string, unknown>): FlexPublicPlayerCard | null {
+  const jugadorId = typeof row.jugador_id === "string" ? row.jugador_id : "";
+  const rivieraId = typeof row.riviera_id === "string" ? row.riviera_id : "";
+  if (!jugadorId || !rivieraId) return null;
+  return {
+    jugadorId,
+    rivieraId,
+    nombre: typeof row.nombre === "string" ? row.nombre : "Jugador",
+    fotoUrl: typeof row.foto_url === "string" ? row.foto_url : null,
+    rating: typeof row.rating === "number" ? row.rating : null,
+  };
+}
+
+function fail(error: string): { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard } {
+  const known: FlexPublicConvocatoriaError[] = [
+    "invalid_riviera_id",
+    "riviera_id_not_found",
+    "already_registered",
+    "full",
+    "closed",
+    "not_in_club",
+    "not_found",
+    "rate_limited",
+  ];
+  const code = known.find((item) => item === error) ?? "unavailable";
+  return { ok: false, error: code };
+}
+
+export function flexConvocatoriaErrorMessage(error: FlexPublicConvocatoriaError): string {
+  switch (error) {
+    case "invalid_riviera_id":
+      return "Escribe un Riviera ID válido. Ejemplo: RIV-00000630.";
+    case "riviera_id_not_found":
+      return "No encontramos un jugador con ese Riviera ID.";
+    case "already_registered":
+      return "Ya tienes lugar confirmado en esta jornada.";
+    case "full":
+      return "El cupo de esta jornada ya está lleno.";
+    case "closed":
+      return "La convocatoria de esta jornada ya cerró.";
+    case "not_in_club":
+      return "Ese Riviera ID no está en el registro de este club.";
+    case "rate_limited":
+      return "Demasiados intentos. Espera un momento e inténtalo de nuevo.";
+    case "not_found":
+      return "No encontramos esta convocatoria.";
+    default:
+      return "No se pudo completar la inscripción. Inténtalo de nuevo.";
+  }
+}
+
+export async function previewFlexConvocatoriaRivieraId(
+  jornadaId: string,
+  rivieraIdInput: string
+): Promise<
+  | { ok: true; card: FlexPublicPlayerCard }
+  | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
+> {
+  const normalized = normalizeRivieraIdLoose(rivieraIdInput);
+  if (!normalized) return { ok: false, error: "invalid_riviera_id" };
+  const { data, error } = await supabase.rpc("flex_public_preview_riviera_id", {
+    p_jornada_id: jornadaId,
+    p_riviera_id: normalized,
+  });
+  if (error) return { ok: false, error: "unavailable" };
+  const row = asRecord(data);
+  if (!row) return { ok: false, error: "unavailable" };
+  const card = readCard(row) ?? undefined;
+  if (row.ok !== true) {
+    return { ...fail(String(row.error ?? "")), card };
+  }
+  if (!card) return { ok: false, error: "unavailable" };
+  return { ok: true, card };
+}
+
+export async function joinFlexConvocatoria(
+  jornadaId: string,
+  rivieraIdInput: string
+): Promise<
+  | { ok: true; card: FlexPublicPlayerCard }
+  | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
+> {
+  const normalized = normalizeRivieraIdLoose(rivieraIdInput);
+  if (!normalized) return { ok: false, error: "invalid_riviera_id" };
+  const { data, error } = await supabase.rpc("flex_public_join_convocatoria", {
+    p_jornada_id: jornadaId,
+    p_riviera_id: normalized,
+  });
+  if (error) return { ok: false, error: "unavailable" };
+  const row = asRecord(data);
+  if (!row) return { ok: false, error: "unavailable" };
+  const card = readCard(row) ?? undefined;
+  if (row.ok !== true) {
+    return { ...fail(String(row.error ?? "")), card };
+  }
+  if (!card) return { ok: false, error: "unavailable" };
+  return { ok: true, card };
+}

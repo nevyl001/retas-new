@@ -26,7 +26,7 @@ import {
   loadFlexLeague,
   type FlexBundle,
 } from "../../../services/ligaFlexService";
-import { getLigaById, publicLigaUrl } from "../../../services/ligaService";
+import { getLigaById, publicLigaJornadaUrl, publicLigaUrl } from "../../../services/ligaService";
 import { PublicModeShell } from "../../platform/PublicModeShell";
 import { StatusBadge } from "../../platform/StatusBadge";
 import { PublicHero } from "../../public/peds";
@@ -41,9 +41,11 @@ import {
   useFlexPublicTitle,
 } from "./flexPublicUi";
 import { FlexPublicLiveBoard } from "./FlexPublicLiveBoard";
+import { FlexPublicConvocatoria } from "./FlexPublicConvocatoria";
 import "../liga-public-pantalla.css";
 import "../liga-public-premium-2026.css";
 import "./flex-public-jornada.css";
+import "./flex-public-convocatoria.css";
 
 type PublicProfile = {
   fotoUrl: string | null;
@@ -489,6 +491,46 @@ const FlexPublicJornadaBody: React.FC<{
       : horario === "Hora por definir"
         ? fecha
         : `${fecha} · ${horario}`;
+  const convocatoriaPublica = partidos.length === 0 && !pantalla;
+
+  if (convocatoriaPublica) {
+    const roster = orderedConvocados.map((id) => {
+      const profile = profiles[id];
+      return {
+        id,
+        nombre: names.get(id) ?? "Jugador",
+        rivieraId: profile?.rivieraId?.trim() || null,
+        fotoUrl: profile?.fotoUrl ?? null,
+        rating: profile?.rating ?? null,
+      };
+    });
+    return (
+      <PublicScopedBrandGate message="Cargando convocatoria…">
+        <div className="flex-pub-jornada flex-pub-jornada--convocatoria liga-pantalla App--public-full-width ro-public-view ro-surface-dark">
+          <FlexPublicConvocatoria
+            ligaNombre={detalle.nombre}
+            club={club || ""}
+            categoria={bundle?.config.categoria ?? null}
+            jornadaNumero={jornada.numero}
+            jornadaId={jornada.id}
+            whenLabel={whenLabel}
+            minJugadores={bundle?.config.jugadoresMin ?? null}
+            maxJugadores={bundle?.config.jugadoresMax ?? null}
+            closed={
+              jornada.estado !== "upcoming" || detalle.estado === "completed"
+            }
+            ligaHref={publicLigaUrl(detalle.id)}
+            shareUrl={publicLigaJornadaUrl(detalle.id, jornada.numero)}
+            confirmados={roster}
+            onJoined={() => {
+              void reload();
+            }}
+          />
+        </div>
+      </PublicScopedBrandGate>
+    );
+  }
+
   const badgeVariant =
     status.key === "finalizada"
       ? "muted"
