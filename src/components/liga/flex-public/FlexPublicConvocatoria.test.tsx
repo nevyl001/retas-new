@@ -71,8 +71,29 @@ describe("FlexPublicConvocatoria", () => {
 
     expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
     expect(screen.getByText("Oswaldo M")).toBeInTheDocument();
-    expect(screen.getByText("1 / 16")).toBeInTheDocument();
-    expect(screen.getByText("1 de 16")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "SPAN" && element.textContent === "1 / 16"
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText("15 disponibles")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copiar|compartir/i })).toBeInTheDocument();
+    expect(screen.queryByText(/aún no hay confirmados/i)).toBeNull();
+  });
+
+  it("muestra estado vacío editorial, chip de categoría completo y validación inline con input vacío", async () => {
+    render(<FlexPublicConvocatoria {...base} categoria="6ª alta / 5ª baja" />);
+    expect(screen.getByText("Sé el primero en abrir la lista")).toBeInTheDocument();
+    expect(screen.getByText("6ª alta / 5ª baja")).toBeInTheDocument();
+    expect(screen.getByText("16 disponibles")).toBeInTheDocument();
+    expect(screen.queryByText(/clasificación general/i)).toBeNull();
+
+    const cta = screen.getByRole("button", { name: "Continuar" });
+    expect(cta).not.toBeDisabled();
+    fireEvent.click(cta);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/escribe tu riviera id/i);
+    expect(preview).not.toHaveBeenCalled();
   });
 
   it("muestra el error cuando el Riviera ID no existe y no duplica un confirmado", async () => {
