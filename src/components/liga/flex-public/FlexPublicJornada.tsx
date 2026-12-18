@@ -532,6 +532,9 @@ const FlexPublicJornadaBody: React.FC<{
               jornada.estado !== "upcoming" || detalle.estado === "completed"
             }
             ligaHref={publicLigaUrl(detalle.id)}
+            brandIdentity={
+              <PublicEventBrandIdentity className="flex-call__brand-identity" />
+            }
             confirmados={roster}
             onJoined={() => {
               void reload();

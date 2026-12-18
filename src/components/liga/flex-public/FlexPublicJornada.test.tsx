@@ -771,6 +771,7 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       render(<FlexPublicJornada detalle={detalle} numero={1} />);
 
       expect(await screen.findByRole("heading", { name: "Riviera Flex League Test" })).toBeInTheDocument();
+      expect(screen.getByTestId("brand-identity")).toBeInTheDocument();
       expect(screen.queryByText(/clasificación general/i)).toBeNull();
       expect(screen.queryByRole("button", { name: /compartir|copiar/i })).toBeNull();
       expect(screen.getAllByText(/convocatoria abierta/i)).toHaveLength(1);

@@ -14,6 +14,7 @@ describe("convocatoria pública Flex — columnas estrictas", () => {
     }
     expect(client).toContain('supabase.rpc("flex_public_preview_riviera_id"');
     expect(client).toContain('supabase.rpc("flex_public_join_convocatoria"');
+    expect(client).toContain('supabase.rpc("flex_public_leave_convocatoria"');
     expect(service).toContain("jugadores_min,jugadores_max");
   });
 });

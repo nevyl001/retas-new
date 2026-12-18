@@ -4,17 +4,20 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { FlexPublicConvocatoria } from "./FlexPublicConvocatoria";
 import {
   joinFlexConvocatoria,
+  leaveFlexConvocatoria,
   previewFlexConvocatoriaRivieraId,
 } from "../../../lib/ligaFlex/flexPublicConvocatoria";
 
 jest.mock("../../../lib/ligaFlex/flexPublicConvocatoria", () => ({
   previewFlexConvocatoriaRivieraId: jest.fn(),
   joinFlexConvocatoria: jest.fn(),
+  leaveFlexConvocatoria: jest.fn(),
   flexConvocatoriaErrorMessage: (error: string) => error,
 }));
 
 const preview = previewFlexConvocatoriaRivieraId as jest.Mock;
 const join = joinFlexConvocatoria as jest.Mock;
+const leave = leaveFlexConvocatoria as jest.Mock;
 
 const base = {
   ligaNombre: "Riviera League Flex",
@@ -35,6 +38,7 @@ describe("FlexPublicConvocatoria", () => {
   beforeEach(() => {
     preview.mockReset();
     join.mockReset();
+    leave.mockReset();
   });
 
   it("normaliza el Riviera ID, muestra cupo de 12 y suma al confirmado sin botones de compartir", async () => {
@@ -161,5 +165,82 @@ describe("FlexPublicConvocatoria", () => {
     rerender(<FlexPublicConvocatoria {...base} closed />);
     expect(screen.getByText(/ya cerró/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Riviera ID")).toBeNull();
+  });
+
+  it("permite dar de baja a un jugador confirmado incluso con cupo lleno (12/12) y oculta Quitar cuando cierra", async () => {
+    const fullRoster = Array.from({ length: 12 }, (_, index) => ({
+      id: `p${index + 1}`,
+      nombre: `Jugador ${index + 1}`,
+      rivieraId: `RIV-${String(index + 1).padStart(8, "0")}`,
+      fotoUrl: null,
+      rating: 3.1,
+    }));
+    const onJoined = jest.fn();
+    leave.mockResolvedValueOnce({
+      ok: false,
+      error: "riviera_id_mismatch",
+    });
+    leave.mockResolvedValueOnce({
+      ok: true,
+      card: {
+        jugadorId: "p12",
+        rivieraId: "RIV-00000012",
+        nombre: "Jugador 12",
+        fotoUrl: null,
+        rating: 3.1,
+      },
+    });
+
+    const { rerender } = render(
+      <FlexPublicConvocatoria
+        {...base}
+        confirmados={fullRoster}
+        onJoined={onJoined}
+        brandIdentity={<span>Padelito Warehouse · by Riviera Open</span>}
+      />
+    );
+
+    expect(
+      screen.getByText("Padelito Warehouse · by Riviera Open")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/toca Quitar junto a su nombre/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Quitar a Jugador 12" }));
+    expect(screen.getByText("Cancelar asistencia")).toBeInTheDocument();
+
+    const leaveInput = screen.getByLabelText("Confirmar Riviera ID");
+    fireEvent.change(leaveInput, { target: { value: "00000001" } });
+    expect(leaveInput).toHaveValue("RIV-00000001");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar baja" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "riviera_id_mismatch"
+    );
+
+    fireEvent.change(leaveInput, { target: { value: "00000012" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar baja" }));
+
+    expect(leave).toHaveBeenLastCalledWith(
+      "jornada-3",
+      "RIV-00000012",
+      "p12"
+    );
+    expect(
+      await screen.findByText(/se dio de baja y su lugar quedó disponible/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Lugar liberado")).toBeInTheDocument();
+    expect(screen.queryByText("Jugador 12")).toBeNull();
+    expect(screen.getByText("1 disponible")).toBeInTheDocument();
+    expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
+    expect(onJoined).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <FlexPublicConvocatoria
+        {...base}
+        confirmados={fullRoster.slice(0, 11)}
+        closed
+      />
+    );
+    expect(screen.queryByRole("button", { name: /^Quitar a / })).toBeNull();
   });
 });

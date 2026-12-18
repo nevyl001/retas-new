@@ -13,6 +13,8 @@ export type FlexPublicConvocatoriaError =
   | "invalid_riviera_id"
   | "riviera_id_not_found"
   | "already_registered"
+  | "not_registered"
+  | "riviera_id_mismatch"
   | "full"
   | "closed"
   | "not_in_club"
@@ -44,6 +46,8 @@ function fail(error: string): { ok: false; error: FlexPublicConvocatoriaError; c
     "invalid_riviera_id",
     "riviera_id_not_found",
     "already_registered",
+    "not_registered",
+    "riviera_id_mismatch",
     "full",
     "closed",
     "not_in_club",
@@ -54,7 +58,10 @@ function fail(error: string): { ok: false; error: FlexPublicConvocatoriaError; c
   return { ok: false, error: code };
 }
 
-export function flexConvocatoriaErrorMessage(error: FlexPublicConvocatoriaError): string {
+export function flexConvocatoriaErrorMessage(
+  error: FlexPublicConvocatoriaError,
+  mode: "join" | "leave" = "join"
+): string {
   switch (error) {
     case "invalid_riviera_id":
       return "Escribe un Riviera ID válido. Ejemplo: RIV-00000630.";
@@ -62,6 +69,10 @@ export function flexConvocatoriaErrorMessage(error: FlexPublicConvocatoriaError)
       return "No encontramos un jugador con ese Riviera ID.";
     case "already_registered":
       return "Ya tienes lugar confirmado en esta jornada.";
+    case "not_registered":
+      return "Este Riviera ID no aparece confirmado en esta jornada.";
+    case "riviera_id_mismatch":
+      return "Ese Riviera ID no corresponde al jugador que elegiste quitar.";
     case "full":
       return "El cupo de esta jornada ya está lleno.";
     case "closed":
@@ -73,7 +84,9 @@ export function flexConvocatoriaErrorMessage(error: FlexPublicConvocatoriaError)
     case "not_found":
       return "No encontramos esta convocatoria.";
     default:
-      return "No se pudo completar la inscripción. Inténtalo de nuevo.";
+      return mode === "leave"
+        ? "No se pudo cancelar la asistencia. Inténtalo de nuevo."
+        : "No se pudo completar la inscripción. Inténtalo de nuevo.";
   }
 }
 
@@ -113,6 +126,32 @@ export async function joinFlexConvocatoria(
   const { data, error } = await supabase.rpc("flex_public_join_convocatoria", {
     p_jornada_id: jornadaId,
     p_riviera_id: normalized,
+  });
+  if (error) return { ok: false, error: "unavailable" };
+  const row = asRecord(data);
+  if (!row) return { ok: false, error: "unavailable" };
+  const card = readCard(row) ?? undefined;
+  if (row.ok !== true) {
+    return { ...fail(String(row.error ?? "")), card };
+  }
+  if (!card) return { ok: false, error: "unavailable" };
+  return { ok: true, card };
+}
+
+export async function leaveFlexConvocatoria(
+  jornadaId: string,
+  rivieraIdInput: string,
+  targetJugadorId?: string | null
+): Promise<
+  | { ok: true; card: FlexPublicPlayerCard }
+  | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
+> {
+  const normalized = normalizeRivieraIdLoose(rivieraIdInput);
+  if (!normalized) return { ok: false, error: "invalid_riviera_id" };
+  const { data, error } = await supabase.rpc("flex_public_leave_convocatoria", {
+    p_jornada_id: jornadaId,
+    p_riviera_id: normalized,
+    p_target_jugador_id: targetJugadorId ?? null,
   });
   if (error) return { ok: false, error: "unavailable" };
   const row = asRecord(data);

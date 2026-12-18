@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   JugadorPhotoFallback,
   RIVIERA_ISOTIPO_SRC,
@@ -11,6 +11,7 @@ import { normalizeRivieraIdLoose } from "../../../lib/retaAbierta/normalizeRivie
 import {
   flexConvocatoriaErrorMessage,
   joinFlexConvocatoria,
+  leaveFlexConvocatoria,
   previewFlexConvocatoriaRivieraId,
   type FlexPublicPlayerCard,
 } from "../../../lib/ligaFlex/flexPublicConvocatoria";
@@ -34,6 +35,7 @@ type Props = {
   maxJugadores: number | null;
   closed: boolean;
   ligaHref: string;
+  brandIdentity?: React.ReactNode;
   confirmados: FlexConvocatoriaRosterPlayer[];
   onJoined: () => void;
 };
@@ -184,34 +186,64 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   maxJugadores,
   closed,
   ligaHref,
+  brandIdentity,
   confirmados,
   onJoined,
 }) => {
+  const cardRef = useRef<HTMLElement | null>(null);
   const [rivieraInput, setRivieraInput] = useState("");
   const [preview, setPreview] = useState<FlexPublicPlayerCard | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorTone, setErrorTone] = useState<"warn" | "danger">("danger");
   const [success, setSuccess] = useState<string | null>(null);
+  const [successTitle, setSuccessTitle] = useState("¡Lugar confirmado!");
   const [full, setFull] = useState(false);
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<FlexConvocatoriaRosterPlayer[]>([]);
+  const [withdrawnIds, setWithdrawnIds] = useState<string[]>([]);
+  const [leaveTarget, setLeaveTarget] =
+    useState<FlexConvocatoriaRosterPlayer | null>(null);
+  const [leaveInput, setLeaveInput] = useState("");
 
+  useEffect(() => {
+    setWithdrawnIds((current) => {
+      if (current.length === 0) return current;
+      const present = new Set(confirmados.map((row) => row.id));
+      const next = current.filter((id) => present.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [confirmados]);
+
+  useEffect(() => {
+    if (closed) {
+      setLeaveTarget(null);
+      setLeaveInput("");
+    }
+  }, [closed]);
+
+  const withdrawnSet = new Set(withdrawnIds);
   const extraById = new Map(extra.map((player) => [player.id, player]));
   const roster = [
-    ...confirmados.map((row) => {
-      const local = extraById.get(row.id);
-      if (!local) return row;
-      return {
-        ...row,
-        nombre:
-          row.nombre && row.nombre !== "Jugador" ? row.nombre : local.nombre,
-        rivieraId: row.rivieraId || local.rivieraId,
-        fotoUrl: row.fotoUrl || local.fotoUrl,
-        rating: row.rating ?? local.rating,
-      };
-    }),
-    ...extra.filter((player) => !confirmados.some((row) => row.id === player.id)),
+    ...confirmados
+      .filter((row) => !withdrawnSet.has(row.id))
+      .map((row) => {
+        const local = extraById.get(row.id);
+        if (!local) return row;
+        return {
+          ...row,
+          nombre:
+            row.nombre && row.nombre !== "Jugador" ? row.nombre : local.nombre,
+          rivieraId: row.rivieraId || local.rivieraId,
+          fotoUrl: row.fotoUrl || local.fotoUrl,
+          rating: row.rating ?? local.rating,
+        };
+      }),
+    ...extra.filter(
+      (player) =>
+        !withdrawnSet.has(player.id) &&
+        !confirmados.some((row) => row.id === player.id)
+    ),
   ];
 
   const count = roster.length;
@@ -285,8 +317,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       showError(flexConvocatoriaErrorMessage(result.error), "danger");
       return;
     }
+    setWithdrawnIds((current) =>
+      current.filter((id) => id !== result.card.jugadorId)
+    );
     setExtra((current) => [
-      ...current,
+      ...current.filter((player) => player.id !== result.card.jugadorId),
       {
         id: result.card.jugadorId,
         nombre: result.card.nombre,
@@ -298,7 +333,54 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setJoinedId(result.card.jugadorId);
     setPreview(null);
     setRivieraInput("");
+    setSuccessTitle("¡Lugar confirmado!");
     setSuccess(`${result.card.nombre} ya tiene lugar en esta jornada.`);
+    onJoined();
+  };
+
+  const confirmLeave = async () => {
+    if (!leaveTarget) return;
+    const trimmed = leaveInput.trim();
+    if (!trimmed) {
+      showError(
+        "Escribe el Riviera ID para confirmar la baja. Ejemplo: RIV-00000630.",
+        "warn"
+      );
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    const target = leaveTarget;
+    const result = await leaveFlexConvocatoria(jornadaId, trimmed, target.id);
+    setBusy(false);
+    if (!result.ok) {
+      showError(
+        flexConvocatoriaErrorMessage(result.error, "leave"),
+        result.error === "invalid_riviera_id" ? "warn" : "danger"
+      );
+      return;
+    }
+
+    const removedIds = Array.from(
+      new Set([target.id, result.card.jugadorId].filter(Boolean))
+    );
+    setExtra((current) =>
+      current.filter((player) => !removedIds.includes(player.id))
+    );
+    setWithdrawnIds((current) =>
+      Array.from(new Set([...current, ...removedIds]))
+    );
+    setFull(false);
+    if (joinedId && removedIds.includes(joinedId)) {
+      setJoinedId(null);
+    }
+    setLeaveTarget(null);
+    setLeaveInput("");
+    setSuccessTitle("Lugar liberado");
+    setSuccess(
+      `${result.card.nombre} se dio de baja y su lugar quedó disponible.`
+    );
     onJoined();
   };
 
@@ -347,6 +429,29 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
             aria-hidden
           />
         ) : null}
+        {!closed ? (
+          <button
+            type="button"
+            className={`flex-call__remove-btn${
+              leaveTarget?.id === player.id ? " is-active" : ""
+            }`}
+            disabled={busy}
+            aria-label={`Quitar a ${player.nombre}`}
+            onClick={() => {
+              setPreview(null);
+              setError(null);
+              setSuccess(null);
+              setLeaveInput("");
+              setLeaveTarget(player);
+              cardRef.current?.scrollIntoView?.({
+                behavior: "smooth",
+                block: "nearest",
+              });
+            }}
+          >
+            Quitar
+          </button>
+        ) : null}
       </div>
     </li>
   );
@@ -393,10 +498,12 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         <a className="flex-call__back" href={ligaHref}>
           ← Ver liga y tabla
         </a>
-        <span className="flex-call__brand" aria-label="Riviera Open">
-          <img src={RIVIERA_ISOTIPO_SRC} alt="" />
-          <span className="flex-call__brand-label">Riviera Open</span>
-        </span>
+        {brandIdentity ?? (
+          <span className="flex-call__brand" aria-label="Riviera Open">
+            <img src={RIVIERA_ISOTIPO_SRC} alt="" />
+            <span className="flex-call__brand-label">Riviera Open</span>
+          </span>
+        )}
       </header>
 
       <section className="flex-call__hero">
@@ -432,7 +539,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       </section>
 
       <div className="flex-call__grid">
-        <section className="flex-call__card" aria-label="Confirma tu lugar">
+        <section
+          ref={cardRef}
+          className="flex-call__card"
+          aria-label={leaveTarget ? "Confirmar baja" : "Confirma tu lugar"}
+        >
           <div className="flex-call__card-head">
             <h2>Confirma tu lugar</h2>
             {cap != null ? (
@@ -463,11 +574,108 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
 
           {renderMinStatus()}
 
-          {formClosed ? (
+          {leaveTarget ? (
+            <form
+              className="flex-call__preview flex-call__leave"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void confirmLeave();
+              }}
+            >
+              <div className="flex-call__leave-head">
+                <span className="flex-call__leave-tag">
+                  Cancelar asistencia
+                </span>
+              </div>
+              <div className="flex-call__pass">
+                <ConvocatoriaAvatar fotoUrl={leaveTarget.fotoUrl} size="md" />
+                <div className="flex-call__pass-info">
+                  <strong>{leaveTarget.nombre}</strong>
+                  {leaveTarget.rivieraId ? (
+                    isValidRivieraId(leaveTarget.rivieraId) ? (
+                      <RivieraIdBadge
+                        rivieraId={leaveTarget.rivieraId}
+                        embedded
+                      />
+                    ) : (
+                      <small>{leaveTarget.rivieraId}</small>
+                    )
+                  ) : (
+                    <small>Jugador confirmado</small>
+                  )}
+                </div>
+                {leaveTarget.rating != null ? (
+                  <span className="flex-call__pass-rating">
+                    {leaveTarget.rating.toFixed(2)}
+                  </span>
+                ) : null}
+              </div>
+              <p className="flex-call__leave-hint">
+                Ingresa el Riviera ID de <strong>{leaveTarget.nombre}</strong>{" "}
+                para liberar su lugar en esta jornada.
+              </p>
+              <div className="flex-call__label-row">
+                <label htmlFor="flex-call-leave-riviera">
+                  Confirmar Riviera ID
+                </label>
+              </div>
+              <div className="flex-call__input-wrap">
+                <span className="flex-call__input-icon" aria-hidden>
+                  <IdCardIcon />
+                </span>
+                <input
+                  id="flex-call-leave-riviera"
+                  value={leaveInput}
+                  placeholder="RIV-00000630"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  inputMode="text"
+                  onChange={(event) => {
+                    const next = event.target.value.toUpperCase();
+                    const normalized = normalizeRivieraIdLoose(next);
+                    setLeaveInput(normalized ?? next);
+                    setError(null);
+                  }}
+                />
+              </div>
+              {error ? (
+                <p
+                  className={`flex-call__error is-${errorTone}`}
+                  role="alert"
+                >
+                  <AlertIcon />
+                  <span>{error}</span>
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                className="flex-call__cta flex-call__cta--danger"
+                disabled={busy}
+              >
+                <span>{busy ? "Quitando…" : "Confirmar baja"}</span>
+                {!busy ? <ArrowRightIcon /> : null}
+              </button>
+              <button
+                type="button"
+                className="flex-call__quiet"
+                disabled={busy}
+                onClick={() => {
+                  setLeaveTarget(null);
+                  setLeaveInput("");
+                  setError(null);
+                }}
+              >
+                Volver
+              </button>
+            </form>
+          ) : formClosed ? (
             <p className="flex-call__closed" role="status">
               {closed
                 ? "La convocatoria de esta jornada ya cerró."
-                : "El cupo de esta jornada ya está lleno."}
+                : "El cupo de esta jornada ya está lleno. Si algún jugador se baja, toca Quitar junto a su nombre para liberar su lugar."}
             </p>
           ) : preview ? (
             <div className="flex-call__preview">
@@ -559,7 +767,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                     <CheckIcon />
                   </span>
                   <div>
-                    <strong>¡Lugar confirmado!</strong>
+                    <strong>{successTitle}</strong>
                     <p>{success}</p>
                   </div>
                 </div>
