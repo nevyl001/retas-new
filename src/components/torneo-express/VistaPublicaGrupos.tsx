@@ -70,6 +70,11 @@ export const VistaPublicaGrupos: React.FC<{ torneoId: string }> = ({
             copyMsg={copyMsg || undefined}
             faseFinalHref={faseFinalHref}
             eventoHref={eventoHref}
+            gruposHref={
+              !eventoHref
+                ? `/torneo-express/${encodeURIComponent(torneoId)}`
+                : null
+            }
           />
           <PublicTorneoExpressSyncFooter
             lastRefreshedAt={lastRefreshedAt}

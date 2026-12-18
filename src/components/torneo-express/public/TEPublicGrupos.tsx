@@ -1221,7 +1221,7 @@ export const TEPublicGrupos: React.FC<TEPublicGruposProps> = ({
               navigateAppTo(gruposHref);
             }}
           >
-            ← Volver a los grupos
+            {singleGrupo ? "← Volver a los grupos" : "← Volver al inicio"}
           </a>
         ) : eventoHref ? (
           <a
