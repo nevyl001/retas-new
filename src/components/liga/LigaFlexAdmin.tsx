@@ -52,6 +52,7 @@ import { LigaPageShell } from "./LigaPageShell";
 import { navigateJugadoresLista } from "../jugadores/jugadoresGeneroNav";
 import { navigateLiga } from "./ligaNav";
 import { publicLigaJornadaUrl, publicLigaUrl } from "../../services/ligaService";
+import { FlexConvocatoriaWhatsAppPanel } from "./FlexConvocatoriaWhatsAppPanel";
 import "./liga-flex.css";
 
 type Props = {
@@ -1743,6 +1744,44 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         role="tabpanel"
                         aria-label="Convocatoria de jugadores"
                       >
+                        <FlexConvocatoriaWhatsAppPanel
+                          ligaId={detalle.id}
+                          jornadaId={jornada.id}
+                          jornadaNumero={jornada.numero}
+                          totalJornadas={totalJornadas}
+                          fecha={jornada.fecha}
+                          horaInicio={flex?.horaInicio ?? null}
+                          horaFin={flex?.horaFin ?? null}
+                          sedeDefault={clubName}
+                          categoriaDefault={bundle?.config.categoria ?? ""}
+                          maxDefault={cupoMax}
+                          confirmados={participantIds.map((id) => ({
+                            id,
+                            nombre: names.get(id) ?? "Jugador",
+                            fotoUrl: playerDetailsById.get(id)?.foto_url ?? null,
+                          }))}
+                          standings={
+                            season?.ok
+                              ? season.rows.map((row) => ({
+                                  jugadorId: row.jugadorId,
+                                  nombre: names.get(row.jugadorId) ?? "Jugador",
+                                  puntos: row.puntos,
+                                  jornadasJugadas: row.jornadasJugadas,
+                                  fotoUrl:
+                                    playerDetailsById.get(row.jugadorId)?.foto_url ??
+                                    null,
+                                }))
+                              : []
+                          }
+                          publicUrl={publicLigaJornadaUrl(detalle.id, jornada.numero)}
+                          jornadas={sortedJornadas.map((item) => ({
+                            id: item.id,
+                            numero: item.numero,
+                            estado: item.estado,
+                          }))}
+                          nextJornadaId={nextJornada?.id ?? null}
+                          onSelectJornada={setSelectedId}
+                        />
                         <div
                           className={`liga-flex-capacity-banner${
                             layout.ok

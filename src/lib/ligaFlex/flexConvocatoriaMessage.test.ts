@@ -1,0 +1,153 @@
+import {
+  buildFlexConvocatoriaMessage,
+  flexConvocatoriaStatus,
+  flexWhatsAppHref,
+  formatFlexTimeRange,
+  validateFlexConvocatoria,
+} from "./flexConvocatoriaMessage";
+import type { FlexConvocatoriaInput } from "./flexConvocatoriaMessage";
+
+function input(
+  patch: Partial<FlexConvocatoriaInput> = {}
+): FlexConvocatoriaInput {
+  return {
+    jornadaNumero: 4,
+    totalJornadas: 12,
+    categoria: "5ta fuerza",
+    sede: "Hack Pádel",
+    fecha: "2026-12-18",
+    horaInicio: "19:00",
+    horaFin: "21:00",
+    minJugadores: 8,
+    maxJugadores: 12,
+    confirmados: ["Ana López", "Luis Pérez"],
+    standings: [
+      { nombre: "Ana López", puntos: 180 },
+      { nombre: "Luis Pérez", puntos: 160 },
+      { nombre: "María Ruiz", puntos: 140 },
+      { nombre: "Extra", puntos: 90 },
+    ],
+    includeNumberedList: true,
+    preloadConfirmed: true,
+    includeTop3: true,
+    includeLink: true,
+    publicUrl: "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4",
+    template: "editorial",
+    ...patch,
+  };
+}
+
+describe("flex convocatoria message", () => {
+  it("formats the evening range in Spanish", () => {
+    expect(formatFlexTimeRange("19:00", "21:00")).toBe("7:00 – 9:00 p.m.");
+  });
+
+  it("builds the editorial template with the real top 3, list and link", () => {
+    const message = buildFlexConvocatoriaMessage(input());
+    expect(message).toContain("*RIVIERA LEAGUE FLEX · JORNADA 4 DE 12*");
+    expect(message).toContain("5ta fuerza");
+    expect(message).toContain("impulsa tu ranking en Hack Pádel");
+    expect(message).toContain("1. Ana López — 180 pts");
+    expect(message).toContain("3. María Ruiz — 140 pts");
+    expect(message).not.toContain("Extra");
+    expect(message).toContain("7:00 – 9:00 p.m.");
+    expect(message).toContain("Mín. 8 / Máx. 12 jugadores");
+    expect(message).toContain("1. Ana López");
+    expect(message).toContain("2. Luis Pérez");
+    expect(message).toContain("\n3.\n");
+    expect(message).toContain("12.");
+    expect(message).toContain("/public/liga/liga-1/jornada/4");
+  });
+
+  it("leaves the numbered list empty when confirmed players are not preloaded", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({ preloadConfirmed: false, maxJugadores: 2, includeTop3: false, includeLink: false })
+    );
+    expect(message).toContain("1.\n2.");
+    expect(message).not.toContain("Ana López");
+  });
+
+  it("uses the real point gap in the competitive template", () => {
+    const message = buildFlexConvocatoriaMessage(input({ template: "competitiva" }));
+    expect(message).toContain("Ana López lidera con 180 pts, a 20 del segundo");
+    expect(message).toContain("Luis Pérez, 160 pts");
+    expect(message).toContain("María Ruiz sigue a 20 pts (140)");
+    expect(message).not.toMatch(/a 5 |a 10 /);
+  });
+
+  it("does not invent a gap when only one player has points", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({
+        template: "competitiva",
+        includeTop3: true,
+        standings: [
+          { nombre: "Ana López", puntos: 40 },
+          { nombre: "Luis Pérez", puntos: 0 },
+        ],
+      })
+    );
+    expect(message).toContain("Ana López abre la tabla con 40 pts");
+    expect(message).toContain("1. Ana López — 40 pts");
+    expect(message).not.toContain("Luis Pérez —");
+  });
+
+  it("omits the top 3 when nobody has points", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({
+        standings: [
+          { nombre: "Ana López", puntos: 0 },
+          { nombre: "Luis Pérez", puntos: 0 },
+        ],
+      })
+    );
+    expect(message).not.toContain("Así va el Top 3:");
+    expect(message).not.toContain("0 pts");
+  });
+
+  it("builds the short template without the editorial paragraph", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({ template: "corta", includeNumberedList: false, includeLink: false })
+    );
+    expect(message).toContain("Confirmados: 2/12.");
+    expect(message).not.toContain("La temporada avanza");
+    expect(message).not.toContain("Así va el Top 3:");
+  });
+
+  it("reports how many players are missing and blocks an invalid window", () => {
+    expect(flexConvocatoriaStatus(8, 12, 5)).toContain("faltan 3 para abrir jornada");
+    expect(flexConvocatoriaStatus(8, 12, 12)).toBe("Cupo lleno (12/12)");
+    const low = validateFlexConvocatoria({
+      minJugadores: 0,
+      maxJugadores: 12,
+      horaInicio: "19:00",
+      horaFin: "21:00",
+      confirmados: [],
+    });
+    expect(low.ok).toBe(false);
+    expect(low.errors.join(" ")).toMatch(/entero de 1/);
+    const inverted = validateFlexConvocatoria({
+      minJugadores: 14,
+      maxJugadores: 12,
+      horaInicio: "19:00",
+      horaFin: "21:00",
+      confirmados: [],
+    });
+    expect(inverted.ok).toBe(false);
+    expect(inverted.errors.join(" ")).toMatch(/mayor que el máximo/);
+    const hours = validateFlexConvocatoria({
+      minJugadores: 8,
+      maxJugadores: 12,
+      horaInicio: "21:00",
+      horaFin: "19:00",
+      confirmados: ["Ana"],
+    });
+    expect(hours.ok).toBe(false);
+    expect(hours.errors.join(" ")).toMatch(/posterior/);
+  });
+
+  it("encodes the WhatsApp link", () => {
+    const href = flexWhatsAppHref("Hola & jornada");
+    expect(href.startsWith("https://api.whatsapp.com/send?text=")).toBe(true);
+    expect(decodeURIComponent(href.split("text=")[1] ?? "")).toBe("Hola & jornada");
+  });
+});

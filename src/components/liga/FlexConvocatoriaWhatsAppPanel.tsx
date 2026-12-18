@@ -1,0 +1,547 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  flexConvocatoriaFileName,
+  renderFlexConvocatoriaPng,
+  selectFlexCardLeaders,
+} from "../../lib/ligaFlex/flexConvocatoriaCard";
+import type { FlexCardFormat } from "../../lib/ligaFlex/flexConvocatoriaCard";
+import {
+  buildFlexConvocatoriaMessage,
+  flexConvocatoriaStorageKey,
+  flexWhatsAppHref,
+  validateFlexConvocatoria,
+} from "../../lib/ligaFlex/flexConvocatoriaMessage";
+import type { FlexConvocatoriaTemplate } from "../../lib/ligaFlex/flexConvocatoriaMessage";
+
+export type FlexConvocatoriaOption = {
+  id: string;
+  numero: number;
+  estado: string;
+};
+
+export type FlexConvocatoriaPlayer = {
+  id: string;
+  nombre: string;
+  fotoUrl?: string | null;
+};
+
+export type FlexConvocatoriaStanding = {
+  jugadorId: string;
+  nombre: string;
+  puntos: number;
+  jornadasJugadas: number;
+  fotoUrl?: string | null;
+};
+
+type Props = {
+  ligaId: string;
+  jornadaId: string;
+  jornadaNumero: number;
+  totalJornadas: number;
+  fecha: string | null;
+  horaInicio: string | null;
+  horaFin: string | null;
+  sedeDefault: string;
+  categoriaDefault: string;
+  maxDefault: number;
+  confirmados: readonly FlexConvocatoriaPlayer[];
+  standings: readonly FlexConvocatoriaStanding[];
+  publicUrl: string | null;
+  jornadas: readonly FlexConvocatoriaOption[];
+  nextJornadaId: string | null;
+  onSelectJornada: (jornadaId: string) => void;
+};
+
+type Draft = {
+  minText: string;
+  maxText: string;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  sede: string;
+  categoria: string;
+  includeNumberedList: boolean;
+  preloadConfirmed: boolean;
+  includeTop3: boolean;
+  includeLink: boolean;
+  template: FlexConvocatoriaTemplate;
+};
+
+const TEMPLATES: Array<{ id: FlexConvocatoriaTemplate; label: string }> = [
+  { id: "editorial", label: "Motivante" },
+  { id: "competitiva", label: "Competitiva" },
+  { id: "corta", label: "Corta" },
+];
+
+function wholeNumber(value: string): number {
+  if (!/^\d+$/.test(value.trim())) return Number.NaN;
+  return Number(value.trim());
+}
+
+function readDraft(
+  ligaId: string,
+  jornadaId: string,
+  defaults: Draft
+): Draft {
+  try {
+    const raw = window.localStorage.getItem(
+      flexConvocatoriaStorageKey(ligaId, jornadaId)
+    );
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Draft>;
+    return {
+      ...defaults,
+      ...parsed,
+      template:
+        parsed.template === "competitiva" || parsed.template === "corta"
+          ? parsed.template
+          : defaults.template,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
+  ligaId,
+  jornadaId,
+  jornadaNumero,
+  totalJornadas,
+  fecha,
+  horaInicio,
+  horaFin,
+  sedeDefault,
+  categoriaDefault,
+  maxDefault,
+  confirmados,
+  standings,
+  publicUrl,
+  jornadas,
+  nextJornadaId,
+  onSelectJornada,
+}) => {
+  const defaults = useMemo<Draft>(
+    () => ({
+      minText: "8",
+      maxText: String(Math.max(1, maxDefault)),
+      fecha: fecha ?? "",
+      horaInicio: horaInicio || "19:00",
+      horaFin: horaFin || "21:00",
+      sede: sedeDefault,
+      categoria: categoriaDefault,
+      includeNumberedList: true,
+      preloadConfirmed: true,
+      includeTop3: true,
+      includeLink: true,
+      template: "editorial",
+    }),
+    [categoriaDefault, fecha, horaFin, horaInicio, maxDefault, sedeDefault]
+  );
+  const [draft, setDraft] = useState<Draft>(() =>
+    readDraft(ligaId, jornadaId, defaults)
+  );
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
+  const [imageNote, setImageNote] = useState<string | null>(null);
+  const [format, setFormat] = useState<FlexCardFormat>("convocatoria");
+
+  useEffect(() => {
+    setDraft(readDraft(ligaId, jornadaId, defaults));
+    setCustomMessage(null);
+  }, [defaults, jornadaId, ligaId]);
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      flexConvocatoriaStorageKey(ligaId, jornadaId),
+      JSON.stringify(draft)
+    );
+  }, [draft, jornadaId, ligaId]);
+
+  const minJugadores = wholeNumber(draft.minText);
+  const maxJugadores = wholeNumber(draft.maxText);
+  const validation = validateFlexConvocatoria({
+    minJugadores,
+    maxJugadores,
+    horaInicio: draft.horaInicio,
+    horaFin: draft.horaFin,
+    confirmados: confirmados.map((player) => player.nombre),
+  });
+  const leaders = selectFlexCardLeaders(
+    standings.map((row) => ({
+      nombre: row.nombre,
+      puntos: row.puntos,
+      jornadasJugadas: row.jornadasJugadas,
+      fotoUrl: row.fotoUrl,
+    }))
+  );
+  const generated = buildFlexConvocatoriaMessage({
+    jornadaNumero,
+    totalJornadas,
+    categoria: draft.categoria,
+    sede: draft.sede,
+    fecha: draft.fecha,
+    horaInicio: draft.horaInicio,
+    horaFin: draft.horaFin,
+    minJugadores: Number.isInteger(minJugadores) ? minJugadores : 0,
+    maxJugadores: Number.isInteger(maxJugadores) ? maxJugadores : 0,
+    confirmados: confirmados.map((player) => player.nombre),
+    standings: standings.map((row) => ({
+      nombre: row.nombre,
+      puntos: row.puntos,
+    })),
+    includeNumberedList: draft.includeNumberedList,
+    preloadConfirmed: draft.preloadConfirmed,
+    includeTop3: draft.includeTop3 && leaders.leaders.length > 0,
+    includeLink: draft.includeLink,
+    publicUrl,
+    template: draft.template,
+  });
+  const message = customMessage ?? generated;
+  const fileName = flexConvocatoriaFileName(jornadaNumero, format);
+
+  useEffect(() => {
+    if (!validation.ok) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const blob = await renderFlexConvocatoriaPng({
+            format,
+            jornadaNumero,
+            categoria: draft.categoria,
+            sede: draft.sede,
+            fecha: draft.fecha,
+            horaInicio: draft.horaInicio,
+            horaFin: draft.horaFin,
+            minJugadores,
+            maxJugadores,
+            domain: window.location.host || "rivieraopen.com",
+            standings: standings.map((row) => ({
+              nombre: row.nombre,
+              puntos: row.puntos,
+              jornadasJugadas: row.jornadasJugadas,
+              fotoUrl: row.fotoUrl,
+              detalle: `${row.jornadasJugadas} JJ`,
+            })),
+          });
+          if (cancelled) return;
+          const url = URL.createObjectURL(blob);
+          setPreviewUrl((current) => {
+            if (current) URL.revokeObjectURL(current);
+            return url;
+          });
+          setPreviewBlob(blob);
+          setImageNote(leaders.notice);
+        } catch {
+          if (!cancelled) {
+            setImageNote("No se pudo preparar la imagen. Intenta de nuevo.");
+          }
+        }
+      })();
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    draft.categoria,
+    draft.fecha,
+    draft.horaFin,
+    draft.horaInicio,
+    draft.sede,
+    format,
+    jornadaNumero,
+    leaders.notice,
+    maxJugadores,
+    minJugadores,
+    standings,
+    validation.ok,
+  ]);
+
+  useEffect(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl]
+  );
+
+  const patch = (partial: Partial<Draft>) => {
+    setCustomMessage(null);
+    setDraft((current) => ({ ...current, ...partial }));
+  };
+
+  const copyMessage = async () => {
+    if (!validation.ok) return;
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setImageNote("No se pudo copiar el mensaje.");
+    }
+  };
+
+  const download = () => {
+    if (!previewUrl) return;
+    const link = document.createElement("a");
+    link.href = previewUrl;
+    link.download = fileName;
+    link.click();
+  };
+
+  const copyImage = async () => {
+    if (!previewBlob) return;
+    const clipboard = navigator.clipboard as
+      | (Clipboard & {
+          write?: (items: ClipboardItem[]) => Promise<void>;
+        })
+      | undefined;
+    if (!clipboard?.write || typeof ClipboardItem === "undefined") {
+      setImageNote("Tu navegador no permite copiar la imagen. Usa Descargar PNG.");
+      return;
+    }
+    try {
+      await clipboard.write([
+        new ClipboardItem({ "image/png": previewBlob }),
+      ]);
+      setImageNote("Imagen copiada.");
+    } catch {
+      setImageNote("Tu navegador no permite copiar la imagen. Usa Descargar PNG.");
+    }
+  };
+
+  const shareImage = async () => {
+    if (!validation.ok || !previewBlob) return;
+    const file = new File([previewBlob], fileName, { type: "image/png" });
+    const canShare = navigator.canShare?.({ files: [file] }) ?? false;
+    if (canShare && navigator.share) {
+      try {
+        await navigator.share({ files: [file], text: message });
+        return;
+      } catch {
+        return;
+      }
+    }
+    setImageNote(
+      "En escritorio, descarga o copia la imagen y pégala directamente en el chat de WhatsApp."
+    );
+  };
+
+  return (
+    <details className="liga-flex-wa" open data-testid="flex-convocatoria-whatsapp">
+      <summary>Convocatoria WhatsApp</summary>
+      <div className="liga-flex-wa__body">
+        <div className="liga-flex-wa__jornada">
+          <label htmlFor="flex-wa-jornada">Jornada</label>
+          <select
+            id="flex-wa-jornada"
+            value={jornadaId}
+            onChange={(event) => onSelectJornada(event.target.value)}
+          >
+            {jornadas.map((option) => (
+              <option key={option.id} value={option.id}>
+                Jornada {option.numero}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!nextJornadaId || nextJornadaId === jornadaId}
+            onClick={() => {
+              if (nextJornadaId) onSelectJornada(nextJornadaId);
+            }}
+          >
+            Siguiente jornada
+          </button>
+        </div>
+
+        <div className="liga-flex-wa__grid">
+          <label>
+            Mínimo
+            <input
+              inputMode="numeric"
+              value={draft.minText}
+              onChange={(event) => patch({ minText: event.target.value })}
+            />
+          </label>
+          <label>
+            Máximo
+            <input
+              inputMode="numeric"
+              value={draft.maxText}
+              onChange={(event) => patch({ maxText: event.target.value })}
+            />
+          </label>
+          <label>
+            Fecha
+            <input
+              type="date"
+              value={draft.fecha}
+              onChange={(event) => patch({ fecha: event.target.value })}
+            />
+          </label>
+          <label>
+            Inicio
+            <input
+              type="time"
+              value={draft.horaInicio}
+              onChange={(event) => patch({ horaInicio: event.target.value })}
+            />
+          </label>
+          <label>
+            Cierre
+            <input
+              type="time"
+              value={draft.horaFin}
+              onChange={(event) => patch({ horaFin: event.target.value })}
+            />
+          </label>
+          <label>
+            Sede
+            <input
+              value={draft.sede}
+              onChange={(event) => patch({ sede: event.target.value })}
+            />
+          </label>
+          <label className="liga-flex-wa__wide">
+            Categoría
+            <input
+              value={draft.categoria}
+              onChange={(event) => patch({ categoria: event.target.value })}
+            />
+          </label>
+        </div>
+
+        <p
+          className={`liga-flex-wa__status${validation.ok ? "" : " is-invalid"}`}
+          aria-live="polite"
+        >
+          {validation.ok ? validation.status : validation.errors[0]}
+        </p>
+
+        <div className="liga-flex-wa__toggles">
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.includeNumberedList}
+              onChange={(event) =>
+                patch({ includeNumberedList: event.target.checked })
+              }
+            />
+            Incluir lista numerada
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.preloadConfirmed}
+              disabled={!draft.includeNumberedList}
+              onChange={(event) =>
+                patch({ preloadConfirmed: event.target.checked })
+              }
+            />
+            Precargar confirmados
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.includeTop3}
+              disabled={leaders.leaders.length === 0}
+              onChange={(event) => patch({ includeTop3: event.target.checked })}
+            />
+            Incluir Top 3
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.includeLink}
+              disabled={!publicUrl}
+              onChange={(event) => patch({ includeLink: event.target.checked })}
+            />
+            Incluir enlace público
+          </label>
+        </div>
+
+        <div className="liga-flex-wa__templates" role="group" aria-label="Plantilla">
+          {TEMPLATES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={draft.template === item.id}
+              className={draft.template === item.id ? "is-active" : ""}
+              onClick={() => patch({ template: item.id })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <textarea
+          aria-label="Mensaje de convocatoria"
+          value={message}
+          onChange={(event) => setCustomMessage(event.target.value)}
+        />
+        <button type="button" className="liga-flex-wa__reset" onClick={() => setCustomMessage(null)}>
+          Restablecer plantilla
+        </button>
+
+        <div className="liga-flex-wa__actions">
+          <button type="button" disabled={!validation.ok} onClick={() => void copyMessage()}>
+            {copied ? "✓ Copiado" : "Copiar mensaje"}
+          </button>
+          <a
+            href={validation.ok ? flexWhatsAppHref(message) : undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-disabled={!validation.ok}
+            onClick={(event) => {
+              if (!validation.ok) event.preventDefault();
+            }}
+          >
+            Abrir WhatsApp
+          </a>
+        </div>
+
+        <div className="liga-flex-wa__formats" role="group" aria-label="Formato de imagen">
+          <button
+            type="button"
+            aria-pressed={format === "convocatoria"}
+            className={format === "convocatoria" ? "is-active" : ""}
+            onClick={() => setFormat("convocatoria")}
+          >
+            Convocatoria + Top 3
+          </button>
+          <button
+            type="button"
+            aria-pressed={format === "top3"}
+            className={format === "top3" ? "is-active" : ""}
+            onClick={() => setFormat("top3")}
+          >
+            Solo Top 3
+          </button>
+        </div>
+        {leaders.notice ? <p className="liga-flex-wa__note">{leaders.notice}</p> : null}
+        {previewUrl ? (
+          <img className="liga-flex-wa__preview" src={previewUrl} alt="Vista previa de la convocatoria" />
+        ) : null}
+        <div className="liga-flex-wa__actions">
+          <button type="button" disabled={!previewUrl} onClick={download}>
+            Descargar PNG
+          </button>
+          <button type="button" disabled={!previewBlob} onClick={() => void copyImage()}>
+            Copiar imagen
+          </button>
+          <button type="button" disabled={!validation.ok || !previewBlob} onClick={() => void shareImage()}>
+            Compartir
+          </button>
+        </div>
+        {imageNote ? (
+          <p className="liga-flex-wa__note" aria-live="polite">
+            {imageNote}
+          </p>
+        ) : null}
+      </div>
+    </details>
+  );
+};
