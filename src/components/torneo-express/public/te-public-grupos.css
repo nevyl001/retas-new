@@ -43,39 +43,6 @@
   outline: none;
 }
 
-.te-grupos-hero__nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 12px;
-}
-
-.te-grupos-hero__nav .te-grupos-back-evento {
-  margin: 0;
-}
-
-.te-grupos-elim-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--ro-border, rgba(255, 255, 255, 0.16));
-  border-radius: 999px;
-  color: var(--ro-text, #fff);
-  font-family: var(--font-body);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.te-grupos-elim-link:hover,
-.te-grupos-elim-link:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
-  outline: none;
-}
-
 .te-grupos-hero__top {
   display: flex;
   align-items: flex-start;

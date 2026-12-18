@@ -22,7 +22,6 @@ import { Badge, Button } from "../../ui";
 import { TEPublicBracketVisual } from "./TEPublicBracketVisual";
 import { usePublicBracketPairPlayers } from "../../../hooks/usePublicBracketPairPlayers";
 import { useTorneoExpressOgMeta } from "../../../lib/torneoExpress/syncPublicOgMeta";
-import { TePublicBannerHero } from "./TePublicBannerHero";
 import {
   AVISO_CUADRO_HREF,
   AVISO_CUADRO_TITULO,
@@ -218,14 +217,6 @@ export const TEPublicEliminatoria: React.FC<TEPublicEliminatoriaProps> = ({
 
   return (
     <div className="te-grupos-page te-elim-public">
-      {standaloneMode ? (
-        <TePublicBannerHero
-          bannerUrl={bundle.torneo.banner_url ?? null}
-          bannerFit={bundle.torneo.banner_fit ?? null}
-          bannerPositionY={bundle.torneo.banner_position_y ?? 50}
-          title={displayNombre}
-        />
-      ) : null}
       <p className="te-elim-schedule-note">
         Todos los horarios son tentativos, de acuerdo con la duración de los
         partidos o el atraso de los mismos. Favor de tomarlo en cuenta. Gracias.
