@@ -1587,10 +1587,25 @@
   outline: none;
 }
 
+.te-public .te-phase-segment {
+  --te-phase-focus-accent: var(--brand-accent, var(--ro-accent, #ffffff));
+}
+
+.club-experience-scope[data-brand="riviera"] .te-public .te-phase-segment,
+.club-experience-scope[data-brand="pending"] .te-public .te-phase-segment {
+  --te-phase-focus-accent: var(--ro-chrome-text, #ffffff);
+}
+
+.club-experience-scope .te-public .te-phase-segment .te-phase-segment__item:focus:not(:focus-visible),
+.te-public .te-phase-segment .te-phase-segment__item:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .club-experience-scope .te-public .te-phase-segment .te-phase-segment__item:focus-visible,
 .te-public .te-phase-segment .te-phase-segment__item:focus-visible {
-  outline: 2px solid rgba(212, 255, 0, 0.55);
-  outline-offset: 2px;
+  outline: 1.5px solid
+    color-mix(in srgb, var(--te-phase-focus-accent) 55%, transparent);
+  outline-offset: -2px;
   border-radius: 10px;
 }
 

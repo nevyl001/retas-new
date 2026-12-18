@@ -1163,7 +1163,8 @@
 }
 
 .te-public.te-public--grupos-wide .te-grupos-share:focus-visible {
-  outline: 2px solid rgba(212, 255, 0, 0.55);
+  outline: 2px solid
+    color-mix(in srgb, var(--te-groups-accent, #ffffff) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -5140,10 +5141,17 @@
 
 .te-public.te-public--grupos-wide
   .te-grupos-page
+  .te-grupos-index__btn:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.te-public.te-public--grupos-wide
+  .te-grupos-page
   .te-grupos-index__btn:focus-visible {
-  outline: 2px solid rgba(212, 255, 0, 0.55);
-  outline-offset: 4px;
-  border-radius: 4px;
+  outline: 1.5px solid
+    color-mix(in srgb, var(--te-groups-accent, #ffffff) 55%, transparent);
+  outline-offset: -2px;
+  border-radius: 6px;
   background: transparent !important;
 }
 
@@ -5168,8 +5176,9 @@
   bottom: 0;
   height: 2px;
   border-radius: 9999px;
-  background: #d4ff00;
-  box-shadow: 0 0 12px rgba(212, 255, 0, 0.35);
+  background: var(--te-groups-accent, #ffffff);
+  box-shadow: 0 0 10px
+    color-mix(in srgb, var(--te-groups-accent, #ffffff) 28%, transparent);
 }
 
 .te-public.te-public--grupos-wide .te-grupos-page .te-grupos-scoring-help {
@@ -5242,8 +5251,9 @@
   .te-grupos-page
   .te-grupos-scoring-help
   summary:focus-visible {
-  outline: 2px solid rgba(212, 255, 0, 0.55);
-  outline-offset: 4px;
+  outline: 1.5px solid
+    color-mix(in srgb, var(--te-groups-accent, #ffffff) 55%, transparent);
+  outline-offset: 2px;
   border-radius: 4px;
 }
 
@@ -5328,16 +5338,12 @@
   .te-match-card.te-match-card--highlighted {
   border-color: color-mix(
     in srgb,
-    var(--brand-accent, var(--ro-accent, #ffffff)) 55%,
+    var(--te-groups-accent, #ffffff) 55%,
     rgba(255, 255, 255, 0.24)
   );
   box-shadow:
     0 0 0 1px
-      color-mix(
-        in srgb,
-        var(--brand-accent, var(--ro-accent, #ffffff)) 25%,
-        transparent
-      ),
+      color-mix(in srgb, var(--te-groups-accent, #ffffff) 25%, transparent),
     0 14px 32px -16px rgba(0, 0, 0, 0.7);
   transition: border-color 240ms ease, box-shadow 240ms ease;
 }
@@ -5346,13 +5352,13 @@
   border-left: 3px solid
     color-mix(
       in srgb,
-      var(--brand-accent, var(--ro-accent, #ffffff)) 80%,
+      var(--te-groups-accent, #ffffff) 80%,
       rgba(255, 255, 255, 0.35)
     );
   padding-left: 0.55rem;
   background: color-mix(
     in srgb,
-    var(--brand-accent, var(--ro-accent, #ffffff)) 10%,
+    var(--te-groups-accent, #ffffff) 10%,
     rgba(255, 255, 255, 0.04)
   );
   border-radius: 8px;
