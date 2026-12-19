@@ -42,6 +42,7 @@ import {
   saveFlexRound,
   setFlexParticipantes,
   startFlexJornada,
+  updateFlexConvocatoriaCupo,
   type FlexBundle,
   type FlexJornadaRow,
 } from "../../services/ligaFlexService";
@@ -148,6 +149,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cupoText, setCupoText] = useState("");
   const [correctionMotivo, setCorrectionMotivo] = useState("");
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const autoCloseAttempted = useRef<string | null>(null);
@@ -544,14 +546,32 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     return { key: "upcoming", label: "Publicada" };
   }, [detalle.estado, completedJornadasCount]);
 
-  const cupoMax = useMemo(
-    () =>
-      Math.max(
-        12,
-        Math.min(16, (flex?.canchas ?? detalle.canchas_disponibles ?? 3) * 4)
-      ),
-    [flex?.canchas, detalle.canchas_disponibles]
-  );
+  const cupoMax = useMemo(() => {
+    const configured = bundle?.config.jugadoresMax;
+    if (configured != null && configured >= 4 && configured <= 16) return configured;
+    return Math.max(
+      12,
+      Math.min(16, (flex?.canchas ?? detalle.canchas_disponibles ?? 3) * 4)
+    );
+  }, [bundle?.config.jugadoresMax, flex?.canchas, detalle.canchas_disponibles]);
+
+  useEffect(() => {
+    setCupoText(String(cupoMax));
+  }, [cupoMax, jornada?.id]);
+
+  const saveCupo = () => {
+    const next = Number(cupoText);
+    if (!Number.isInteger(next) || next < 4 || next > 16) {
+      setCupoText(String(cupoMax));
+      setError("El cupo de la convocatoria debe ser un número entre 4 y 16.");
+      return;
+    }
+    if (next === cupoMax) return;
+    void run(async () => {
+      await updateFlexConvocatoriaCupo(detalle.id, next);
+      setNotice(`La convocatoria queda en ${next} jugadores.`);
+    });
+  };
 
   const pendingMatchesCount = useMemo(
     () =>
@@ -1744,6 +1764,22 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         role="tabpanel"
                         aria-label="Convocatoria de jugadores"
                       >
+                        <label className="liga-flex-field liga-flex-cupo-field">
+                          <span>Jugadores</span>
+                          <input
+                            className="liga-flex-input"
+                            inputMode="numeric"
+                            value={cupoText}
+                            disabled={busy || jornadaCompleted || detalle.estado === "completed"}
+                            onChange={(event) => setCupoText(event.target.value)}
+                            onBlur={saveCupo}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.currentTarget.blur();
+                              }
+                            }}
+                          />
+                        </label>
                         <div
                           className={`liga-flex-capacity-banner${
                             layout.ok
@@ -1900,7 +1936,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                                       busy ||
                                       hasScores ||
                                       jornadaCompleted ||
-                                      participantIds.length >= 16
+                                      participantIds.length >= cupoMax
                                     }
                                     onClick={() => toggleParticipant(player.id, false)}
                                   >
@@ -2399,7 +2435,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             }`}
                             disabled={
                               busy ||
-                              (!inCurrentJornada && participantIds.length >= 16)
+                              (!inCurrentJornada && participantIds.length >= cupoMax)
                             }
                             onClick={() => toggleParticipant(player.id, inCurrentJornada)}
                           >

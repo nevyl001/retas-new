@@ -528,4 +528,51 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     });
     expect(saveRoster).toHaveBeenCalledWith("jor-2", ["p1", "p2"]);
   });
+
+  it("deja poner cuántos jugadores quiere en la convocatoria", async () => {
+    const saveCupo = jest
+      .spyOn(ligaFlexService, "updateFlexConvocatoriaCupo")
+      .mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={mockDetalle} pool={mockPool} onReload={jest.fn()} />
+      );
+    });
+
+    const jornada2 = container.querySelector(
+      '[aria-label^="J2"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jornada2.click();
+    });
+
+    const convocatoriaSubtab = Array.from(
+      container.querySelectorAll(".liga-flex-subtab")
+    ).find((tab) => tab.textContent?.includes("Convocatoria")) as HTMLButtonElement;
+    await act(async () => {
+      convocatoriaSubtab.click();
+    });
+
+    const input = container.querySelector(
+      ".liga-flex-cupo-field input"
+    ) as HTMLInputElement;
+    expect(input).toBeTruthy();
+    expect(input.value).toBe("16");
+    expect(container.textContent).toContain("Jugadores");
+    expect(container.textContent).not.toContain("Mínimo");
+    expect(container.textContent).not.toContain("Máximo");
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set;
+      setter?.call(input, "12");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.blur();
+    });
+    expect(saveCupo).toHaveBeenCalledWith("liga-flex-1", 12);
+  });
 });

@@ -261,6 +261,37 @@ export async function updateFlexSeasonConfig(
   if (error) throw new Error(error.message);
 }
 
+export async function updateFlexConvocatoriaCupo(
+  ligaId: string,
+  jugadores: number
+): Promise<void> {
+  await requireUserId();
+  const next = Math.floor(jugadores);
+  if (!Number.isInteger(next) || next < 4 || next > 16) {
+    throw new Error("El cupo de la convocatoria debe ser un número entre 4 y 16.");
+  }
+  const { data, error: readError } = await supabase
+    .from("liga_flex_config")
+    .select("jugadores_min")
+    .eq("liga_id", ligaId)
+    .maybeSingle();
+  if (readError) throw new Error(readError.message);
+  const currentMin = Number(data?.jugadores_min);
+  const nextMin =
+    Number.isInteger(currentMin) && currentMin >= 4
+      ? Math.min(currentMin, next)
+      : Math.min(12, next);
+  const { error } = await supabase
+    .from("liga_flex_config")
+    .update({
+      jugadores_max: next,
+      jugadores_min: nextMin,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("liga_id", ligaId);
+  if (error) throw new Error(error.message);
+}
+
 export async function resizeFlexCalendar(input: {
   ligaId: string;
   jornadas: Array<{ id: string; numero: number; hasOfficialResults: boolean }>;

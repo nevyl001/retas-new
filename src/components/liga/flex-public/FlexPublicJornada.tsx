@@ -501,7 +501,7 @@ const FlexPublicJornadaBody: React.FC<{
         ? Math.max(12, Math.min(16, canchasJornada * 4))
         : null;
     const maxJugadores =
-      cupoPorCanchas ?? bundle?.config.jugadoresMax ?? 12;
+      bundle?.config.jugadoresMax ?? cupoPorCanchas ?? 12;
     const minJugadores =
       bundle?.config.jugadoresMin != null
         ? Math.min(bundle.config.jugadoresMin, maxJugadores)
