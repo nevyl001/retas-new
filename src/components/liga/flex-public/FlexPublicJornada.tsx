@@ -586,6 +586,9 @@ const FlexPublicJornadaBody: React.FC<{
               jornada.estado !== "upcoming" || detalle.estado === "completed"
             }
             ligaHref={publicLigaUrl(detalle.id)}
+            jornadaHref={
+              publicLigaUrl(detalle.id) + `/jornada/${jornada.numero}`
+            }
             brandIdentity={
               <PublicEventBrandIdentity className="flex-call__brand-identity" />
             }

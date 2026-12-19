@@ -658,6 +658,102 @@
   line-height: 1.35;
 }
 
+.flex-call__ok--joined {
+  align-items: flex-start;
+}
+
+.flex-call__ok--joined .flex-call__ok-icon {
+  margin-top: 1px;
+}
+
+.flex-call__share-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px solid var(--flex-call-line);
+  border-radius: 14px;
+  background: var(--flex-call-surface-inset);
+  box-shadow: inset 0 1px 0 var(--flex-call-highlight);
+}
+
+.flex-call__share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flex-call__share-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flex-call__share-url-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--flex-call-input-border);
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.28);
+  transition:
+    border-color 180ms var(--flex-call-ease),
+    box-shadow 180ms var(--flex-call-ease);
+}
+
+.flex-call__share-url-wrap:focus-within {
+  border-color: var(--flex-call-input-focus);
+  box-shadow: 0 0 0 3px var(--flex-call-input-ring);
+}
+
+.flex-call__share-url-wrap input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #e4e4e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+}
+
+.flex-call__share-full {
+  margin: 0;
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.flex-call__share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flex-call__share-actions > .flex-call__quiet {
+  flex: 1 1 140px;
+  min-height: 42px;
+  font-size: 13px;
+}
+
 /* ── Mini Club Pass (Preview step) ───────────────────────────────────────── */
 
 .flex-call__pass {

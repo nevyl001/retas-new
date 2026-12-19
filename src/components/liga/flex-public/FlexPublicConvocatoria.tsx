@@ -35,6 +35,7 @@ type Props = {
   maxJugadores: number | null;
   closed: boolean;
   ligaHref: string;
+  jornadaHref?: string;
   brandIdentity?: React.ReactNode;
   confirmados: FlexConvocatoriaRosterPlayer[];
   onJoined: () => void;
@@ -144,6 +145,94 @@ const AlertIcon: React.FC = () => (
   </svg>
 );
 
+const LinkIcon: React.FC = () => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.85"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+);
+
+const CopyIcon: React.FC = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+  </svg>
+);
+
+function buildUpdatedJornadaLink(
+  jornadaHref: string | undefined,
+  confirmedCount: number
+): string {
+  const raw =
+    jornadaHref?.trim() ||
+    (typeof window !== "undefined" ? window.location.href : "");
+  if (!raw) return "";
+  try {
+    const origin =
+      typeof window !== "undefined" &&
+      window.location.origin &&
+      window.location.origin !== "null"
+        ? window.location.origin
+        : "https://appriviera.rivieraopen.com";
+    const parsed = new URL(raw, origin);
+    parsed.searchParams.set("confirmados", String(confirmedCount));
+    return parsed.toString();
+  } catch {
+    const sep = raw.includes("?") ? "&" : "?";
+    return `${raw}${sep}confirmados=${confirmedCount}`;
+  }
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback for in-app browsers where navigator.clipboard is restricted.
+  }
+  try {
+    if (typeof document === "undefined") return false;
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    area.style.pointerEvents = "none";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    document.body.removeChild(area);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 const ConvocatoriaAvatar: React.FC<{
   fotoUrl: string | null;
   size?: "sm" | "md";
@@ -185,18 +274,25 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   maxJugadores,
   closed,
   ligaHref,
+  jornadaHref,
   brandIdentity,
   confirmados,
   onJoined,
 }) => {
   const cardRef = useRef<HTMLElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [rivieraInput, setRivieraInput] = useState("");
   const [preview, setPreview] = useState<FlexPublicPlayerCard | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorTone, setErrorTone] = useState<"warn" | "danger">("danger");
   const [success, setSuccess] = useState<string | null>(null);
-  const [successTitle, setSuccessTitle] = useState("¡Lugar confirmado!");
+  const [successTitle, setSuccessTitle] = useState("¡Ya estás apuntado!");
+  const [joinedConfirmation, setJoinedConfirmation] = useState<{
+    jugadorId: string;
+    nombre: string;
+  } | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [full, setFull] = useState(false);
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<FlexConvocatoriaRosterPlayer[]>([]);
@@ -206,6 +302,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const [selfLeave, setSelfLeave] = useState(false);
   const [leaveInput, setLeaveInput] = useState("");
   const leaveOpen = Boolean(leaveTarget) || selfLeave;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current != null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setWithdrawnIds((current) => {
@@ -221,6 +325,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       setLeaveTarget(null);
       setSelfLeave(false);
       setLeaveInput("");
+      setJoinedConfirmation(null);
     }
   }, [closed]);
 
@@ -259,6 +364,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       ? "CUPO LLENO"
       : "CONVOCATORIA ABIERTA";
   const playerCountLabel = count === 1 ? "1 jugador" : `${count} jugadores`;
+  const confirmedCountLabel =
+    count === 1 ? "1 confirmado" : `${count} confirmados`;
+  const updatedLink = buildUpdatedJornadaLink(jornadaHref, count);
   const confirmedList = roster;
   const waitlistList: FlexConvocatoriaRosterPlayer[] = [];
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
@@ -327,9 +435,33 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setJoinedId(result.card.jugadorId);
     setPreview(null);
     setRivieraInput("");
-    setSuccessTitle("¡Lugar confirmado!");
+    setLinkCopied(false);
+    setJoinedConfirmation({
+      jugadorId: result.card.jugadorId,
+      nombre: result.card.nombre,
+    });
+    setSuccessTitle("¡Ya estás apuntado!");
     setSuccess(`${result.card.nombre} ya tiene lugar en esta jornada.`);
     onJoined();
+  };
+
+  const handleCopyUpdatedLink = async () => {
+    const ok = await copyTextToClipboard(updatedLink);
+    if (!ok) {
+      showError(
+        "No pudimos copiar automáticamente; selecciona el link y cópialo manualmente.",
+        "warn"
+      );
+      return;
+    }
+    setError(null);
+    setLinkCopied(true);
+    if (copyTimerRef.current != null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setLinkCopied(false);
+    }, 2800);
   };
 
   const confirmLeave = async () => {
@@ -372,6 +504,12 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setFull(false);
     if (joinedId && removedIds.includes(joinedId)) {
       setJoinedId(null);
+    }
+    if (
+      joinedConfirmation &&
+      removedIds.includes(joinedConfirmation.jugadorId)
+    ) {
+      setJoinedConfirmation(null);
     }
     setLeaveTarget(null);
     setSelfLeave(false);
@@ -440,6 +578,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               setPreview(null);
               setError(null);
               setSuccess(null);
+              setJoinedConfirmation(null);
               setLeaveInput("");
               setSelfLeave(false);
               setLeaveTarget(player);
@@ -610,6 +749,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 className="flex-call__quiet"
                 disabled={busy}
                 onClick={() => {
+                  setJoinedConfirmation(null);
                   setLeaveTarget(null);
                   setSelfLeave(false);
                   setLeaveInput("");
@@ -619,31 +759,10 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 Volver
               </button>
             </form>
-          ) : formClosed ? (
-            <>
-              <p className="flex-call__closed" role="status">
-                {closed
-                  ? "La convocatoria de esta jornada ya cerró."
-                  : "El cupo de esta jornada ya está lleno. Si quieres bajarte, toca Cancelar mi asistencia."}
-              </p>
-              {!closed && roster.length > 0 ? (
-                <button
-                  type="button"
-                  className="flex-call__quiet"
-                  disabled={busy}
-                  onClick={() => {
-                    setPreview(null);
-                    setError(null);
-                    setSuccess(null);
-                    setLeaveTarget(null);
-                    setLeaveInput("");
-                    setSelfLeave(true);
-                  }}
-                >
-                  Cancelar mi asistencia
-                </button>
-              ) : null}
-            </>
+          ) : closed ? (
+            <p className="flex-call__closed" role="status">
+              La convocatoria de esta jornada ya cerró.
+            </p>
           ) : preview ? (
             <div className="flex-call__preview">
               <div className="flex-call__pass">
@@ -687,6 +806,130 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 Cambiar ID
               </button>
             </div>
+          ) : joinedConfirmation ? (
+            <div className="flex-call__preview flex-call__joined">
+              <div className="flex-call__ok flex-call__ok--joined" role="status">
+                <span className="flex-call__ok-icon" aria-hidden>
+                  <CheckIcon />
+                </span>
+                <div>
+                  <strong>¡Ya estás apuntado!</strong>
+                  <p>
+                    {joinedConfirmation.nombre} ya tiene lugar en esta jornada.
+                    Copia este link en el grupo para confirmar tu asistencia.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex-call__share-box">
+                <div className="flex-call__share-head">
+                  <label htmlFor="flex-call-updated-link">Link actualizado</label>
+                  <span className="flex-call__share-badge">
+                    {confirmedCountLabel}
+                  </span>
+                </div>
+                <div className="flex-call__share-url-wrap">
+                  <span className="flex-call__input-icon" aria-hidden>
+                    <LinkIcon />
+                  </span>
+                  <input
+                    id="flex-call-updated-link"
+                    type="text"
+                    readOnly
+                    value={updatedLink}
+                    aria-label="Link actualizado de la convocatoria"
+                    onClick={(event) => event.currentTarget.select()}
+                  />
+                </div>
+              </div>
+
+              {error ? (
+                <p
+                  className={`flex-call__error is-${errorTone}`}
+                  role="alert"
+                >
+                  <AlertIcon />
+                  <span>{error}</span>
+                </p>
+              ) : null}
+
+              <button
+                type="button"
+                className="flex-call__cta"
+                onClick={() => void handleCopyUpdatedLink()}
+              >
+                {linkCopied ? <CheckIcon /> : <CopyIcon />}
+                <span>
+                  {linkCopied
+                    ? "Link copiado — pégalo en el grupo"
+                    : "Copiar link"}
+                </span>
+              </button>
+
+              {cupoLleno ? (
+                <p className="flex-call__share-full" role="status">
+                  Con tu lugar quedó completo el cupo de la jornada.
+                </p>
+              ) : null}
+
+              <div className="flex-call__share-actions">
+                {!cupoLleno ? (
+                  <button
+                    type="button"
+                    className="flex-call__quiet"
+                    onClick={() => {
+                      setJoinedConfirmation(null);
+                      setSuccess(null);
+                      setError(null);
+                      setLinkCopied(false);
+                    }}
+                  >
+                    Apuntar a otro jugador
+                  </button>
+                ) : null}
+                {roster.length > 0 ? (
+                  <button
+                    type="button"
+                    className="flex-call__quiet"
+                    disabled={busy}
+                    onClick={() => {
+                      setJoinedConfirmation(null);
+                      setPreview(null);
+                      setError(null);
+                      setSuccess(null);
+                      setLeaveTarget(null);
+                      setLeaveInput("");
+                      setSelfLeave(true);
+                    }}
+                  >
+                    Cancelar mi asistencia
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : formClosed ? (
+            <>
+              <p className="flex-call__closed" role="status">
+                El cupo de esta jornada ya está lleno. Si quieres bajarte, toca Cancelar mi asistencia.
+              </p>
+              {roster.length > 0 ? (
+                <button
+                  type="button"
+                  className="flex-call__quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setPreview(null);
+                    setError(null);
+                    setSuccess(null);
+                    setLeaveTarget(null);
+                    setLeaveInput("");
+                    setSelfLeave(true);
+                  }}
+                >
+                  Cancelar mi asistencia
+                </button>
+              ) : null}
+            </>
           ) : (
             <form
               noValidate

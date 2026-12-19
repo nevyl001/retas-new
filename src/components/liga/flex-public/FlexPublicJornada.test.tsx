@@ -807,6 +807,15 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirmar asistencia" }));
 
       expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
+      expect(screen.getByText("¡Ya estás apuntado!")).toBeInTheDocument();
+      expect(
+        (
+          screen.getByLabelText(
+            "Link actualizado de la convocatoria"
+          ) as HTMLInputElement
+        ).value
+      ).toContain("/public/liga/liga-flex-1/jornada/1?confirmados=1");
+      expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
       expect(screen.getAllByText("1 jugador").length).toBeGreaterThan(0);
       expect(screen.queryByText(/disponibles|1 \/ 12/i)).toBeNull();
       expect(previewSpy).toHaveBeenCalledWith("j1", "RIV-00000630");

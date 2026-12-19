@@ -63,7 +63,17 @@ describe("FlexPublicConvocatoria", () => {
       },
     });
 
-    render(<FlexPublicConvocatoria {...base} />);
+    const writeText = jest.fn(async () => undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText },
+    });
+
+    render(
+      <FlexPublicConvocatoria
+        {...base}
+        jornadaHref="https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3"
+      />
+    );
     expect(screen.queryByRole("button", { name: /compartir|copiar/i })).toBeNull();
     expect(screen.getAllByText("0 jugadores").length).toBeGreaterThan(0);
     expect(screen.queryByText(/mínimo|máximo|disponibles|mín\./i)).toBeNull();
@@ -77,10 +87,94 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar asistencia" }));
 
     expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
+    expect(screen.getByText("¡Ya estás apuntado!")).toBeInTheDocument();
+    expect(
+      screen.getByText(/copia este link en el grupo para confirmar tu asistencia/i)
+    ).toBeInTheDocument();
+    const updatedLinkInput = screen.getByLabelText(
+      "Link actualizado de la convocatoria"
+    ) as HTMLInputElement;
+    expect(updatedLinkInput.value).toBe(
+      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
+    );
+    expect(screen.getByText("1 confirmado")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
+    expect(writeText).toHaveBeenCalledWith(
+      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: /link copiado — pégalo en el grupo/i,
+      })
+    ).toBeInTheDocument();
     expect(screen.getByText("Oswaldo M")).toBeInTheDocument();
     expect(screen.getAllByText("1 jugador").length).toBeGreaterThan(0);
     expect(screen.queryByText(/disponibles|1 \/ 12|mín\./i)).toBeNull();
     expect(screen.queryByText(/aún no hay confirmados/i)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apuntar a otro jugador" })
+    );
+    expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
+  });
+
+  it("muestra ¡Ya estás apuntado! y el link actualizado incluso cuando el jugador ocupa el último lugar", async () => {
+    const elevenPlayers = Array.from({ length: 11 }, (_, index) => ({
+      id: `p${index + 1}`,
+      nombre: `Jugador ${index + 1}`,
+      rivieraId: `RIV-${String(index + 1).padStart(8, "0")}`,
+      fotoUrl: null,
+      rating: 3.1,
+    }));
+    preview.mockResolvedValue({
+      ok: true,
+      card: {
+        jugadorId: "p12",
+        rivieraId: "RIV-00000012",
+        nombre: "Jugador 12",
+        fotoUrl: null,
+        rating: 3.4,
+      },
+    });
+    join.mockResolvedValue({
+      ok: true,
+      card: {
+        jugadorId: "p12",
+        rivieraId: "RIV-00000012",
+        nombre: "Jugador 12",
+        fotoUrl: null,
+        rating: 3.4,
+      },
+    });
+
+    render(
+      <FlexPublicConvocatoria
+        {...base}
+        jornadaHref="https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4"
+        confirmados={elevenPlayers}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("Riviera ID"), {
+      target: { value: "00000012" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Confirmar asistencia" })
+    );
+
+    expect(await screen.findByText("¡Ya estás apuntado!")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Link actualizado de la convocatoria")
+    ).toHaveValue(
+      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12"
+    );
+    expect(
+      screen.getByText(/con tu lugar quedó completo el cupo de la jornada/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Apuntar a otro jugador" })
+    ).toBeNull();
   });
 
   it("muestra estado vacío limpio, chip de categoría completo y validación inline", async () => {
