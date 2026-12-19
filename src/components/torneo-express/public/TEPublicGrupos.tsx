@@ -231,7 +231,10 @@ export function buildTEPublicGruposProps(
   standingsByGrupo: Record<string, StandingRowExpress[]>,
   options?: { clasifican?: number; lugar?: string }
 ): Omit<TEPublicGruposProps, "onCopyLink" | "copyMsg"> {
-  const regla = reglaClasificacion(bundle.grupos.length);
+  const regla = reglaClasificacion(
+    bundle.grupos.length,
+    bundle.torneo.fase_eliminacion ?? undefined
+  );
   const clasifican = options?.clasifican ?? regla.porGrupo;
   const mejorSegundo = regla.posicionExtra === 2;
   const gruposOrdenados = [...bundle.grupos].sort((a, b) => a.orden - b.orden);

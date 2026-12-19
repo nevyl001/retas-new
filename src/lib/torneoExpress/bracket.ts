@@ -80,14 +80,19 @@ export function grupoBadgeLabel(q: BracketQualifier): string {
 
 /**
  * Máximo de "mejores" extra que pueden entrar (el resto del hueco son BYE):
- * mejores terceros en la regla general, mejor segundo con 7 grupos.
+ * mejores terceros en la regla general, mejores segundos cuando solo pasan
+ * los primeros lugares.
  */
 export function mejoresTercerosNecesarios(
   numGrupos: number,
   fase: BracketFase
 ): number {
   const slots = BRACKET_FASE_SLOTS[fase];
-  const gap = Math.max(0, slots - numGrupos * reglaClasificacion(numGrupos).porGrupo);
+  const fijos = Math.min(
+    slots,
+    numGrupos * reglaClasificacion(numGrupos, fase).porGrupo
+  );
+  const gap = Math.max(0, slots - fijos);
   return Math.min(numGrupos, gap);
 }
 
@@ -104,7 +109,7 @@ export function validarFaseElegible(
   numGrupos: number,
   fase: BracketFase
 ): { ok: true } | { ok: false; error: string } {
-  const regla = reglaClasificacion(numGrupos);
+  const regla = reglaClasificacion(numGrupos, fase);
   const fijos = numGrupos * regla.porGrupo;
   const maxPlazas = BRACKET_FASE_SLOTS.octavos;
 
@@ -146,7 +151,7 @@ export function calcularResumenClasificados(
   fase: BracketFase
 ): ClasificadosSummary {
   const numGrupos = bundle.grupos.length;
-  const regla = reglaClasificacion(numGrupos);
+  const regla = reglaClasificacion(numGrupos, fase);
   const fijos: BracketQualifier[] = [];
   const extrasCandidatos: BracketQualifier[] = [];
 
@@ -231,14 +236,14 @@ export function calcularClasificadosFase(
   }
 
   const resumen = calcularResumenClasificados(bundle, fase);
-  const regla = reglaClasificacion(bundle.grupos.length);
+  const regla = reglaClasificacion(bundle.grupos.length, fase);
   if (resumen.fijos.length !== bundle.grupos.length * regla.porGrupo) {
     throw new Error(
       "No hay clasificación. Faltan resultados o hay empates sin resolver en la fase de grupos."
     );
   }
   const modo = bundle.clasificacion_modo ?? DEFAULT_CLASIFICACION_MODO;
-  // Extras: mejores terceros (regla general) o mejor segundo (7 grupos).
+  // Extras: mejores terceros (regla general) o mejores segundos.
   const maxTerceros =
     opts?.cantidadTerceros ??
     resumen.mejoresTercerosNecesarios;
@@ -247,8 +252,14 @@ export function calcularClasificadosFase(
     .slice(0, Math.max(0, Math.min(maxTerceros, resumen.tercerosCandidatos.length)))
     .map((q) => ({ ...q, isMejorTercero: true }));
 
-  const seleccionados = [...resumen.fijos, ...terceros];
   const plazas = BRACKET_FASE_SLOTS[fase];
+  const fijosEnCuadro =
+    resumen.fijos.length > plazas
+      ? [...resumen.fijos]
+          .sort((a, b) => compareQualifiers(a, b, modo))
+          .slice(0, plazas)
+      : resumen.fijos;
+  const seleccionados = [...fijosEnCuadro, ...terceros];
   const extrasAlMaximo = maxTerceros >= resumen.mejoresTercerosNecesarios;
   const posteriores: BracketQualifier[] = [];
 

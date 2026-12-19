@@ -168,9 +168,9 @@ export const TorneoExpressBracketModal: React.FC<
   const fasePreviews = useMemo(() => {
     if (!bundle) return {} as Partial<Record<BracketFase, string>>;
     const numGrupos = bundle.grupos.length;
-    const fijos = numGrupos * reglaClasificacion(numGrupos).porGrupo;
     const out: Partial<Record<BracketFase, string>> = {};
     for (const opt of FASE_OPCIONES) {
+      const fijos = numGrupos * reglaClasificacion(numGrupos, opt.id).porGrupo;
       const maxTer = mejoresTercerosNecesarios(numGrupos, opt.id);
       const terceros = Math.min(cantidadTerceros, maxTer);
       let total = fijos + terceros;

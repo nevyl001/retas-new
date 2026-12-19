@@ -328,6 +328,41 @@ describe("7 grupos: primeros lugares + mejor segundo", () => {
     expect(result.byeCount).toBe(0);
   });
 
+  it("5 grupos / cuartos: pasan los 5 primeros y los 3 mejores segundos", () => {
+    const bundle = makeBundle({ numGrupos: 5 });
+    const q = calcularClasificadosFase(bundle, "cuartos");
+    expect(q).toHaveLength(8);
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(5);
+    const segundos = q.filter((x) => x.posEnGrupo === 2);
+    expect(segundos).toHaveLength(3);
+    expect(segundos.every((x) => x.isMejorTercero)).toBe(true);
+
+    const todosLosSegundos = bundle.grupos
+      .map((g) => puestoResuelto(getTablaOrdenada(bundle, g), 2))
+      .filter((row): row is NonNullable<typeof row> => row != null)
+      .sort((a, b) => b.ptsFav - a.ptsFav || b.dif - a.dif || b.pg - a.pg);
+    expect(todosLosSegundos).toHaveLength(5);
+    const ids = new Set(segundos.map((x) => x.parejaId));
+    expect(ids.has(todosLosSegundos[0]!.parejaId)).toBe(true);
+    expect(ids.has(todosLosSegundos[1]!.parejaId)).toBe(true);
+    expect(ids.has(todosLosSegundos[2]!.parejaId)).toBe(true);
+    expect(ids.has(todosLosSegundos[3]!.parejaId)).toBe(false);
+    expect(ids.has(todosLosSegundos[4]!.parejaId)).toBe(false);
+
+    const result = calcularBracketInicial(bundle, "cuartos");
+    expect(result.slots).toHaveLength(8);
+    expect(result.slots.filter((s) => s.type === "team")).toHaveLength(8);
+    expect(result.byeCount).toBe(0);
+  });
+
+  it("5 grupos / octavos: siguen pasando el 1.° y el 2.° de cada grupo", () => {
+    const bundle = makeBundle({ numGrupos: 5 });
+    const q = calcularClasificadosFase(bundle, "octavos");
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(5);
+    expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(5);
+    expect(q.length).toBeGreaterThanOrEqual(10);
+  });
+
   it("la regla general no cambia con 4 grupos (1.° y 2.°)", () => {
     const bundle = makeBundle({ numGrupos: 4 });
     const q = calcularClasificadosFase(bundle, "cuartos");

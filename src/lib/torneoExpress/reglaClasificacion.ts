@@ -7,6 +7,8 @@ import type { BracketFase } from "./bracketTypes";
  *   cuadro entran los mejores 3.os y, si aún faltan plazas, los mejores 4.os
  *   y los puestos siguientes. Así el cuadro se completa en cualquier torneo,
  *   también cuando los grupos tienen muchas parejas.
+ * - Si el 1.° y el 2.° de cada grupo no caben en la fase elegida, pasan los
+ *   primeros lugares y los mejores segundos hasta llenar las plazas.
  * - 7 grupos: pasan solo los 7 primeros lugares + el mejor 2.° (8 equipos,
  *   cuartos de final limpios).
  */
@@ -21,9 +23,16 @@ export type ReglaClasificacion = {
   faseUnica: BracketFase | null;
 };
 
-export function reglaClasificacion(numGrupos: number): ReglaClasificacion {
+export function reglaClasificacion(
+  numGrupos: number,
+  fase?: BracketFase
+): ReglaClasificacion {
   if (numGrupos === GRUPOS_PRIMEROS_Y_MEJOR_SEGUNDO) {
     return { porGrupo: 1, posicionExtra: 2, faseUnica: "cuartos" };
+  }
+  const plazas = fase === "semifinal" ? 4 : fase === "cuartos" ? 8 : fase === "octavos" ? 16 : null;
+  if (plazas != null && numGrupos * 2 > plazas) {
+    return { porGrupo: 1, posicionExtra: 2, faseUnica: null };
   }
   return { porGrupo: 2, posicionExtra: 3, faseUnica: null };
 }

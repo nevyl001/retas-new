@@ -44,7 +44,18 @@ function pairIdsClasificadosFromEliminatoria(bundle: TorneoExpressBundle): Set<s
 
 function pairIdsFromBundleStandings(bundle: TorneoExpressBundle): Set<string> {
   const qualified = new Set<string>();
-  const regla = reglaClasificacion(bundle.grupos.length);
+  const fase = bundle.torneo.fase_eliminacion ?? undefined;
+  if (fase) {
+    try {
+      calcularClasificadosFase(bundle, fase, {
+        skipValidation: true,
+      }).forEach((q) => qualified.add(q.parejaId));
+      return qualified;
+    } catch {
+      // Sin tablas resueltas: cae al top por grupo.
+    }
+  }
+  const regla = reglaClasificacion(bundle.grupos.length, fase ?? undefined);
   const posiciones = regla.porGrupo === 1 ? [1] : [1, 2];
   const grupos = [...bundle.grupos].sort((a, b) => a.orden - b.orden);
   for (const grupo of grupos) {
@@ -58,16 +69,6 @@ function pairIdsFromBundleStandings(bundle: TorneoExpressBundle): Set<string> {
       const row = puestoResuelto(tabla, posicion);
       if (row) qualified.add(row.parejaId);
     });
-  }
-  if (regla.faseUnica) {
-    // 7 grupos: los primeros + el mejor segundo.
-    try {
-      calcularClasificadosFase(bundle, regla.faseUnica, {
-        skipValidation: true,
-      }).forEach((q) => qualified.add(q.parejaId));
-    } catch {
-      // Sin tablas resueltas: quedan solo los primeros.
-    }
   }
   return qualified;
 }
