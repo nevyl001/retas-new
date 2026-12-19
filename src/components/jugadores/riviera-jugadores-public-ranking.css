@@ -423,35 +423,40 @@
   cursor: pointer;
 }
 
-/* —— Podio compacto (mismo patrón que Flex liga top3) —— */
+/* —— Podio a todo el ancho disponible (sin espacio muerto a los lados) —— */
 .rjp-podio {
   display: grid;
-  grid-template-columns: 118px 118px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas:
     "gold gold"
     "silver bronze";
-  justify-content: center;
-  justify-items: center;
+  justify-content: stretch;
+  justify-items: stretch;
   align-items: end;
   gap: 0.5rem;
-  margin: 0 auto 1rem;
-  width: auto;
-  max-width: 100%;
+  margin: 0 0 1rem;
+  width: 100%;
+  max-width: none;
 }
 
 .rjp-podio__slot--gold {
   grid-area: gold;
-  width: min(180px, 100%);
+  width: 100%;
 }
 
 .rjp-podio__slot--silver {
   grid-area: silver;
-  width: 118px;
+  width: 100%;
 }
 
 .rjp-podio__slot--bronze {
   grid-area: bronze;
-  width: 118px;
+  width: 100%;
+}
+
+/* Líder a todo el ancho en móvil: banner horizontal, no retrato gigante */
+.rjp-podio__slot--gold .rjp-podio__portrait {
+  aspect-ratio: 16 / 10;
 }
 
 .rjp-podio__slot {
@@ -666,32 +671,14 @@
 }
 
 @media (min-width: 390px) {
-  .rjp-podio {
-    grid-template-columns: 128px 128px;
-  }
-
-  .rjp-podio__slot--gold {
-    width: min(190px, 100%);
-  }
-
-  .rjp-podio__slot--silver,
-  .rjp-podio__slot--bronze {
-    width: 128px;
+  .rjp-podio__slot--gold .rjp-podio__name {
+    font-size: 0.9375rem;
   }
 }
 
 @media (min-width: 430px) {
-  .rjp-podio {
-    grid-template-columns: 136px 136px;
-  }
-
-  .rjp-podio__slot--gold {
-    width: min(196px, 100%);
-  }
-
-  .rjp-podio__slot--silver,
-  .rjp-podio__slot--bronze {
-    width: 136px;
+  .rjp-podio__slot--gold .rjp-podio__name {
+    font-size: 1rem;
   }
 }
 
@@ -700,27 +687,36 @@
     display: flex;
     flex-wrap: nowrap;
     align-items: flex-end;
-    justify-content: center;
+    justify-content: stretch;
     gap: 0.75rem;
+    width: 100%;
     max-width: none;
   }
 
   .rjp-podio__slot--silver {
     order: 1;
-    width: 168px;
-    flex: 0 0 168px;
+    width: auto;
+    min-width: 0;
+    flex: 1 1 0;
   }
 
   .rjp-podio__slot--gold {
     order: 2;
-    width: 196px;
-    flex: 0 0 196px;
+    width: auto;
+    min-width: 0;
+    flex: 1.12 1 0;
   }
 
   .rjp-podio__slot--bronze {
     order: 3;
-    width: 168px;
-    flex: 0 0 168px;
+    width: auto;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  /* En fila (tablet/escritorio) el líder vuelve a retrato, como 2.º y 3.º */
+  .rjp-podio__slot--gold .rjp-podio__portrait {
+    aspect-ratio: 3 / 4;
   }
 
   .rjp-podio__slot:hover {
