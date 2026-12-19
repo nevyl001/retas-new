@@ -238,13 +238,6 @@ export const FlexPublicWinnersClose: React.FC<FlexPublicWinnersCloseProps> = ({
     .filter((item): item is string => Boolean(item));
 
   const metrics: { label: string; value: string }[] = [];
-  if (podium.length >= 2) {
-    const diff = podium[0]!.puntos - podium[1]!.puntos;
-    metrics.push({
-      label: "Ventaja líder",
-      value: diff > 0 ? `+${diff} pts` : "Empate",
-    });
-  }
   if (totalPlayers != null && totalPlayers > 0) {
     metrics.push({ label: "Jugadores", value: String(totalPlayers) });
   }

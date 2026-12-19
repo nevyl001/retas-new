@@ -130,7 +130,7 @@ describe("FlexPublicWinnersClose", () => {
     // Encabezado, resumen real y cierre editorial completos sin NaN ni datos inventados
     expect(section!.textContent).toContain("18 dic · Padelito Warehouse · 5ª Fuerza");
     expect(section!.textContent).toContain("Daniel Zepeda");
-    expect(section!.textContent).toContain("+10 pts");
+    expect(section!.textContent).not.toContain("Ventaja líder");
     expect(section!.textContent).toContain("12");
     expect(section!.textContent).toContain("15");
     expect(section!.textContent).toContain("5 PJ · 5G–0P · Dif. +14 · Nivel 4.12");
@@ -185,7 +185,6 @@ describe("FlexPublicWinnersClose", () => {
     expect(
       container.querySelectorAll(".flex-pub-jornada-close__card")
     ).toHaveLength(2);
-    expect(screen.getByText("Empate")).toBeInTheDocument();
     expect(
       screen.getByText(/criterio de desempate oficial/i)
     ).toBeInTheDocument();
