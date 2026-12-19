@@ -66,17 +66,31 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("📍 Hack Pádel");
     expect(message).not.toContain("Mín.");
     expect(message).not.toContain("Máx.");
-    expect(message).toContain("Confirmados:\n1. Ana López\n2. Luis Pérez");
-    expect(message).not.toContain("Confirmados:\n1. Ana López\n2. Luis Pérez\n3.");
-    expect(message).not.toContain("12.");
+    expect(message).toContain("Confirma tu lugar:\n1. Ana López\n2. Luis Pérez\n3.\n");
+    expect(message).toContain("\n12.\n");
+    expect(message).not.toContain("\n13.");
     expect(message).toContain("Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4");
   });
 
-  it("leaves the numbered list empty when confirmed players are not preloaded", () => {
+  it("shows empty numbered slots for the cupo even when nobody is confirmed", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({
+        confirmados: [],
+        maxJugadores: 16,
+        includeTop3: false,
+        includeLink: false,
+      })
+    );
+    expect(message).toContain("Confirma tu lugar:\n1.\n2.\n");
+    expect(message).toContain("\n16.");
+    expect(message).not.toContain("\n17.");
+  });
+
+  it("leaves confirmed names out when they are not preloaded, but keeps the empty slots", () => {
     const message = buildFlexConvocatoriaMessage(
       input({ preloadConfirmed: false, maxJugadores: 2, includeTop3: false, includeLink: false })
     );
-    expect(message).not.toContain("1.");
+    expect(message).toContain("Confirma tu lugar:\n1.\n2.");
     expect(message).not.toContain("Ana López");
   });
 

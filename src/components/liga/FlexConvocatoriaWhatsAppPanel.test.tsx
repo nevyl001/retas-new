@@ -87,6 +87,8 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     expect(host.textContent).not.toContain("Abrir WhatsApp");
     expect(message.value).toContain("JORNADA 4 DE 12");
     expect(message.value).toContain("7:00 – 9:00 p.m.");
+    expect(message.value).toContain("Confirma tu lugar:\n1. Ana López\n2. Luis Pérez\n3.\n");
+    expect(message.value).toContain("\n12.");
     expect(message.value).toContain(
       "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4"
     );

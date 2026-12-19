@@ -151,10 +151,20 @@ function leaderPressure(standings: readonly FlexConvocatoriaTopPlayer[]): string
 }
 
 function numberedList(input: FlexConvocatoriaInput): string[] {
-  if (!input.preloadConfirmed) return [];
-  const names = input.confirmados.map((name) => name.trim()).filter(Boolean);
-  if (names.length === 0) return [];
-  return ["Confirmados:", ...names.map((name, index) => `${index + 1}. ${name}`)];
+  const names = input.preloadConfirmed
+    ? input.confirmados.map((name) => name.trim()).filter(Boolean)
+    : [];
+  const slots = Math.max(
+    Number.isInteger(input.maxJugadores) ? input.maxJugadores : 0,
+    names.length
+  );
+  if (slots < 1) return [];
+  const lines = ["Confirma tu lugar:"];
+  for (let place = 1; place <= slots; place += 1) {
+    const name = names[place - 1] ?? "";
+    lines.push(name ? `${place}. ${name}` : `${place}.`);
+  }
+  return lines;
 }
 
 function logistics(input: FlexConvocatoriaInput): string[] {

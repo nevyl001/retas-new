@@ -244,7 +244,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     horaInicio: draft.horaInicio,
     horaFin: draft.horaFin,
     minJugadores: Number.isInteger(minJugadores) ? minJugadores : 0,
-    maxJugadores: Number.isInteger(maxJugadores) ? maxJugadores : 0,
+    maxJugadores: Math.max(1, maxDefault),
     confirmados: confirmados.map((player) => player.nombre),
     standings: standings.map((row) => ({
       nombre: row.nombre,
