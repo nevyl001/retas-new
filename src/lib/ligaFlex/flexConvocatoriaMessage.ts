@@ -39,12 +39,21 @@ export function flexConvocatoriaStorageKey(
 }
 
 function parseClock(value: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim());
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
   if (hours > 23 || minutes > 59) return null;
   return hours * 60 + minutes;
+}
+
+/** Deja la hora en HH:MM para el input y para validar el envío. */
+export function normalizeFlexClock(value: string, fallback: string): string {
+  const total = parseClock(value);
+  if (total == null) return fallback;
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
 export function formatFlexClock(value: string): string {

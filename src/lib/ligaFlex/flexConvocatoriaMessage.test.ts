@@ -40,6 +40,18 @@ function input(
 describe("flex convocatoria message", () => {
   it("formats the evening range in Spanish", () => {
     expect(formatFlexTimeRange("19:00", "21:00")).toBe("7:00 – 9:00 p.m.");
+    expect(formatFlexTimeRange("19:00:00", "21:00:00")).toBe("7:00 – 9:00 p.m.");
+  });
+
+  it("acepta la hora con segundos que devuelve la jornada", () => {
+    const withSeconds = validateFlexConvocatoria({
+      minJugadores: 8,
+      maxJugadores: 12,
+      horaInicio: "19:00:00",
+      horaFin: "21:00:00",
+      confirmados: [],
+    });
+    expect(withSeconds.ok).toBe(true);
   });
 
   it("builds the editorial template with the real top 3, list and link", () => {

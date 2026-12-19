@@ -9,6 +9,7 @@ import {
   buildFlexConvocatoriaMessage,
   flexConvocatoriaStorageKey,
   flexWhatsAppHref,
+  normalizeFlexClock,
   validateFlexConvocatoria,
 } from "../../lib/ligaFlex/flexConvocatoriaMessage";
 import type { FlexConvocatoriaTemplate } from "../../lib/ligaFlex/flexConvocatoriaMessage";
@@ -78,6 +79,32 @@ const TEMPLATES: Array<{ id: FlexConvocatoriaTemplate; label: string }> = [
   { id: "corta", label: "Corta" },
 ];
 
+async function copyConvocatoriaText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // El navegador puede bloquear el portapapeles; se intenta el respaldo.
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  area.remove();
+  return copied;
+}
+
 function wholeNumber(value: string): number {
   if (!/^\d+$/.test(value.trim())) return Number.NaN;
   return Number(value.trim());
@@ -97,6 +124,14 @@ function readDraft(
     return {
       ...defaults,
       ...parsed,
+      horaInicio: normalizeFlexClock(
+        typeof parsed.horaInicio === "string" ? parsed.horaInicio : defaults.horaInicio,
+        defaults.horaInicio
+      ),
+      horaFin: normalizeFlexClock(
+        typeof parsed.horaFin === "string" ? parsed.horaFin : defaults.horaFin,
+        defaults.horaFin
+      ),
       template:
         parsed.template === "competitiva" || parsed.template === "corta"
           ? parsed.template
@@ -131,8 +166,8 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
       minText: "8",
       maxText: String(Math.max(1, maxDefault)),
       fecha: fecha ?? "",
-      horaInicio: horaInicio || "19:00",
-      horaFin: horaFin || "21:00",
+      horaInicio: normalizeFlexClock(horaInicio || "19:00", "19:00"),
+      horaFin: normalizeFlexClock(horaFin || "21:00", "21:00"),
       sede: sedeDefault,
       categoria: categoriaDefault,
       includeNumberedList: true,
@@ -299,13 +334,19 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
 
   const copyMessage = async () => {
     if (!validation.ok) return;
-    try {
-      await navigator.clipboard.writeText(message);
+    const copiedOk = await copyConvocatoriaText(message);
+    if (copiedOk) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setImageNote("No se pudo copiar el mensaje.");
+      setImageNote(null);
+      return;
     }
+    const area = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Mensaje de convocatoria"]'
+    );
+    area?.focus();
+    area?.select();
+    setImageNote("No se pudo copiar solo. El mensaje ya está seleccionado: cópialo y pégalo en WhatsApp.");
   };
 
   const download = () => {
@@ -354,10 +395,30 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     );
   };
 
+  const sendActions = (
+    <div className="liga-flex-wa__actions liga-flex-wa__actions--send">
+      <button type="button" disabled={!validation.ok} onClick={() => void copyMessage()}>
+        {copied ? "✓ Copiado" : "Copiar mensaje"}
+      </button>
+      <a
+        href={validation.ok ? flexWhatsAppHref(message) : undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-disabled={!validation.ok}
+        onClick={(event) => {
+          if (!validation.ok) event.preventDefault();
+        }}
+      >
+        Abrir WhatsApp
+      </a>
+    </div>
+  );
+
   return (
     <details className="liga-flex-wa" data-testid="flex-convocatoria-whatsapp" open>
       <summary>Convocatoria WhatsApp</summary>
       <div className="liga-flex-wa__body">
+        {sendActions}
         <div className="liga-flex-wa__jornada">
           <label htmlFor="flex-wa-jornada">Jornada</label>
           <select
@@ -396,7 +457,11 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
             <input
               type="time"
               value={draft.horaInicio}
-              onChange={(event) => patch({ horaInicio: event.target.value })}
+              onChange={(event) =>
+                patch({
+                  horaInicio: normalizeFlexClock(event.target.value, draft.horaInicio),
+                })
+              }
             />
           </label>
           <label>
@@ -404,7 +469,11 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
             <input
               type="time"
               value={draft.horaFin}
-              onChange={(event) => patch({ horaFin: event.target.value })}
+              onChange={(event) =>
+                patch({
+                  horaFin: normalizeFlexClock(event.target.value, draft.horaFin),
+                })
+              }
             />
           </label>
           <label>
@@ -495,56 +564,44 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
           Restablecer plantilla
         </button>
 
-        <div className="liga-flex-wa__actions">
-          <button type="button" disabled={!validation.ok} onClick={() => void copyMessage()}>
-            {copied ? "✓ Copiado" : "Copiar mensaje"}
-          </button>
-          <a
-            href={validation.ok ? flexWhatsAppHref(message) : undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-disabled={!validation.ok}
-            onClick={(event) => {
-              if (!validation.ok) event.preventDefault();
-            }}
-          >
-            Abrir WhatsApp
-          </a>
-        </div>
+        {sendActions}
 
-        <div className="liga-flex-wa__formats" role="group" aria-label="Formato de imagen">
-          <button
-            type="button"
-            aria-pressed={format === "convocatoria"}
-            className={format === "convocatoria" ? "is-active" : ""}
-            onClick={() => setFormat("convocatoria")}
-          >
-            Convocatoria + Top 3
-          </button>
-          <button
-            type="button"
-            aria-pressed={format === "top3"}
-            className={format === "top3" ? "is-active" : ""}
-            onClick={() => setFormat("top3")}
-          >
-            Solo Top 3
-          </button>
-        </div>
-        {leaders.notice ? <p className="liga-flex-wa__note">{leaders.notice}</p> : null}
-        {previewUrl ? (
-          <img className="liga-flex-wa__preview" src={previewUrl} alt="Vista previa de la convocatoria" />
-        ) : null}
-        <div className="liga-flex-wa__actions">
-          <button type="button" disabled={!previewUrl} onClick={download}>
-            Descargar PNG
-          </button>
-          <button type="button" disabled={!previewBlob} onClick={() => void copyImage()}>
-            Copiar imagen
-          </button>
-          <button type="button" disabled={!validation.ok || !previewBlob} onClick={() => void shareImage()}>
-            Compartir
-          </button>
-        </div>
+        <details className="liga-flex-wa__image">
+          <summary>Imagen PNG del Top 3</summary>
+          <div className="liga-flex-wa__formats" role="group" aria-label="Formato de imagen">
+            <button
+              type="button"
+              aria-pressed={format === "convocatoria"}
+              className={format === "convocatoria" ? "is-active" : ""}
+              onClick={() => setFormat("convocatoria")}
+            >
+              Convocatoria + Top 3
+            </button>
+            <button
+              type="button"
+              aria-pressed={format === "top3"}
+              className={format === "top3" ? "is-active" : ""}
+              onClick={() => setFormat("top3")}
+            >
+              Solo Top 3
+            </button>
+          </div>
+          {leaders.notice ? <p className="liga-flex-wa__note">{leaders.notice}</p> : null}
+          {previewUrl ? (
+            <img className="liga-flex-wa__preview" src={previewUrl} alt="Vista previa de la convocatoria" />
+          ) : null}
+          <div className="liga-flex-wa__actions">
+            <button type="button" disabled={!previewUrl} onClick={download}>
+              Descargar PNG
+            </button>
+            <button type="button" disabled={!previewBlob} onClick={() => void copyImage()}>
+              Copiar imagen
+            </button>
+            <button type="button" disabled={!validation.ok || !previewBlob} onClick={() => void shareImage()}>
+              Compartir
+            </button>
+          </div>
+        </details>
         {imageNote ? (
           <p className="liga-flex-wa__note" aria-live="polite">
             {imageNote}

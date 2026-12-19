@@ -81,6 +81,9 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
   it("updates the message, blocks an invalid window and opens the encoded WhatsApp link", async () => {
     const { host, root } = renderPanel();
     const message = host.querySelector("textarea") as HTMLTextAreaElement;
+    const bodyText = host.querySelector(".liga-flex-wa__body")?.textContent ?? "";
+    expect(bodyText.indexOf("Copiar mensaje")).toBeGreaterThanOrEqual(0);
+    expect(bodyText.indexOf("Copiar mensaje")).toBeLessThan(bodyText.indexOf("Jornada"));
     expect(message.value).toContain("JORNADA 4 DE 12");
     expect(message.value).toContain("7:00 – 9:00 p.m.");
     expect(host.textContent).toContain("2 jugadores confirmados");
@@ -90,7 +93,9 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     expect(message.value).not.toContain("Máx.");
 
     const close = Array.from(host.querySelectorAll('input[type="time"]'))[1] as HTMLInputElement;
-    const whatsApp = host.querySelector("a") as HTMLAnchorElement;
+    const whatsApp = Array.from(host.querySelectorAll("a")).find((link) =>
+      link.textContent?.includes("Abrir WhatsApp")
+    ) as HTMLAnchorElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(close, "18:00");
@@ -126,6 +131,8 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
       await Promise.resolve();
     });
     expect(renderCard).toHaveBeenCalled();
+    const imagePanel = host.querySelector("details.liga-flex-wa__image") as HTMLDetailsElement;
+    imagePanel.open = true;
     const share = Array.from(host.querySelectorAll("button")).find((button) =>
       button.textContent === "Compartir"
     ) as HTMLButtonElement;
