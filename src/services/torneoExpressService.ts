@@ -75,6 +75,7 @@ import {
   serializeBracketSlotsDocument,
 } from "../lib/torneoExpress/bracketPersistence";
 import { resolveBracketAlgorithmVersion } from "../lib/torneoExpress/bracketAlgorithmVersion";
+import type { FormatoClasificacion } from "../lib/torneoExpress/reglaClasificacion";
 import { validarAntesDeConfirmar } from "../lib/torneoExpress/bracket";
 import {
   buildPersistPayload,
@@ -2885,7 +2886,8 @@ export async function confirmarFaseEliminatoria(
   torneoId: string,
   fase: BracketFase,
   slots: BracketSlotEntry[],
-  thirdPlaceMatchEnabled: boolean = true
+  thirdPlaceMatchEnabled: boolean = true,
+  formatoClasificacion?: FormatoClasificacion
 ): Promise<TorneoExpress> {
   await requireAuthUser();
 
@@ -2962,7 +2964,8 @@ export async function confirmarFaseEliminatoria(
       p_fase_eliminacion: fase as TorneoExpressFaseEliminacion,
       p_bracket_slots: serializeBracketSlotsDocument(
         slots,
-        thirdPlaceMatchEnabled
+        thirdPlaceMatchEnabled,
+        formatoClasificacion
       ),
     }
   );

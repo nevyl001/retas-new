@@ -27,6 +27,7 @@ import {
 import { useClubExperience } from "../../../club-experience";
 import { usePublicTorneoPlayerProfiles } from "../../../hooks/usePublicTorneoPlayerProfiles";
 import { reglaClasificacion } from "../../../lib/torneoExpress/reglaClasificacion";
+import { readFormatoClasificacion } from "../../../lib/torneoExpress/bracketPersistence";
 import { useOrganizerDisplayName } from "../../../club-experience/useOrganizerDisplayName";
 import {
   clasificacionOrderSummary,
@@ -233,7 +234,8 @@ export function buildTEPublicGruposProps(
 ): Omit<TEPublicGruposProps, "onCopyLink" | "copyMsg"> {
   const regla = reglaClasificacion(
     bundle.grupos.length,
-    bundle.torneo.fase_eliminacion ?? undefined
+    bundle.torneo.fase_eliminacion ?? undefined,
+    readFormatoClasificacion(bundle.torneo.bracket_slots)
   );
   const clasifican = options?.clasifican ?? regla.porGrupo;
   const mejorSegundo = regla.posicionExtra === 2;

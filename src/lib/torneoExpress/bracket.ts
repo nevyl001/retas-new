@@ -11,7 +11,10 @@ import {
   BRACKET_FASE_SLOTS,
   standingToQualifier,
 } from "./bracketTypes";
-import { reglaClasificacion } from "./reglaClasificacion";
+import {
+  reglaClasificacion,
+  type FormatoClasificacion,
+} from "./reglaClasificacion";
 import {
   previsualizarResolverBracket,
   resolverBracket,
@@ -85,13 +88,13 @@ export function grupoBadgeLabel(q: BracketQualifier): string {
  */
 export function mejoresTercerosNecesarios(
   numGrupos: number,
-  fase: BracketFase
+  fase: BracketFase,
+  formato?: FormatoClasificacion
 ): number {
+  const regla = reglaClasificacion(numGrupos, fase, formato);
+  if (!regla.completaConExtras) return 0;
   const slots = BRACKET_FASE_SLOTS[fase];
-  const fijos = Math.min(
-    slots,
-    numGrupos * reglaClasificacion(numGrupos, fase).porGrupo
-  );
+  const fijos = Math.min(slots, numGrupos * regla.porGrupo);
   const gap = Math.max(0, slots - fijos);
   return Math.min(numGrupos, gap);
 }
@@ -107,13 +110,14 @@ export function sugerirFaseAutomatica(numGrupos: number): BracketFase {
 
 export function validarFaseElegible(
   numGrupos: number,
-  fase: BracketFase
+  fase: BracketFase,
+  formato?: FormatoClasificacion
 ): { ok: true } | { ok: false; error: string } {
-  const regla = reglaClasificacion(numGrupos, fase);
+  const regla = reglaClasificacion(numGrupos, fase, formato);
   const fijos = numGrupos * regla.porGrupo;
   const maxPlazas = BRACKET_FASE_SLOTS.octavos;
 
-  if (regla.faseUnica && fase !== regla.faseUnica) {
+  if (!formato && regla.faseUnica && fase !== regla.faseUnica) {
     return {
       ok: false,
       error: `Con ${numGrupos} grupos pasan los ${numGrupos} primeros lugares y el mejor segundo (${BRACKET_FASE_SLOTS[regla.faseUnica]} equipos): usa ${labelFase(regla.faseUnica)}.`,
@@ -123,7 +127,10 @@ export function validarFaseElegible(
   if (fijos > maxPlazas) {
     return {
       ok: false,
-      error: `Hay ${fijos} clasificados fijos (1° y 2°) pero el bracket máximo admite ${maxPlazas} plazas.`,
+      error:
+        regla.porGrupo === 1
+          ? `Hay ${fijos} primeros lugares pero el bracket máximo admite ${maxPlazas} plazas.`
+          : `Hay ${fijos} clasificados fijos (1° y 2°) pero el bracket máximo admite ${maxPlazas} plazas.`,
     };
   }
 
@@ -148,10 +155,11 @@ function labelFase(fase: BracketFase): string {
 
 export function calcularResumenClasificados(
   bundle: TorneoExpressBundle,
-  fase: BracketFase
+  fase: BracketFase,
+  formato?: FormatoClasificacion
 ): ClasificadosSummary {
   const numGrupos = bundle.grupos.length;
-  const regla = reglaClasificacion(numGrupos, fase);
+  const regla = reglaClasificacion(numGrupos, fase, formato);
   const fijos: BracketQualifier[] = [];
   const extrasCandidatos: BracketQualifier[] = [];
 
@@ -190,7 +198,7 @@ export function calcularResumenClasificados(
     });
   });
 
-  const mejoresExtraNec = mejoresTercerosNecesarios(numGrupos, fase);
+  const mejoresExtraNec = mejoresTercerosNecesarios(numGrupos, fase, formato);
   const modo = bundle.clasificacion_modo ?? DEFAULT_CLASIFICACION_MODO;
   const extrasOrdenados = [...extrasCandidatos].sort((a, b) =>
     compareQualifiers(a, b, modo)
@@ -226,17 +234,25 @@ export function getTablaOrdenada(
 export function calcularClasificadosFase(
   bundle: TorneoExpressBundle,
   fase: BracketFase,
-  opts?: { cantidadTerceros?: number; skipValidation?: boolean }
+  opts?: {
+    cantidadTerceros?: number;
+    skipValidation?: boolean;
+    formato?: FormatoClasificacion;
+  }
 ): BracketQualifier[] {
   if (!opts?.skipValidation) {
-    const valid = validarFaseElegible(bundle.grupos.length, fase);
+    const valid = validarFaseElegible(
+      bundle.grupos.length,
+      fase,
+      opts?.formato
+    );
     if (!valid.ok) {
       throw new Error(valid.error);
     }
   }
 
-  const resumen = calcularResumenClasificados(bundle, fase);
-  const regla = reglaClasificacion(bundle.grupos.length, fase);
+  const resumen = calcularResumenClasificados(bundle, fase, opts?.formato);
+  const regla = reglaClasificacion(bundle.grupos.length, fase, opts?.formato);
   if (resumen.fijos.length !== bundle.grupos.length * regla.porGrupo) {
     throw new Error(
       "No hay clasificación. Faltan resultados o hay empates sin resolver en la fase de grupos."
@@ -244,9 +260,9 @@ export function calcularClasificadosFase(
   }
   const modo = bundle.clasificacion_modo ?? DEFAULT_CLASIFICACION_MODO;
   // Extras: mejores terceros (regla general) o mejores segundos.
-  const maxTerceros =
-    opts?.cantidadTerceros ??
-    resumen.mejoresTercerosNecesarios;
+  const maxTerceros = regla.completaConExtras
+    ? opts?.cantidadTerceros ?? resumen.mejoresTercerosNecesarios
+    : 0;
   const terceros = [...resumen.tercerosCandidatos]
     .sort((a, b) => compareQualifiers(a, b, modo))
     .slice(0, Math.max(0, Math.min(maxTerceros, resumen.tercerosCandidatos.length)))
@@ -254,7 +270,7 @@ export function calcularClasificadosFase(
 
   const plazas = BRACKET_FASE_SLOTS[fase];
   const fijosEnCuadro =
-    resumen.fijos.length > plazas
+    regla.porGrupo === 1 && resumen.fijos.length > plazas
       ? [...resumen.fijos]
           .sort((a, b) => compareQualifiers(a, b, modo))
           .slice(0, plazas)
@@ -263,7 +279,11 @@ export function calcularClasificadosFase(
   const extrasAlMaximo = maxTerceros >= resumen.mejoresTercerosNecesarios;
   const posteriores: BracketQualifier[] = [];
 
-  if (extrasAlMaximo && seleccionados.length < plazas) {
+  if (
+    regla.completaConExtras &&
+    extrasAlMaximo &&
+    seleccionados.length < plazas
+  ) {
     const tomados = new Set(seleccionados.map((q) => q.parejaId));
     const posiciones = new Set<number>();
     const tablas = bundle.grupos.map((grupo) => getTablaOrdenada(bundle, grupo));
@@ -374,7 +394,7 @@ export function armarBracket(
 export function calcularBracketInicial(
   bundle: TorneoExpressBundle,
   fase: BracketFase,
-  opts?: { cantidadTerceros?: number }
+  opts?: { cantidadTerceros?: number; formato?: FormatoClasificacion }
 ): BracketBuildResult {
   const clasificados = calcularClasificadosFase(bundle, fase, opts);
   return armarBracket(clasificados, fase, bundle.grupos.length, {

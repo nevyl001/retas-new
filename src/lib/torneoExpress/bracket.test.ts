@@ -371,6 +371,56 @@ describe("7 grupos: primeros lugares + mejor segundo", () => {
   });
 });
 
+describe("variantes de clasificación", () => {
+  it("5 grupos / cuartos / solo primeros: pasan únicamente los 1.°", () => {
+    const bundle = makeBundle({ numGrupos: 5 });
+    const q = calcularClasificadosFase(bundle, "cuartos", {
+      formato: "primeros",
+    });
+    expect(q).toHaveLength(5);
+    expect(q.every((x) => x.posEnGrupo === 1)).toBe(true);
+    const result = calcularBracketInicial(bundle, "cuartos", {
+      formato: "primeros",
+    });
+    expect(result.slots.filter((s) => s.type === "team")).toHaveLength(5);
+    expect(result.byeCount).toBe(3);
+  });
+
+  it("5 grupos / cuartos / primeros y segundos: pasan los 10", () => {
+    const bundle = makeBundle({ numGrupos: 5 });
+    const q = calcularClasificadosFase(bundle, "cuartos", {
+      formato: "primeros_segundos",
+    });
+    expect(q).toHaveLength(10);
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(5);
+    expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(5);
+    expect(q.every((x) => x.posEnGrupo <= 2)).toBe(true);
+  });
+
+  it("5 grupos / octavos / primeros, segundos y terceros: completa con mejores 3.°", () => {
+    const bundle = makeBundle({ numGrupos: 5 });
+    const q = calcularClasificadosFase(bundle, "octavos", {
+      formato: "primeros_segundos_terceros",
+    });
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(5);
+    expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(5);
+    expect(q.some((x) => x.posEnGrupo === 3)).toBe(true);
+  });
+
+  it("7 grupos puede elegir primeros y segundos hacia octavos", () => {
+    expect(
+      validarFaseElegible(7, "octavos", "primeros_segundos")
+    ).toEqual({ ok: true });
+    const bundle = makeBundle({ numGrupos: 7 });
+    const q = calcularClasificadosFase(bundle, "octavos", {
+      formato: "primeros_segundos",
+    });
+    expect(q).toHaveLength(14);
+    expect(q.filter((x) => x.posEnGrupo === 1)).toHaveLength(7);
+    expect(q.filter((x) => x.posEnGrupo === 2)).toHaveLength(7);
+  });
+});
+
 describe("grupos con muchas parejas", () => {
   it("2 grupos de 6, cuartos: pasan 4.os para completar las 8 plazas", () => {
     const bundle = makeBundle({ numGrupos: 2, parejasPerGrupo: 6 });

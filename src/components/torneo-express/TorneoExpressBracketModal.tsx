@@ -1,4 +1,10 @@
-import { etiquetaMejoresExtra, reglaClasificacion } from "../../lib/torneoExpress/reglaClasificacion";
+import {
+  etiquetaMejoresExtra,
+  FORMATOS_CLASIFICACION,
+  formatoClasificacionSugerido,
+  reglaClasificacion,
+  type FormatoClasificacion,
+} from "../../lib/torneoExpress/reglaClasificacion";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -23,7 +29,10 @@ import type {
 import { BRACKET_FASE_SLOTS } from "../../lib/torneoExpress/bracketTypes";
 import type { TorneoExpressBundle } from "../../lib/torneoExpress/types";
 import { resolveBracketAlgorithmVersion } from "../../lib/torneoExpress/bracketAlgorithmVersion";
-import { readThirdPlaceMatchEnabled } from "../../lib/torneoExpress/bracketPersistence";
+import {
+  readFormatoClasificacion,
+  readThirdPlaceMatchEnabled,
+} from "../../lib/torneoExpress/bracketPersistence";
 import { validateBracketV2 } from "../../lib/torneoExpress/bracketV2";
 
 import {
@@ -81,6 +90,10 @@ export const TorneoExpressBracketModal: React.FC<
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<"fase" | "bracket">("fase");
   const [fase, setFase] = useState<BracketFase>("cuartos");
+  const [formato, setFormato] = useState<FormatoClasificacion>(
+    "primeros_segundos_terceros"
+  );
+  const [formatoManual, setFormatoManual] = useState(false);
   const [cantidadTerceros, setCantidadTerceros] = useState(0);
   const [thirdPlaceMatchEnabled, setThirdPlaceMatchEnabled] = useState(true);
   const [slots, setSlots] = useState<BracketSlotEntry[]>([]);
@@ -109,7 +122,17 @@ export const TorneoExpressBracketModal: React.FC<
           ? planeada
           : sugerirFaseAutomatica(data.grupos.length);
       setFase(sugerida);
-      const maxTer = mejoresTercerosNecesarios(data.grupos.length, sugerida);
+      const formatoGuardado = readFormatoClasificacion(data.torneo.bracket_slots);
+      const formatoInicial =
+        formatoGuardado ??
+        formatoClasificacionSugerido(data.grupos.length, sugerida);
+      setFormato(formatoInicial);
+      setFormatoManual(Boolean(formatoGuardado));
+      const maxTer = mejoresTercerosNecesarios(
+        data.grupos.length,
+        sugerida,
+        formatoInicial
+      );
       setCantidadTerceros(maxTer);
       setThirdPlaceMatchEnabled(
         readThirdPlaceMatchEnabled(data.torneo.bracket_slots)
@@ -143,22 +166,22 @@ export const TorneoExpressBracketModal: React.FC<
 
   const faseValidacion = useMemo(() => {
     if (!bundle) return { ok: true as const };
-    return validarFaseElegible(bundle.grupos.length, fase);
-  }, [bundle, fase]);
+    return validarFaseElegible(bundle.grupos.length, fase, formato);
+  }, [bundle, fase, formato]);
 
   const maxTerceros = useMemo(() => {
     if (!bundle) return 0;
-    return mejoresTercerosNecesarios(bundle.grupos.length, fase);
-  }, [bundle, fase]);
+    return mejoresTercerosNecesarios(bundle.grupos.length, fase, formato);
+  }, [bundle, fase, formato]);
 
   const resumenClasificados = useMemo(() => {
     if (!bundle || !faseValidacion.ok) return null;
     try {
-      return calcularResumenClasificados(bundle, fase);
+      return calcularResumenClasificados(bundle, fase, formato);
     } catch {
       return null;
     }
-  }, [bundle, fase, faseValidacion]);
+  }, [bundle, fase, formato, faseValidacion]);
 
   const faseSugerida = useMemo(() => {
     if (!bundle) return null;
@@ -170,13 +193,15 @@ export const TorneoExpressBracketModal: React.FC<
     const numGrupos = bundle.grupos.length;
     const out: Partial<Record<BracketFase, string>> = {};
     for (const opt of FASE_OPCIONES) {
-      const fijos = numGrupos * reglaClasificacion(numGrupos, opt.id).porGrupo;
-      const maxTer = mejoresTercerosNecesarios(numGrupos, opt.id);
+      const fijos =
+        numGrupos * reglaClasificacion(numGrupos, opt.id, formato).porGrupo;
+      const maxTer = mejoresTercerosNecesarios(numGrupos, opt.id, formato);
       const terceros = Math.min(cantidadTerceros, maxTer);
       let total = fijos + terceros;
       try {
         total = calcularClasificadosFase(bundle, opt.id, {
           cantidadTerceros: terceros,
+          formato,
         }).length;
       } catch {
         total = fijos + terceros;
@@ -185,14 +210,17 @@ export const TorneoExpressBracketModal: React.FC<
       out[opt.id] = preview.descripcion;
     }
     return out;
-  }, [bundle, cantidadTerceros]);
+  }, [bundle, cantidadTerceros, formato]);
 
   const advertencias = useMemo(() => validarChoques(slots), [slots]);
 
   const rebuildBracket = useCallback(() => {
     if (!bundle || !faseValidacion.ok) return;
     try {
-      const built = calcularBracketInicial(bundle, fase, { cantidadTerceros });
+      const built = calcularBracketInicial(bundle, fase, {
+        cantidadTerceros,
+        formato,
+      });
       setSlots(built.slots);
       setAutoSlots(built.slots);
       setResolverResult(built.resolver ?? null);
@@ -202,12 +230,17 @@ export const TorneoExpressBracketModal: React.FC<
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al armar el bracket");
     }
-  }, [bundle, fase, cantidadTerceros, faseValidacion]);
+  }, [bundle, fase, cantidadTerceros, faseValidacion, formato]);
+
+  useEffect(() => {
+    if (!bundle || formatoManual) return;
+    setFormato(formatoClasificacionSugerido(bundle.grupos.length, fase));
+  }, [bundle, fase, formatoManual]);
 
   useEffect(() => {
     if (!bundle || step !== "fase" || !faseValidacion.ok) return;
-    setCantidadTerceros((prev) => Math.min(prev, maxTerceros));
-  }, [fase, maxTerceros, bundle, step, faseValidacion]);
+    setCantidadTerceros(maxTerceros);
+  }, [fase, formato, maxTerceros, bundle, step, faseValidacion]);
 
   const handleDragStart = (index: number) => {
     setDragIndex(index);
@@ -261,6 +294,7 @@ export const TorneoExpressBracketModal: React.FC<
       if (!check.ok && bundle) {
         const rebuilt = calcularBracketInicial(bundle, fase, {
           cantidadTerceros,
+          formato,
         });
         check = validateBracketV2(rebuilt.slots, expected);
         if (check.ok) {
@@ -283,7 +317,8 @@ export const TorneoExpressBracketModal: React.FC<
         torneoId,
         fase,
         slots,
-        thirdPlaceMatchEnabled
+        thirdPlaceMatchEnabled,
+        formato
       );
       onConfirmed();
       onClose();
@@ -317,6 +352,7 @@ export const TorneoExpressBracketModal: React.FC<
     try {
       return calcularClasificadosFase(bundle, fase, {
         cantidadTerceros: tercerosIncluidos,
+        formato,
       });
     } catch {
       return null;
@@ -440,10 +476,59 @@ export const TorneoExpressBracketModal: React.FC<
           <>
             <div className="te-bracket-modal__body">
               <div className="te-bracket-step te-bracket-step--fase">
+                <p className="te-bracket-formato__label" id="te-bracket-formato-label">
+                  Quién clasifica
+                </p>
                 <div
                   className="te-bracket-fase-options"
                   role="radiogroup"
-                  aria-label="Fase eliminatoria"
+                  aria-labelledby="te-bracket-formato-label"
+                >
+                  {FORMATOS_CLASIFICACION.map((opt) => {
+                    const selected = formato === opt.id;
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`te-bracket-fase-option${
+                          selected ? " te-bracket-fase-option--selected" : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="te-bracket-formato"
+                          value={opt.id}
+                          checked={selected}
+                          onChange={() => {
+                            setFormatoManual(true);
+                            setFormato(opt.id);
+                          }}
+                        />
+                        <span
+                          className="te-bracket-fase-option__radio"
+                          aria-hidden
+                        >
+                          <span className="te-bracket-fase-option__radio-dot" />
+                        </span>
+                        <span className="te-bracket-fase-option__body">
+                          <span className="te-bracket-fase-option__name">
+                            {opt.label}
+                          </span>
+                          <span className="te-bracket-fase-option__desc">
+                            {opt.hint}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <p className="te-bracket-formato__label" id="te-bracket-fase-label">
+                  Desde qué ronda
+                </p>
+                <div
+                  className="te-bracket-fase-options"
+                  role="radiogroup"
+                  aria-labelledby="te-bracket-fase-label"
                 >
                   {FASE_OPCIONES.map((opt) => {
                     const selected = fase === opt.id;

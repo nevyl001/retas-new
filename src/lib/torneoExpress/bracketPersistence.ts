@@ -1,4 +1,8 @@
 import type { BracketQualifier, BracketSlotEntry } from "./bracketTypes";
+import {
+  isFormatoClasificacion,
+  type FormatoClasificacion,
+} from "./reglaClasificacion";
 
 /** Default for legacy array-shaped `bracket_slots` (pre-toggle). */
 export const DEFAULT_THIRD_PLACE_MATCH_ENABLED = true;
@@ -7,6 +11,7 @@ export interface BracketSlotsDocument {
   v: 2;
   slots: BracketSlotEntry[];
   thirdPlaceMatchEnabled: boolean;
+  formatoClasificacion?: FormatoClasificacion;
 }
 
 function serializeSlot(s: BracketSlotEntry): unknown {
@@ -45,12 +50,14 @@ export function serializeBracketSlots(slots: BracketSlotEntry[]): unknown {
  */
 export function serializeBracketSlotsDocument(
   slots: BracketSlotEntry[],
-  thirdPlaceMatchEnabled: boolean
+  thirdPlaceMatchEnabled: boolean,
+  formatoClasificacion?: FormatoClasificacion
 ): unknown {
   return {
     v: 2,
     thirdPlaceMatchEnabled: Boolean(thirdPlaceMatchEnabled),
     slots: slots.map(serializeSlot),
+    ...(formatoClasificacion ? { formatoClasificacion } : {}),
   };
 }
 
@@ -110,6 +117,7 @@ export function deserializeBracketSlots(json: unknown): BracketSlotEntry[] {
 export function parseBracketSlotsDocument(json: unknown): {
   slots: BracketSlotEntry[];
   thirdPlaceMatchEnabled: boolean;
+  formatoClasificacion?: FormatoClasificacion;
 } {
   if (Array.isArray(json)) {
     return {
@@ -120,10 +128,14 @@ export function parseBracketSlotsDocument(json: unknown): {
   if (json && typeof json === "object") {
     const row = json as Record<string, unknown>;
     const slots = parseSlotsArray(row.slots);
+    const formatoClasificacion = isFormatoClasificacion(row.formatoClasificacion)
+      ? row.formatoClasificacion
+      : undefined;
     if ("thirdPlaceMatchEnabled" in row) {
       return {
         slots,
         thirdPlaceMatchEnabled: Boolean(row.thirdPlaceMatchEnabled),
+        formatoClasificacion,
       };
     }
     // Envelope without the field (or partial) — keep backward-compatible default.
@@ -131,6 +143,7 @@ export function parseBracketSlotsDocument(json: unknown): {
       return {
         slots,
         thirdPlaceMatchEnabled: DEFAULT_THIRD_PLACE_MATCH_ENABLED,
+        formatoClasificacion,
       };
     }
   }
@@ -143,4 +156,10 @@ export function parseBracketSlotsDocument(json: unknown): {
 /** Per-category bronze match flag; default true when unset (legacy). */
 export function readThirdPlaceMatchEnabled(bracketSlots: unknown): boolean {
   return parseBracketSlotsDocument(bracketSlots).thirdPlaceMatchEnabled;
+}
+
+export function readFormatoClasificacion(
+  bracketSlots: unknown
+): FormatoClasificacion | undefined {
+  return parseBracketSlotsDocument(bracketSlots).formatoClasificacion;
 }

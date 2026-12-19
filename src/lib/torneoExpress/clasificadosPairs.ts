@@ -1,4 +1,7 @@
-import { deserializeBracketSlots } from "./bracketPersistence";
+import {
+  deserializeBracketSlots,
+  readFormatoClasificacion,
+} from "./bracketPersistence";
 import { calcularClasificadosFase } from "./bracket";
 import { reglaClasificacion } from "./reglaClasificacion";
 import { buildStandingsForGrupo, puestoResuelto } from "./standings";
@@ -49,13 +52,18 @@ function pairIdsFromBundleStandings(bundle: TorneoExpressBundle): Set<string> {
     try {
       calcularClasificadosFase(bundle, fase, {
         skipValidation: true,
+        formato: readFormatoClasificacion(bundle.torneo.bracket_slots),
       }).forEach((q) => qualified.add(q.parejaId));
       return qualified;
     } catch {
       // Sin tablas resueltas: cae al top por grupo.
     }
   }
-  const regla = reglaClasificacion(bundle.grupos.length, fase ?? undefined);
+  const regla = reglaClasificacion(
+    bundle.grupos.length,
+    fase ?? undefined,
+    readFormatoClasificacion(bundle.torneo.bracket_slots)
+  );
   const posiciones = regla.porGrupo === 1 ? [1] : [1, 2];
   const grupos = [...bundle.grupos].sort((a, b) => a.orden - b.orden);
   for (const grupo of grupos) {
