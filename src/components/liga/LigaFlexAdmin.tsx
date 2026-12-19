@@ -145,6 +145,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [resetText, setResetText] = useState("");
   const [query, setQuery] = useState("");
   const [directoryQuery, setDirectoryQuery] = useState("");
+  const [directoryShown, setDirectoryShown] = useState(12);
   const [poolShown, setPoolShown] = useState(12);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -509,6 +510,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   useEffect(() => {
     setPoolShown(12);
   }, [query, selectedId]);
+
+  useEffect(() => {
+    setDirectoryShown(12);
+  }, [directoryQuery]);
 
   const visiblePool = availablePool.slice(0, poolShown);
   const poolRemaining = availablePool.length - visiblePool.length;
@@ -1957,78 +1962,87 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                           )}
                         </div>
 
-                        <div className="liga-flex-roster-block">
-                          <div className="liga-flex-roster-block__head">
-                            <h3>Jugadores del club</h3>
-                            <span>{availablePool.length} disponibles</span>
-                          </div>
+                        <details
+                          className="liga-flex-roster-block liga-flex-pool-disclosure"
+                          open={query.trim().length > 0 || undefined}
+                        >
+                          <summary className="liga-flex-pool-disclosure__summary">
+                            <span className="liga-flex-pool-disclosure__title">
+                              Agregar o cambiar jugador (última hora) · Jugadores del club
+                            </span>
+                            <span className="liga-flex-pool-disclosure__count">
+                              {availablePool.length} disponibles
+                            </span>
+                          </summary>
 
-                          {visiblePool.length === 0 ? (
-                            <p className="liga-flex__empty">
-                              {query.trim()
-                                ? "Nadie más coincide con esa búsqueda, o ya está convocado."
-                                : "Todos los jugadores disponibles del club ya fueron convocados."}
-                            </p>
-                          ) : (
-                            <ul className="liga-flex__people liga-flex-people-grid">
-                              {visiblePool.map((player) => (
-                                <li key={player.id} className="liga-flex-person-card">
-                                  <div className="liga-flex-person-card__avatar" aria-hidden>
-                                    {player.foto_url ? (
-                                      <img src={player.foto_url} alt={player.nombre} />
-                                    ) : (
-                                      getInitials(player.nombre)
-                                    )}
-                                  </div>
-                                  <div className="liga-flex-person-card__info">
-                                    <strong className="liga-flex-person-card__name">
-                                      {player.nombre}
-                                    </strong>
-                                    <span className="liga-flex-person-card__meta">
-                                      {player.riviera_id || "Sin Riviera ID"}
-                                      {player.categoria
-                                        ? ` · ${
-                                            JUGADOR_CATEGORIA_LABELS[player.categoria] ||
-                                            player.categoria
-                                          }`
-                                        : ""}
-                                    </span>
-                                  </div>
+                          <div className="liga-flex-pool-disclosure__body">
+                            {visiblePool.length === 0 ? (
+                              <p className="liga-flex__empty">
+                                {query.trim()
+                                  ? "Nadie más coincide con esa búsqueda, o ya está convocado."
+                                  : "Todos los jugadores disponibles del club ya fueron convocados."}
+                              </p>
+                            ) : (
+                              <ul className="liga-flex__people liga-flex-people-grid">
+                                {visiblePool.map((player) => (
+                                  <li key={player.id} className="liga-flex-person-card">
+                                    <div className="liga-flex-person-card__avatar" aria-hidden>
+                                      {player.foto_url ? (
+                                        <img src={player.foto_url} alt={player.nombre} />
+                                      ) : (
+                                        getInitials(player.nombre)
+                                      )}
+                                    </div>
+                                    <div className="liga-flex-person-card__info">
+                                      <strong className="liga-flex-person-card__name">
+                                        {player.nombre}
+                                      </strong>
+                                      <span className="liga-flex-person-card__meta">
+                                        {player.riviera_id || "Sin Riviera ID"}
+                                        {player.categoria
+                                          ? ` · ${
+                                              JUGADOR_CATEGORIA_LABELS[player.categoria] ||
+                                              player.categoria
+                                            }`
+                                          : ""}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="liga-flex-person-card__btn is-add"
+                                      disabled={
+                                        busy ||
+                                        hasScores ||
+                                        jornadaCompleted ||
+                                        participantIds.length >= cupoMax
+                                      }
+                                      onClick={() => toggleParticipant(player.id, false)}
+                                    >
+                                      Añadir
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+
+                            {availablePool.length > 0 ? (
+                              <div className="liga-flex-pool-more">
+                                <span>
+                                  {visiblePool.length} de {availablePool.length}
+                                </span>
+                                {poolRemaining > 0 ? (
                                   <button
                                     type="button"
-                                    className="liga-flex-person-card__btn is-add"
-                                    disabled={
-                                      busy ||
-                                      hasScores ||
-                                      jornadaCompleted ||
-                                      participantIds.length >= cupoMax
-                                    }
-                                    onClick={() => toggleParticipant(player.id, false)}
+                                    className="liga-flex-pool-more__btn"
+                                    onClick={() => setPoolShown((current) => current + 12)}
                                   >
-                                    Añadir
+                                    Ver {Math.min(12, poolRemaining)} más
                                   </button>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
-                          {availablePool.length > 0 ? (
-                            <div className="liga-flex-pool-more">
-                              <span>
-                                {visiblePool.length} de {availablePool.length}
-                              </span>
-                              {poolRemaining > 0 ? (
-                                <button
-                                  type="button"
-                                  className="liga-flex-pool-more__btn"
-                                  onClick={() => setPoolShown((current) => current + 12)}
-                                >
-                                  Ver {Math.min(12, poolRemaining)} más
-                                </button>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        </details>
 
                         <FlexRegistroUnicoHint />
                       </div>
@@ -2392,78 +2406,80 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                 </p>
               </div>
             ) : (
-              <div className="liga-flex-directory-grid">
-                {directoryPlayers.map((player) => {
-                  const convocatorias = convocatoriasByPlayer.get(player.id) ?? [];
-                  const seasonStat = seasonPointsByPlayer.get(player.id);
-                  const inCurrentJornada = jornada
-                    ? (bundle?.participantes[jornada.id] ?? []).includes(player.id)
-                    : false;
+              <>
+                <div className="liga-flex-directory-grid">
+                  {directoryPlayers.slice(0, directoryShown).map((player) => {
+                    const convocatorias = convocatoriasByPlayer.get(player.id) ?? [];
+                    const seasonStat = seasonPointsByPlayer.get(player.id);
+                    const inCurrentJornada = jornada
+                      ? (bundle?.participantes[jornada.id] ?? []).includes(player.id)
+                      : false;
 
-                  return (
-                    <article key={player.id} className="liga-flex-directory-card">
-                      <div className="liga-flex-directory-card__top">
-                        <div className="liga-flex-person-card__avatar" aria-hidden>
-                          {player.foto_url ? (
-                            <img src={player.foto_url} alt={player.nombre} />
-                          ) : (
-                            getInitials(player.nombre)
-                          )}
-                        </div>
-                        <div className="liga-flex-directory-card__identity">
-                          <strong className="liga-flex-directory-card__name">
-                            {player.nombre}
-                          </strong>
-                          <div className="liga-flex-directory-card__badges">
-                            {player.riviera_id ? (
-                              <span className="liga-flex-code-badge">
-                                {player.riviera_id}
-                              </span>
-                            ) : null}
-                            {player.categoria ? (
-                              <span className="liga-flex-perf-chip">
-                                {JUGADOR_CATEGORIA_LABELS[player.categoria] ||
-                                  player.categoria}
-                              </span>
-                            ) : null}
+                    return (
+                      <article key={player.id} className="liga-flex-directory-card">
+                        <div className="liga-flex-directory-card__top">
+                          <div className="liga-flex-person-card__avatar" aria-hidden>
+                            {player.foto_url ? (
+                              <img src={player.foto_url} alt={player.nombre} />
+                            ) : (
+                              getInitials(player.nombre)
+                            )}
+                          </div>
+                          <div className="liga-flex-directory-card__identity">
+                            <strong className="liga-flex-directory-card__name">
+                              {player.nombre}
+                            </strong>
+                            <div className="liga-flex-directory-card__badges">
+                              {player.riviera_id ? (
+                                <span className="liga-flex-code-badge">
+                                  {player.riviera_id}
+                                </span>
+                              ) : null}
+                              {player.categoria ? (
+                                <span className="liga-flex-perf-chip">
+                                  {JUGADOR_CATEGORIA_LABELS[player.categoria] ||
+                                    player.categoria}
+                                </span>
+                              ) : null}
+                              {inCurrentJornada && jornada ? (
+                                <span className="liga-flex-confirmed-pill">
+                                  En J{String(jornada.numero).padStart(2, "0")}
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="liga-flex-directory-card__stats">
-                        <div>
-                          <span>Convocatorias</span>
-                          <strong>{convocatorias.length} fechas</strong>
+                        <div className="liga-flex-directory-card__stats">
+                          <div>
+                            <span>Convocatorias</span>
+                            <strong>{convocatorias.length} fechas</strong>
+                          </div>
+                          <div>
+                            <span>Puntos temporada</span>
+                            <strong>{seasonStat ? `${seasonStat.puntos} pts` : "0 pts"}</strong>
+                          </div>
                         </div>
-                        <div>
-                          <span>Puntos temporada</span>
-                          <strong>{seasonStat ? `${seasonStat.puntos} pts` : "0 pts"}</strong>
-                        </div>
-                      </div>
-
-                      {jornada && jornada.estado !== "completed" && !hasScores ? (
-                        <div className="liga-flex-directory-card__actions">
-                          <button
-                            type="button"
-                            className={`liga-flex-person-card__btn${
-                              inCurrentJornada ? " is-remove" : " is-add"
-                            }`}
-                            disabled={
-                              busy ||
-                              (!inCurrentJornada && participantIds.length >= cupoMax)
-                            }
-                            onClick={() => toggleParticipant(player.id, inCurrentJornada)}
-                          >
-                            {inCurrentJornada
-                              ? `Quitar de J${String(jornada.numero).padStart(2, "0")}`
-                              : `Convocar a J${String(jornada.numero).padStart(2, "0")}`}
-                          </button>
-                        </div>
-                      ) : null}
-                    </article>
-                  );
-                })}
-              </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                {directoryPlayers.length > directoryShown ? (
+                  <div className="liga-flex-pool-more">
+                    <span>
+                      {Math.min(directoryShown, directoryPlayers.length)} de{" "}
+                      {directoryPlayers.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="liga-flex-pool-more__btn"
+                      onClick={() => setDirectoryShown((current) => current + 12)}
+                    >
+                      Ver {Math.min(12, directoryPlayers.length - directoryShown)} más
+                    </button>
+                  </div>
+                ) : null}
+              </>
             )}
           </section>
         ) : null}
