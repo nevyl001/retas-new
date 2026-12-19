@@ -203,7 +203,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const [withdrawnIds, setWithdrawnIds] = useState<string[]>([]);
   const [leaveTarget, setLeaveTarget] =
     useState<FlexConvocatoriaRosterPlayer | null>(null);
+  const [selfLeave, setSelfLeave] = useState(false);
   const [leaveInput, setLeaveInput] = useState("");
+  const leaveOpen = Boolean(leaveTarget) || selfLeave;
 
   useEffect(() => {
     setWithdrawnIds((current) => {
@@ -217,6 +219,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   useEffect(() => {
     if (closed) {
       setLeaveTarget(null);
+      setSelfLeave(false);
       setLeaveInput("");
     }
   }, [closed]);
@@ -330,7 +333,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   };
 
   const confirmLeave = async () => {
-    if (!leaveTarget) return;
+    if (!leaveTarget && !selfLeave) return;
     const trimmed = leaveInput.trim();
     if (!trimmed) {
       showError(
@@ -343,7 +346,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setBusy(true);
     setError(null);
     const target = leaveTarget;
-    const result = await leaveFlexConvocatoria(jornadaId, trimmed, target.id);
+    const result = await leaveFlexConvocatoria(
+      jornadaId,
+      trimmed,
+      target?.id ?? null
+    );
     setBusy(false);
     if (!result.ok) {
       showError(
@@ -353,8 +360,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       return;
     }
 
-    const removedIds = Array.from(
-      new Set([target.id, result.card.jugadorId].filter(Boolean))
+    const removedIds = [target?.id, result.card.jugadorId].filter(
+      (id): id is string => Boolean(id)
     );
     setExtra((current) =>
       current.filter((player) => !removedIds.includes(player.id))
@@ -367,6 +374,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       setJoinedId(null);
     }
     setLeaveTarget(null);
+    setSelfLeave(false);
     setLeaveInput("");
     setSuccessTitle("Lugar liberado");
     setSuccess(
@@ -433,6 +441,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               setError(null);
               setSuccess(null);
               setLeaveInput("");
+              setSelfLeave(false);
               setLeaveTarget(player);
               cardRef.current?.scrollIntoView?.({
                 behavior: "smooth",
@@ -440,7 +449,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               });
             }}
           >
-            Quitar
+            Baja
           </button>
         ) : null}
       </div>
@@ -497,14 +506,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         <section
           ref={cardRef}
           className="flex-call__card"
-          aria-label={leaveTarget ? "Confirmar baja" : "Confirma tu lugar"}
+          aria-label={leaveOpen ? "Confirmar baja" : "Confirma tu lugar"}
         >
           <div className="flex-call__card-head">
             <h2>Confirma tu lugar</h2>
             <span className="flex-call__counter-text">{playerCountLabel}</span>
           </div>
 
-          {leaveTarget ? (
+          {leaveOpen ? (
             <form
               className="flex-call__preview flex-call__leave"
               noValidate
@@ -518,32 +527,40 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   Cancelar asistencia
                 </span>
               </div>
-              <div className="flex-call__pass">
-                <ConvocatoriaAvatar fotoUrl={leaveTarget.fotoUrl} size="md" />
-                <div className="flex-call__pass-info">
-                  <strong>{leaveTarget.nombre}</strong>
-                  {leaveTarget.rivieraId ? (
-                    isValidRivieraId(leaveTarget.rivieraId) ? (
-                      <RivieraIdBadge
-                        rivieraId={leaveTarget.rivieraId}
-                        embedded
-                      />
+              {leaveTarget ? (
+                <div className="flex-call__pass">
+                  <ConvocatoriaAvatar fotoUrl={leaveTarget.fotoUrl} size="md" />
+                  <div className="flex-call__pass-info">
+                    <strong>{leaveTarget.nombre}</strong>
+                    {leaveTarget.rivieraId ? (
+                      isValidRivieraId(leaveTarget.rivieraId) ? (
+                        <RivieraIdBadge
+                          rivieraId={leaveTarget.rivieraId}
+                          embedded
+                        />
+                      ) : (
+                        <small>{leaveTarget.rivieraId}</small>
+                      )
                     ) : (
-                      <small>{leaveTarget.rivieraId}</small>
-                    )
-                  ) : (
-                    <small>Jugador confirmado</small>
-                  )}
+                      <small>Jugador confirmado</small>
+                    )}
+                  </div>
+                  {leaveTarget.rating != null ? (
+                    <span className="flex-call__pass-rating">
+                      {leaveTarget.rating.toFixed(2)}
+                    </span>
+                  ) : null}
                 </div>
-                {leaveTarget.rating != null ? (
-                  <span className="flex-call__pass-rating">
-                    {leaveTarget.rating.toFixed(2)}
-                  </span>
-                ) : null}
-              </div>
+              ) : null}
               <p className="flex-call__leave-hint">
-                Ingresa el Riviera ID de <strong>{leaveTarget.nombre}</strong>{" "}
-                para liberar su lugar en esta jornada.
+                {leaveTarget ? (
+                  <>
+                    Ingresa el Riviera ID de <strong>{leaveTarget.nombre}</strong>{" "}
+                    para liberar su lugar en esta jornada.
+                  </>
+                ) : (
+                  "Escribe tu Riviera ID para cancelar tu asistencia y liberar el lugar."
+                )}
               </p>
               <div className="flex-call__label-row">
                 <label htmlFor="flex-call-leave-riviera">
@@ -594,6 +611,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 disabled={busy}
                 onClick={() => {
                   setLeaveTarget(null);
+                  setSelfLeave(false);
                   setLeaveInput("");
                   setError(null);
                 }}
@@ -602,11 +620,30 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               </button>
             </form>
           ) : formClosed ? (
-            <p className="flex-call__closed" role="status">
-              {closed
-                ? "La convocatoria de esta jornada ya cerró."
-                : "El cupo de esta jornada ya está lleno. Si algún jugador se baja, toca Quitar junto a su nombre para liberar su lugar."}
-            </p>
+            <>
+              <p className="flex-call__closed" role="status">
+                {closed
+                  ? "La convocatoria de esta jornada ya cerró."
+                  : "El cupo de esta jornada ya está lleno. Si quieres bajarte, toca Cancelar mi asistencia."}
+              </p>
+              {!closed && roster.length > 0 ? (
+                <button
+                  type="button"
+                  className="flex-call__quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setPreview(null);
+                    setError(null);
+                    setSuccess(null);
+                    setLeaveTarget(null);
+                    setLeaveInput("");
+                    setSelfLeave(true);
+                  }}
+                >
+                  Cancelar mi asistencia
+                </button>
+              ) : null}
+            </>
           ) : preview ? (
             <div className="flex-call__preview">
               <div className="flex-call__pass">
@@ -710,6 +747,27 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 <span>{busy ? "Buscando…" : "Continuar"}</span>
                 {!busy ? <ArrowRightIcon /> : null}
               </button>
+              {!closed && roster.length > 0 ? (
+                <button
+                  type="button"
+                  className="flex-call__quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setPreview(null);
+                    setError(null);
+                    setSuccess(null);
+                    setLeaveTarget(null);
+                    setLeaveInput("");
+                    setSelfLeave(true);
+                    cardRef.current?.scrollIntoView?.({
+                      behavior: "smooth",
+                      block: "nearest",
+                    });
+                  }}
+                >
+                  Cancelar mi asistencia
+                </button>
+              ) : null}
             </form>
           )}
         </section>

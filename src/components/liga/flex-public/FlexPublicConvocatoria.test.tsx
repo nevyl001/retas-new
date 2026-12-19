@@ -174,7 +174,10 @@ describe("FlexPublicConvocatoria", () => {
     expect(
       screen.getByText("Padelito Warehouse · by Riviera Open")
     ).toBeInTheDocument();
-    expect(screen.getByText(/toca Quitar junto a su nombre/i)).toBeInTheDocument();
+    expect(screen.getByText(/toca Cancelar mi asistencia/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cancelar mi asistencia" })
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Quitar a Jugador 12" }));
     expect(screen.getByText("Cancelar asistencia")).toBeInTheDocument();
@@ -213,5 +216,49 @@ describe("FlexPublicConvocatoria", () => {
       />
     );
     expect(screen.queryByRole("button", { name: /^Quitar a / })).toBeNull();
+  });
+
+  it("deja que el jugador cancele su propia asistencia con su Riviera ID", async () => {
+    leave.mockResolvedValueOnce({
+      ok: true,
+      card: {
+        jugadorId: "p1",
+        rivieraId: "RIV-00000001",
+        nombre: "Local Uno",
+        fotoUrl: null,
+        rating: 3,
+      },
+    });
+    const onJoined = jest.fn();
+    render(
+      <FlexPublicConvocatoria
+        {...base}
+        confirmados={[
+          {
+            id: "p1",
+            nombre: "Local Uno",
+            rivieraId: "RIV-00000001",
+            fotoUrl: null,
+            rating: 3,
+          },
+        ]}
+        onJoined={onJoined}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar mi asistencia" }));
+    expect(
+      screen.getByText(/cancelar tu asistencia y liberar el lugar/i)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Confirmar Riviera ID"), {
+      target: { value: "00000001" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar baja" }));
+
+    expect(leave).toHaveBeenCalledWith("jornada-3", "RIV-00000001", null);
+    expect(
+      await screen.findByText(/se dio de baja y su lugar quedó disponible/i)
+    ).toBeInTheDocument();
+    expect(onJoined).toHaveBeenCalledTimes(1);
   });
 });

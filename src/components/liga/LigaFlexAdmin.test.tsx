@@ -298,14 +298,14 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     expect(container.querySelector(".liga-flex-selected-chips")).toBeNull();
     expect(container.textContent).toContain("Confirmado");
     expect(container.textContent).toContain("Quitar");
-    expect(container.textContent).toContain("Lista de espera / Añadir jugador");
+    expect(container.textContent).toContain("Jugadores del club");
     expect(container.textContent).toContain("¿No encuentras al jugador?");
     expect(container.textContent).toContain("Ir al registro único");
     const convocatoriaPanel = container.querySelector(
       '[aria-label="Convocatoria de jugadores"]'
     );
     const addPlayers = convocatoriaPanel?.textContent?.indexOf(
-      "Lista de espera / Añadir jugador"
+      "Jugadores del club"
     ) ?? -1;
     const whatsapp = convocatoriaPanel?.textContent?.indexOf("Convocatoria WhatsApp") ?? -1;
     expect(whatsapp).toBeGreaterThanOrEqual(0);

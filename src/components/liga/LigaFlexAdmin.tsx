@@ -1848,7 +1848,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                               ? `Cupo oficial validado: ${participantIds.length} jugadores en ${layout.courtsUsed} canchas simultáneas.`
                               : participantIds.length > 0
                                 ? layout.error
-                                : "Selecciona 12 jugadores (3 canchas) o 16 jugadores (4 canchas) para habilitar los enfrentamientos."}
+                                : "Los jugadores se suben solos con su Riviera ID desde el enlace público. Cuando confirmen, aparecen aquí."}
                           </span>
                         </div>
 
@@ -1892,7 +1892,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             <p className="liga-flex__empty">
                               {query.trim()
                                 ? "Ningún jugador convocado coincide con esa búsqueda."
-                                : "Aún no hay jugadores confirmados en esta jornada."}
+                                : "Aún no hay confirmados. Los jugadores se suben solos desde el enlace público."}
                             </p>
                           ) : (
                             <ul className="liga-flex__people liga-flex-people-grid">
@@ -1944,7 +1944,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
                         <div className="liga-flex-roster-block">
                           <div className="liga-flex-roster-block__head">
-                            <h3>Lista de espera / Añadir jugador</h3>
+                            <h3>Jugadores del club</h3>
                             <span>{availablePool.length} disponibles</span>
                           </div>
 
