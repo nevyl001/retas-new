@@ -13,6 +13,8 @@ export type FlexWinnersPodiumPlayer = {
   partidos: number | null;
   ganados: number | null;
   perdidos: number | null;
+  gamesFavor?: number | null;
+  gamesContra?: number | null;
   diferencia: number | null;
   rating: number | null;
 };
@@ -52,14 +54,20 @@ function formatSignedDiff(value: number): string {
 
 function buildPlayerStatsLine(player: FlexWinnersPodiumPlayer): string | null {
   const parts: string[] = [];
-  if (player.partidos != null && player.partidos > 0) {
-    parts.push(`${player.partidos} PJ`);
+  if (player.gamesFavor != null) {
+    parts.push(`${player.gamesFavor} GF`);
   }
-  if (player.ganados != null && player.perdidos != null) {
-    parts.push(`${player.ganados}G–${player.perdidos}P`);
+  if (player.gamesContra != null) {
+    parts.push(`${player.gamesContra} GC`);
   }
   if (player.diferencia != null) {
     parts.push(`Dif. ${formatSignedDiff(player.diferencia)}`);
+  }
+  if (player.partidos != null && player.partidos > 0) {
+    parts.push(`${player.partidos} PJ`);
+  }
+  if (player.ganados != null) {
+    parts.push(`${player.ganados} PG`);
   }
   if (player.rating != null && Number.isFinite(player.rating)) {
     parts.push(`Nivel ${player.rating.toFixed(2)}`);

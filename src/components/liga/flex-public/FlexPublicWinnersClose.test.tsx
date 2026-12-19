@@ -18,6 +18,8 @@ function buildPlayers(): FlexWinnersPodiumPlayer[] {
       partidos: 5,
       ganados: 5,
       perdidos: 0,
+      gamesFavor: 26,
+      gamesContra: 12,
       diferencia: 14,
       rating: 4.12,
     },
@@ -133,7 +135,7 @@ describe("FlexPublicWinnersClose", () => {
     expect(section!.textContent).not.toContain("Ventaja líder");
     expect(section!.textContent).toContain("12");
     expect(section!.textContent).toContain("15");
-    expect(section!.textContent).toContain("5 PJ · 5G–0P · Dif. +14 · Nivel 4.12");
+    expect(section!.textContent).toContain("26 GF · 12 GC · Dif. +14 · 5 PJ · 5 PG · Nivel 4.12");
     expect(section!.textContent).not.toContain("NaN");
   });
 

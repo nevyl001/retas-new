@@ -510,11 +510,18 @@ const FlexPublicJornadaBody: React.FC<{
         : tally && tally.partidos > 0
           ? tally.partidos
           : null;
-    const diferencia = rowHasGames
-      ? row.gamesFavor - row.gamesContra
+    const gamesFavor = rowHasGames
+      ? row.gamesFavor
       : hasCompleteTally
-        ? tally.gamesFavor - tally.gamesContra
+        ? tally.gamesFavor
         : null;
+    const gamesContra = rowHasGames
+      ? row.gamesContra
+      : hasCompleteTally
+        ? tally.gamesContra
+        : null;
+    const diferencia =
+      gamesFavor != null && gamesContra != null ? gamesFavor - gamesContra : null;
     return {
       jugadorId: row.jugadorId,
       posicion: row.posicion,
@@ -524,6 +531,8 @@ const FlexPublicJornadaBody: React.FC<{
       partidos: partidosCount,
       ganados: hasCompleteTally ? tally.ganados : null,
       perdidos: hasCompleteTally ? tally.perdidos : null,
+      gamesFavor,
+      gamesContra,
       diferencia,
       rating: finiteRating(profile?.rating),
     };
