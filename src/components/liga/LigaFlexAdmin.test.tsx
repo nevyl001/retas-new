@@ -301,6 +301,18 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     expect(container.textContent).toContain("Lista de espera / Añadir jugador");
     expect(container.textContent).toContain("¿No encuentras al jugador?");
     expect(container.textContent).toContain("Ir al registro único");
+    const convocatoriaPanel = container.querySelector(
+      '[aria-label="Convocatoria de jugadores"]'
+    );
+    const addPlayers = convocatoriaPanel?.textContent?.indexOf(
+      "Lista de espera / Añadir jugador"
+    ) ?? -1;
+    const whatsapp = convocatoriaPanel?.textContent?.indexOf("Convocatoria WhatsApp") ?? -1;
+    expect(addPlayers).toBeGreaterThanOrEqual(0);
+    expect(whatsapp).toBeGreaterThan(addPlayers);
+    expect(
+      convocatoriaPanel?.querySelector("details.liga-flex-wa")?.hasAttribute("open")
+    ).toBe(false);
 
     // Cambiar a sub-pestaña Configuración de Jornada
     const configSubtab = subtabs.find((t) =>
@@ -476,5 +488,44 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       expect.stringContaining("/public/liga/liga-flex-1/jornada/1")
     );
     expect(copyBtn?.textContent).toContain("Copiado");
+  });
+
+  it("deja añadir un jugador a la convocatoria de la jornada abierta", async () => {
+    const saveRoster = jest
+      .spyOn(ligaFlexService, "setFlexParticipantes")
+      .mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={mockDetalle} pool={mockPool} onReload={jest.fn()} />
+      );
+    });
+
+    const jornada2 = container.querySelector(
+      '[aria-label^="J2"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jornada2.click();
+    });
+
+    const convocatoriaSubtab = Array.from(
+      container.querySelectorAll(".liga-flex-subtab")
+    ).find((tab) => tab.textContent?.includes("Convocatoria")) as HTMLButtonElement;
+    await act(async () => {
+      convocatoriaSubtab.click();
+    });
+
+    const add = Array.from(container.querySelectorAll("button")).find(
+      (button) =>
+        button.textContent === "Añadir" &&
+        button.closest("li")?.textContent?.includes("Ana Jugadora")
+    ) as HTMLButtonElement;
+    expect(add).toBeTruthy();
+    expect(add.disabled).toBe(false);
+
+    await act(async () => {
+      add.click();
+    });
+    expect(saveRoster).toHaveBeenCalledWith("jor-2", ["p1", "p2"]);
   });
 });
