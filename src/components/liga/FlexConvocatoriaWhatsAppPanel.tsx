@@ -395,19 +395,37 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     );
   };
 
-  const sendActions = (
-    <div className="liga-flex-wa__actions liga-flex-wa__actions--send">
-      <button type="button" disabled={!validation.ok} onClick={() => void copyMessage()}>
-        {copied ? "✓ Copiado" : "Copiar mensaje"}
-      </button>
-    </div>
+  const copyButton = (
+    <button
+      type="button"
+      className="liga-flex-wa__copy"
+      disabled={!validation.ok}
+      onClick={() => void copyMessage()}
+    >
+      {copied ? "✓ Copiado" : "Copiar mensaje"}
+    </button>
   );
 
   return (
     <details className="liga-flex-wa" data-testid="flex-convocatoria-whatsapp" open>
-      <summary>Convocatoria WhatsApp</summary>
+      <summary>
+        <span>Convocatoria WhatsApp</span>
+        <span className="liga-flex-wa__summary-hint">Mensaje listo para pegar</span>
+      </summary>
       <div className="liga-flex-wa__body">
-        {sendActions}
+        <div className="liga-flex-wa__actions liga-flex-wa__actions--send">
+          {copyButton}
+          <p
+            className={`liga-flex-wa__status${validation.ok ? "" : " is-invalid"}`}
+            aria-live="polite"
+          >
+            {validation.ok ? validation.status : validation.errors[0]}
+          </p>
+        </div>
+
+        <div className="liga-flex-wa__layout">
+        <div className="liga-flex-wa__settings">
+        <p className="liga-flex-wa__group-title">Datos de la jornada</p>
         <div className="liga-flex-wa__jornada">
           <label htmlFor="flex-wa-jornada">Jornada</label>
           <select
@@ -481,13 +499,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
           </label>
         </div>
 
-        <p
-          className={`liga-flex-wa__status${validation.ok ? "" : " is-invalid"}`}
-          aria-live="polite"
-        >
-          {validation.ok ? validation.status : validation.errors[0]}
-        </p>
-
+        <p className="liga-flex-wa__group-title">Qué incluye el mensaje</p>
         <div className="liga-flex-wa__toggles">
           <label>
             <input
@@ -530,6 +542,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
           </label>
         </div>
 
+        <p className="liga-flex-wa__group-title">Tono del mensaje</p>
         <div className="liga-flex-wa__templates" role="group" aria-label="Plantilla">
           {TEMPLATES.map((item) => (
             <button
@@ -543,17 +556,25 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
             </button>
           ))}
         </div>
+        </div>
 
-        <textarea
-          aria-label="Mensaje de convocatoria"
-          value={message}
-          onChange={(event) => setCustomMessage(event.target.value)}
-        />
-        <button type="button" className="liga-flex-wa__reset" onClick={() => setCustomMessage(null)}>
-          Restablecer plantilla
-        </button>
-
-        {sendActions}
+        <div className="liga-flex-wa__preview-col">
+          <p className="liga-flex-wa__group-title">Vista previa para WhatsApp</p>
+          <div className="liga-flex-wa__bubble">
+            <textarea
+              aria-label="Mensaje de convocatoria"
+              value={message}
+              onChange={(event) => setCustomMessage(event.target.value)}
+            />
+          </div>
+          <div className="liga-flex-wa__preview-actions">
+            <button type="button" className="liga-flex-wa__reset" onClick={() => setCustomMessage(null)}>
+              Restablecer plantilla
+            </button>
+            {copyButton}
+          </div>
+        </div>
+        </div>
 
         <details className="liga-flex-wa__image">
           <summary>Imagen PNG del Top 3</summary>

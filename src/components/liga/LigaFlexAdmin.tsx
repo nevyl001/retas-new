@@ -1769,6 +1769,19 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         role="tabpanel"
                         aria-label="Convocatoria de jugadores"
                       >
+                        <section
+                          className="liga-flex-conv-section"
+                          aria-labelledby="flex-conv-launch-title"
+                        >
+                          <header className="liga-flex-conv-section__head">
+                            <span className="liga-flex-conv-section__step" aria-hidden>
+                              1
+                            </span>
+                            <div>
+                              <h3 id="flex-conv-launch-title">Lanzar convocatoria</h3>
+                              <p>Define el cupo, revisa el mensaje y cópialo para WhatsApp.</p>
+                            </div>
+                          </header>
                         <div className="liga-flex-cupo-row">
                           <label className="liga-flex-field liga-flex-cupo-field" htmlFor="flex-convocatoria-cupo">
                             <span>Jugadores de la convocatoria</span>
@@ -1850,6 +1863,24 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             });
                           }}
                         />
+                        </section>
+
+                        <section
+                          className="liga-flex-conv-section"
+                          aria-labelledby="flex-conv-roster-title"
+                        >
+                          <header className="liga-flex-conv-section__head">
+                            <span className="liga-flex-conv-section__step" aria-hidden>
+                              2
+                            </span>
+                            <div>
+                              <h3 id="flex-conv-roster-title">Jugadores de la jornada</h3>
+                              <p>
+                                Se suben solos con su Riviera ID. Aquí puedes quitar o agregar a
+                                última hora.
+                              </p>
+                            </div>
+                          </header>
                         <div
                           className={`liga-flex-capacity-banner${
                             layout.ok
@@ -2045,6 +2076,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         </details>
 
                         <FlexRegistroUnicoHint />
+                        </section>
                       </div>
                     ) : null}
 

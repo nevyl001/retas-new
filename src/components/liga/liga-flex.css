@@ -2962,14 +2962,174 @@
   min-height: 16px;
 }
 
-@media (min-width: 768px) {
-  .liga-flex-wa__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 390px) {
   .liga-flex-wa__grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── Convocatoria: dos bloques separados (lanzar / jugadores) ── */
+.liga-flex-conv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--lf-border);
+  border-radius: 18px;
+  background: var(--lf-surface);
+}
+
+.liga-flex-conv-section + .liga-flex-conv-section {
+  margin-top: 12px;
+}
+
+.liga-flex-conv-section__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.liga-flex-conv-section__step {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 999px;
+  color: var(--lf-text);
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.liga-flex-conv-section__head h3 {
+  margin: 0;
+  color: var(--lf-text);
+  font-size: 1.02rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.liga-flex-conv-section__head p {
+  margin: 4px 0 0;
+  color: var(--lf-text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.liga-flex-conv-section .liga-flex-wa {
+  margin: 0;
+  background: var(--lf-bg);
+}
+
+.liga-flex-wa summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.liga-flex-wa__summary-hint {
+  color: var(--lf-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.liga-flex-wa__actions--send {
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--lf-border);
+  padding: 10px 0 14px;
+}
+
+.liga-flex-wa__layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.liga-flex-wa__settings,
+.liga-flex-wa__preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.liga-flex-wa__group-title {
+  margin: 4px 0 0;
+  color: var(--lf-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.liga-flex-wa__bubble {
+  padding: 12px;
+  border: 1px solid var(--lf-border);
+  border-radius: 16px 16px 16px 4px;
+  background: var(--lf-surface-alt);
+}
+
+.liga-flex-wa__bubble textarea {
+  min-height: 360px;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.liga-flex-wa__bubble textarea:focus {
+  outline: none;
+}
+
+.liga-flex-wa__preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.liga-flex-wa button.liga-flex-wa__copy {
+  min-height: 42px;
+  padding: 0 18px;
+  border-color: var(--lf-accent);
+  background: var(--lf-accent);
+  color: var(--ro-text-on-accent, #09090b);
+  font-weight: 750;
+}
+
+@media (min-width: 768px) {
+  .liga-flex-wa__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .liga-flex-wa__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: start;
+  }
+
+  .liga-flex-wa__preview-col {
+    position: sticky;
+    top: 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .liga-flex-conv-section {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .liga-flex-wa__bubble textarea {
+    min-height: 280px;
   }
 }
