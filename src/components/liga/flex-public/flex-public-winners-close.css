@@ -544,32 +544,109 @@
   text-transform: uppercase;
 }
 
-/* ── Móvil compacto (< 768px): etiquetas íntegras en tarjetas #2/#3 ───────── */
+/* ── Móvil screenshot-ready (< 768px): todo el podio y cierre en 1 pantalla ── */
 
 @media (max-width: 767px) {
+  .flex-pub-jornada-close {
+    margin-top: 4px;
+  }
+
   .flex-pub-jornada-close__stage {
-    padding: 24px 14px 22px;
+    padding: 14px 12px 14px;
+    border-radius: 20px;
+  }
+
+  .flex-pub-jornada-close__crest {
+    padding-bottom: 5px;
+  }
+
+  .flex-pub-jornada-close__crest-img,
+  .flex-pub-jornada-close__logo .club-identity__logo {
+    width: 24px;
+    height: 24px;
   }
 
   .flex-pub-jornada-close__eyebrow {
     gap: 5px;
-    padding: 5px 10px;
-    font-size: 8.8px;
+    margin: 0 0 6px;
+    padding: 4px 10px;
+    font-size: 8.5px;
     letter-spacing: 0.06em;
   }
 
+  .flex-pub-jornada-close__headline {
+    font-size: 24px;
+    line-height: 1;
+  }
+
   .flex-pub-jornada-close__places {
-    font-size: 10.5px;
-    letter-spacing: 0.12em;
+    margin-top: 4px;
+    font-size: 9px;
+    letter-spacing: 0.11em;
+  }
+
+  .flex-pub-jornada-close__lead {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .flex-pub-jornada-close__meta-line {
+    margin-top: 2px;
+    font-size: 10px;
   }
 
   .flex-pub-jornada-close__podium {
     gap: 8px;
+    margin-top: 10px;
+  }
+
+  .flex-pub-jornada-close__card {
+    border-radius: 14px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card--slot-1 {
+    width: min(100%, 236px);
+    justify-self: center;
+  }
+
+  .flex-pub-jornada-close__card-top {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__place {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__pts {
+    font-size: 12.5px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__media {
+    height: 140px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__club-initials {
+    width: 40px;
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__card-foot {
+    min-height: 0;
+    padding: 7px 10px;
+    gap: 2px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__name {
+    font-size: 14.5px;
   }
 
   .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__card-top {
-    padding: 8px 8px;
-    gap: 4px;
+    padding: 6px 8px;
+    gap: 3px;
   }
 
   .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__place {
@@ -579,6 +656,93 @@
 
   .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__pts {
     font-size: 10.5px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__media {
+    height: 112px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__club-initials {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__card-foot {
+    min-height: 52px;
+    padding: 7px 8px;
+    gap: 2px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__name {
+    font-size: 12.5px;
+    line-height: 1.15;
+  }
+
+  .flex-pub-jornada-close__stats {
+    font-size: 9px;
+    line-height: 1.2;
+  }
+
+  .flex-pub-jornada-close__summary {
+    margin-top: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .flex-pub-jornada-close__summary-eyebrow {
+    margin-bottom: 3px;
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .flex-pub-jornada-close__summary-text {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .flex-pub-jornada-close__metrics {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: max-content;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .flex-pub-jornada-close__metric {
+    gap: 1px;
+  }
+
+  .flex-pub-jornada-close__metric dt {
+    font-size: 8px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .flex-pub-jornada-close__metric dd {
+    font-size: 12.5px;
+  }
+
+  .flex-pub-jornada-close__footer {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+
+  .flex-pub-jornada-close__keep {
+    font-size: 10.5px;
+  }
+
+  .flex-pub-jornada-close__story {
+    margin-top: 3px;
+    font-size: 14.5px;
+  }
+
+  .flex-pub-jornada-close__sign {
+    margin-top: 3px;
+    font-size: 9px;
+    letter-spacing: 0.16em;
   }
 }
 
