@@ -89,6 +89,10 @@ describe("FlexPublicWinnersClose", () => {
       container.querySelectorAll(".flex-pub-jornada-close__card")
     );
     expect(cards).toHaveLength(3);
+    expect(section!.textContent).toContain("#1 · Primer lugar");
+    expect(section!.textContent).toContain("#2 · Segundo lugar");
+    expect(section!.textContent).toContain("#3 · Tercer lugar");
+    expect(section!.textContent).not.toMatch(/campeón|subcampeón/i);
 
     // Ninguna etiqueta de posición, nombre ni puntaje está dentro del contenedor multimedia
     for (const card of cards) {

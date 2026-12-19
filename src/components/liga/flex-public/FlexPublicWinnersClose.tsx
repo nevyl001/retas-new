@@ -39,9 +39,9 @@ function tierForPosition(posicion: number): PodiumTier {
 }
 
 function roleLabelForPosition(posicion: number): string {
-  if (posicion === 1) return "Campeón";
-  if (posicion === 2) return "Subcampeón";
-  if (posicion === 3) return "3er lugar";
+  if (posicion === 1) return "Primer lugar";
+  if (posicion === 2) return "Segundo lugar";
+  if (posicion === 3) return "Tercer lugar";
   return "Podio";
 }
 
