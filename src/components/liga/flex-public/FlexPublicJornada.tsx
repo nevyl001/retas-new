@@ -42,6 +42,10 @@ import {
 } from "./flexPublicUi";
 import { FlexPublicLiveBoard } from "./FlexPublicLiveBoard";
 import { FlexPublicConvocatoria } from "./FlexPublicConvocatoria";
+import {
+  FlexPublicWinnersClose,
+  type FlexWinnersPodiumPlayer,
+} from "./FlexPublicWinnersClose";
 import "../liga-public-pantalla.css";
 import "../liga-public-premium-2026.css";
 import "./flex-public-jornada.css";
@@ -367,10 +371,10 @@ const FlexPublicJornadaBody: React.FC<{
 
   const closeRows = useMemo(() => {
     if (!official) return [];
-    const top = posiciones
+    return posiciones
       .filter((row) => row.posicion >= 1 && row.posicion <= 3)
-      .sort((a, b) => a.posicion - b.posicion);
-    return top.length >= 3 ? top : [];
+      .sort((a, b) => a.posicion - b.posicion)
+      .slice(0, 3);
   }, [official, posiciones]);
 
   if (!jornada) {
@@ -484,6 +488,47 @@ const FlexPublicJornadaBody: React.FC<{
 
   const fecha = fechaCorta(jornada.fecha);
   const horario = horarioFlex(flex?.horaInicio, flex?.horaFin);
+  const scoredMatchesCount = partidos.filter(
+    (partido) =>
+      partido.score_pareja1 != null && partido.score_pareja2 != null
+  ).length;
+  const completedRoundsCount = roundNavItems.filter(
+    (item) => item.estado === "confirmada"
+  ).length;
+
+  const podiumPlayers: FlexWinnersPodiumPlayer[] = closeRows.map((row) => {
+    const profile = profiles[row.jugadorId];
+    const tally = matchTallies.get(row.jugadorId);
+    const rowHasGames = row.gamesFavor > 0 || row.gamesContra > 0;
+    const hasCompleteTally =
+      tally != null &&
+      tally.partidos > 0 &&
+      (row.partidos === 0 || tally.partidos === row.partidos);
+    const partidosCount =
+      row.partidos > 0
+        ? row.partidos
+        : tally && tally.partidos > 0
+          ? tally.partidos
+          : null;
+    const diferencia = rowHasGames
+      ? row.gamesFavor - row.gamesContra
+      : hasCompleteTally
+        ? tally.gamesFavor - tally.gamesContra
+        : null;
+    return {
+      jugadorId: row.jugadorId,
+      posicion: row.posicion,
+      nombre: names.get(row.jugadorId) ?? "Jugador",
+      puntos: row.puntos,
+      fotoUrl: profile?.fotoUrl ?? null,
+      partidos: partidosCount,
+      ganados: hasCompleteTally ? tally.ganados : null,
+      perdidos: hasCompleteTally ? tally.perdidos : null,
+      diferencia,
+      rating: finiteRating(profile?.rating),
+    };
+  });
+
   const convocatoriaAbierta = partidos.length === 0 && jornada.estado !== "completed";
   const whenLabel =
     fecha === "Por programar"
@@ -1130,78 +1175,28 @@ const FlexPublicJornadaBody: React.FC<{
             </div>
             ) : null}
 
-            {closeRows.length >= 3 ? (
-              <section
-                className="flex-pub-jornada-close"
-                aria-label="Cierre de la jornada"
-              >
-                <div className="flex-pub-jornada-close__stage">
-                  <div className="flex-pub-jornada-close__rule" aria-hidden />
+            {podiumPlayers.length > 0 ? (
+              <FlexPublicWinnersClose
+                leagueName={detalle.nombre}
+                jornadaNumero={jornada.numero}
+                fecha={fecha === "Por programar" ? null : fecha}
+                club={club?.trim() || null}
+                categoria={bundle?.config.categoria?.trim() || null}
+                podium={podiumPlayers}
+                totalPlayers={convocados.length > 0 ? convocados.length : null}
+                scoredMatches={
+                  scoredMatchesCount > 0 ? scoredMatchesCount : null
+                }
+                completedRounds={
+                  completedRoundsCount > 0 ? completedRoundsCount : null
+                }
+                logo={
                   <PublicEventBrandIdentity
                     logoOnly
                     className="flex-pub-jornada-close__logo"
                   />
-                  <p className="flex-pub-jornada-close__league">{detalle.nombre}</p>
-                  <p className="flex-pub-jornada-close__jornada">
-                    Jornada {String(jornada.numero).padStart(2, "0")} · Finalizada
-                  </p>
-                  <h2 className="flex-pub-jornada-close__headline">¡Felicidades!</h2>
-                  <p className="flex-pub-jornada-close__places">
-                    Los 3 primeros lugares
-                  </p>
-                  <p className="flex-pub-jornada-close__lead">
-                    La constancia marca la diferencia.
-                  </p>
-                  <ol className="flex-pub-jornada-close__podium">
-                    {closeRows.map((row) => {
-                      const name = names.get(row.jugadorId) ?? "Jugador";
-                      const profile = profiles[row.jugadorId];
-                      const place =
-                        row.posicion === 1
-                          ? "1er lugar"
-                          : row.posicion === 2
-                            ? "2do lugar"
-                            : "3er lugar";
-                      return (
-                        <li
-                          key={row.jugadorId}
-                          className={`flex-pub-jornada-close__card flex-pub-jornada-close__card--${row.posicion}`}
-                        >
-                          <FlexNeutralAvatar
-                            name={name}
-                            fotoUrl={profile?.fotoUrl}
-                            variant="close"
-                          />
-                          <span
-                            className="flex-pub-jornada-close__shade"
-                            aria-hidden
-                          />
-                          <span className="flex-pub-jornada-close__rank">
-                            {row.posicion}
-                          </span>
-                          <div className="flex-pub-jornada-close__meta">
-                            <span className="flex-pub-jornada-close__place">
-                              {place}
-                            </span>
-                            <span className="flex-pub-jornada-close__name">
-                              {name}
-                            </span>
-                            <span className="flex-pub-jornada-close__pts">
-                              {row.puntos} PTS
-                            </span>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <div className="flex-pub-jornada-close__rule" aria-hidden />
-                  <p className="flex-pub-jornada-close__keep">
-                    Sigue compitiendo. Sigue evolucionando.
-                  </p>
-                  <p className="flex-pub-jornada-close__story">Crea tu historia.</p>
-                  <p className="flex-pub-jornada-close__sign">Vive Riviera Open</p>
-                </div>
-              </section>
+                }
+              />
             ) : null}
           </div>
         </PublicModeShell>
@@ -1594,6 +1589,7 @@ function withMatchTally(
 type MatchTally = {
   partidos: number;
   ganados: number;
+  perdidos: number;
   gamesFavor: number;
   gamesContra: number;
 };
@@ -1615,12 +1611,14 @@ function tallyScoredMatches(jornada: LigaJornada): Map<string, MatchTally> {
         favor: scoreA,
         contra: scoreB,
         won: scoreA > scoreB,
+        lost: scoreA < scoreB,
       },
       {
         ids: [right?.jugador1_id, right?.jugador2_id],
         favor: scoreB,
         contra: scoreA,
         won: scoreB > scoreA,
+        lost: scoreB < scoreA,
       },
     ];
     for (const side of sides) {
@@ -1629,6 +1627,7 @@ function tallyScoredMatches(jornada: LigaJornada): Map<string, MatchTally> {
         const current = map.get(id) ?? {
           partidos: 0,
           ganados: 0,
+          perdidos: 0,
           gamesFavor: 0,
           gamesContra: 0,
         };
@@ -1636,6 +1635,7 @@ function tallyScoredMatches(jornada: LigaJornada): Map<string, MatchTally> {
         current.gamesFavor += side.favor;
         current.gamesContra += side.contra;
         if (side.won) current.ganados += 1;
+        if (side.lost) current.perdidos += 1;
         map.set(id, current);
       }
     }

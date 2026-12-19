@@ -1,0 +1,781 @@
+/* =============================================================================
+   RIVIERA LEAGUE FLEX — CUADRO DE GANADORES / RECONOCIMIENTO DE CAMPEONATO
+   Scope exclusivo: .flex-pub-jornada-close
+   Preserva el fondo oficial de cancha Riviera Open detrás del contenedor vítreo.
+   ============================================================================= */
+
+.flex-pub-jornada-close {
+  --flex-close-gold: #dfc07a;
+  --flex-close-silver: #d4d4d8;
+  --flex-close-bronze: #c88f62;
+  --flex-close-emerald: #10b981;
+  --flex-close-text: #ffffff;
+  --flex-close-soft: #fafafa;
+  --flex-close-secondary: #b4b4bc;
+  --flex-close-muted: #a1a1aa;
+  --flex-close-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.flex-pub-jornada-close__stage {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 18px 26px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background:
+    radial-gradient(
+      ellipse 55% 42% at 50% 24%,
+      rgba(223, 192, 122, 0.1) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(16, 16, 20, 0.9) 0%,
+      rgba(10, 10, 13, 0.92) 100%
+    );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 32px 72px -24px rgba(0, 0, 0, 0.88);
+  text-align: center;
+}
+
+/* ── Cabecera ceremonial ─────────────────────────────────────────────────── */
+
+.flex-pub-jornada-close__header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.flex-pub-jornada-close__crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+
+.flex-pub-jornada-close__crest-img,
+.flex-pub-jornada-close__logo .club-identity__logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+.flex-pub-jornada-close__logo {
+  margin: 0;
+}
+
+.flex-pub-jornada-close__eyebrow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: #e4e4e7;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.flex-pub-jornada-close__eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--flex-close-emerald);
+  flex-shrink: 0;
+}
+
+.flex-pub-jornada-close__eyebrow-sep {
+  color: var(--flex-close-muted);
+}
+
+.flex-pub-jornada-close__headline {
+  margin: 0;
+  color: var(--flex-close-text);
+  font-family: var(--font-body);
+  font-size: clamp(2rem, 3.2vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+
+.flex-pub-jornada-close__places {
+  margin: 10px 0 0;
+  color: var(--flex-close-gold);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.flex-pub-jornada-close__lead {
+  margin: 8px 0 0;
+  color: var(--flex-close-secondary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.flex-pub-jornada-close__meta-line {
+  display: block;
+  margin-top: 4px;
+  color: var(--flex-close-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Podio: Mobile-first (#1 full-width arriba, #2 y #3 en 2 cols abajo) ── */
+
+.flex-pub-jornada-close__podium {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  width: 100%;
+  max-width: 1020px;
+  margin: 22px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flex-pub-jornada-close__podium--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 380px;
+}
+
+.flex-pub-jornada-close__podium--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 720px;
+}
+
+.flex-pub-jornada-close__card {
+  --card-accent: var(--flex-close-bronze);
+  --card-border: rgba(200, 143, 98, 0.34);
+  --card-tint: rgba(200, 143, 98, 0.08);
+  --card-pedestal-h: 3px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--card-border);
+  background: rgba(12, 12, 16, 0.92);
+  box-shadow: 0 20px 44px -20px rgba(0, 0, 0, 0.86);
+  box-sizing: border-box;
+  animation: flexCloseCardIn 420ms var(--flex-close-ease) both;
+}
+
+.flex-pub-jornada-close__card--gold {
+  --card-accent: var(--flex-close-gold);
+  --card-border: rgba(223, 192, 122, 0.45);
+  --card-tint: rgba(223, 192, 122, 0.08);
+  --card-pedestal-h: 4px;
+  box-shadow:
+    0 26px 60px -18px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(223, 192, 122, 0.35),
+    0 0 42px -18px rgba(223, 192, 122, 0.35);
+  animation-delay: 40ms;
+}
+
+.flex-pub-jornada-close__card--silver {
+  --card-accent: var(--flex-close-silver);
+  --card-border: rgba(212, 212, 216, 0.3);
+  --card-tint: rgba(212, 212, 216, 0.07);
+  animation-delay: 110ms;
+}
+
+.flex-pub-jornada-close__card--bronze {
+  animation-delay: 170ms;
+}
+
+.flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card--slot-1 {
+  grid-column: 1 / -1;
+}
+
+@keyframes flexCloseCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Banda 1: Encabezado fuera de la fotografía */
+
+.flex-pub-jornada-close__card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.flex-pub-jornada-close__place {
+  min-width: 0;
+  color: var(--card-accent);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flex-pub-jornada-close__pts {
+  flex-shrink: 0;
+  color: var(--flex-close-text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flex-pub-jornada-close__card--gold .flex-pub-jornada-close__pts {
+  font-size: 15px;
+}
+
+/* Banda 2: Retrato 100 % despejado u Official Club Card */
+
+.flex-pub-jornada-close__media {
+  position: relative;
+  width: 100%;
+  height: 178px;
+  overflow: hidden;
+  background: #0e0e13;
+  flex-shrink: 0;
+}
+
+.flex-pub-jornada-close__card--gold .flex-pub-jornada-close__media {
+  height: 238px;
+}
+
+.flex-pub-jornada-close__photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.flex-pub-jornada-close__club-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(255, 255, 255, 0.1) 0%,
+    #0e0e13 78%
+  );
+  overflow: hidden;
+}
+
+.flex-pub-jornada-close__club-tint {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 90% 48% at 50% 0%,
+    var(--card-tint) 0%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+.flex-pub-jornada-close__club-mark {
+  grid-area: 1 / 1;
+  width: 52%;
+  max-height: 62%;
+  height: auto;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.15;
+  pointer-events: none;
+  user-select: none;
+}
+
+.flex-pub-jornada-close__club-initials {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f4f4f5;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.flex-pub-jornada-close__card--gold .flex-pub-jornada-close__club-initials {
+  width: 48px;
+  height: 48px;
+  font-size: 16px;
+}
+
+/* Banda 3: Pie editorial debajo de la foto */
+
+.flex-pub-jornada-close__card-foot {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(12, 12, 16, 0.94);
+  text-align: center;
+  min-height: 64px;
+  box-sizing: border-box;
+}
+
+.flex-pub-jornada-close__name {
+  margin: 0;
+  color: var(--flex-close-text);
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.flex-pub-jornada-close__card--gold .flex-pub-jornada-close__name {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.flex-pub-jornada-close__stats {
+  margin: 0;
+  color: var(--flex-close-muted);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pedestal metálico inferior */
+
+.flex-pub-jornada-close__pedestal {
+  display: block;
+  width: 100%;
+  height: var(--card-pedestal-h);
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--card-accent) 45%, transparent) 0%,
+    var(--card-accent) 50%,
+    color-mix(in srgb, var(--card-accent) 45%, transparent) 100%
+  );
+}
+
+/* ── Resumen de felicitaciones dinámico ──────────────────────────────────── */
+
+.flex-pub-jornada-close__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  max-width: 1020px;
+  margin: 22px auto 0;
+  padding: 18px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.flex-pub-jornada-close__summary.is-message-only {
+  text-align: center;
+}
+
+.flex-pub-jornada-close__summary-eyebrow {
+  margin: 0 0 6px;
+  color: var(--flex-close-gold);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.flex-pub-jornada-close__summary-text {
+  margin: 0;
+  color: var(--flex-close-secondary);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.flex-pub-jornada-close__summary-text strong {
+  color: var(--flex-close-soft);
+  font-weight: 600;
+}
+
+.flex-pub-jornada-close__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.flex-pub-jornada-close__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+}
+
+.flex-pub-jornada-close__metric dt {
+  color: var(--flex-close-muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.flex-pub-jornada-close__metric dd {
+  margin: 0;
+  color: var(--flex-close-text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Cierre editorial ────────────────────────────────────────────────────── */
+
+.flex-pub-jornada-close__footer {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.flex-pub-jornada-close__keep {
+  margin: 0;
+  color: var(--flex-close-muted);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.flex-pub-jornada-close__story {
+  margin: 6px 0 0;
+  color: var(--flex-close-text);
+  font-family: var(--font-body);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.flex-pub-jornada-close__sign {
+  margin: 6px 0 0;
+  color: var(--flex-close-gold);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+/* ── Móvil compacto (< 768px): etiquetas íntegras en tarjetas #2/#3 ───────── */
+
+@media (max-width: 767px) {
+  .flex-pub-jornada-close__stage {
+    padding: 24px 14px 22px;
+  }
+
+  .flex-pub-jornada-close__eyebrow {
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 8.8px;
+    letter-spacing: 0.06em;
+  }
+
+  .flex-pub-jornada-close__places {
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .flex-pub-jornada-close__podium {
+    gap: 8px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__card-top {
+    padding: 8px 8px;
+    gap: 4px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__place {
+    font-size: 8.5px;
+    letter-spacing: 0.015em;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card:not(.flex-pub-jornada-close__card--gold) .flex-pub-jornada-close__pts {
+    font-size: 11px;
+  }
+}
+
+/* ── Tablet (>= 768px): Podio olímpico horizontal 2 | 1 | 3 ─────────────── */
+
+@media (min-width: 768px) {
+  .flex-pub-jornada-close__stage {
+    padding: 32px 28px 28px;
+  }
+
+  .flex-pub-jornada-close__podium--trio {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.24fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: end;
+    max-width: 760px;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card--slot-1 {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card--slot-2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .flex-pub-jornada-close__podium--trio .flex-pub-jornada-close__card--slot-3 {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .flex-pub-jornada-close__media {
+    height: 190px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__media {
+    height: 245px;
+  }
+
+  .flex-pub-jornada-close__card-foot {
+    min-height: 98px;
+    padding: 14px 12px;
+  }
+
+  .flex-pub-jornada-close__name {
+    font-size: 15.5px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__name {
+    font-size: 20px;
+  }
+
+  .flex-pub-jornada-close__summary:not(.is-message-only) {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 22px;
+    padding: 20px 22px;
+  }
+
+  .flex-pub-jornada-close__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    padding: 0 0 0 20px;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .flex-pub-jornada-close__metric {
+    padding: 0;
+  }
+
+  .flex-pub-jornada-close__metric dt {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+}
+
+/* ── Escritorio (>= 1024px): Gala Panorámica de Campeonato ───────────────── */
+
+@media (min-width: 1024px) {
+  .flex-pub-jornada-close__stage {
+    padding: 36px 40px 32px;
+  }
+
+  .flex-pub-jornada-close__places {
+    font-size: 13px;
+  }
+
+  .flex-pub-jornada-close__lead {
+    font-size: 14.5px;
+  }
+
+  .flex-pub-jornada-close__podium--trio {
+    gap: 24px;
+    max-width: 1020px;
+    margin-top: 28px;
+  }
+
+  .flex-pub-jornada-close__podium--pair {
+    gap: 24px;
+    margin-top: 28px;
+  }
+
+  .flex-pub-jornada-close__podium--single {
+    margin-top: 28px;
+  }
+
+  .flex-pub-jornada-close__card-top {
+    padding: 10px 14px;
+  }
+
+  .flex-pub-jornada-close__place {
+    font-size: 11px;
+    letter-spacing: 0.11em;
+  }
+
+  .flex-pub-jornada-close__pts {
+    font-size: 14px;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__pts {
+    font-size: 17px;
+  }
+
+  .flex-pub-jornada-close__media {
+    height: clamp(205px, 24vh, 265px);
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__media {
+    height: clamp(260px, 31vh, 340px);
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__club-initials {
+    width: 52px;
+    height: 52px;
+    font-size: 17px;
+  }
+
+  .flex-pub-jornada-close__club-initials {
+    width: 44px;
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .flex-pub-jornada-close__card-foot {
+    min-height: 86px;
+    padding: 14px 16px;
+  }
+
+  .flex-pub-jornada-close__summary:not(.is-message-only) {
+    grid-template-columns: minmax(0, 1.25fr) auto;
+    gap: 28px;
+    padding: 20px 24px;
+  }
+
+  .flex-pub-jornada-close__metrics {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: max-content;
+    gap: 0;
+    padding: 0 0 0 14px;
+  }
+
+  .flex-pub-jornada-close__metric {
+    padding: 0 14px;
+  }
+
+  .flex-pub-jornada-close__metric + .flex-pub-jornada-close__metric {
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .flex-pub-jornada-close__metric dt {
+    font-size: 10.5px;
+  }
+
+  .flex-pub-jornada-close__name {
+    font-size: 17.5px;
+    font-weight: 600;
+  }
+
+  .flex-pub-jornada-close__card--gold .flex-pub-jornada-close__name {
+    font-size: 23px;
+    font-weight: 800;
+  }
+
+  .flex-pub-jornada-close__summary {
+    margin-top: 28px;
+  }
+
+  .flex-pub-jornada-close__footer {
+    margin-top: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flex-pub-jornada-close__card {
+    animation: none;
+  }
+}

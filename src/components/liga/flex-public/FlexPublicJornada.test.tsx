@@ -458,7 +458,15 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     expect(close!.textContent).toContain("Sigue compitiendo. Sigue evolucionando.");
     expect(close!.textContent).toContain("Crea tu historia.");
     expect(close!.textContent).toContain("Vive Riviera Open");
+    expect(close!.textContent).toContain("Reconocimiento especial a Jugador 1");
+    expect(close!.textContent).toContain("+10 pts");
     expect(close!.textContent).not.toContain("RIV-");
+    expect(
+      close!.querySelectorAll(".flex-pub-jornada-close__media .flex-pub-jornada-close__place")
+    ).toHaveLength(0);
+    expect(
+      within(close as HTMLElement).getAllByTestId("flex-winners-club-card")
+    ).toHaveLength(3);
     expect(
       screen.queryByText(/Cada jornada es una oportunidad/i)
     ).not.toBeInTheDocument();
