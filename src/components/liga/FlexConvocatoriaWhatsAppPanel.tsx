@@ -355,7 +355,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   };
 
   return (
-    <details className="liga-flex-wa" data-testid="flex-convocatoria-whatsapp">
+    <details className="liga-flex-wa" data-testid="flex-convocatoria-whatsapp" open>
       <summary>Convocatoria WhatsApp</summary>
       <div className="liga-flex-wa__body">
         <div className="liga-flex-wa__jornada">

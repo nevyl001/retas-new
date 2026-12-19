@@ -308,11 +308,11 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       "Lista de espera / Añadir jugador"
     ) ?? -1;
     const whatsapp = convocatoriaPanel?.textContent?.indexOf("Convocatoria WhatsApp") ?? -1;
-    expect(addPlayers).toBeGreaterThanOrEqual(0);
-    expect(whatsapp).toBeGreaterThan(addPlayers);
+    expect(whatsapp).toBeGreaterThanOrEqual(0);
+    expect(addPlayers).toBeGreaterThan(whatsapp);
     expect(
       convocatoriaPanel?.querySelector("details.liga-flex-wa")?.hasAttribute("open")
-    ).toBe(false);
+    ).toBe(true);
 
     // Cambiar a sub-pestaña Configuración de Jornada
     const configSubtab = subtabs.find((t) =>
