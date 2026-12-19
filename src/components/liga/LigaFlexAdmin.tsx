@@ -1764,22 +1764,37 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         role="tabpanel"
                         aria-label="Convocatoria de jugadores"
                       >
-                        <label className="liga-flex-field liga-flex-cupo-field">
-                          <span>Jugadores</span>
-                          <input
-                            className="liga-flex-input"
-                            inputMode="numeric"
-                            value={cupoText}
+                        <div className="liga-flex-cupo-row">
+                          <label className="liga-flex-field liga-flex-cupo-field" htmlFor="flex-convocatoria-cupo">
+                            <span>Jugadores de la convocatoria</span>
+                            <input
+                              id="flex-convocatoria-cupo"
+                              className="liga-flex-input"
+                              inputMode="numeric"
+                              value={cupoText}
+                              disabled={busy || jornadaCompleted || detalle.estado === "completed"}
+                              onChange={(event) => setCupoText(event.target.value)}
+                              onBlur={saveCupo}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  saveCupo();
+                                }
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="liga-flex-cupo-save"
                             disabled={busy || jornadaCompleted || detalle.estado === "completed"}
-                            onChange={(event) => setCupoText(event.target.value)}
-                            onBlur={saveCupo}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                event.currentTarget.blur();
-                              }
-                            }}
-                          />
-                        </label>
+                            onClick={saveCupo}
+                          >
+                            Guardar cupo
+                          </button>
+                        </div>
+                        <p className="liga-flex-cupo-hint">
+                          Los jugadores se suben hasta este número.
+                        </p>
                         <FlexConvocatoriaWhatsAppPanel
                           ligaId={detalle.id}
                           jornadaId={jornada.id}

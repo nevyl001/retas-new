@@ -1508,8 +1508,39 @@
 }
 
 /* ── Buscador y Grid de Participantes del Directorio ────────── */
+.liga-flex-cupo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
 .liga-flex-cupo-field {
-  max-width: 160px;
+  max-width: 220px;
+}
+
+.liga-flex-cupo-save {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 12px;
+  background: var(--lf-surface-alt);
+  color: var(--lf-text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.liga-flex-cupo-save:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.liga-flex-cupo-hint {
+  margin: 0;
+  color: var(--lf-text-secondary);
+  font-size: 0.82rem;
 }
 
 .liga-flex-pool-toolbar {

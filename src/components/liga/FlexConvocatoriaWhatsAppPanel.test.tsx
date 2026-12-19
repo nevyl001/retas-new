@@ -78,14 +78,18 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     jest.useRealTimers();
   });
 
-  it("updates the message, blocks an invalid window and opens the encoded WhatsApp link", async () => {
+  it("updates the message, blocks an invalid window and copies the spaced convocatoria text", async () => {
     const { host, root } = renderPanel();
     const message = host.querySelector("textarea") as HTMLTextAreaElement;
     const bodyText = host.querySelector(".liga-flex-wa__body")?.textContent ?? "";
     expect(bodyText.indexOf("Copiar mensaje")).toBeGreaterThanOrEqual(0);
     expect(bodyText.indexOf("Copiar mensaje")).toBeLessThan(bodyText.indexOf("Jornada"));
+    expect(host.textContent).not.toContain("Abrir WhatsApp");
     expect(message.value).toContain("JORNADA 4 DE 12");
     expect(message.value).toContain("7:00 – 9:00 p.m.");
+    expect(message.value).toContain(
+      "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4"
+    );
     expect(host.textContent).toContain("2 jugadores confirmados");
     expect(host.textContent).not.toContain("Mínimo");
     expect(host.textContent).not.toContain("Máximo");
@@ -93,16 +97,16 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     expect(message.value).not.toContain("Máx.");
 
     const close = Array.from(host.querySelectorAll('input[type="time"]'))[1] as HTMLInputElement;
-    const whatsApp = Array.from(host.querySelectorAll("a")).find((link) =>
-      link.textContent?.includes("Abrir WhatsApp")
-    ) as HTMLAnchorElement;
+    const copy = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Copiar mensaje")
+    ) as HTMLButtonElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(close, "18:00");
       close.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(host.textContent).toContain("La hora de cierre debe ser posterior a la hora de inicio.");
-    expect(whatsApp.getAttribute("aria-disabled")).toBe("true");
+    expect(copy.disabled).toBe(true);
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -116,15 +120,18 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     });
     expect(message.value).toContain("7:00 – 10:00 p.m.");
 
-    const copy = Array.from(host.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("Copiar mensaje")
-    ) as HTMLButtonElement;
     await act(async () => {
       copy.click();
     });
     expect(host.textContent).toContain("✓ Copiado");
-    expect(whatsApp.getAttribute("href")).toContain("https://api.whatsapp.com/send?text=");
-    expect(decodeURIComponent(whatsApp.href.split("text=")[1] ?? "")).toContain("10:00 p.m.");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4"
+      )
+    );
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining("10:00 p.m.")
+    );
 
     await act(async () => {
       jest.advanceTimersByTime(250);

@@ -8,7 +8,6 @@ import type { FlexCardFormat } from "../../lib/ligaFlex/flexConvocatoriaCard";
 import {
   buildFlexConvocatoriaMessage,
   flexConvocatoriaStorageKey,
-  flexWhatsAppHref,
   normalizeFlexClock,
   validateFlexConvocatoria,
 } from "../../lib/ligaFlex/flexConvocatoriaMessage";
@@ -334,16 +333,17 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
 
   const copyMessage = async () => {
     if (!validation.ok) return;
-    const copiedOk = await copyConvocatoriaText(message);
+    const area = document.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Mensaje de convocatoria"]'
+    );
+    const text = (area?.value ?? message).replace(/\r\n/g, "\n");
+    const copiedOk = await copyConvocatoriaText(text);
     if (copiedOk) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
       setImageNote(null);
       return;
     }
-    const area = document.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Mensaje de convocatoria"]'
-    );
     area?.focus();
     area?.select();
     setImageNote("No se pudo copiar solo. El mensaje ya está seleccionado: cópialo y pégalo en WhatsApp.");
@@ -400,17 +400,6 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
       <button type="button" disabled={!validation.ok} onClick={() => void copyMessage()}>
         {copied ? "✓ Copiado" : "Copiar mensaje"}
       </button>
-      <a
-        href={validation.ok ? flexWhatsAppHref(message) : undefined}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-disabled={!validation.ok}
-        onClick={(event) => {
-          if (!validation.ok) event.preventDefault();
-        }}
-      >
-        Abrir WhatsApp
-      </a>
     </div>
   );
 

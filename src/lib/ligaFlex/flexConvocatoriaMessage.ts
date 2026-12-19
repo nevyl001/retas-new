@@ -182,7 +182,7 @@ function topBlock(input: FlexConvocatoriaInput): string[] {
 
 function linkLine(input: FlexConvocatoriaInput): string[] {
   if (!input.includeLink || !input.publicUrl?.trim()) return [];
-  return ["Convocatoria:", input.publicUrl.trim()];
+  return [`Convocatoria:\n\n${input.publicUrl.trim()}`];
 }
 
 export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): string {

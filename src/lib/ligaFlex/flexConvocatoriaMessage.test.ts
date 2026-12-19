@@ -69,7 +69,7 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("Confirmados:\n1. Ana López\n2. Luis Pérez");
     expect(message).not.toContain("Confirmados:\n1. Ana López\n2. Luis Pérez\n3.");
     expect(message).not.toContain("12.");
-    expect(message).toContain("/public/liga/liga-1/jornada/4");
+    expect(message).toContain("Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4");
   });
 
   it("leaves the numbered list empty when confirmed players are not preloaded", () => {

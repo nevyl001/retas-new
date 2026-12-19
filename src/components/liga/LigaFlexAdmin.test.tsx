@@ -559,9 +559,11 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     ) as HTMLInputElement;
     expect(input).toBeTruthy();
     expect(input.value).toBe("16");
-    expect(container.textContent).toContain("Jugadores");
+    expect(container.textContent).toContain("Jugadores de la convocatoria");
+    expect(container.textContent).toContain("Guardar cupo");
     expect(container.textContent).not.toContain("Mínimo");
     expect(container.textContent).not.toContain("Máximo");
+    expect(container.textContent).not.toContain("Abrir WhatsApp");
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(
