@@ -2,7 +2,7 @@ const { check, data, mac, hash, random, equal, uuid, rid } = require("./core");
 const { admitted } = require("./pilot");
 const enabled = () => process.env.RIVIERA_MEMBERSHIPS === "true";
 const payments = () =>
-  !require("./pilot").productionPilot() &&
+  (require("./pilot").publicCard() || !require("./pilot").productionPilot()) &&
   process.env.RIVIERA_PAYMENTS === "true" &&
   process.env.RIVIERA_CLIP_VERIFIED === "true";
 const legacy = () =>
@@ -62,7 +62,10 @@ async function commercial(db, actor, body) {
     ].includes(operation),
   );
   if (require("./pilot").productionPilot())
-    check(!["confirm", "limits"].includes(operation), 403);
+    check(
+      operation !== "limits" && (operation !== "confirm" || payments()),
+      403,
+    );
   if (operation === "reject") check(payments() && uuid.test(input.order), 403);
   if (operation === "confirm")
     check(payments() && input.verified === true && uuid.test(input.order), 403);

@@ -62,7 +62,7 @@ export function notices(s: Entitlement) {
         );
     } else if (days <= 5 && !s.gift)
       messages.push(
-        "Tu Riviera Black está próxima a vencer. Renueva tu membresía para conservar tus beneficios.",
+        "Tu Riviera Black está próxima a vencer. Renueva para conservar tus beneficios.",
       );
   }
   if (!s.remaining) {
@@ -115,7 +115,7 @@ export function Membership({
     left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
   const action = s.paidEnd
     ? "Renovar BLACK — $49 MXN"
-    : "Obtener mi Black Card — $49 MXN";
+    : "Obtener mi Black Card";
   const order = () => {
     setCompare(false);
     run("order");
@@ -180,7 +180,8 @@ export function Membership({
           <b>$49 MXN mensuales</b>
           <p>
             Todo lo de Essential, diseño premium, historial completo de visitas,
-            evolución de nivel y estadísticas avanzadas por formato.
+            evolución de nivel y estadísticas avanzadas por formato y beneficios
+            exclusivos disponibles.
           </p>
           <strong>{s.limits.BLACK} check-ins al mes en toda la red</strong>
           <p>
@@ -238,7 +239,7 @@ export function Membership({
               title="QR temporal de check-in"
               value={c.qr}
               marginSize={4}
-              size={176}
+              size={210}
             />
             <small>QR personal · Vence en {left} s</small>
           </>
@@ -248,11 +249,24 @@ export function Membership({
         {!c.photo && (
           <small>Se necesita foto oficial para confirmar visitas.</small>
         )}
-        <span className="rm-cap">
-          {black ? "Tu pasión tiene privilegios." : "ONE ID. ONE COMMUNITY."}
-        </span>
+        <strong>
+          {s.remaining} de {s.quota} check-ins disponibles
+        </strong>
       </article>
-      <CardDownload view={view} />
+      <div className="rm-save-actions">
+        <a href={"/mi-riviera-card/" + c.rid}>Ver mi Riviera Card</a>
+        <CardDownload view={view} />
+        <details className="rid-save">
+          <summary>Guardar mi Riviera Card en el celular</summary>
+          <p>Abre «Ver mi Riviera Card» en tu navegador.</p>
+          <p>iPhone · Safari → Compartir → Agregar a inicio.</p>
+          <p>Android · Chrome → Menú ⋮ → Agregar a la pantalla principal.</p>
+          <small>
+            El acceso directo abre tu tarjeta web actualizada. Cuando venza tu
+            sesión, verifica tu correo de nuevo.
+          </small>
+        </details>
+      </div>
       <section className="rm-box">
         <div className="rm-split">
           <strong>Check-ins del mes</strong>

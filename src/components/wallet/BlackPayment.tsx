@@ -26,7 +26,7 @@ export function BlackPayment({ view }: { view: View }) {
     <details open className="rm-pay">
       <summary>Consultar activación de Riviera Black</summary>
       <section className="rm-box">
-        <h3>Tu Riviera Black está pendiente de confirmación de pago.</h3>
+        <h3>Tu Riviera Black está pendiente de activación.</h3>
         <p>Riviera ID · {c.rid}</p>
         <small>Referencia de solicitud</small>
         <code>{s.pending}</code>
@@ -64,8 +64,8 @@ export function BlackPayment({ view }: { view: View }) {
         {s.payments && (
           <>
             <p>
-              Una vez realizado tu pago, envíanos tu comprobante por WhatsApp
-              para activar tu Riviera Black Card.
+              Envía tu comprobante por WhatsApp para activar tu Riviera Black
+              Card.
             </p>
             <a
               href={receiptUrl(c.name, c.rid, s.pending)}
@@ -75,8 +75,8 @@ export function BlackPayment({ view }: { view: View }) {
               Enviar comprobante por WhatsApp
             </a>
             <small>
-              Adjunta el archivo manualmente. El equipo comprobará el ingreso en
-              Clip antes de activar BLACK.
+              55 1474 5677 · Adjunta el archivo manualmente. El equipo
+              comprobará el ingreso en Clip antes de activar BLACK.
             </small>
           </>
         )}

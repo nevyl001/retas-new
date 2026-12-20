@@ -230,3 +230,48 @@
   text-decoration: none;
   border-radius: var(--ro-radius-md);
 }
+
+.rid-wallet--player .rm-save-actions {
+  display: grid;
+  gap: 0.7rem;
+  text-align: center;
+  min-width: 0;
+}
+.rid-wallet--player .rm-save-actions summary {
+  cursor: pointer;
+  padding: 0.8rem 0;
+  font-weight: 650;
+}
+.rid-wallet--player .rm-save-actions details[open] {
+  text-align: left;
+  line-height: 1.6;
+}
+.rid-wallet--player .rm-pass {
+  padding: clamp(1rem, 4vw, 1.6rem);
+  border-radius: 1.25rem;
+  gap: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rm-pass .rm-owner {
+  padding-block: 0.8rem;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rm-pass .rm-owner strong {
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.rid-wallet--player .rm-pass svg {
+  width: min(100%, 210px);
+  height: auto;
+  justify-self: center;
+}
+.rid-wallet--player .rm-box p {
+  line-height: 1.5;
+}
+.rid-wallet--player .rm-box button {
+  min-height: 46px;
+}
+.rid-wallet--player .rm-box .rm-cap {
+  font-size: 0.72rem;
+}

@@ -22,7 +22,7 @@ function normalize(email, phone) {
     p_phone: /^\d{8,15}$/.test(digits) ? digits : null,
   };
 }
-async function otp(db, req, res) {
+async function otp(db, req, res, setSession) {
   const { action, rivieraId, email, phone, code } = req.body;
   const sending = action === "sendOtp";
   const existing = parseCookies(req)[cookie];
@@ -46,9 +46,24 @@ async function otp(db, req, res) {
     p_reference: sending ? null : hash("pair:" + rivieraId + ":" + session),
     ...normalize(email, phone),
   };
-  const execute = () => data(db.rpc("wallet_otp", args));
+  const direct = require("./pilot").publicCard();
+  const execute = () => {
+    if (!direct) return data(db.rpc("wallet_otp", args));
+    const { p_reference, ...params } = args;
+    return data(
+      db.rpc("card_otp", {
+        ...params,
+        p_session: p_reference ? hash(session) : null,
+      }),
+    );
+  };
   if (!sending) {
-    check(admitted(rivieraId) && (await execute()), 403, "invalid_code");
+    const result = admitted(rivieraId) && (await execute());
+    check(direct ? result === "ok" : result, 403, "invalid_code");
+    if (direct) {
+      setSession(res, session);
+      return res.json({ ok: true });
+    }
     res.setHeader(
       "Set-Cookie",
       "__Host-wallet-pair=" +

@@ -1,4 +1,5 @@
 const {
+  publicCard,
   pilotEnabled,
   pilotReady,
   productionPilot,
@@ -66,6 +67,7 @@ function handler(run) {
         const { action, operation, admin } = req.body || {};
         // Antes de abrir el piloto comprobar el canal privado sin emitir OTP.
         if (
+          !publicCard() &&
           !state?.enabled &&
           action === "status" &&
           req.body.checkTransport === true &&

@@ -25,7 +25,7 @@ type Operation = {
 const date = (s: string | null) =>
   s ? new Date(s).toLocaleString("es-MX") : "—";
 const labels: Record<string, string> = {
-  authorize: "Código autorizado",
+  email_otp_session: "Correo verificado",
   activate: "Activación",
   issue: "Emisión",
   sync: "Sincronización",
@@ -42,7 +42,6 @@ export default function AdminWallet() {
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [reference, setReference] = useState("");
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [page, setPage] = useState(0);
   const [player, setPlayer] = useState<{
@@ -74,18 +73,8 @@ export default function AdminWallet() {
       )
     )
       return;
-    if (
-      action === "authorize" &&
-      !window.confirm(
-        "Confirmo que verifiqué personalmente la identidad de " +
-          player?.nombre +
-          " y comprobé en persona la recepción de una llamada al número registrado y la referencia en su dispositivo. No autorizar sin ambas comprobaciones.",
-      )
-    )
-      return;
     setBusy(true);
     setNotice("");
-    setReference("");
     setHistory(null);
     try {
       if (action === "completeContact" && player) {
@@ -133,17 +122,6 @@ export default function AdminWallet() {
         setQr("");
         setNotice("Credencial vigente · " + result.rid + " · " + result.name);
       } else {
-        if (action === "authorize") {
-          await call("authorize", {
-            reference,
-            id,
-            rivieraId: rid,
-            verified: true,
-            phoneVerified: true,
-          });
-          setNotice("Acceso autorizado en el dispositivo solicitante.");
-          setPlayer(null);
-        }
         if (action === "revoke" || action === "sync") {
           await call(action, { id });
           setNotice(
@@ -172,7 +150,6 @@ export default function AdminWallet() {
         aria-expanded={open}
         onClick={() => {
           setOpen(!open);
-          setReference("");
           setPlayer(null);
           setQr("");
           setHistory(null);
@@ -197,7 +174,6 @@ export default function AdminWallet() {
                 onChange={(e) => {
                   setRid(e.target.value.trim().toUpperCase());
                   setPlayer(null);
-                  setReference("");
                   setRows([]);
                   setOffset(0);
                   setNotice("");
@@ -262,22 +238,6 @@ export default function AdminWallet() {
                     Completar datos faltantes en persona
                   </button>
                 )}
-                <label>
-                  Referencia de solicitud presencial
-                  <input
-                    autoComplete="off"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value.trim())}
-                    maxLength={64}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={!/^[a-f0-9]{64}$/.test(reference)}
-                  onClick={() => void act("authorize", player.id)}
-                >
-                  Autorizar activación o recuperación
-                </button>
               </div>
             )}
             <details>

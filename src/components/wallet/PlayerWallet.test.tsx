@@ -57,7 +57,6 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   api
     .mockRejectedValueOnce(new Error("Se requiere un nuevo código de acceso."))
     .mockResolvedValueOnce({ ok: true })
-    .mockResolvedValueOnce({ reference: "referencia de prueba" })
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
@@ -77,14 +76,15 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
     target: { value: "000001" },
   });
   fireEvent.click(screen.getByText("Verificar correo"));
-  await screen.findByText("referencia de prueba");
-  expect(screen.queryByText(view.card.name)).not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByText("Abrir mi credencial"));
+  expect(
+    screen.queryByText(/Acceso administrativo|Abrir mi credencial/),
+  ).toBeNull();
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
   expect(screen.queryByText(/Apple Wallet|Google Wallet/)).toBeNull();
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
-  expect(screen.getByRole("link")).toHaveAttribute("href", view.card.url);
+  expect(
+    screen.getByRole("link", { name: "Ver mi Riviera Card" }),
+  ).toHaveAttribute("href", "/mi-riviera-card/" + rivieraId);
 });
 
 test("descarta una respuesta de otra identidad", async () => {
@@ -99,7 +99,7 @@ test("avisos según fecha en México y cortesía indefinida", () => {
     expect(
       notices({ ...state, paidEnd: "2030-02-" + day + "T22:00:00Z" }).join(),
     ).toContain(
-      "Tu Riviera Black está próxima a vencer. Renueva tu membresía para conservar tus beneficios.",
+      "Tu Riviera Black está próxima a vencer. Renueva para conservar tus beneficios.",
     );
   }
   expect(
@@ -120,9 +120,7 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
   fireEvent.click(await screen.findByText(/Obtener mi Black Card/));
   expect(
-    await screen.findByText(
-      "Tu Riviera Black está pendiente de confirmación de pago.",
-    ),
+    await screen.findByText("Tu Riviera Black está pendiente de activación."),
   ).toBeInTheDocument();
   expect(screen.getByLabelText("Credencial Riviera ID")).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith({ action: "order", rivieraId });
@@ -159,7 +157,6 @@ test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
     .mockRejectedValueOnce(new Error("Sesión"))
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({ ok: true })
-    .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
@@ -176,9 +173,9 @@ test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
   expect(screen.queryByText(view.card.name)).toBeNull();
   fireEvent.change(input, { target: { value: "000001" } });
   fireEvent.click(screen.getByText("Verificar correo"));
-  await screen.findByText(/Confirma la recepción/);
-  expect(screen.queryByText(view.card.name)).toBeNull();
-  fireEvent.click(screen.getByText("Abrir mi credencial"));
+  expect(
+    screen.queryByText(/Acceso administrativo|Abrir mi credencial/),
+  ).toBeNull();
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
   expect(api.mock.calls.every(([body]) => body.rivieraId === rivieraId)).toBe(
     true,

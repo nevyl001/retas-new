@@ -36,7 +36,7 @@ const root = ReactDOM.createRoot(
 
 const cardPath = window.location.pathname.match(/^\/mi-riviera-card\/(RIV-\d{8})$/);
 const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
-  process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true" &&
+  (process.env.REACT_APP_RIVIERA_WALLET === "true" || process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true") &&
   process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" &&
   (cardPath || window.location.pathname === "/riviera-network-check-in");
 

@@ -1,4 +1,4 @@
-const { admitted, portraitAllowed } = require("./_wallet/pilot");
+const { admitted, portraitAllowed, publicCard } = require("./_wallet/pilot");
 const { parseCookies } = require("./rivieracam/_lib/cookies");
 const {
   uuid,
@@ -42,6 +42,7 @@ async function admin(db, req, res) {
       403,
     );
     check(operation === "read" || typeof enabled === "boolean");
+    if (publicCard()) check(operation !== "player", 403);
     if (operation === "player")
       check(typeof rivieraId === "string" && rid.test(rivieraId));
     const pilot = await data(
@@ -197,6 +198,7 @@ async function admin(db, req, res) {
   check(["authorize", "revoke"].includes(action));
   let reference;
   if (action === "authorize") {
+    check(!publicCard(), 403);
     check(
       ["pilot", "on"].includes(process.env.WALLET_MODE) &&
         rid.test(rivieraId) &&
@@ -281,10 +283,14 @@ module.exports = handler(async (req, res, db) => {
   check(typeof rivieraId === "string" && rid.test(rivieraId));
   if (action === "sendOtp" || action === "confirmOtp") {
     await limit(db, req, "otp", 8);
-    return require("./_wallet/otp").otp(db, req, res);
+    return require("./_wallet/otp").otp(db, req, res, setSession);
   }
   if (action !== "logout") check(admitted(rivieraId), 403, "not_invited");
   if (action === "status") {
+    if (publicCard()) {
+      const active = await data(db.rpc("card_status", { p_rid: rivieraId }));
+      return res.json({ active: active === true });
+    }
     check(membership.enabled(), 404);
     const row = await data(
       db
@@ -298,6 +304,7 @@ module.exports = handler(async (req, res, db) => {
   }
   const pairing = "__Host-wallet-pair";
   if (action === "activate") {
+    check(!publicCard(), 403);
     const secret = parseCookies(req)[pairing];
     check(
       typeof secret === "string" && /^[\w-]{32}$/.test(secret),

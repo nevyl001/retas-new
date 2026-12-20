@@ -46,6 +46,10 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       409: "Hay una actualización en curso. Inténtalo en un momento.",
       429: "Demasiados intentos. Espera un minuto.",
     };
+    if (response.status === 403 && body.action === "confirmOtp")
+      throw new Error(
+        "El código no es válido o ha vencido. Revisa tus datos e inténtalo de nuevo.",
+      );
     if (response.status === 403 && body.action === "status")
       throw new AccessRestricted(messages[403]);
     if (response.status === 401) throw new SessionRequired(messages[401]);

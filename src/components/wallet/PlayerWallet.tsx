@@ -73,12 +73,12 @@ export default function PlayerWallet({
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [rivieraId, view, busy]);
-  const [reference, setReference] = useState("");
+
   const [code, setCode] = useState("");
 
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const [step, setStep] = useState<"contact" | "otp" | "admin">("contact");
+  const [step, setStep] = useState<"contact" | "otp">("contact");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [cooldown, setCooldown] = useState(0);
@@ -92,7 +92,7 @@ export default function PlayerWallet({
   }, [cooldown]);
   function reset() {
     generation.current++;
-    setReference("");
+
     setCode("");
     setEmail("");
     setPhone("");
@@ -112,7 +112,7 @@ export default function PlayerWallet({
         return;
       }
       if (action === "confirmOtp") {
-        const result = await request<{ reference: string }>({
+        await request<{ ok: boolean }>({
           action,
           rivieraId,
           code,
@@ -120,9 +120,7 @@ export default function PlayerWallet({
         setCode("");
         setPhone("");
         setEmail("");
-        setReference(result.reference);
-        setStep("admin");
-        return;
+        setStep("contact");
       }
       if (action === "sendOtp") {
         await request({ action, rivieraId, email, phone });
@@ -131,12 +129,8 @@ export default function PlayerWallet({
         setCooldown(60);
         return;
       }
-      if (action === "activate") {
-        await request({ action, rivieraId, code: code.trim() });
-        reset();
-      }
       const current = await request<View>({
-        action: action === "activate" ? "view" : action,
+        action: action === "confirmOtp" ? "view" : action,
         rivieraId,
       });
       setActive(current.state.selected);
@@ -145,7 +139,7 @@ export default function PlayerWallet({
       setView(current);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
-      if (action !== "order" || err instanceof SessionRequired) setView(null);
+      if (err instanceof SessionRequired) setView(null);
       if (action !== "view" || view || !(err instanceof SessionRequired))
         setMessage(walletError(err));
     } finally {
@@ -170,7 +164,7 @@ export default function PlayerWallet({
         <img src="/riviera-open-isotipo-white.png" alt="Riviera Open" />
         <div>
           <strong>Riviera Card</strong>
-          <small>Tu identidad deportiva digital</small>
+          <small>Tu identidad deportiva digital.</small>
         </div>
       </div>
       <button
@@ -196,7 +190,7 @@ export default function PlayerWallet({
         <small role="status">
           {unavailable
             ? "Servicio no disponible. Vuelve a intentarlo más tarde."
-            : "Piloto limitado a jugadores autorizados."}
+            : "El servicio está en pausa. Inténtalo más tarde."}
         </small>
       ) : (
         active && (
@@ -236,13 +230,7 @@ export default function PlayerWallet({
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void run(
-                    step === "contact"
-                      ? "sendOtp"
-                      : step === "otp"
-                        ? "confirmOtp"
-                        : "activate",
-                  );
+                  void run(step === "contact" ? "sendOtp" : "confirmOtp");
                 }}
               >
                 <h2>
@@ -250,17 +238,13 @@ export default function PlayerWallet({
                     ? active
                       ? "Recuperar mi Riviera Card"
                       : "Activar mi Riviera Card"
-                    : step === "otp"
-                      ? "Revisa tu correo"
-                      : "Acceso administrativo"}
+                    : "Revisa tu correo"}
                 </h2>
                 {step === "contact" ? (
                   <>
                     <p>
                       Usa los datos registrados en tu perfil deportivo para
-                      recibir un código de acceso. Durante el piloto, un
-                      administrador también comprobará en persona que recibes
-                      una llamada en ese número.
+                      recibir un código de acceso por correo electrónico.
                     </p>
                     <label>
                       Correo electrónico registrado
@@ -285,17 +269,6 @@ export default function PlayerWallet({
                       />
                     </label>
                   </>
-                ) : step === "admin" ? (
-                  <>
-                    <p>
-                      El correo está verificado. Confirma la recepción de una
-                      llamada al teléfono registrado en presencia del
-                      administrador. Muestra esta referencia en tu dispositivo.
-                      Cuando confirme tu identidad, abre la credencial aquí. La
-                      solicitud vence en cinco minutos.
-                    </p>
-                    <code>{reference}</code>
-                  </>
                 ) : (
                   <>
                     <p>
@@ -319,11 +292,7 @@ export default function PlayerWallet({
                   </>
                 )}
                 <button className="rid-wallet__primary" type="submit">
-                  {step === "contact"
-                    ? "Enviar código"
-                    : step === "otp"
-                      ? "Verificar correo"
-                      : "Abrir mi credencial"}
+                  {step === "contact" ? "Enviar código" : "Verificar correo"}
                 </button>
                 {step === "otp" && (
                   <button
@@ -340,28 +309,13 @@ export default function PlayerWallet({
                   </button>
                 )}
                 <small>
-                  Si faltan datos, solicita al administrador que verifique tu
-                  identidad en persona antes de actualizarlos.
+                  Si tus datos están incompletos o perdiste acceso a tu correo,
+                  solicita ayuda a Riviera Open.
                 </small>
               </form>
             )}
             {view && (
               <>
-                {view.state.selected && restricted && !shortcut && (
-                  <details className="rid-save">
-                    <summary>Guardar acceso en mi celular</summary>
-                    <p>
-                      Abre{" "}
-                      <a href={"/mi-riviera-card/" + rivieraId}>
-                        Mi Riviera Card
-                      </a>
-                      . En Safari usa Compartir y en Chrome el menú de opciones.
-                      Elige Añadir a pantalla de inicio o guarda la página en
-                      favoritos. Al vencer la sesión deberás verificarte otra
-                      vez.
-                    </p>
-                  </details>
-                )}
                 <Membership view={view} busy={busy} run={run} />
                 <div className="rid-wallet__actions">
                   <button

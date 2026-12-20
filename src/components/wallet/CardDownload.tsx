@@ -114,8 +114,7 @@ export function CardDownload({ view }: { view: View }) {
           }
         }}
       >
-        Descargar {view.state.plan === "BLACK" ? "Black" : "Essential"} Card ·
-        PNG
+        Descargar mi Riviera Card
       </button>
       <small>
         La imagen es identificativa. Para registrar visitas abre tu tarjeta y
