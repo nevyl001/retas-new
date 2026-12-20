@@ -5,6 +5,8 @@ export type FlexConvocatoriaTopPlayer = {
   puntos: number;
 };
 
+export const FLEX_CONVOCATORIA_RESERVE_SLOTS = 2;
+
 export type FlexConvocatoriaInput = {
   jornadaNumero: number;
   totalJornadas: number;
@@ -16,6 +18,7 @@ export type FlexConvocatoriaInput = {
   minJugadores: number;
   maxJugadores: number;
   confirmados: readonly string[];
+  reservas?: readonly string[];
   standings: readonly FlexConvocatoriaTopPlayer[];
   includeNumberedList: boolean;
   preloadConfirmed: boolean;
@@ -164,6 +167,19 @@ function numberedList(input: FlexConvocatoriaInput): string[] {
     const name = names[place - 1] ?? "";
     lines.push(name ? `${place}. ${name}` : `${place}.`);
   }
+  const reserveNames = input.preloadConfirmed
+    ? (input.reservas ?? []).map((name) => name.trim()).filter(Boolean)
+    : [];
+  const reserveTotal = Math.max(
+    FLEX_CONVOCATORIA_RESERVE_SLOTS,
+    reserveNames.length
+  );
+  lines.push("");
+  lines.push("En reserva:");
+  for (let slot = 1; slot <= reserveTotal; slot += 1) {
+    const name = reserveNames[slot - 1] ?? "";
+    lines.push(name ? `Reserva ${slot}. ${name}` : `Reserva ${slot}.`);
+  }
   return lines;
 }
 
@@ -202,11 +218,14 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
   const blocks: string[][] = [];
 
   if (input.template === "corta") {
+    const reserveCount = (input.reservas ?? [])
+      .map((name) => name.trim())
+      .filter(Boolean).length;
     blocks.push([
       header,
       categoria,
       ...logistics(input),
-      `Confirmados: ${input.confirmados.length}.`,
+      `Confirmados: ${input.confirmados.length}. En reserva: ${reserveCount}/${FLEX_CONVOCATORIA_RESERVE_SLOTS}.`,
     ]);
   } else if (input.template === "competitiva") {
     const pressure = leaderPressure(input.standings);
@@ -235,7 +254,12 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
   if (link.length > 0) blocks.push(link);
 
   return blocks
-    .map((block) => block.filter((line) => line.trim().length > 0).join("\n"))
+    .map((block) =>
+      block
+        .map((line) => (line.trim().length > 0 ? line : ""))
+        .join("\n")
+        .trim()
+    )
     .filter((block) => block.length > 0)
     .join("\n\n");
 }

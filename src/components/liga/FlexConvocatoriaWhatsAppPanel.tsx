@@ -45,6 +45,7 @@ type Props = {
   categoriaDefault: string;
   maxDefault: number;
   confirmados: readonly FlexConvocatoriaPlayer[];
+  reservas?: readonly FlexConvocatoriaPlayer[];
   standings: readonly FlexConvocatoriaStanding[];
   publicUrl: string | null;
   jornadas: readonly FlexConvocatoriaOption[];
@@ -153,6 +154,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   categoriaDefault,
   maxDefault,
   confirmados,
+  reservas = [],
   standings,
   publicUrl,
   jornadas,
@@ -246,6 +248,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     minJugadores: Number.isInteger(minJugadores) ? minJugadores : 0,
     maxJugadores: Math.max(1, maxDefault),
     confirmados: confirmados.map((player) => player.nombre),
+    reservas: reservas.map((player) => player.nombre),
     standings: standings.map((row) => ({
       nombre: row.nombre,
       puntos: row.puntos,

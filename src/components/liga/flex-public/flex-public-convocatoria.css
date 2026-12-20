@@ -1178,6 +1178,28 @@
   color: #fde68a;
 }
 
+.flex-call__status-pill.is-waitlist.is-slot-open {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.04);
+  color: #fcd34d;
+}
+
+.flex-call__roster-row.is-open-slot .flex-call__player strong {
+  color: var(--flex-call-secondary);
+  font-weight: 500;
+}
+
+.flex-call__roster-row.is-open-slot .flex-call__player small {
+  color: var(--flex-call-muted);
+  font-family: var(--font-body);
+  letter-spacing: 0;
+}
+
+.flex-call__avatar--reserve-empty {
+  opacity: 0.45;
+}
+
 .flex-call__waitlist {
   margin-top: 24px;
 }

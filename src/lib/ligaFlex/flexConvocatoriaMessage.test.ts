@@ -69,10 +69,11 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("Confirma tu lugar:\n1. Ana López\n2. Luis Pérez\n3.\n");
     expect(message).toContain("\n12.\n");
     expect(message).not.toContain("\n13.");
+    expect(message).toContain("En reserva:\nReserva 1.\nReserva 2.");
     expect(message).toContain("Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4");
   });
 
-  it("shows empty numbered slots for the cupo even when nobody is confirmed", () => {
+  it("shows empty numbered slots for the cupo and 2 reserve spots even when nobody is confirmed", () => {
     const message = buildFlexConvocatoriaMessage(
       input({
         confirmados: [],
@@ -84,6 +85,22 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("Confirma tu lugar:\n1.\n2.\n");
     expect(message).toContain("\n16.");
     expect(message).not.toContain("\n17.");
+    expect(message).toContain("En reserva:\nReserva 1.\nReserva 2.");
+  });
+
+  it("precarga nombres de reserva cuando preloadConfirmed está activo", () => {
+    const message = buildFlexConvocatoriaMessage(
+      input({
+        confirmados: ["Ana López"],
+        reservas: ["Yusuke"],
+        maxJugadores: 2,
+        includeTop3: false,
+        includeLink: false,
+      })
+    );
+    expect(message).toContain(
+      "Confirma tu lugar:\n1. Ana López\n2.\n\nEn reserva:\nReserva 1. Yusuke\nReserva 2."
+    );
   });
 
   it("leaves confirmed names out when they are not preloaded, but keeps the empty slots", () => {

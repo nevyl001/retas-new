@@ -748,6 +748,30 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     </li>
   );
 
+  const renderEmptyReserveSlot = (slotNumber: number) => (
+    <li
+      key={`reserve-open-${slotNumber}`}
+      className="flex-call__roster-row is-waitlist is-open-slot"
+    >
+      <span className="flex-call__order">R{slotNumber}</span>
+      <span
+        className="flex-call__avatar flex-call__avatar--sm flex-call__avatar--reserve-empty"
+        aria-hidden
+      >
+        <JugadorPhotoFallback variant="avatar" />
+      </span>
+      <div className="flex-call__player">
+        <strong>Reserva {slotNumber}</strong>
+        <small>Lugar libre en reserva</small>
+      </div>
+      <div className="flex-call__roster-meta">
+        <span className="flex-call__status-pill is-waitlist is-slot-open">
+          Libre
+        </span>
+      </div>
+    </li>
+  );
+
   return (
     <div className="flex-call">
       <header className="flex-call__bar">
@@ -1218,7 +1242,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
             <span className="flex-call__roster-badge">{playerCountLabel}</span>
           </header>
 
-          {totalSignedCount === 0 ? (
+          {count === 0 ? (
             <div className="flex-call__empty">
               <img
                 className="flex-call__empty-logo"
@@ -1229,29 +1253,39 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               <p>Aparecerás aquí en cuanto confirmes tu Riviera ID.</p>
             </div>
           ) : (
-            <>
+            <ol className="flex-call__roster-list">
+              {confirmedList.map((player, index) =>
+                renderRosterRow(player, index + 1, false)
+              )}
+            </ol>
+          )}
+
+          {!closed || waitlistList.length > 0 ? (
+            <div className="flex-call__waitlist" aria-label="En reserva">
+              <div className="flex-call__waitlist-head">
+                <h3>En reserva</h3>
+                <span className="flex-call__roster-badge is-waitlist">
+                  {reserveCount} de {FLEX_CONVOCATORIA_MAX_RESERVES}
+                </span>
+              </div>
               <ol className="flex-call__roster-list">
-                {confirmedList.map((player, index) =>
-                  renderRosterRow(player, index + 1, false)
+                {Array.from(
+                  {
+                    length: Math.max(
+                      closed ? 0 : FLEX_CONVOCATORIA_MAX_RESERVES,
+                      waitlistList.length
+                    ),
+                  },
+                  (_, index) => {
+                    const player = waitlistList[index];
+                    return player
+                      ? renderRosterRow(player, index + 1, true)
+                      : renderEmptyReserveSlot(index + 1);
+                  }
                 )}
               </ol>
-              {waitlistList.length > 0 ? (
-                <div className="flex-call__waitlist" aria-label="En reserva">
-                  <div className="flex-call__waitlist-head">
-                    <h3>En reserva</h3>
-                    <span className="flex-call__roster-badge is-waitlist">
-                      {reserveCount} de {FLEX_CONVOCATORIA_MAX_RESERVES}
-                    </span>
-                  </div>
-                  <ol className="flex-call__roster-list">
-                    {waitlistList.map((player, index) =>
-                      renderRosterRow(player, index + 1, true)
-                    )}
-                  </ol>
-                </div>
-              ) : null}
-            </>
-          )}
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

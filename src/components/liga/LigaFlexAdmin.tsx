@@ -1858,6 +1858,11 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             nombre: names.get(id) ?? "Jugador",
                             fotoUrl: playerDetailsById.get(id)?.foto_url ?? null,
                           }))}
+                          reservas={reserveIds.map((id) => ({
+                            id,
+                            nombre: names.get(id) ?? "Jugador",
+                            fotoUrl: playerDetailsById.get(id)?.foto_url ?? null,
+                          }))}
                           standings={
                             season?.ok
                               ? season.rows.map((row) => ({

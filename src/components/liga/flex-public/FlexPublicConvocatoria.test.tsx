@@ -270,6 +270,11 @@ describe("FlexPublicConvocatoria", () => {
     expect(
       screen.getByText(/quedan 2 lugares en reserva\./i)
     ).toBeInTheDocument();
+    expect(screen.getByText("En reserva")).toBeInTheDocument();
+    expect(screen.getByText("0 de 2")).toBeInTheDocument();
+    expect(screen.getByText("Reserva 1")).toBeInTheDocument();
+    expect(screen.getByText("Reserva 2")).toBeInTheDocument();
+    expect(screen.getAllByText("Lugar libre en reserva")).toHaveLength(2);
 
     // Reserva #1
     fireEvent.change(screen.getByLabelText("Riviera ID"), {
