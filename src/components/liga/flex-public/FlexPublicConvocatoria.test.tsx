@@ -170,11 +170,164 @@ describe("FlexPublicConvocatoria", () => {
       "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12"
     );
     expect(
-      screen.getByText(/con tu lugar quedó completo el cupo de la jornada/i)
+      screen.getByText(/cupo titular completo \(12\)\. quedan 2 lugares en reserva\./i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Apuntar a otro jugador" })
+    ).toBeInTheDocument();
+  });
+
+  it("permite apuntar hasta 2 jugadores en reserva y promueve al primero si se baja un titular", async () => {
+    const fullRoster = Array.from({ length: 12 }, (_, index) => ({
+      id: `p${index + 1}`,
+      nombre: `Jugador ${index + 1}`,
+      rivieraId: `RIV-${String(index + 1).padStart(8, "0")}`,
+      fotoUrl: null,
+      rating: 3.1,
+    }));
+
+    preview
+      .mockResolvedValueOnce({
+        ok: true,
+        slot: "reserve",
+        reservePosition: 1,
+        card: {
+          jugadorId: "r1",
+          rivieraId: "RIV-00000013",
+          nombre: "Reserva Uno",
+          fotoUrl: null,
+          rating: 3.3,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        slot: "reserve",
+        reservePosition: 2,
+        card: {
+          jugadorId: "r2",
+          rivieraId: "RIV-00000014",
+          nombre: "Reserva Dos",
+          fotoUrl: null,
+          rating: 3.2,
+        },
+      });
+
+    join
+      .mockResolvedValueOnce({
+        ok: true,
+        slot: "reserve",
+        reservePosition: 1,
+        card: {
+          jugadorId: "r1",
+          rivieraId: "RIV-00000013",
+          nombre: "Reserva Uno",
+          fotoUrl: null,
+          rating: 3.3,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        slot: "reserve",
+        reservePosition: 2,
+        card: {
+          jugadorId: "r2",
+          rivieraId: "RIV-00000014",
+          nombre: "Reserva Dos",
+          fotoUrl: null,
+          rating: 3.2,
+        },
+      });
+
+    leave.mockResolvedValueOnce({
+      ok: true,
+      slot: "confirmed",
+      card: {
+        jugadorId: "p12",
+        rivieraId: "RIV-00000012",
+        nombre: "Jugador 12",
+        fotoUrl: null,
+        rating: 3.1,
+      },
+      promotedCard: {
+        jugadorId: "r1",
+        rivieraId: "RIV-00000013",
+        nombre: "Reserva Uno",
+        fotoUrl: null,
+        rating: 3.3,
+      },
+    });
+
+    render(
+      <FlexPublicConvocatoria
+        {...base}
+        jornadaHref="https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4"
+        confirmados={fullRoster}
+      />
+    );
+
+    expect(screen.getByText(/cupos en reserva/i)).toBeInTheDocument();
+    expect(screen.getByText("12 jugadores · 0/2 reserva")).toBeInTheDocument();
+    expect(
+      screen.getByText(/quedan 2 lugares en reserva\./i)
+    ).toBeInTheDocument();
+
+    // Reserva #1
+    fireEvent.change(screen.getByLabelText("Riviera ID"), {
+      target: { value: "00000013" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Reserva #1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+
+    expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Link actualizado de la convocatoria")
+    ).toHaveValue(
+      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=1"
+    );
+    expect(screen.getByText("En reserva")).toBeInTheDocument();
+    expect(screen.getByText("Reserva Uno")).toBeInTheDocument();
+    expect(screen.getByText("1 de 2")).toBeInTheDocument();
+
+    // Reserva #2
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apuntar a otro jugador" })
+    );
+    fireEvent.change(screen.getByLabelText("Riviera ID"), {
+      target: { value: "00000014" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Reserva #2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+
+    expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Link actualizado de la convocatoria")
+    ).toHaveValue(
+      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=2"
+    );
+    expect(
+      screen.getByText(/quedaron cubiertos el cupo titular y las 2 reservas/i)
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Apuntar a otro jugador" })
     ).toBeNull();
+    expect(screen.getByText("Reserva Dos")).toBeInTheDocument();
+    expect(screen.getByText("2 de 2")).toBeInTheDocument();
+
+    // Baja de Jugador 12 -> promueve automáticamente a Reserva Uno
+    fireEvent.click(screen.getByRole("button", { name: "Quitar a Jugador 12" }));
+    fireEvent.change(screen.getByLabelText("Confirmar Riviera ID"), {
+      target: { value: "00000012" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar baja" }));
+
+    expect(
+      await screen.findByText(/reserva uno subió de reserva a confirmado/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Jugador 12")).toBeNull();
+    expect(screen.getByText("Reserva Uno")).toBeInTheDocument();
+    expect(screen.getByText("1 de 2")).toBeInTheDocument();
   });
 
   it("muestra estado vacío limpio, chip de categoría completo y validación inline", async () => {
@@ -232,7 +385,7 @@ describe("FlexPublicConvocatoria", () => {
     expect(screen.queryByLabelText("Riviera ID")).toBeNull();
   });
 
-  it("permite dar de baja a un jugador confirmado incluso con cupo lleno (12/12) y oculta Quitar cuando cierra", async () => {
+  it("permite dar de baja a un jugador confirmado incluso con cupo y reservas llenos (12+2) y oculta Quitar cuando cierra", async () => {
     const fullRoster = Array.from({ length: 12 }, (_, index) => ({
       id: `p${index + 1}`,
       nombre: `Jugador ${index + 1}`,
@@ -240,6 +393,22 @@ describe("FlexPublicConvocatoria", () => {
       fotoUrl: null,
       rating: 3.1,
     }));
+    const fullReserves = [
+      {
+        id: "r1",
+        nombre: "Reserva Uno",
+        rivieraId: "RIV-00000013",
+        fotoUrl: null,
+        rating: 3.1,
+      },
+      {
+        id: "r2",
+        nombre: "Reserva Dos",
+        rivieraId: "RIV-00000014",
+        fotoUrl: null,
+        rating: 3.0,
+      },
+    ];
     const onJoined = jest.fn();
     leave.mockResolvedValueOnce({
       ok: false,
@@ -260,6 +429,7 @@ describe("FlexPublicConvocatoria", () => {
       <FlexPublicConvocatoria
         {...base}
         confirmados={fullRoster}
+        reservas={fullReserves}
         onJoined={onJoined}
         brandIdentity={<span>Padelito Warehouse · by Riviera Open</span>}
       />

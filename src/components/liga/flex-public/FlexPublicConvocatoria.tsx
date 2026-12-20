@@ -13,8 +13,11 @@ import {
   joinFlexConvocatoria,
   leaveFlexConvocatoria,
   previewFlexConvocatoriaRivieraId,
+  type FlexConvocatoriaSlot,
   type FlexPublicPlayerCard,
 } from "../../../lib/ligaFlex/flexPublicConvocatoria";
+
+export const FLEX_CONVOCATORIA_MAX_RESERVES = 2;
 
 export type FlexConvocatoriaRosterPlayer = {
   id: string;
@@ -38,6 +41,7 @@ type Props = {
   jornadaHref?: string;
   brandIdentity?: React.ReactNode;
   confirmados: FlexConvocatoriaRosterPlayer[];
+  reservas?: FlexConvocatoriaRosterPlayer[];
   onJoined: () => void;
 };
 
@@ -181,7 +185,8 @@ const CopyIcon: React.FC = () => (
 
 function buildUpdatedJornadaLink(
   jornadaHref: string | undefined,
-  confirmedCount: number
+  confirmedCount: number,
+  reserveCount = 0
 ): string {
   const raw =
     jornadaHref?.trim() ||
@@ -196,10 +201,17 @@ function buildUpdatedJornadaLink(
         : "https://appriviera.rivieraopen.com";
     const parsed = new URL(raw, origin);
     parsed.searchParams.set("confirmados", String(confirmedCount));
+    if (reserveCount > 0) {
+      parsed.searchParams.set("reservas", String(reserveCount));
+    } else {
+      parsed.searchParams.delete("reservas");
+    }
     return parsed.toString();
   } catch {
     const sep = raw.includes("?") ? "&" : "?";
-    return `${raw}${sep}confirmados=${confirmedCount}`;
+    return reserveCount > 0
+      ? `${raw}${sep}confirmados=${confirmedCount}&reservas=${reserveCount}`
+      : `${raw}${sep}confirmados=${confirmedCount}`;
   }
 }
 
@@ -277,12 +289,18 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   jornadaHref,
   brandIdentity,
   confirmados,
+  reservas = [],
   onJoined,
 }) => {
   const cardRef = useRef<HTMLElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [rivieraInput, setRivieraInput] = useState("");
   const [preview, setPreview] = useState<FlexPublicPlayerCard | null>(null);
+  const [previewSlot, setPreviewSlot] =
+    useState<FlexConvocatoriaSlot>("confirmed");
+  const [previewReservePosition, setPreviewReservePosition] = useState<
+    number | null
+  >(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorTone, setErrorTone] = useState<"warn" | "danger">("danger");
@@ -291,11 +309,16 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const [joinedConfirmation, setJoinedConfirmation] = useState<{
     jugadorId: string;
     nombre: string;
+    slot: FlexConvocatoriaSlot;
+    reservePosition: number | null;
   } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [full, setFull] = useState(false);
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<FlexConvocatoriaRosterPlayer[]>([]);
+  const [extraReserves, setExtraReserves] = useState<
+    FlexConvocatoriaRosterPlayer[]
+  >([]);
   const [withdrawnIds, setWithdrawnIds] = useState<string[]>([]);
   const [leaveTarget, setLeaveTarget] =
     useState<FlexConvocatoriaRosterPlayer | null>(null);
@@ -314,11 +337,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   useEffect(() => {
     setWithdrawnIds((current) => {
       if (current.length === 0) return current;
-      const present = new Set(confirmados.map((row) => row.id));
+      const present = new Set([
+        ...confirmados.map((row) => row.id),
+        ...reservas.map((row) => row.id),
+      ]);
       const next = current.filter((id) => present.has(id));
       return next.length === current.length ? current : next;
     });
-  }, [confirmados]);
+  }, [confirmados, reservas]);
 
   useEffect(() => {
     if (closed) {
@@ -353,22 +379,75 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     ),
   ];
 
+  const confirmedIdSet = new Set(roster.map((player) => player.id));
+  const extraReservesById = new Map(
+    extraReserves.map((player) => [player.id, player])
+  );
+  const waitlistList: FlexConvocatoriaRosterPlayer[] = [
+    ...reservas
+      .filter((row) => !withdrawnSet.has(row.id) && !confirmedIdSet.has(row.id))
+      .map((row) => {
+        const local = extraReservesById.get(row.id);
+        if (!local) return row;
+        return {
+          ...row,
+          nombre:
+            row.nombre && row.nombre !== "Jugador" ? row.nombre : local.nombre,
+          rivieraId: row.rivieraId || local.rivieraId,
+          fotoUrl: row.fotoUrl || local.fotoUrl,
+          rating: row.rating ?? local.rating,
+        };
+      }),
+    ...extraReserves.filter(
+      (player) =>
+        !withdrawnSet.has(player.id) &&
+        !confirmedIdSet.has(player.id) &&
+        !reservas.some((row) => row.id === player.id)
+    ),
+  ];
+
   const count = roster.length;
+  const reserveCount = waitlistList.length;
+  const totalSignedCount = count + reserveCount;
   const cap = maxJugadores != null && maxJugadores > 0 ? maxJugadores : null;
-  const cupoLleno = full || (cap != null && count >= cap);
+  const titularesLlenos = full || (cap != null && count >= cap);
+  const reservasLlenas = full || reserveCount >= FLEX_CONVOCATORIA_MAX_RESERVES;
+  const cupoLleno = titularesLlenos && reservasLlenas;
+  const reserveMode =
+    !closed && !full && cap != null && count >= cap && !reservasLlenas;
+  const reserveRemaining = Math.max(
+    0,
+    FLEX_CONVOCATORIA_MAX_RESERVES - reserveCount
+  );
   const formClosed = closed || cupoLleno;
-  const statusTone = closed ? "closed" : cupoLleno ? "full" : "open";
+  const statusTone = closed
+    ? "closed"
+    : cupoLleno
+      ? "full"
+      : reserveMode
+        ? "reserve"
+        : "open";
   const status = closed
     ? "CERRADA"
     : cupoLleno
       ? "CUPO LLENO"
-      : "CONVOCATORIA ABIERTA";
+      : reserveMode
+        ? "CUPOS EN RESERVA"
+        : "CONVOCATORIA ABIERTA";
   const playerCountLabel = count === 1 ? "1 jugador" : `${count} jugadores`;
+  const reserveCountLabel = `${reserveCount}/${FLEX_CONVOCATORIA_MAX_RESERVES} reserva`;
+  const cardCounterLabel =
+    reserveCount > 0 || reserveMode
+      ? `${playerCountLabel} · ${reserveCountLabel}`
+      : playerCountLabel;
   const confirmedCountLabel =
     count === 1 ? "1 confirmado" : `${count} confirmados`;
-  const updatedLink = buildUpdatedJornadaLink(jornadaHref, count);
+  const shareBadgeLabel =
+    reserveCount > 0
+      ? `${confirmedCountLabel} · ${reserveCountLabel}`
+      : confirmedCountLabel;
+  const updatedLink = buildUpdatedJornadaLink(jornadaHref, count, reserveCount);
   const confirmedList = roster;
-  const waitlistList: FlexConvocatoriaRosterPlayer[] = [];
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
   const cleanCategoria = categoria?.trim() || "";
   const cleanClub = club.trim();
@@ -403,6 +482,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       );
       return;
     }
+    const resolvedSlot: FlexConvocatoriaSlot =
+      result.slot ?? (reserveMode ? "reserve" : "confirmed");
+    setPreviewSlot(resolvedSlot);
+    setPreviewReservePosition(
+      resolvedSlot === "reserve"
+        ? (result.reservePosition ?? reserveCount + 1)
+        : null
+    );
     setPreview(result.card);
     setRivieraInput(result.card.rivieraId);
   };
@@ -415,33 +502,71 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setBusy(false);
     if (!result.ok) {
       if (result.error === "full") setFull(true);
-      if (result.error === "already_registered") setPreview(null);
+      if (
+        result.error === "already_registered" ||
+        result.error === "already_in_reserve"
+      ) {
+        setPreview(null);
+      }
       showError(flexConvocatoriaErrorMessage(result.error), "danger");
       return;
     }
+    const slot: FlexConvocatoriaSlot =
+      result.slot ?? (previewSlot === "reserve" || reserveMode ? "reserve" : "confirmed");
+    const reservePosition =
+      slot === "reserve"
+        ? (result.reservePosition ??
+          previewReservePosition ??
+          reserveCount + 1)
+        : null;
+
     setWithdrawnIds((current) =>
       current.filter((id) => id !== result.card.jugadorId)
     );
-    setExtra((current) => [
-      ...current.filter((player) => player.id !== result.card.jugadorId),
-      {
-        id: result.card.jugadorId,
-        nombre: result.card.nombre,
-        rivieraId: result.card.rivieraId,
-        fotoUrl: result.card.fotoUrl,
-        rating: result.card.rating,
-      },
-    ]);
+    if (slot === "reserve") {
+      setExtraReserves((current) => [
+        ...current.filter((player) => player.id !== result.card.jugadorId),
+        {
+          id: result.card.jugadorId,
+          nombre: result.card.nombre,
+          rivieraId: result.card.rivieraId,
+          fotoUrl: result.card.fotoUrl,
+          rating: result.card.rating,
+        },
+      ]);
+      setSuccessTitle("¡Quedaste en reserva!");
+      setSuccess(
+        `${result.card.nombre} quedó en reserva #${reservePosition} de esta jornada.`
+      );
+    } else {
+      setExtraReserves((current) =>
+        current.filter((player) => player.id !== result.card.jugadorId)
+      );
+      setExtra((current) => [
+        ...current.filter((player) => player.id !== result.card.jugadorId),
+        {
+          id: result.card.jugadorId,
+          nombre: result.card.nombre,
+          rivieraId: result.card.rivieraId,
+          fotoUrl: result.card.fotoUrl,
+          rating: result.card.rating,
+        },
+      ]);
+      setSuccessTitle("¡Ya estás apuntado!");
+      setSuccess(`${result.card.nombre} ya tiene lugar en esta jornada.`);
+    }
     setJoinedId(result.card.jugadorId);
     setPreview(null);
+    setPreviewSlot("confirmed");
+    setPreviewReservePosition(null);
     setRivieraInput("");
     setLinkCopied(false);
     setJoinedConfirmation({
       jugadorId: result.card.jugadorId,
       nombre: result.card.nombre,
+      slot,
+      reservePosition,
     });
-    setSuccessTitle("¡Ya estás apuntado!");
-    setSuccess(`${result.card.nombre} ya tiene lugar en esta jornada.`);
     onJoined();
   };
 
@@ -495,12 +620,35 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     const removedIds = [target?.id, result.card.jugadorId].filter(
       (id): id is string => Boolean(id)
     );
-    setExtra((current) =>
-      current.filter((player) => !removedIds.includes(player.id))
+    const promoted = result.promotedCard ?? null;
+    setExtra((current) => {
+      const filtered = current.filter(
+        (player) => !removedIds.includes(player.id)
+      );
+      if (!promoted) return filtered;
+      return [
+        ...filtered.filter((player) => player.id !== promoted.jugadorId),
+        {
+          id: promoted.jugadorId,
+          nombre: promoted.nombre,
+          rivieraId: promoted.rivieraId || null,
+          fotoUrl: promoted.fotoUrl,
+          rating: promoted.rating,
+        },
+      ];
+    });
+    setExtraReserves((current) =>
+      current.filter(
+        (player) =>
+          !removedIds.includes(player.id) &&
+          player.id !== promoted?.jugadorId
+      )
     );
-    setWithdrawnIds((current) =>
-      Array.from(new Set([...current, ...removedIds]))
-    );
+    setWithdrawnIds((current) => {
+      const next = new Set([...current, ...removedIds]);
+      if (promoted) next.delete(promoted.jugadorId);
+      return Array.from(next);
+    });
     setFull(false);
     if (joinedId && removedIds.includes(joinedId)) {
       setJoinedId(null);
@@ -516,7 +664,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setLeaveInput("");
     setSuccessTitle("Lugar liberado");
     setSuccess(
-      `${result.card.nombre} se dio de baja y su lugar quedó disponible.`
+      promoted
+        ? `${result.card.nombre} se dio de baja y ${promoted.nombre} subió de reserva a confirmado.`
+        : `${result.card.nombre} se dio de baja y su lugar quedó disponible.`
     );
     onJoined();
   };
@@ -537,7 +687,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         .join(" ")}
     >
       <span className="flex-call__order">
-        {String(orderNumber).padStart(2, "0")}
+        {isWaitlist
+          ? `R${orderNumber}`
+          : String(orderNumber).padStart(2, "0")}
       </span>
       <ConvocatoriaAvatar fotoUrl={player.fotoUrl} size="sm" />
       <div className="flex-call__player">
@@ -551,15 +703,16 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         ) : null}
       </div>
       <div className="flex-call__roster-meta">
+        {isWaitlist ? (
+          <span className="flex-call__status-pill is-waitlist">
+            Reserva {orderNumber}
+          </span>
+        ) : null}
         {player.rating != null ? (
           <em className="flex-call__rating">{player.rating.toFixed(2)}</em>
-        ) : (
-          <span
-            className={`flex-call__status-pill${isWaitlist ? " is-waitlist" : ""}`}
-          >
-            {isWaitlist ? "Espera" : "Confirmado"}
-          </span>
-        )}
+        ) : !isWaitlist ? (
+          <span className="flex-call__status-pill">Confirmado</span>
+        ) : null}
         {player.rating != null ? (
           <span
             className={`flex-call__status-dot${isWaitlist ? " is-waitlist" : ""}`}
@@ -648,8 +801,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
           aria-label={leaveOpen ? "Confirmar baja" : "Confirma tu lugar"}
         >
           <div className="flex-call__card-head">
-            <h2>Confirma tu lugar</h2>
-            <span className="flex-call__counter-text">{playerCountLabel}</span>
+            <h2>{reserveMode ? "Apúntate en reserva" : "Confirma tu lugar"}</h2>
+            <span className="flex-call__counter-text">{cardCounterLabel}</span>
           </div>
 
           {leaveOpen ? (
@@ -760,9 +913,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               </button>
             </form>
           ) : closed ? (
-            <p className="flex-call__closed" role="status">
-              La convocatoria de esta jornada ya cerró.
-            </p>
+            <div className="flex-call__preview flex-call__closed-wrap">
+              <p className="flex-call__closed" role="status">
+                La convocatoria de esta jornada ya cerró.
+              </p>
+            </div>
           ) : preview ? (
             <div className="flex-call__preview">
               <div className="flex-call__pass">
@@ -771,6 +926,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   <strong>{preview.nombre}</strong>
                   <RivieraIdBadge rivieraId={preview.rivieraId} embedded />
                 </div>
+                {previewSlot === "reserve" ? (
+                  <span className="flex-call__pass-reserve">
+                    Reserva #{previewReservePosition ?? reserveCount + 1}
+                  </span>
+                ) : null}
                 {preview.rating != null ? (
                   <span className="flex-call__pass-rating">
                     {preview.rating.toFixed(2)}
@@ -792,7 +952,13 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 disabled={busy}
                 onClick={() => void confirm()}
               >
-                <span>{busy ? "Confirmando…" : "Confirmar asistencia"}</span>
+                <span>
+                  {busy
+                    ? "Confirmando…"
+                    : previewSlot === "reserve"
+                      ? "Confirmar reserva"
+                      : "Confirmar asistencia"}
+                </span>
                 {!busy ? <ArrowRightIcon /> : null}
               </button>
               <button
@@ -800,6 +966,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 className="flex-call__quiet"
                 onClick={() => {
                   setPreview(null);
+                  setPreviewSlot("confirmed");
+                  setPreviewReservePosition(null);
                   setError(null);
                 }}
               >
@@ -813,10 +981,20 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   <CheckIcon />
                 </span>
                 <div>
-                  <strong>¡Ya estás apuntado!</strong>
+                  <strong>
+                    {joinedConfirmation.slot === "reserve"
+                      ? "¡Quedaste en reserva!"
+                      : "¡Ya estás apuntado!"}
+                  </strong>
                   <p>
-                    {joinedConfirmation.nombre} ya tiene lugar en esta jornada.
-                    Copia este link en el grupo para confirmar tu asistencia.
+                    {joinedConfirmation.slot === "reserve"
+                      ? `${joinedConfirmation.nombre} quedó en reserva #${joinedConfirmation.reservePosition ?? 1} de esta jornada.`
+                      : `${joinedConfirmation.nombre} ya tiene lugar en esta jornada.`}
+                  </p>
+                  <p className="flex-call__ok-hint">
+                    {joinedConfirmation.slot === "reserve"
+                      ? "Copia este link en el grupo para confirmar tu lugar en reserva."
+                      : "Copia este link en el grupo para confirmar tu asistencia."}
                   </p>
                 </div>
               </div>
@@ -825,7 +1003,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 <div className="flex-call__share-head">
                   <label htmlFor="flex-call-updated-link">Link actualizado</label>
                   <span className="flex-call__share-badge">
-                    {confirmedCountLabel}
+                    {shareBadgeLabel}
                   </span>
                 </div>
                 <div className="flex-call__share-url-wrap">
@@ -868,7 +1046,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
 
               {cupoLleno ? (
                 <p className="flex-call__share-full" role="status">
-                  Con tu lugar quedó completo el cupo de la jornada.
+                  Con tu lugar quedaron cubiertos el cupo titular y las 2 reservas de esta jornada.
+                </p>
+              ) : reserveMode ? (
+                <p className="flex-call__share-note" role="status">
+                  Cupo titular completo ({count}). Quedan {reserveRemaining}{" "}
+                  {reserveRemaining === 1
+                    ? "lugar en reserva."
+                    : "lugares en reserva."}
                 </p>
               ) : null}
 
@@ -887,7 +1072,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                     Apuntar a otro jugador
                   </button>
                 ) : null}
-                {roster.length > 0 ? (
+                {totalSignedCount > 0 ? (
                   <button
                     type="button"
                     className="flex-call__quiet"
@@ -908,11 +1093,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               </div>
             </div>
           ) : formClosed ? (
-            <>
+            <div className="flex-call__preview flex-call__closed-wrap">
               <p className="flex-call__closed" role="status">
-                El cupo de esta jornada ya está lleno. Si quieres bajarte, toca Cancelar mi asistencia.
+                El cupo de esta jornada ya está lleno (incluyendo los 2 lugares en reserva). Si quieres bajarte, toca Cancelar mi asistencia.
               </p>
-              {roster.length > 0 ? (
+              {totalSignedCount > 0 ? (
                 <button
                   type="button"
                   className="flex-call__quiet"
@@ -929,7 +1114,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   Cancelar mi asistencia
                 </button>
               ) : null}
-            </>
+            </div>
           ) : (
             <form
               noValidate
@@ -938,6 +1123,18 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 void lookup();
               }}
             >
+              {reserveMode ? (
+                <div className="flex-call__reserve-notice" role="status">
+                  <strong>Cupo titular completo ({count})</strong>
+                  <p>
+                    Quedan {reserveRemaining}{" "}
+                    {reserveRemaining === 1
+                      ? "lugar en reserva."
+                      : "lugares en reserva."}{" "}
+                    Si alguien se baja, entras automáticamente por orden.
+                  </p>
+                </div>
+              ) : null}
               <div className="flex-call__label-row">
                 <label htmlFor="flex-call-riviera">Riviera ID</label>
               </div>
@@ -990,7 +1187,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 <span>{busy ? "Buscando…" : "Continuar"}</span>
                 {!busy ? <ArrowRightIcon /> : null}
               </button>
-              {!closed && roster.length > 0 ? (
+              {!closed && totalSignedCount > 0 ? (
                 <button
                   type="button"
                   className="flex-call__quiet"
@@ -1021,7 +1218,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
             <span className="flex-call__roster-badge">{playerCountLabel}</span>
           </header>
 
-          {roster.length === 0 ? (
+          {totalSignedCount === 0 ? (
             <div className="flex-call__empty">
               <img
                 className="flex-call__empty-logo"
@@ -1039,15 +1236,16 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 )}
               </ol>
               {waitlistList.length > 0 ? (
-                <div className="flex-call__waitlist">
-                  <p className="flex-call__waitlist-label">Lista de espera</p>
+                <div className="flex-call__waitlist" aria-label="En reserva">
+                  <div className="flex-call__waitlist-head">
+                    <h3>En reserva</h3>
+                    <span className="flex-call__roster-badge is-waitlist">
+                      {reserveCount} de {FLEX_CONVOCATORIA_MAX_RESERVES}
+                    </span>
+                  </div>
                   <ol className="flex-call__roster-list">
                     {waitlistList.map((player, index) =>
-                      renderRosterRow(
-                        player,
-                        confirmedList.length + index + 1,
-                        true
-                      )
+                      renderRosterRow(player, index + 1, true)
                     )}
                   </ol>
                 </div>

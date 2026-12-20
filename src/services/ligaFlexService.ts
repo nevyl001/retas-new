@@ -89,6 +89,7 @@ export type FlexBundle = {
   config: FlexConfigRow;
   jornadas: FlexJornadaRow[];
   participantes: Record<string, string[]>;
+  reservas?: Record<string, string[]>;
   posiciones: FlexPosicionRow[];
   honores: FlexHonorRow | null;
 };
@@ -186,12 +187,23 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   if (!config) throw new Error("Esta liga todavía no tiene configuración Flex.");
 
   const ids = (jornadas ?? []).map((row) => String(row.id));
-  const [flexRes, partRes, posRes] = await Promise.all([
+  const [flexRes, partRes, resRes, posRes] = await Promise.all([
     ids.length
       ? supabase.from("liga_jornada_flex").select(flexJornadaCols).in("jornada_id", ids)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? supabase.from("liga_jornada_participantes").select("jornada_id, jugador_id").in("jornada_id", ids)
+      ? supabase
+          .from("liga_jornada_participantes")
+          .select("jornada_id, jugador_id")
+          .in("jornada_id", ids)
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    ids.length
+      ? supabase
+          .from("liga_flex_reservas")
+          .select("jornada_id, jugador_id")
+          .in("jornada_id", ids)
+          .order("created_at", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     ids.length
       ? supabase.from("liga_flex_posiciones").select(flexPosCols).in("jornada_id", ids)
@@ -199,6 +211,9 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   ]);
   if (flexRes.error) throw new Error(flexRes.error.message);
   if (partRes.error) throw new Error(partRes.error.message);
+  if (resRes.error && !resRes.error.message.includes("liga_flex_reservas")) {
+    throw new Error(resRes.error.message);
+  }
   if (posRes.error) throw new Error(posRes.error.message);
 
   const participantes: Record<string, string[]> = {};
@@ -207,10 +222,17 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
     participantes[key] = [...(participantes[key] ?? []), String(row.jugador_id)];
   }
 
+  const reservas: Record<string, string[]> = {};
+  for (const row of resRes.data ?? []) {
+    const key = String(row.jornada_id);
+    reservas[key] = [...(reservas[key] ?? []), String(row.jugador_id)];
+  }
+
   return {
     config: mapConfig(config as Record<string, unknown>),
     jornadas: (flexRes.data ?? []).map((row) => mapJornada(row as Record<string, unknown>)),
     participantes,
+    reservas,
     posiciones: (posRes.data ?? []).map((row) => ({
       jornadaId: String(row.jornada_id),
       jugadorId: String(row.jugador_id),
@@ -379,6 +401,28 @@ export async function setFlexParticipantes(jornadaId: string, jugadorIds: string
   });
   if (error) throw new Error(error.message);
   rpcError(data as { ok?: boolean; error?: string }, "No se pudo guardar la lista de la jornada.");
+}
+
+export async function removeFlexReserva(jornadaId: string, jugadorId: string): Promise<void> {
+  await requireUserId();
+  const { error } = await supabase
+    .from("liga_flex_reservas")
+    .delete()
+    .eq("jornada_id", jornadaId)
+    .eq("jugador_id", jugadorId);
+  if (error) throw new Error(error.message);
+}
+
+export async function promoteFlexReserva(
+  jornadaId: string,
+  jugadorId: string,
+  currentParticipantes: string[]
+): Promise<void> {
+  const next = currentParticipantes.includes(jugadorId)
+    ? currentParticipantes
+    : [...currentParticipantes, jugadorId];
+  await setFlexParticipantes(jornadaId, next);
+  await removeFlexReserva(jornadaId, jugadorId);
 }
 
 export async function loadFlexConfirmedRounds(jornadaId: string): Promise<number[]> {

@@ -34,6 +34,8 @@ import {
   correctFlexMatch,
   loadFlexConfirmedRounds,
   loadFlexLeague,
+  promoteFlexReserva,
+  removeFlexReserva,
   reopenFlexLeague,
   resizeFlexCalendar,
   resetFlexJornada,
@@ -241,6 +243,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const flex = bundle?.jornadas.find((item) => item.jornadaId === jornada?.id) ?? null;
   const participantIds = useMemo(
     () => (jornada ? bundle?.participantes[jornada.id] ?? [] : []),
+    [jornada, bundle]
+  );
+  const reserveIds = useMemo(
+    () => (jornada ? bundle?.reservas?.[jornada.id] ?? [] : []),
     [jornada, bundle]
   );
   const layout = officialFlexLayout(participantIds.length, flex?.canchas ?? 0);
@@ -497,7 +503,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     ids.map((id) => ({ id, name: names.get(id) ?? "Jugador" }));
 
   const availablePool = useMemo(() => {
-    const selected = new Set(participantIds);
+    const selected = new Set([...participantIds, ...reserveIds]);
     const q = query.trim().toLowerCase();
     return pool.filter((player) => {
       if (selected.has(player.id)) return false;
@@ -505,7 +511,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       const text = `${player.nombre} ${player.riviera_id ?? ""} ${player.email ?? ""}`.toLowerCase();
       return text.includes(q);
     });
-  }, [pool, query, participantIds]);
+  }, [pool, query, participantIds, reserveIds]);
 
   useEffect(() => {
     setPoolShown(12);
@@ -634,6 +640,29 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
           .includes(q);
       });
   }, [participantIds, playerDetailsById, names, query]);
+
+  const reserveParticipantRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return reserveIds
+      .map((pid) => {
+        const info = playerDetailsById.get(pid);
+        const nombre = info?.nombre ?? names.get(pid) ?? "Jugador";
+        return {
+          id: pid,
+          nombre,
+          riviera_id: info?.riviera_id ?? null,
+          categoria: info?.categoria ?? null,
+          foto_url: info?.foto_url ?? null,
+          email: info?.email ?? null,
+        };
+      })
+      .filter((p) => {
+        if (!q) return true;
+        return `${p.nombre} ${p.riviera_id ?? ""} ${p.email ?? ""}`
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [reserveIds, playerDetailsById, names, query]);
 
   const totalJornadas =
     sortedJornadas.length || bundle?.config.jornadasPlaneadas || FLEX_MIN_SEASON_JORNADAS;
@@ -1992,6 +2021,79 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             </ul>
                           )}
                         </div>
+
+                        {reserveParticipantRows.length > 0 ? (
+                          <div className="liga-flex-roster-block">
+                            <div className="liga-flex-roster-block__head">
+                              <h3>En reserva</h3>
+                              <span>{reserveIds.length}/2 reserva</span>
+                            </div>
+
+                            <ul className="liga-flex__people liga-flex-people-grid">
+                              {reserveParticipantRows.map((player, index) => (
+                                <li key={player.id} className="liga-flex-person-card">
+                                  <div className="liga-flex-person-card__avatar" aria-hidden>
+                                    {player.foto_url ? (
+                                      <img src={player.foto_url} alt={player.nombre} />
+                                    ) : (
+                                      getInitials(player.nombre)
+                                    )}
+                                  </div>
+                                  <div className="liga-flex-person-card__info">
+                                    <strong className="liga-flex-person-card__name">
+                                      {player.nombre}
+                                    </strong>
+                                    <span className="liga-flex-person-card__meta">
+                                      {player.riviera_id || `Reserva ${index + 1}`}
+                                      {player.categoria
+                                        ? ` · ${
+                                            JUGADOR_CATEGORIA_LABELS[player.categoria] ||
+                                            player.categoria
+                                          }`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                  <div className="liga-flex-person-card__actions">
+                                    <span className="liga-flex-confirmed-pill">
+                                      Reserva {index + 1}
+                                    </span>
+                                    {participantIds.length < cupoMax ? (
+                                      <button
+                                        type="button"
+                                        className="liga-flex-person-card__btn is-add"
+                                        disabled={busy || hasScores || jornadaCompleted}
+                                        onClick={() =>
+                                          void run(() =>
+                                            promoteFlexReserva(
+                                              jornada.id,
+                                              player.id,
+                                              participantIds
+                                            )
+                                          )
+                                        }
+                                      >
+                                        Subir
+                                      </button>
+                                    ) : null}
+                                    <button
+                                      type="button"
+                                      className="liga-flex-person-card__btn is-remove"
+                                      disabled={busy || hasScores || jornadaCompleted}
+                                      onClick={() =>
+                                        void run(() =>
+                                          removeFlexReserva(jornada.id, player.id)
+                                        )
+                                      }
+                                      aria-label={`Quitar de reserva a ${player.nombre}`}
+                                    >
+                                      Quitar
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
 
                         <details
                           className="liga-flex-roster-block liga-flex-pool-disclosure"

@@ -1,6 +1,8 @@
 import { normalizeRivieraIdLoose } from "../retaAbierta/normalizeRivieraId";
 import { supabase } from "../supabaseClient";
 
+export type FlexConvocatoriaSlot = "confirmed" | "reserve";
+
 export type FlexPublicPlayerCard = {
   rivieraId: string;
   jugadorId: string;
@@ -13,6 +15,7 @@ export type FlexPublicConvocatoriaError =
   | "invalid_riviera_id"
   | "riviera_id_not_found"
   | "already_registered"
+  | "already_in_reserve"
   | "not_registered"
   | "riviera_id_mismatch"
   | "full"
@@ -46,6 +49,7 @@ function fail(error: string): { ok: false; error: FlexPublicConvocatoriaError; c
     "invalid_riviera_id",
     "riviera_id_not_found",
     "already_registered",
+    "already_in_reserve",
     "not_registered",
     "riviera_id_mismatch",
     "full",
@@ -69,12 +73,14 @@ export function flexConvocatoriaErrorMessage(
       return "No encontramos un jugador con ese Riviera ID.";
     case "already_registered":
       return "Ya tienes lugar confirmado en esta jornada.";
+    case "already_in_reserve":
+      return "Ya estás apuntado en la lista de reserva de esta jornada.";
     case "not_registered":
-      return "Este Riviera ID no aparece confirmado en esta jornada.";
+      return "Este Riviera ID no aparece confirmado ni en reserva en esta jornada.";
     case "riviera_id_mismatch":
       return "Ese Riviera ID no corresponde al jugador que elegiste quitar.";
     case "full":
-      return "El cupo de esta jornada ya está lleno.";
+      return "El cupo de esta jornada ya está lleno (incluyendo los 2 lugares en reserva).";
     case "closed":
       return "La convocatoria de esta jornada ya cerró.";
     case "not_in_club":
@@ -94,7 +100,12 @@ export async function previewFlexConvocatoriaRivieraId(
   jornadaId: string,
   rivieraIdInput: string
 ): Promise<
-  | { ok: true; card: FlexPublicPlayerCard }
+  | {
+      ok: true;
+      card: FlexPublicPlayerCard;
+      slot?: FlexConvocatoriaSlot;
+      reservePosition?: number | null;
+    }
   | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
 > {
   const normalized = normalizeRivieraIdLoose(rivieraIdInput);
@@ -111,14 +122,23 @@ export async function previewFlexConvocatoriaRivieraId(
     return { ...fail(String(row.error ?? "")), card };
   }
   if (!card) return { ok: false, error: "unavailable" };
-  return { ok: true, card };
+  const slot: FlexConvocatoriaSlot =
+    row.slot === "reserve" ? "reserve" : "confirmed";
+  const reservePosition =
+    typeof row.reserve_position === "number" ? row.reserve_position : null;
+  return { ok: true, card, slot, reservePosition };
 }
 
 export async function joinFlexConvocatoria(
   jornadaId: string,
   rivieraIdInput: string
 ): Promise<
-  | { ok: true; card: FlexPublicPlayerCard }
+  | {
+      ok: true;
+      card: FlexPublicPlayerCard;
+      slot?: FlexConvocatoriaSlot;
+      reservePosition?: number | null;
+    }
   | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
 > {
   const normalized = normalizeRivieraIdLoose(rivieraIdInput);
@@ -135,7 +155,11 @@ export async function joinFlexConvocatoria(
     return { ...fail(String(row.error ?? "")), card };
   }
   if (!card) return { ok: false, error: "unavailable" };
-  return { ok: true, card };
+  const slot: FlexConvocatoriaSlot =
+    row.slot === "reserve" ? "reserve" : "confirmed";
+  const reservePosition =
+    typeof row.reserve_position === "number" ? row.reserve_position : null;
+  return { ok: true, card, slot, reservePosition };
 }
 
 export async function leaveFlexConvocatoria(
@@ -143,7 +167,12 @@ export async function leaveFlexConvocatoria(
   rivieraIdInput: string,
   targetJugadorId?: string | null
 ): Promise<
-  | { ok: true; card: FlexPublicPlayerCard }
+  | {
+      ok: true;
+      card: FlexPublicPlayerCard;
+      slot?: FlexConvocatoriaSlot;
+      promotedCard?: FlexPublicPlayerCard | null;
+    }
   | { ok: false; error: FlexPublicConvocatoriaError; card?: FlexPublicPlayerCard }
 > {
   const normalized = normalizeRivieraIdLoose(rivieraIdInput);
@@ -161,5 +190,31 @@ export async function leaveFlexConvocatoria(
     return { ...fail(String(row.error ?? "")), card };
   }
   if (!card) return { ok: false, error: "unavailable" };
-  return { ok: true, card };
+  const slot: FlexConvocatoriaSlot =
+    row.slot === "reserve" ? "reserve" : "confirmed";
+  const promotedRaw = asRecord(row.promoted_card);
+  const promotedJugadorId =
+    promotedRaw && typeof promotedRaw.jugador_id === "string"
+      ? promotedRaw.jugador_id
+      : "";
+  const promotedCard: FlexPublicPlayerCard | null = promotedJugadorId
+    ? {
+        jugadorId: promotedJugadorId,
+        rivieraId:
+          typeof promotedRaw?.riviera_id === "string"
+            ? promotedRaw.riviera_id
+            : "",
+        nombre:
+          typeof promotedRaw?.nombre === "string"
+            ? promotedRaw.nombre
+            : "Jugador",
+        fotoUrl:
+          typeof promotedRaw?.foto_url === "string"
+            ? promotedRaw.foto_url
+            : null,
+        rating:
+          typeof promotedRaw?.rating === "number" ? promotedRaw.rating : null,
+      }
+    : null;
+  return { ok: true, card, slot, promotedCard };
 }

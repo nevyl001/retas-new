@@ -223,7 +223,14 @@ const FlexPublicJornadaBody: React.FC<{
     return map;
   }, [detalle, jornada]);
 
-  const ids = useMemo(() => Array.from(names.keys()), [names]);
+  const ids = useMemo(() => {
+    const all = new Set(names.keys());
+    if (jornada) {
+      for (const id of bundle?.participantes[jornada.id] ?? []) all.add(id);
+      for (const id of bundle?.reservas?.[jornada.id] ?? []) all.add(id);
+    }
+    return Array.from(all);
+  }, [names, jornada, bundle?.participantes, bundle?.reservas]);
   const idsKey = useMemo(() => ids.slice().sort().join("|"), [ids]);
   useEffect(() => {
     if (!idsKey) {
@@ -570,6 +577,16 @@ const FlexPublicJornadaBody: React.FC<{
         rating: profile?.rating ?? null,
       };
     });
+    const reserveRoster = (bundle?.reservas?.[jornada.id] ?? []).map((id) => {
+      const profile = profiles[id];
+      return {
+        id,
+        nombre: names.get(id) ?? "Jugador",
+        rivieraId: profile?.rivieraId?.trim() || null,
+        fotoUrl: profile?.fotoUrl ?? null,
+        rating: profile?.rating ?? null,
+      };
+    });
     return (
       <PublicScopedBrandGate message="Cargando convocatoria…">
         <div className="flex-pub-jornada flex-pub-jornada--convocatoria liga-pantalla App--public-full-width ro-public-view ro-surface-dark">
@@ -593,6 +610,7 @@ const FlexPublicJornadaBody: React.FC<{
               <PublicEventBrandIdentity className="flex-call__brand-identity" />
             }
             confirmados={roster}
+            reservas={reserveRoster}
             onJoined={() => {
               void reload();
             }}
