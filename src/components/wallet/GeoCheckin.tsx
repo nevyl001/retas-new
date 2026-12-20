@@ -1,0 +1,315 @@
+import React, { useState, useEffect } from "react";
+import { request, walletError } from "./client";
+import "./geo.css";
+type Fix = { lat: number; lng: number; at: number; accuracy: number };
+type Choice = { id: string; name: string; address: string; proof: string };
+type Nearby = { clubs: Choice[]; remaining: number; visit: string; fix: Fix };
+export type Venue = {
+  name: string;
+  address: string;
+  radius: number;
+  lat: number | null;
+  lng: number | null;
+  gps: boolean;
+  qr: boolean;
+};
+
+export function locationOnce(): Promise<Fix> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation)
+      return reject(
+        new Error("Este navegador no permite consultar la ubicación."),
+      );
+    navigator.geolocation.getCurrentPosition(
+      ({ coords, timestamp }) => {
+        if (
+          coords.accuracy > 50 ||
+          coords.accuracy <= 0 ||
+          Date.now() - timestamp > 30000
+        )
+          return reject(
+            new Error(
+              "La ubicación es antigua o imprecisa. Inténtalo al aire libre.",
+            ),
+          );
+        resolve({
+          lat: coords.latitude,
+          lng: coords.longitude,
+          accuracy: coords.accuracy,
+          at: Math.floor(timestamp),
+        });
+      },
+      (e) =>
+        reject(
+          new Error(
+            e.code === 1
+              ? "Permiso de ubicación denegado. Revisa los ajustes del navegador."
+              : "No pudimos localizarte. Activa el GPS y vuelve a intentarlo.",
+          ),
+        ),
+      { maximumAge: 0, timeout: 12000, enableHighAccuracy: true },
+    );
+  });
+}
+export function GeoCheckin({
+  rid,
+  remaining,
+  refresh,
+}: {
+  rid: string;
+  remaining: number;
+  refresh: () => void;
+}) {
+  const [near, setNear] = useState<Nearby>(),
+    [choice, choose] = useState(""),
+    [msg, say] = useState(""),
+    [busy, wait] = useState(false),
+    [done, setDone] = useState<{ name: string; remaining: number }>();
+  useEffect(() => {
+    if (!near) return;
+    const timer = setTimeout(
+      () => {
+        setNear(undefined);
+        say("La ubicación caducó. Vuelve a comprobarla.");
+      },
+      Math.max(0, near.fix.at + 30000 - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [near]);
+  async function submit() {
+    if (busy) return;
+    wait(true);
+    say("");
+    try {
+      if (!near) {
+        setDone(undefined);
+        await request({ action: "view", rivieraId: rid });
+        const fix = await locationOnce();
+        const result = await request<Nearby>({
+          action: "geo",
+          operation: "nearby",
+          rivieraId: rid,
+          fix,
+        });
+        choose(result.clubs[0].id);
+        setNear({ ...result, fix });
+      } else {
+        const club = near.clubs.find((c) => c.id === choice);
+        if (!club) return;
+        setNear(undefined);
+        const result = await request<{ name: string; remaining: number }>({
+          action: "geo",
+          operation: "checkin",
+          rivieraId: rid,
+          visit: near.visit,
+          club: club.id,
+          proof: club.proof,
+          fix: near.fix,
+        });
+        setDone(result);
+        window.dispatchEvent(new Event("riviera-visit"));
+        refresh();
+      }
+    } catch (e) {
+      say(
+        walletError(e) +
+          (near ? " Consulta tu historial antes de repetir." : ""),
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="rm-box rn-geo">
+      <strong>RIVIERA NETWORK</strong>
+      <div role="status">
+        {done ? (
+          <>
+            <h3>¡Bienvenido a {done.name}!</h3>
+            <p>Tu visita ha sido registrada.</p>
+          </>
+        ) : near ? (
+          <>
+            <p>Ubicación detectada.</p>
+            {near.clubs.map((c) => (
+              <label key={c.id}>
+                {near.clubs.length > 1 && (
+                  <input
+                    type="radio"
+                    name="venue"
+                    checked={choice === c.id}
+                    onChange={() => choose(c.id)}
+                  />
+                )}
+                <span>
+                  <b>{c.name}</b>
+                  <small>{c.address}</small>
+                </span>
+              </label>
+            ))}
+            <small>Confirma el club antes de registrar la visita.</small>
+          </>
+        ) : (
+          <p>
+            {msg ||
+              "Usaremos tu ubicación una sola vez para encontrar tu club. No guardamos tus coordenadas."}
+          </p>
+        )}
+      </div>
+      <b>
+        {near?.remaining ?? done?.remaining ?? remaining} visitas disponibles
+      </b>
+      {!done && (
+        <button
+          type="button"
+          disabled={busy || remaining <= 0}
+          onClick={submit}
+        >
+          {busy ? "Comprobando…" : "Realizar mi check-in"}
+        </button>
+      )}
+      {near ? (
+        <button type="button" onClick={() => setNear(undefined)}>
+          Cancelar
+        </button>
+      ) : done ? (
+        <button type="button" onClick={() => setDone(undefined)}>
+          Listo
+        </button>
+      ) : (
+        <small>
+          También puedes mostrar tu QR en recepción si el club tiene escáner.
+        </small>
+      )}
+    </section>
+  );
+}
+
+export function VenueSettings({
+  name,
+  value,
+  save,
+}: {
+  name: string;
+  value?: Venue;
+  save: (v: Venue) => Promise<void>;
+}) {
+  const [lat, setLat] = useState(String(value?.lat ?? "")),
+    [lng, setLng] = useState(String(value?.lng ?? "")),
+    [gps, setGps] = useState(!!value?.gps),
+    [msg, say] = useState(""),
+    [busy, wait] = useState(false);
+  async function here() {
+    wait(true);
+    try {
+      const fix = await locationOnce();
+      setLat(String(fix.lat));
+      setLng(String(fix.lng));
+      say(
+        "Precisión de " +
+          Math.ceil(fix.accuracy) +
+          " m. Revisa antes de guardar.",
+      );
+    } catch (e) {
+      say(walletError(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details className="rn-geo">
+      <summary>Ubicación y métodos · {name}</summary>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          wait(true);
+          try {
+            await save({
+              name: String(f.get("name")),
+              address: String(f.get("address")),
+              radius: Number(f.get("radius")),
+              lat: lat ? Number(lat) : null,
+              lng: lng ? Number(lng) : null,
+              gps,
+              qr: f.has("qr"),
+            });
+            say("Configuración guardada.");
+          } catch (err) {
+            say(walletError(err));
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <label>
+          Nombre del club
+          <input
+            required
+            name="name"
+            maxLength={100}
+            defaultValue={value?.name ?? name}
+          />
+        </label>
+        <label>
+          Dirección
+          <input name="address" maxLength={240} defaultValue={value?.address} />
+        </label>
+        <button type="button" disabled={busy} onClick={here}>
+          Usar mi ubicación actual
+        </button>
+        <label>
+          Latitud
+          <input
+            type="number"
+            min="-90"
+            max="90"
+            step="any"
+            value={lat}
+            required={gps || !!lng}
+            onChange={(e) => setLat(e.target.value)}
+          />
+        </label>
+        <label>
+          Longitud
+          <input
+            type="number"
+            min="-180"
+            max="180"
+            step="any"
+            value={lng}
+            required={gps || !!lat}
+            onChange={(e) => setLng(e.target.value)}
+          />
+        </label>
+        <label>
+          Radio en metros
+          <input
+            type="number"
+            required
+            name="radius"
+            min="10"
+            max="1000"
+            defaultValue={value?.radius ?? 100}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={gps}
+            onChange={(e) => setGps(e.target.checked)}
+          />
+          Check-in GPS
+        </label>
+        <label>
+          <input type="checkbox" name="qr" defaultChecked={value?.qr ?? true} />
+          Escáner QR
+        </label>
+        <button type="submit" disabled={busy}>
+          Guardar ubicación y métodos
+        </button>
+        <p role="status">{msg}</p>
+      </form>
+    </details>
+  );
+}

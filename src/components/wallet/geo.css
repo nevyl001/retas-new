@@ -1,0 +1,51 @@
+.rid-wallet .rn-geo,
+.rid-network .rn-geo form,
+.rn-geo [role="status"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.rid-network details.rn-geo {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--rid-line);
+}
+.rid-network .rn-geo form {
+  margin: 1rem auto;
+  max-width: 30rem;
+}
+.rn-geo > strong {
+  font-size: 0.82rem;
+  letter-spacing: 0.13em;
+}
+.rn-geo small {
+  display: block;
+  line-height: 1.45;
+}
+.rid-wallet .rn-geo label,
+.rid-network .rn-geo label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.rn-geo label span {
+  flex: 1;
+}
+.rid-wallet .rn-geo input:is([type="checkbox"], [type="radio"]),
+.rid-network .rn-geo input:is([type="checkbox"], [type="radio"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  accent-color: var(--rid-ink);
+}
+.rn-geo button {
+  min-height: 44px;
+}
+.rid-wallet .rm .rn-geo button:first-of-type {
+  background: var(--night);
+  color: var(--snow);
+}

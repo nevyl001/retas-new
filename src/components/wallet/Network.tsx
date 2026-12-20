@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { VenueSettings, Venue } from "./GeoCheckin";
 import { request, walletError } from "./client";
 import "./wallet.css";
 import "./network.css";
@@ -47,6 +48,7 @@ type Review = {
   qr: string;
 };
 type Dashboard = {
+  venues?: Record<string, Venue>;
   allowed: boolean;
   settings: { enabled: boolean; interval_minutes: number | null };
   clubs?: { id: string; name: string; enabled: boolean; total: number }[];
@@ -92,15 +94,43 @@ function Metrics({ items }: { items: Record<string, number | string> }) {
   );
 }
 
-export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
+export function ActivityPanel({
+  scope,
+  rid,
+  clubs,
+}: {
+  scope: Scope;
+  rid?: string;
+  clubs?: Dashboard["clubs"];
+}) {
   const [a, set] = useState<Activity>(),
+    [club, setClub] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
     [player, setPlayer] = useState(""),
     [offset, page] = useState(0),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
-  async function load(n: number, visit?: string) {
+  const panel = useRef<HTMLDetailsElement>(null);
+  const reload = useRef<() => void>(() => {});
+  useEffect(() => {
+    reload.current = () => {
+      if (panel.current?.open && !document.hidden && !busy)
+        void load(offset, undefined, true);
+    };
+  });
+  useEffect(() => {
+    const sync = () => reload.current();
+    const timer = setInterval(sync, 10000);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("riviera-visit", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("riviera-visit", sync);
+    };
+  }, []);
+  async function load(n: number, visit?: string, silent = false) {
     if (busy) return;
     const reason = visit
       ? window.prompt("Motivo de anulación sin datos personales")
@@ -118,13 +148,14 @@ export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
               offset: n,
             })
           : await call<Activity>(scope === "club" ? "insights" : "all", {
+              club,
               filter: { start, end, player, offset: n },
             });
       set(result);
       page(n);
     } catch (e) {
       say(walletError(e));
-      set(undefined);
+      if (!silent) set(undefined);
     } finally {
       wait(false);
     }
@@ -133,8 +164,9 @@ export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
     <details
       className="rid-network"
       onToggle={(e) => {
-        if (e.currentTarget.open && !a) void load(0);
+        if (e.currentTarget.open) void load(0);
       }}
+      ref={panel}
     >
       <summary>
         {scope === "player"
@@ -173,6 +205,26 @@ export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
             </label>
           </div>
         )}
+        {scope === "master" && (
+          <label>
+            Club
+            <select
+              value={club}
+              onChange={(e) => {
+                setClub(e.target.value);
+                set(undefined);
+                page(0);
+              }}
+            >
+              <option value="">Toda la red</option>
+              {clubs?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="button" onClick={() => void load(0)}>
           Actualizar visitas
         </button>
@@ -190,7 +242,7 @@ export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
                   ? { ...(a.clubs ? { Clubes: a.clubs.length } : {}) }
                   : {
                       "Jugadores únicos": a.unique,
-                      ID: a.essential,
+                      Essential: a.essential,
                       BLACK: a.black,
                       Recurrentes: a.repeat,
                       Nuevos: a.first,
@@ -238,9 +290,11 @@ export function ActivityPanel({ scope, rid }: { scope: Scope; rid?: string }) {
                     {when(v.visited_at)} ·{" "}
                     {v.voided_at
                       ? "Anulada"
-                      : v.method === "camera"
-                        ? "Cámara"
-                        : "Manual"}
+                      : v.method === "gps"
+                        ? "GPS"
+                        : v.method === "camera"
+                          ? "QR · Cámara"
+                          : "QR · Manual"}
                   </small>
                 </span>
                 {scope === "club" && !v.voided_at && (
@@ -269,7 +323,11 @@ export default function ClubNetwork({
   standalone?: boolean;
 }) {
   const [checked, done] = useState(false);
-  const [club, setClub] = useState<{ name: string; minutes: number }>(),
+  const [club, setClub] = useState<{
+      name: string;
+      minutes: number;
+      qr?: boolean;
+    }>(),
     [busy, wait] = useState(false),
     [notice, say] = useState(""),
     [qr, setQr] = useState(""),
@@ -280,7 +338,7 @@ export default function ClubNetwork({
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     let active = true;
-    call<{ name: string; minutes: number }>("club")
+    call<{ name: string; minutes: number; qr?: boolean }>("club")
       .then((c) => {
         if (active) {
           setClub(c);
@@ -439,7 +497,11 @@ export default function ClubNetwork({
         <p>
           {club.name} · Intervalo mínimo de {club.minutes} min
         </p>
-        <fieldset disabled={busy}>
+        {club.qr === false && <p>Escáner QR desactivado en este club.</p>}
+        <fieldset
+          hidden={club.qr === false}
+          disabled={busy || club.qr === false}
+        >
           {!review ? (
             <>
               <button
@@ -599,19 +661,32 @@ export function MasterNetwork() {
               Deshabilitar red
             </button>
             {data.clubs?.map((c) => (
-              <div className="rn-row" key={c.id}>
-                <span>
-                  {c.name} · {c.total} visitas
-                </span>
-                <button
-                  disabled={!data.allowed}
-                  onClick={() => void run("grant", !c.enabled, c.id)}
-                >
-                  {c.enabled ? "Deshabilitar" : "Autorizar"}
-                </button>
+              <div key={c.id}>
+                <div className="rn-row">
+                  <span>
+                    {c.name} · {c.total} visitas
+                  </span>
+                  <button
+                    disabled={!data.allowed}
+                    onClick={() => void run("grant", !c.enabled, c.id)}
+                  >
+                    {c.enabled ? "Deshabilitar" : "Autorizar"}
+                  </button>
+                </div>
+                <VenueSettings
+                  name={c.name}
+                  value={data.venues?.[c.id]}
+                  save={async (venue) => {
+                    const result = await call<Dashboard>("venue", {
+                      club: c.id,
+                      venue,
+                    });
+                    set(result);
+                  }}
+                />
               </div>
             ))}
-            <ActivityPanel scope="master" />
+            <ActivityPanel scope="master" clubs={data.clubs} />
             <details>
               <summary>Últimas operaciones</summary>
               {data.audit?.map((e) => (

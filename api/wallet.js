@@ -368,6 +368,13 @@ module.exports = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if (action === "geo") {
+    check(membership.enabled() && credential.selected_at, 403, "inactive");
+    await limit(db, req, "geo:" + credential.id, 12);
+    return res.json(
+      await require("./_wallet/geo").locate(db, session, req.body),
+    );
+  }
   if (action === "visits")
     return res.json(
       await require("./_wallet/network").history(db, null, "player", session, {

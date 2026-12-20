@@ -55,7 +55,7 @@ async function network(db, req, res) {
     club,
     enabled,
   } = req.body;
-  const master = ["overview", "grant", "settings", "all"].includes(op);
+  const master = ["overview", "venue", "grant", "settings", "all"].includes(op);
   let actor;
   if (master) {
     actor = await authorizeAdmin(db, req);
@@ -97,13 +97,10 @@ async function network(db, req, res) {
   };
   if (op === "all" || op === "insights")
     return res.json(
-      await history(
-        db,
-        actor,
-        master ? "master" : "club",
-        null,
-        filter(req.body.filter),
-      ),
+      await history(db, actor, master ? "master" : "club", null, {
+        ...filter(req.body.filter),
+        club: master && uuid.test(club) ? club : null,
+      }),
     );
   if (master) {
     if (op === "grant") check(uuid.test(club) && typeof enabled === "boolean");
@@ -113,11 +110,16 @@ async function network(db, req, res) {
           (!enabled ||
             (Number.isInteger(minutes) && minutes > 0 && minutes <= 525600)),
       );
-    const result = await rpc(op, {
-      club,
-      enabled,
-      minutes: enabled ? minutes : null,
-    });
+    const result = await rpc(
+      op,
+      op === "venue"
+        ? require("./geo").venue(req.body)
+        : {
+            club,
+            enabled,
+            minutes: enabled ? minutes : null,
+          },
+    );
     return res.json({
       ...result,
       allowed: process.env.WALLET_NETWORK_ENABLED === "true",

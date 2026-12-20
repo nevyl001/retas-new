@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { WalletCard } from "./WalletPreview";
+import { GeoCheckin } from "./GeoCheckin";
 import { ActivityPanel } from "./Network";
 import { BlackPayment } from "./BlackPayment";
 import { CardDownload } from "./CardDownload";
@@ -289,6 +290,12 @@ export function Membership({
           {s.remaining} disponibles · Reinicio el {date(s.reset + "T12:00:00Z")}
         </small>
       </section>
+      <GeoCheckin
+        key={c.rid}
+        rid={c.rid}
+        remaining={s.remaining}
+        refresh={() => run("view")}
+      />
       {s.notifications &&
         notices(s).map((m) => (
           <p key={m} role="status">
@@ -378,11 +385,7 @@ export function Membership({
           </details>
         </>
       )}
-      <ActivityPanel
-        key={[s.plan, c.visits].join()}
-        scope="player"
-        rid={c.rid}
-      />
+      <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
       <a href={c.url}>Ver ficha pública</a>
     </div>
   );

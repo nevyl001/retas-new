@@ -88,7 +88,7 @@ function handler(run) {
           ].includes(action);
         const setup =
           action === "network" &&
-          ["overview", "settings", "grant", "all"].includes(operation);
+          ["overview", "venue", "settings", "grant", "all"].includes(operation);
         check(
           state?.enabled || controls || setup || action === "logout",
           404,

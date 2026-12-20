@@ -62,11 +62,12 @@ export default function PlayerWallet({
             setActive(v.state.selected);
           }
         })
-        .catch(() => {
-          if (current === generation.current) setView(null);
+        .catch((error) => {
+          if (current === generation.current && !(error instanceof TypeError))
+            setView(null);
         });
     };
-    const interval = setInterval(refresh, 45000);
+    const interval = setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);

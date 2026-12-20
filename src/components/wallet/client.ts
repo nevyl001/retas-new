@@ -38,6 +38,24 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
+    if (body.action === "geo") {
+      const code = await response
+        .json()
+        .then((x) => x.error)
+        .catch(() => null);
+      const errors: Record<string, string> = {
+        duplicate:
+          "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.",
+        outside:
+          "No se detectó un club autorizado dentro del perímetro. Acércate a la recepción.",
+        quota: "Agotaste las visitas de este mes.",
+        location:
+          "La ubicación es imprecisa o ha caducado. Vuelve a localizarte.",
+        inactive: "Vuelve a abrir tu credencial para continuar.",
+        disabled: "La red está desactivada.",
+      };
+      if (errors[code]) throw new Error(errors[code]);
+    }
     const messages: Record<number, string> = {
       400: "Revisa los datos ingresados.",
       401: "Se requiere un nuevo código de acceso.",
