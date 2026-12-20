@@ -40,3 +40,31 @@ test("El entorno de producción solo permite el piloto cerrado y sin cobros", as
   );
   assert.equal(admitted(id), false);
 });
+test("La ficha nacional solo puede leer el estado público, sin sesión ni otros parámetros", () => {
+  const { browser } = require("./http");
+  process.env.WALLET_ORIGIN = "https://appriviera.rivieraopen.com";
+  process.env.RIVIERA_PRODUCTION_PILOT = "true";
+  const headers = {
+    "content-type": "application/json",
+    origin: "https://www.rivieraopen.com",
+  };
+  const body = { action: "status", rivieraId: "RIV-12345678" };
+  const req = { method: "POST", headers, body };
+  assert.doesNotThrow(() => browser(req));
+  for (const extra of [
+    { cookie: "session" },
+    { authorization: "Bearer test" },
+    { origin: "https://otro.invalid" },
+  ])
+    assert.throws(() => browser({ ...req, headers: { ...headers, ...extra } }));
+  for (const change of [
+    { admin: true },
+    { checkTransport: true },
+    { action: "sendOtp" },
+    { action: "view" },
+    { action: "network" },
+    { action: "memberships" },
+    { rivieraId: "*" },
+  ])
+    assert.throws(() => browser({ ...req, body: { ...body, ...change } }));
+});

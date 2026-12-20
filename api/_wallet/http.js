@@ -8,6 +8,24 @@ const {
 const { createAdminClient } = require("../rivieracam/_lib/supabaseAdmin");
 const { check, origin, data, mac, WalletError } = require("./core");
 
+const publicSites = new Set([
+  "https://www.rivieraopen.com",
+  "https://rivieraopen.com",
+]);
+function publicStatus(req) {
+  return (
+    productionPilot() &&
+    publicSites.has(req.headers.origin) &&
+    !req.headers.cookie &&
+    !req.headers.authorization &&
+    req.method === "POST" &&
+    req.body?.action === "status" &&
+    typeof req.body.rivieraId === "string" &&
+    /^RIV-\d{8}$/.test(req.body.rivieraId) &&
+    Object.keys(req.body).length === 2
+  );
+}
+
 function handler(run) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
@@ -26,6 +44,22 @@ function handler(run) {
           "pilot_configuration",
         );
         check(Number(req.headers["content-length"] || 0) <= 16384, 413);
+        // La ficha nacional solo lee el indicador público de emisión, sin sesión ni credenciales.
+        if (publicSites.has(req.headers.origin)) {
+          const preflight =
+            req.method === "OPTIONS" &&
+            req.headers["access-control-request-method"] === "POST" &&
+            req.headers["access-control-request-headers"]?.toLowerCase() ===
+              "content-type";
+          check(preflight || publicStatus(req), 403, "origin");
+          res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+          res.setHeader("Vary", "Origin");
+          if (preflight) {
+            res.setHeader("Access-Control-Allow-Methods", "POST");
+            res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+            return res.status(204).end();
+          }
+        }
         browser(req);
         const db = createAdminClient();
         const state = await data(db.rpc("membership_pilot", { p_op: "read" }));
@@ -92,7 +126,7 @@ async function limit(db, req, scope, max) {
 }
 function browser(req) {
   check(req.method === "POST", 405);
-  check(req.headers.origin === origin(), 403, "origin");
+  check(req.headers.origin === origin() || publicStatus(req), 403, "origin");
   check(req.headers["content-type"]?.split(";")[0] === "application/json", 415);
 }
 function sendPass(res, buffer) {
