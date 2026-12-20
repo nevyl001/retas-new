@@ -182,6 +182,6 @@ begin
  return result || jsonb_build_object('plan',s->>'plan','available',(s->>'remaining')::int>0,'remaining',(s->>'remaining')::int);
 end $$;
 revoke all on function membership_state(uuid,timestamptz) from public,anon,authenticated,service_role;
-revoke all on function membership_player(text,text,text),membership_admin(uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function membership_player(text,text,text),membership_admin(uuid,text,jsonb) to service_role;
+revoke all on function wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) to service_role;
 commit;
