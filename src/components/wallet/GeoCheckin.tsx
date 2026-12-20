@@ -126,7 +126,7 @@ export function GeoCheckin({
         {done ? (
           <>
             <h3>¡Bienvenido a {done.name}!</h3>
-            <p>Tu visita ha sido registrada.</p>
+            <p>Tu visita ha sido registrada correctamente.</p>
           </>
         ) : near ? (
           <>

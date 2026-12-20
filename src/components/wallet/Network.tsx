@@ -115,8 +115,7 @@ export function ActivityPanel({
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
     reload.current = () => {
-      if (panel.current?.open && !document.hidden && !busy)
-        void load(offset, undefined, true);
+      if (panel.current?.open && !document.hidden && !busy) void load(offset);
     };
   });
   useEffect(() => {
@@ -124,13 +123,15 @@ export function ActivityPanel({
     const timer = setInterval(sync, 10000);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("riviera-visit", sync);
+    window.addEventListener("online", sync);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("riviera-visit", sync);
+      window.removeEventListener("online", sync);
     };
   }, []);
-  async function load(n: number, visit?: string, silent = false) {
+  async function load(n: number, visit?: string) {
     if (busy) return;
     const reason = visit
       ? window.prompt("Motivo de anulación sin datos personales")
@@ -155,7 +156,7 @@ export function ActivityPanel({
       page(n);
     } catch (e) {
       say(walletError(e));
-      if (!silent) set(undefined);
+      set(undefined);
     } finally {
       wait(false);
     }
@@ -475,7 +476,7 @@ export default function ClubNetwork({
   if (process.env.REACT_APP_RIVIERA_RESTRICTED === "true" && !standalone)
     return (
       <DashboardActionCard
-        title="Riviera Network — Check-in"
+        title="Riviera Network"
         icon="qrcode"
         className="home-access-card"
         onClick={() => window.location.assign("/riviera-network-check-in")}

@@ -4,15 +4,13 @@ import { officialClipUrl } from "../../pagos/utils/paymentLinks";
 
 export function receiptUrl(name: string, rid: string, reference: string) {
   const message = [
-    "Hola, realicé mi pago de Riviera Black Card.",
+    "Hola, quiero activar mi Riviera BLACK Card. Adjunto mi comprobante de pago de $49 MXN. Mi Riviera ID es " +
+      rid +
+      ".",
     "",
     "Concepto: BLACK CARD.",
-    "Importe: $49 MXN.",
     "Jugador: " + name.replace(/[\r\n]+/g, " ") + ".",
-    "Riviera ID: " + rid + ".",
     "Referencia: " + reference + ".",
-    "",
-    "Adjunto mi comprobante para solicitar la activación.",
   ].join("\n");
   return "https://wa.me/525514745677?text=" + encodeURIComponent(message);
 }

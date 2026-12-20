@@ -62,9 +62,7 @@ export function notices(s: Entitlement) {
           "Tu membresía BLACK ha vencido. Reactívala y recupera tus privilegios.",
         );
     } else if (days <= 5 && !s.gift)
-      messages.push(
-        "Tu Riviera Black está próxima a vencer. Renueva para conservar tus beneficios.",
-      );
+      messages.push("Tu membresía BLACK está próxima a vencer.");
   }
   if (!s.remaining) {
     const extra = s.limits.BLACK - s.used;
@@ -114,9 +112,7 @@ export function Membership({
   }, []);
   const black = s.plan === "BLACK",
     left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
-  const action = s.paidEnd
-    ? "Renovar BLACK — $49 MXN"
-    : "Obtener mi Black Card";
+  const action = s.paidEnd ? "Renovar mi BLACK" : "Obtener mi BLACK";
   const order = () => {
     setCompare(false);
     run("order");
@@ -144,7 +140,7 @@ export function Membership({
       <div className="rm">
         <BlackPayment view={view} />
         <button disabled={busy} onClick={() => run("select")}>
-          Obtener mi Essential Card gratis
+          Obtener mi Essential
         </button>
         <small>Tu solicitud de BLACK seguirá pendiente.</small>
       </div>
@@ -160,8 +156,8 @@ export function Membership({
           <b>$0 MXN · Sin vencimiento</b>
           <p>
             Credencial digital oficial con foto, Riviera ID y QR personal.
-            Rankings nacional y por club, estadísticas básicas y últimas cinco
-            visitas.
+            Rankings nacional y por club, estadísticas básicas y acceso a
+            Riviera Network con historial de tus últimas cinco visitas.
           </p>
           <strong>{s.limits.ID} check-ins al mes en toda la red</strong>
           <button
@@ -171,18 +167,16 @@ export function Membership({
               if (!s.selected) run("select");
             }}
           >
-            {s.selected
-              ? "Volver a mi credencial"
-              : "Obtener mi Essential Card gratis"}
+            {s.selected ? "Volver a mi credencial" : "Obtener mi Essential"}
           </button>
         </section>
         <section className="rm-box rm-black">
           <h3>RIVIERA BLACK</h3>
           <b>$49 MXN mensuales</b>
           <p>
-            Todo lo de Essential, diseño premium, historial completo de visitas,
-            evolución de nivel y estadísticas avanzadas por formato y beneficios
-            exclusivos disponibles.
+            Todo lo de Essential, diseño premium, historial completo de visitas
+            en Riviera Network, evolución de nivel y estadísticas avanzadas por
+            formato.
           </p>
           <strong>{s.limits.BLACK} check-ins al mes en toda la red</strong>
           <p>

@@ -49,27 +49,47 @@ export default function PlayerWallet({
     };
   }, [rivieraId, restricted]);
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
   const generation = useRef(0);
   useEffect(() => {
     if (!view) return;
     const current = generation.current;
+    let latest = 0;
+    const offline = () => {
+      latest++;
+      setStale(true);
+    };
     const refresh = () => {
       if (document.hidden || busy) return;
+      const attempt = ++latest;
       request<View>({ action: "view", rivieraId })
         .then((v) => {
-          if (current === generation.current && v.card.rid === rivieraId) {
+          if (
+            current === generation.current &&
+            attempt === latest &&
+            v.card.rid === rivieraId
+          ) {
+            setStale(false);
             setView(v);
             setActive(v.state.selected);
           }
         })
         .catch((error) => {
-          if (current === generation.current && !(error instanceof TypeError))
-            setView(null);
+          if (current !== generation.current || attempt !== latest) return;
+          if (error instanceof SessionRequired) setView(null);
+          else setStale(true);
         });
     };
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", refresh);
     const interval = setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      latest++;
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", refresh);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -137,10 +157,12 @@ export default function PlayerWallet({
       setActive(current.state.selected);
       if (current.card.rid !== rivieraId)
         throw new Error("La credencial no corresponde a este perfil.");
+      setStale(false);
       setView(current);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
       if (err instanceof SessionRequired) setView(null);
+      else if (view) setStale(true);
       if (action !== "view" || view || !(err instanceof SessionRequired))
         setMessage(walletError(err));
     } finally {
@@ -317,7 +339,14 @@ export default function PlayerWallet({
             )}
             {view && (
               <>
-                <Membership view={view} busy={busy} run={run} />
+                {stale ? (
+                  <p role="status">
+                    No pudimos verificar tu saldo. Al recuperar la conexión
+                    actualizaremos tu tarjeta.
+                  </p>
+                ) : (
+                  <Membership view={view} busy={busy} run={run} />
+                )}
                 <div className="rid-wallet__actions">
                   <button
                     type="button"

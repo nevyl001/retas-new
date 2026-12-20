@@ -98,16 +98,14 @@ test("avisos según fecha en México y cortesía indefinida", () => {
   for (const day of ["06", "02", "01"]) {
     expect(
       notices({ ...state, paidEnd: "2030-02-" + day + "T22:00:00Z" }).join(),
-    ).toContain(
-      "Tu Riviera Black está próxima a vencer. Renueva para conservar tus beneficios.",
-    );
+    ).toContain("Tu membresía BLACK está próxima a vencer.");
   }
   expect(
     notices({ ...state, paidEnd: "2030-02-07T22:00:00Z" }).join(),
-  ).not.toContain("Renueva");
+  ).not.toContain("próxima a vencer");
   expect(
     notices({ ...state, gift: true, paidEnd: "2030-02-06T22:00:00Z" }).join(),
-  ).not.toContain("Renueva");
+  ).not.toContain("próxima a vencer");
 });
 test("la elección y la orden pendiente no simulan BLACK", async () => {
   api
@@ -118,7 +116,7 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
     });
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
-  fireEvent.click(await screen.findByText(/Obtener mi Black Card/));
+  fireEvent.click(await screen.findByText(/Obtener mi BLACK/));
   expect(
     await screen.findByText("Tu Riviera Black está pendiente de activación."),
   ).toBeInTheDocument();
@@ -216,7 +214,7 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
-  expect(await screen.findByText(/Obtener mi Black Card/)).toBeDisabled();
+  expect(await screen.findByText(/Obtener mi BLACK/)).toBeDisabled();
   expect(screen.queryByText("Pagar con Clip")).toBeNull();
-  expect(screen.getByText("Obtener mi Essential Card gratis")).toBeEnabled();
+  expect(screen.getByText("Obtener mi Essential")).toBeEnabled();
 });
