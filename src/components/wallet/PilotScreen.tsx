@@ -1,0 +1,17 @@
+import React from "react";
+import PlayerWallet from "./PlayerWallet";
+import ClubNetwork from "./Network";
+
+export default function PilotScreen({ rid }: { rid?: string }) {
+  return (
+    <main className="rid-pilot-screen">
+      <a href="/">Riviera Open</a>
+      <h1>{rid ? "Mi Riviera Card" : "Riviera Network"}</h1>
+      {rid ? (
+        <PlayerWallet rivieraId={rid} shortcut />
+      ) : (
+        <ClubNetwork standalone />
+      )}
+    </main>
+  );
+}

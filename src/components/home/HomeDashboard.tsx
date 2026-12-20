@@ -50,6 +50,8 @@ interface HomeDashboardProps {
   onShowAllRetas?: () => void;
 }
 
+const ClubNetwork = React.lazy(() => import("../wallet/Network"));
+
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   userId,
   onTournamentSelect,
@@ -258,6 +260,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 className="home-access-card"
               />
             ))}
+            {process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" && (process.env.REACT_APP_RIVIERA_WALLET==="true"||process.env.REACT_APP_RIVIERA_WALLET_PILOT==="true")&&
+              <React.Suspense fallback={null}><ClubNetwork key={userId}/></React.Suspense>}
           </div>
         </section>
 

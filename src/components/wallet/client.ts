@@ -1,0 +1,72 @@
+import { supabase } from "../../lib/supabaseClient";
+
+export class AccessRestricted extends Error {}
+export class SessionRequired extends Error {}
+export type Provider = "apple" | "google";
+export type Pass = {
+  provider: Provider;
+  issued_at: string | null;
+  synced_at: string | null;
+  installed: boolean | null;
+  last_error: string | null;
+  next_sync: string | null;
+};
+export const providerNames = { apple: "Apple Wallet", google: "Google Wallet" };
+
+export function providerStatus(p: Pass) {
+  if (!p.issued_at)
+    return p.last_error ? "Error de emisión" : "Preparando emisión";
+  if (p.provider === "apple" && p.installed) return "Dispositivo registrado";
+  if (p.provider === "google" && p.installed) return "Guardada en Google";
+  return "Emitida · instalación sin confirmar";
+}
+
+export async function request<T>(body: Record<string, unknown>): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (body.admin || body.action === "network") {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw new Error("Inicia sesión como administrador.");
+    headers.Authorization = "Bearer " + data.session.access_token;
+  }
+  const response = await fetch("/api/wallet", {
+    method: "POST",
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      400: "Revisa los datos ingresados.",
+      401: "Se requiere un nuevo código de acceso.",
+      403: "Acceso denegado. Verifica el código y la vigencia de la credencial.",
+      404: "No se encontró una identidad activa.",
+      409: "Hay una actualización en curso. Inténtalo en un momento.",
+      429: "Demasiados intentos. Espera un minuto.",
+    };
+    if (response.status === 403 && body.action === "status")
+      throw new AccessRestricted(messages[403]);
+    if (response.status === 401) throw new SessionRequired(messages[401]);
+    throw new Error(
+      messages[response.status] ||
+        "Riviera ID Digital no está disponible en este momento.",
+    );
+  }
+  if (
+    response.headers
+      .get("content-type")
+      ?.includes("application/vnd.apple.pkpass")
+  ) {
+    return (await response.blob()) as T;
+  }
+  return response.json();
+}
+
+export function walletError(error: unknown) {
+  return error instanceof Error &&
+    !(error instanceof TypeError || error instanceof SyntaxError)
+    ? error.message
+    : "No se pudo conectar. Inténtalo de nuevo.";
+}

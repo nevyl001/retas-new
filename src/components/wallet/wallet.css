@@ -1,0 +1,349 @@
+.rid-wallet {
+  --rid-ink: var(--brand-text, var(--ro-text-primary));
+  --rid-paper: var(--brand-surface, var(--ro-bg-card));
+  --rid-line: var(--brand-border, var(--ro-border));
+  background: var(--rid-paper);
+  color: var(--rid-ink);
+  border: 1px solid var(--rid-line);
+  border-radius: var(--ro-radius-lg);
+  margin-block: 1rem;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  text-align: left;
+  min-width: 0;
+}
+.rid-wallet *,
+.rid-wallet *::before {
+  box-sizing: border-box;
+}
+.rid-wallet :is(button, input) {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--rid-line);
+  border-radius: var(--ro-radius-md);
+  padding: 0.65rem 0.85rem;
+  cursor: pointer;
+  white-space: normal;
+}
+.rid-wallet input {
+  width: 100%;
+  font-size: 1rem;
+  cursor: text;
+  margin-block: 0.4rem 0.7rem;
+}
+.rid-wallet :is(button, input, summary, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.rid-wallet button:not(.rid-wallet__badge):disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.rid-wallet button:not(:disabled, .rid-wallet__badge):hover {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.rid-wallet .rid-wallet__toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+  border: 0;
+  padding: 1rem;
+}
+.rid-wallet__body {
+  padding: 0 1rem 1rem;
+}
+.rid-wallet fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.rid-wallet p {
+  margin: 0.2rem 0 0.85rem;
+  color: inherit;
+  font-size: 0.94rem;
+}
+.rid-wallet summary {
+  padding: 0.85rem 0;
+  cursor: pointer;
+}
+.rid-wallet code {
+  display: block;
+  font-size: 1rem;
+  margin-bottom: 0.6rem;
+  user-select: all;
+}
+.rid-wallet__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.rid-wallet__record {
+  display: grid;
+  gap: 0.6rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--rid-line);
+}
+.rid-wallet small {
+  display: block;
+  font-size: 0.82rem;
+}
+.rid-wallet__preview {
+  max-width: 24rem;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.rid-wallet__switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-block: 0.25rem 1rem;
+  border: 1px solid var(--rid-line);
+  border-radius: var(--ro-radius-lg);
+}
+.rid-wallet .rid-wallet__switch button {
+  padding: 0.45rem;
+  border: none;
+  font-size: 0.875rem;
+}
+.rid-wallet .rid-wallet__switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.rid-wallet .rid-wallet__card {
+  color-scheme: dark;
+  color: CanvasText;
+  color: hsl(from var(--ro-chrome-text) h 0% 100%);
+  background: Canvas;
+  border-radius: var(--ro-radius-xl);
+  padding: clamp(0.85rem, 5cqi, 1.3rem);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(0.875rem, 4.7cqi, 1.125rem);
+  line-height: 1.25;
+  box-shadow: var(--ro-shadow-md);
+}
+.rid-wallet__brand,
+.rid-wallet__identity,
+.rid-wallet__row,
+.rid-wallet__details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.rid-wallet__brand {
+  justify-content: flex-start;
+  letter-spacing: -0.02em;
+}
+.rid-wallet__brand img {
+  width: clamp(1.65rem, 10cqi, 2.35rem);
+  object-fit: contain;
+}
+.rid-wallet__brand .rid-wallet__field {
+  margin-left: auto;
+  font-size: 0.9em;
+}
+.rid-wallet__field {
+  font-weight: 550;
+}
+.rid-wallet__field:last-child:not(:only-child) {
+  text-align: right;
+}
+.rid-wallet__field span,
+.rid-wallet__identity span {
+  display: block;
+  font-size: clamp(0.68rem, 3.35cqi, 0.8rem);
+  font-weight: 500;
+  opacity: 0.78;
+  margin-bottom: 0.2rem;
+}
+.rid-wallet__card--apple span {
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  font-weight: 600;
+}
+.rid-wallet__identity {
+  margin-block: 1.45rem;
+}
+.rid-wallet .rid-wallet__identity h3 {
+  font-size: clamp(1.15rem, 7.7cqi, 1.875rem);
+  font-weight: 550;
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+  margin: 0;
+  color: inherit;
+}
+.rid-wallet .rid-wallet__portrait {
+  flex: none;
+  width: min(26cqi, 90px);
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--ro-radius-md);
+}
+.rid-wallet__row + .rid-wallet__row {
+  margin-top: 1.05rem;
+}
+.rid-wallet .rid-wallet__card--google {
+  border-radius: 1.65rem;
+  font-family: Roboto, system-ui, sans-serif;
+  padding: clamp(1rem, 6cqi, 1.5rem);
+}
+.rid-wallet__card--google .rid-wallet__brand {
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  padding-bottom: 0.75rem;
+  font-size: 0.92em;
+}
+.rid-wallet__card--google .rid-wallet__identity {
+  margin: 1.1rem 0 0.8rem;
+}
+.rid-wallet__card--google .rid-wallet__identity span {
+  letter-spacing: 0.065em;
+  font-size: 0.8em;
+}
+.rid-wallet .rid-wallet__card--google .rid-wallet__portrait {
+  width: min(19cqi, 72px);
+}
+.rid-wallet__card svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.8rem auto 0.3rem;
+  border-radius: var(--ro-radius-sm);
+}
+.rid-wallet__details {
+  flex-wrap: wrap;
+  padding: 0.85rem 0 0.45rem;
+  font-size: 0.9rem;
+}
+.rid-wallet .rid-wallet__details a {
+  color: inherit;
+  text-underline-offset: 0.2rem;
+  margin-left: auto;
+}
+.rid-wallet__providers {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 1.2rem;
+  text-align: center;
+}
+.rid-wallet .rid-wallet__badge {
+  border: 0;
+  padding: 6px;
+  max-width: 100%;
+  background: transparent;
+}
+.rid-wallet__badge img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 50px;
+}
+.rid-wallet:not(.rid-wallet--admin) .rid-wallet__actions {
+  justify-content: center;
+}
+@media (min-width: 42rem) {
+  .rid-wallet__body {
+    padding-inline: 1.4rem;
+  }
+  .rid-wallet__body form {
+    max-width: 28rem;
+    margin: auto;
+  }
+  .rid-wallet--admin input {
+    max-width: 28rem;
+    display: block;
+  }
+}
+.rid-wallet--player {
+  --rid-ink: hsl(from var(--ro-text-primary) h 0% l);
+  --rid-paper: var(--ro-chrome-text);
+  --rid-line: color-mix(in srgb, var(--rid-ink) 18%, transparent);
+  padding: 0.85rem;
+  text-align: center;
+  margin-block: 0.75rem;
+}
+.rid-wallet--player .rid-wallet__toggle,
+.rid-wallet--player .rid-wallet__primary {
+  background: var(--rid-ink);
+  color: var(--rid-paper);
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border-radius: var(--ro-radius-md);
+  margin-bottom: 0.5rem;
+}
+.rid-wallet--player
+  button:not(.rid-wallet__badge):is(
+    .rid-wallet__primary,
+    .rid-wallet__toggle
+  ):hover {
+  background: color-mix(in srgb, var(--rid-ink) 85%, var(--rid-paper));
+}
+.rid-wallet--player dialog {
+  width: min(30rem, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  padding: 0;
+  margin: auto;
+  background: var(--rid-paper);
+  color: var(--rid-ink);
+  border: none;
+  border-radius: var(--ro-radius-xl);
+  text-align: left;
+  overscroll-behavior: contain;
+  font:
+    1rem/1.45 system-ui,
+    sans-serif;
+}
+.rid-wallet--player dialog::backdrop {
+  background: color-mix(in srgb, var(--rid-ink) 65%, transparent);
+}
+.rid-wallet--player .rid-wallet__body {
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+.rid-wallet--player .rid-wallet__body header {
+  position: static;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  color: inherit;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.rid-wallet--player .rid-wallet__body h2 {
+  color: inherit;
+  font-size: 1.55rem;
+  margin: 0 0 0.5rem;
+  letter-spacing: -0.04em;
+}
+.rid-wallet--player .rid-wallet__body label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: block;
+}
+.rid-wallet--player .rid-wallet__body input {
+  background: var(--rid-paper);
+  font-weight: 400;
+}
+.rid-wallet--player form button {
+  width: 100%;
+  margin-bottom: 0.6rem;
+}
+.rid-wallet--player .rid-wallet__global {
+  font-size: 1.15em;
+}
+.rid-wallet--player .rid-wallet__global span {
+  font-size: 0.76rem;
+}
+.rid-wallet--player .rid-wallet__body :focus-visible {
+  outline: 2px solid var(--rid-ink);
+  outline-offset: 2px;
+}

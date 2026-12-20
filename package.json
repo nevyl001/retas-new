@@ -11,10 +11,14 @@
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "hls.js": "^1.7.4",
+    "jsqr": "1.4.0",
+    "passkit-generator": "^3.7.1",
+    "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-easy-crop": "^6.2.3",
     "react-scripts": "5.0.1",
+    "sharp": "^0.34.5",
     "typescript": "^4.9.0"
   },
   "scripts": {
@@ -23,6 +27,7 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
+    "test:wallet": "node --test api/_wallet/*.test.js",
     "test:ci": "react-scripts test --watchAll=false --passWithNoTests",
     "test:player-identity": "react-scripts test --watchAll=false --testPathPattern=playerIdentityService.test.ts",
     "test:public-player-profile": "react-scripts test --watchAll=false --testPathPattern=publicPlayerProfile.test.ts",
@@ -86,7 +91,7 @@
     "@testing-library/react": "^14.3.1",
     "@testing-library/user-event": "^14.6.1",
     "@types/jest": "^30.0.0",
-    "sharp": "^0.34.5",
+    "node-forge": "^1.4.5",
     "supabase": "^2.102.0"
   }
 }

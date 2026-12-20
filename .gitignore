@@ -47,3 +47,12 @@ playwright-report/
 
 # Private local secrets (connector / ops)
 .secrets/
+
+# Riviera ID Wallet — materiales privados y pases emitidos
+*.pkpass
+*.p12
+*.p8
+*.pem
+*.key
+*.certSigningRequest
+*service-account*.json

@@ -1,0 +1,117 @@
+.rid-network {
+  --rn-ink: hsl(from var(--ro-text-primary) h 0% l);
+  --rn-paper: var(--ro-chrome-text);
+  --rid-ink: var(--rn-ink);
+  --rid-paper: var(--rn-paper);
+  --rid-line: color-mix(in srgb, var(--rn-ink) 17%, transparent);
+  color: var(--rn-ink);
+  background: var(--rn-paper);
+  border-radius: var(--ro-radius-lg);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+section.rid-network {
+  padding: 0.35rem 1.25rem;
+}
+.rid-network details + details {
+  border-top: 1px solid var(--rid-line);
+}
+.rid-network summary {
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  font-size: 0.87rem;
+}
+.rid-network fieldset {
+  padding: 0 0 1rem;
+}
+.rid-network .rn-player,
+.rid-network .rn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--rid-line);
+}
+.rid-network .rn-player {
+  justify-content: flex-start;
+}
+.rid-network h3 {
+  color: inherit;
+  margin: 0.65rem 0;
+  font-size: 1.12rem;
+}
+.rid-network img {
+  width: min(32%, 9rem);
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: var(--ro-radius-md);
+}
+.rid-network video {
+  width: 100%;
+  max-height: 45vh;
+  background: var(--rn-ink);
+}
+.rid-network button {
+  white-space: normal;
+  margin: 0.3rem 0.2rem 0.45rem 0;
+}
+.rid-network button.rn-main,
+.rid-network button.rn-main:not(:disabled):hover {
+  background: var(--rn-ink);
+  color: var(--rn-paper);
+  width: 100%;
+}
+.rid-network label {
+  display: block;
+  font-size: 0.91rem;
+  margin: 0.6rem 0;
+}
+.rid-network input[type="checkbox"] {
+  min-height: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--rn-ink);
+  vertical-align: middle;
+}
+.rid-network .rn-filter,
+.rid-network dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+}
+.rid-network dl div {
+  background: color-mix(in srgb, var(--rn-ink) 5%, transparent);
+  padding: 0.85rem;
+  border-radius: var(--ro-radius-md);
+}
+.rid-network dt {
+  font-size: 0.8rem;
+}
+.rid-network dd {
+  font-weight: 650;
+  font-size: 1.55rem;
+  margin: 0;
+}
+.rid-network .rn-filter input {
+  display: block;
+  min-width: 0;
+}
+.rid-wallet--player .rn-transfer svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: auto;
+}
+.rid-wallet--player .rn-intro {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  margin: 0.5rem 0 0.8rem;
+}
+.rid-wallet--player .rn-alt {
+  padding: 0.5rem;
+  font-size: 0.87rem;
+  white-space: normal;
+  border: 0;
+  text-decoration: underline;
+}
