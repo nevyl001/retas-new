@@ -112,7 +112,7 @@ export function Membership({
     return () => clearInterval(id);
   }, []);
   const black = s.plan === "BLACK",
-    left = Math.max(0, Math.ceil((c.deadline - now) / 1000));
+    left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
   const action = s.paidEnd
     ? "Renovar BLACK — $49 MXN"
     : "Obtener mi Black Card — $49 MXN";

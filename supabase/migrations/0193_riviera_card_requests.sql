@@ -181,7 +181,40 @@ begin
  end if;
  return result || jsonb_build_object('plan',s->>'plan','available',(s->>'remaining')::int>0,'remaining',(s->>'remaining')::int);
 end $$;
+create or replace function public.wallet_activity(p_actor uuid,p_scope text,p_session text,p_filter jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare result jsonb; k uuid;
+begin
+ if p_scope='club' and wallet_network(p_actor,'club','{}') ? 'error' then return null;end if;
+ result:=wallet_activity_v1(p_actor,p_scope,p_session,p_filter);
+ if result is null then return null;end if;
+ if p_scope='player' then
+  select official_player_key into strict k from wallet_credentials where session_hash=p_session and riviera_id=p_filter->>'rid' and selected_at is not null;
+  if membership_state(k,now())->>'plan'='ID' then
+    if coalesce((p_filter->>'offset')::int,0)<>0 then return null;end if;
+    return jsonb_build_object('total',result->'total','day',result->'day','week',result->'week','month',result->'month','year',result->'year',
+      'last',result->'last','rows',(select jsonb_agg(x) from (select x from jsonb_array_elements(nullif(result->'rows','null'::jsonb)) x limit 5) r));
+  end if;
+ else
+  -- Mostrar el nombre del jugador solo en visitas de la cuenta que las registró.
+  if p_scope='club' and jsonb_typeof(result->'rows')='array' then
+    result:=jsonb_set(result,'{rows}',coalesce((
+      select jsonb_agg(r.item || jsonb_build_object('name',coalesce(j.nombre,r.item->>'riviera_id')) order by r.ord)
+      from jsonb_array_elements(result->'rows') with ordinality r(item,ord)
+      join wallet_visits v on v.id=(r.item->>'id')::uuid and v.club=p_actor
+      left join riviera_jugadores j on j.id=v.profile_id
+    ),'[]'::jsonb));
+  end if;
+  return result || (select jsonb_build_object('black',count(distinct player_key) filter(where plan='BLACK'),
+     'essential',count(distinct player_key) filter(where plan='ID')) from wallet_visits
+    where (p_scope='master' or club=p_actor) and voided_at is null
+    and (p_filter->>'player' is null or riviera_id=p_filter->>'player')
+    and (p_filter->>'start' is null or (visited_at at time zone 'America/Mexico_City')::date>=(p_filter->>'start')::date)
+    and (p_filter->>'end' is null or (visited_at at time zone 'America/Mexico_City')::date<=(p_filter->>'end')::date));
+ end if;
+ return result;
+end $$;
 revoke all on function membership_state(uuid,timestamptz) from public,anon,authenticated,service_role;
-revoke all on function wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) to service_role;
+revoke all on function wallet_activity(uuid,text,text,jsonb),wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function wallet_activity(uuid,text,text,jsonb),wallet_network(uuid,text,jsonb),membership_player(text,text,text),membership_admin(uuid,text,jsonb) to service_role;
 commit;

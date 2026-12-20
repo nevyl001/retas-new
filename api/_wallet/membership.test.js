@@ -197,6 +197,8 @@ test("0190 · identidad, derechos, conciliación y visitas en PostgreSQL aislado
     (await history(x, "club")).total + (await history(y, "club")).total,
     1,
   );
+  const clubHistory = [await history(x, "club"), await history(y, "club")];
+  assert.ok(clubHistory.some((h) => h.rows?.some((v) => v.name === "Perfil")));
   const request = randomUUID();
   await admin("gift", { duration: "forever", request });
   assert.ok((await admin("gift", { duration: "forever", request })).repeated);
