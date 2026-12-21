@@ -55,12 +55,14 @@ export default function PlayerWallet({
     if (!view) return;
     const current = generation.current;
     let latest = 0;
+    let pending = false;
     const offline = () => {
       latest++;
       setStale(true);
     };
     const refresh = () => {
-      if (document.hidden || busy) return;
+      if (document.hidden || busy || pending || !navigator.onLine) return;
+      pending = true;
       const attempt = ++latest;
       request<View>({ action: "view", rivieraId })
         .then((v) => {
@@ -78,12 +80,15 @@ export default function PlayerWallet({
           if (current !== generation.current || attempt !== latest) return;
           if (error instanceof SessionRequired) setView(null);
           else setStale(true);
+        })
+        .finally(() => {
+          pending = false;
         });
     };
     window.addEventListener("offline", offline);
     window.addEventListener("online", refresh);
     window.addEventListener("pageshow", refresh);
-    const interval = setInterval(refresh, 15000);
+    const interval = setInterval(refresh, 60000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       latest++;

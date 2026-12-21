@@ -14,11 +14,13 @@ const opaque =
   "https://www.google.com/maps?mstk=AUtExfBT0ASs9RmPhUolkNOBhdzSqqH7nlxf9MKHt2Jgqc";
 
 function setup() {
+  const user = userEvent.setup();
   const save = jest.fn().mockResolvedValue(undefined);
   render(<VenueSettings name="Hack Pádel" save={save} />);
-  return save;
+  return { save, user };
 }
-const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const field = (label: RegExp) =>
+  screen.getByLabelText(label) as HTMLInputElement;
 
 beforeEach(() => mocked.mockReset());
 
@@ -28,15 +30,20 @@ test("enlace sin coordenadas: busca por dirección y rellena latitud y longitud"
       throw new Error("Ese enlace de Google Maps no incluye coordenadas.");
     return {
       results: [
-        { lat: 19.4912, lng: -99.1535, label: "Calle Clave 322", approximate: false },
+        {
+          lat: 19.4912,
+          lng: -99.1535,
+          label: "Calle Clave 322",
+          approximate: false,
+        },
       ],
     };
   });
-  setup();
-  await userEvent.type(field(/^Dirección/), "Calle Clave 322, Vallejo");
-  await userEvent.click(field(/Enlace de Google Maps/));
-  await userEvent.paste(opaque);
-  await userEvent.click(screen.getByText("Localizar en el mapa"));
+  const { user } = setup();
+  await user.type(field(/^Dirección/), "Calle Clave 322, Vallejo");
+  await user.click(field(/Enlace de Google Maps/));
+  await user.paste(opaque);
+  await user.click(screen.getByText("Localizar en el mapa"));
   await waitFor(() => expect(field(/Latitud/).value).toBe("19.4912000"));
   expect(field(/Longitud/).value).toBe("-99.1535000");
   expect(field(/Enlace de Google Maps/).value).toBe("");
@@ -51,30 +58,57 @@ test("varios resultados: pide elegir y no asigna coordenadas hasta hacerlo", asy
       { lat: 19.5, lng: -99.2, label: "Opción B", approximate: true },
     ],
   });
-  setup();
-  await userEvent.type(field(/^Dirección/), "Calle Clave 322");
-  await userEvent.click(screen.getByText("Localizar en el mapa"));
+  const { user } = setup();
+  await user.type(field(/^Dirección/), "Calle Clave 322");
+  await user.click(screen.getByText("Localizar en el mapa"));
   expect(await screen.findByText("Opción B")).toBeTruthy();
   expect(field(/Latitud/).value).toBe("");
-  await userEvent.click(screen.getByText("Opción B"));
+  await user.click(screen.getByText("Opción B"));
   expect(field(/Latitud/).value).toBe("19.5000000");
 });
 
 test("sin resultados: muestra el motivo y no inventa coordenadas", async () => {
   mocked.mockRejectedValue(new Error("No encontramos esa dirección."));
-  setup();
-  await userEvent.type(field(/^Dirección/), "Calle Inexistente 99999");
-  await userEvent.click(screen.getByText("Localizar en el mapa"));
+  const { user } = setup();
+  await user.type(field(/^Dirección/), "Calle Inexistente 99999");
+  await user.click(screen.getByText("Localizar en el mapa"));
   expect(await screen.findByText(/No encontramos esa dirección/)).toBeTruthy();
   expect(field(/Latitud/).value).toBe("");
   expect(field(/Longitud/).value).toBe("");
 });
 
 test("no guarda mientras haya un enlace sin localizar", async () => {
-  const save = setup();
-  await userEvent.click(field(/Enlace de Google Maps/));
-  await userEvent.paste(opaque);
-  await userEvent.click(screen.getByText("Guardar ubicación y métodos"));
+  const { save, user } = setup();
+  await user.click(field(/Enlace de Google Maps/));
+  await user.paste(opaque);
+  await user.click(screen.getByText("Guardar ubicación y métodos"));
   expect(await screen.findByText(/Localiza el enlace o bórralo/)).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
+});
+
+test("un punto aproximado requiere confirmación vigente incluso tras moverlo", async () => {
+  mocked.mockResolvedValue({
+    results: [
+      {
+        lat: 19.4654978,
+        lng: -99.1297408,
+        label: "Calle Clave",
+        approximate: true,
+      },
+    ],
+  });
+  const { save, user } = setup();
+  await user.click(screen.getByText("Localizar en el mapa"));
+  const confirm = await screen.findByLabelText(/Confirmo que el marcador/);
+  const submit = screen.getByText("Guardar ubicación y métodos");
+  await user.click(submit);
+  expect(save).not.toHaveBeenCalled();
+  await user.click(confirm);
+  await user.clear(field(/Radio en metros/));
+  await user.type(field(/Radio en metros/), "120");
+  await user.click(submit);
+  expect(save).not.toHaveBeenCalled();
+  await user.click(confirm);
+  await user.click(submit);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
 });

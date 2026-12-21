@@ -79,7 +79,7 @@ function parse(url) {
   check(query, 422, "map_link_no_coordinates");
   return { query };
 }
-async function point(link, fetcher = fetch) {
+async function point(link, fetcher = require("./publicHttps").publicHttps) {
   check(typeof link === "string" && link.length <= 4096, 422, "map_link_invalid");
   let url = safeUrl(link.trim());
   for (let hop = 0; isShort(url); hop++) {

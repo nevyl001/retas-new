@@ -1,3 +1,4 @@
+import { watchActivity } from "./networkSync";
 import React, { useState, useEffect, useRef } from "react";
 import { VenueSettings, Venue } from "./GeoCheckin";
 import { request, walletError } from "./client";
@@ -115,31 +116,28 @@ export function ActivityPanel({
     [busy, wait] = useState(false);
   const individual = !!account || scope === "club";
   const panel = useRef<HTMLDetailsElement>(null);
+  const [opened, setOpened] = useState(individual);
+  const locked = useRef(false);
+  const dirty = useRef(false);
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
     reload.current = () => {
-      if (panel.current?.open && !document.hidden && !busy) void load(offset);
+      if (!panel.current?.open || document.hidden || !navigator.onLine) return;
+      if (locked.current) dirty.current = true;
+      else void load(offset);
     };
   });
   useEffect(() => {
-    const sync = () => reload.current();
-    const timer = setInterval(sync, individual ? 5000 : 10000);
-    document.addEventListener("visibilitychange", sync);
-    window.addEventListener("riviera-visit", sync);
-    window.addEventListener("online", sync);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", sync);
-      window.removeEventListener("riviera-visit", sync);
-      window.removeEventListener("online", sync);
-    };
-  }, [individual]);
+    if (!opened) return;
+    return watchActivity(scope, account, () => reload.current());
+  }, [opened, scope, account, rid]);
   async function load(n: number, visit?: string) {
-    if (busy) return;
+    if (locked.current) return;
     const reason = visit
       ? window.prompt("Motivo de anulación sin datos personales")
       : null;
     if (visit && !reason) return;
+    locked.current = true;
     wait(true);
     say("");
     try {
@@ -161,14 +159,19 @@ export function ActivityPanel({
       say(walletError(e));
       set(undefined);
     } finally {
+      locked.current = false;
       wait(false);
+      if (dirty.current) {
+        dirty.current = false;
+        reload.current();
+      }
     }
   }
   return (
     <details
       className="rid-network"
       onToggle={(e) => {
-        if (e.currentTarget.open) void load(0);
+        setOpened(e.currentTarget.open);
       }}
       open={individual}
       ref={panel}
@@ -181,9 +184,7 @@ export function ActivityPanel({
             : "Actividad global de la red"}
       </summary>
       {individual && (
-        <p>
-          Actualización automática cada 5 segundos · Hora del centro de México
-        </p>
+        <p>Actualización automática · Hora del centro de México</p>
       )}
       {scope === "player" && <h3>MI ACTIVIDAD EN LA RED RIVIERA</h3>}
       <fieldset disabled={busy}>
@@ -375,7 +376,7 @@ export default function ClubNetwork({
       mark(false);
     }
     void refresh();
-    const timer = window.setInterval(refresh, 10000);
+    const timer = window.setInterval(refresh, 60000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {

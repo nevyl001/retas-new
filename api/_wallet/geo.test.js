@@ -24,6 +24,12 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
         "utf8",
       ),
     );
+  await db.exec(
+    "create schema auth; create function auth.uid() returns uuid language sql as $$select null::uuid$$",
+  );
+  await db.exec(
+    fs.readFileSync("supabase/migrations/0196_wallet_network_sync.sql", "utf8"),
+  );
   const sql = async (q, ...a) =>
     (await db.query("select " + q + " v", a)).rows[0].v;
   await db.exec(`update membership_pilot_control set enabled=true;
@@ -124,6 +130,11 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   assert.equal(await history(z), null);
   await db.exec("update wallet_visits set visited_at=now()-interval '2 hours'");
   // La misma visita no debe consumirse por ambos canales a la vez.
+  const before = await sql(
+    "(select revision from wallet_network_signal where club=$1)",
+    x,
+  );
+  assert.ok(before);
   const race = await near();
   const responses = await Promise.allSettled([
     qr(),
@@ -137,6 +148,14 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
     1,
   );
   assert.equal((await history(x)).total, 2);
+  assert.notEqual(
+    await sql("(select revision from wallet_network_signal where club=$1)", x),
+    before,
+  );
+  assert.equal(
+    await sql("(select count(*)::int from wallet_network_signal)"),
+    1,
+  );
   const next = await near();
   await assert.rejects(
     confirm(x, {

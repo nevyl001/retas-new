@@ -469,6 +469,13 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     () => baseClubAccounts.map((a) => a.organizadorId).join("|"),
     [baseClubAccounts]
   );
+  const linkedProfilesKey = useMemo(
+    () =>
+      (identity?.linkedProfiles ?? [])
+        .map((p) => `${p.organizadorId}:${p.jugadorId}`)
+        .join("|"),
+    [identity?.linkedProfiles]
+  );
 
   useEffect(() => {
     if (!jugador?.id || baseClubAccounts.length === 0) {
@@ -478,7 +485,10 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     }
     let cancelled = false;
     setPositionsLoading(true);
-    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador)
+    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador, {
+      linkedProfiles: identity?.linkedProfiles,
+      canonicalJugadorId: identity?.canonicalJugadorId,
+    })
       .then((map) => {
         if (cancelled) return;
         setClubPositionsByOrg(map);
@@ -493,7 +503,14 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jugador?.id, jugador?.categoria, jugador?.genero, clubAccountsKey]);
+  }, [
+    jugador?.id,
+    jugador?.categoria,
+    jugador?.genero,
+    clubAccountsKey,
+    linkedProfilesKey,
+    identity?.canonicalJugadorId,
+  ]);
 
   const clubRankings = useMemo<PlayerClubRankingEntry[]>(() => {
     return baseClubAccounts.map((acc) => {

@@ -167,4 +167,51 @@ describe("playerClubRankings", () => {
       "org-hack": { posicion: 4, puntos: 150 },
     });
   });
+
+  it("usa linkedProfiles o canonicalJugadorId cuando el id visible pertenece a otro club", async () => {
+    mockGetPos.mockImplementation(async (orgId: string, jugadorId: string) => {
+      if (orgId === "org-hack" && jugadorId === "j-hack") {
+        return { jugador_id: "j-hack", posicion: 6, puntos: 715 };
+      }
+      if (orgId === "org-padelito" && jugadorId === "j-ro-canon") {
+        return { jugador_id: "j-padelito", posicion: 1, puntos: 885 };
+      }
+      if (orgId === "org-ro" && jugadorId === "j-ro-canon") {
+        return { jugador_id: "j-ro-canon", posicion: 12, puntos: 0 };
+      }
+      return null;
+    });
+
+    const j = makeJugador({
+      id: "j-hack",
+      organizador_id: "org-hack",
+      pointsBreakdown: {
+        currentClubPoints: 715,
+        careerTotalAllClubs: 1600,
+        officialGlobalPoints: 1600,
+        pointsByClub: [
+          { organizador_id: "org-hack", club_name: "Hack Pádel", points: 715 },
+          { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 885 },
+        ],
+      },
+    });
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-hack",
+      registrationOrgId: "org-ro",
+    });
+
+    const positions = await fetchPositionsForPlayerClubs(accounts, j, {
+      linkedProfiles: [
+        { organizadorId: "org-hack", jugadorId: "j-hack" },
+        { organizadorId: "org-ro", jugadorId: "j-ro-canon" },
+      ],
+      canonicalJugadorId: "j-ro-canon",
+    });
+
+    expect(positions).toEqual({
+      "org-hack": { posicion: 6, puntos: 715 },
+      "org-padelito": { posicion: 1, puntos: 885 },
+      "org-ro": { posicion: 12, puntos: 0 },
+    });
+  });
 });

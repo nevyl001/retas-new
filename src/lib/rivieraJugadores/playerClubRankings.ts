@@ -175,20 +175,42 @@ export function collectPlayerRankingAccounts(
  */
 export async function fetchPositionsForPlayerClubs(
   accounts: PlayerClubRankingEntry[],
-  jugador: Pick<RivieraJugadorWithStats, "id" | "categoria" | "genero">
+  jugador: Pick<RivieraJugadorWithStats, "id" | "categoria" | "genero">,
+  options?: {
+    linkedProfiles?: ReadonlyArray<{ jugadorId: string; organizadorId: string }>;
+    canonicalJugadorId?: string | null;
+  }
 ): Promise<Record<string, { posicion: number | null; puntos?: number }>> {
   if (!jugador.id || accounts.length === 0) return {};
   const genero = normalizeRivieraGenero(jugador.genero) ?? "M";
   const categoria = String(jugador.categoria ?? "").trim() || "open";
+  const canonicalId = options?.canonicalJugadorId?.trim() || "";
+  const idByOrg = new Map<string, string>();
+  for (const profile of options?.linkedProfiles ?? []) {
+    const org = profile.organizadorId?.trim();
+    const jid = profile.jugadorId?.trim();
+    if (org && jid && !idByOrg.has(org)) idByOrg.set(org, jid);
+  }
 
   const results = await Promise.allSettled(
     accounts.map(async (acc) => {
-      const row = await getClubRankingPosicionForJugador(
-        acc.organizadorId,
-        jugador.id,
-        categoria,
-        genero
+      const candidates = Array.from(
+        new Set(
+          [idByOrg.get(acc.organizadorId), jugador.id, canonicalId].filter(
+            (v): v is string => Boolean(v && v.trim())
+          )
+        )
       );
+      let row = null;
+      for (const candidateId of candidates) {
+        row = await getClubRankingPosicionForJugador(
+          acc.organizadorId,
+          candidateId,
+          categoria,
+          genero
+        );
+        if (row && row.posicion > 0) break;
+      }
       return {
         organizadorId: acc.organizadorId,
         posicion: row && row.posicion > 0 ? row.posicion : null,

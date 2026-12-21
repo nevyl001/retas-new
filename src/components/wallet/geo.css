@@ -23,6 +23,10 @@
   display: block;
   line-height: 1.45;
 }
+.rn-geo small a {
+  color: inherit;
+  text-decoration: underline;
+}
 .rid-wallet .rn-geo label,
 .rid-network .rn-geo label {
   display: flex;

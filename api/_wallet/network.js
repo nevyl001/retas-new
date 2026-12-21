@@ -146,7 +146,10 @@ async function network(db, req, res) {
     if (op === "geocode") {
       await limit(db, req, "geocode:" + actor, 10);
       return res.json({
-        results: await require("./geocode").geocode(req.body),
+        results: await require("./geocode").geocode(
+          req.body,
+          require("./geocode").sharedSearch(db),
+        ),
       });
     }
     if (op === "grant") check(uuid.test(club) && typeof enabled === "boolean");

@@ -213,6 +213,11 @@ export function VenueSettings({
     [address, setAddress] = useState(value?.address ?? ""),
     [clubName, setClubName] = useState(value?.name ?? name),
     [options, setOptions] = useState<GeoOption[]>([]);
+  const [reviewPoint, requireReview] = useState(false);
+  const [confirmed, confirmPoint] = useState(false);
+  useEffect(() => {
+    confirmPoint(false);
+  }, [lat, lng, address, radius, clubName]);
   function select(a: number, b: number) {
     if (busy) return;
     setLat(a.toFixed(7));
@@ -220,14 +225,14 @@ export function VenueSettings({
     say("Punto ajustado. Revisa antes de guardar.");
   }
   function apply(c: GeoOption) {
+    requireReview(true);
+    confirmPoint(false);
     setLat(c.lat.toFixed(7));
     setLng(c.lng.toFixed(7));
     setOptions([]);
     setLink("");
     say(
-      (c.approximate
-        ? "Ubicación aproximada: "
-        : "Ubicación encontrada: ") +
+      (c.approximate ? "Ubicación aproximada: " : "Ubicación encontrada: ") +
         c.label +
         ". Ajusta el marcador al club y revisa el perímetro antes de guardar.",
     );
@@ -250,6 +255,8 @@ export function VenueSettings({
           }>({ action: "network", operation: "mapPoint", link: link.trim() });
           if (typeof p.lat === "number" && typeof p.lng === "number") {
             select(p.lat, p.lng);
+            requireReview(!!p.center);
+            confirmPoint(false);
             setLink("");
             say(
               p.center
@@ -318,9 +325,15 @@ export function VenueSettings({
             say("Localiza el enlace o bórralo antes de guardar.");
             return;
           }
+          if (options.length || (valid && reviewPoint && !confirmed)) {
+            say("Confirma el marcador y su perímetro antes de guardar.");
+            return;
+          }
           const meters = Number(radius);
           if (!Number.isInteger(meters) || meters < 10 || meters > 1000) {
-            say("El perímetro debe ser un número entero entre 10 y 1000 metros.");
+            say(
+              "El perímetro debe ser un número entero entre 10 y 1000 metros.",
+            );
             return;
           }
           if ((gps || lat || lng) && !valid) {
@@ -339,6 +352,7 @@ export function VenueSettings({
               gps,
               qr: f.has("qr"),
             });
+            requireReview(false);
             say("Configuración guardada.");
           } catch (err) {
             say(walletError(err));
@@ -389,12 +403,25 @@ export function VenueSettings({
         >
           Localizar en el mapa
         </button>
+        <small>
+          Datos de búsqueda ©{" "}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenStreetMap
+          </a>
+        </small>
         {options.length > 1 && (
           <ul className="rn-options" aria-label="Ubicaciones encontradas">
             {options.map((o) => (
               <li key={o.lat + "," + o.lng}>
                 <button type="button" onClick={() => apply(o)}>
-                  {o.label}
+                  <span>{o.label}</span>{" "}
+                  <small>
+                    {o.lat}, {o.lng}
+                  </small>
                 </button>
               </li>
             ))}
@@ -464,6 +491,16 @@ export function VenueSettings({
             Ingresa ambas coordenadas para habilitar GPS. Usa la ubicación
             actual solo desde el club.
           </small>
+        )}
+        {reviewPoint && valid && (
+          <label>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => confirmPoint(e.target.checked)}
+            />
+            Confirmo que el marcador y el perímetro corresponden al club
+          </label>
         )}
         <button type="submit" disabled={busy}>
           Guardar ubicación y métodos
