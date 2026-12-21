@@ -12,7 +12,7 @@ alter table jugador_stats add total_partidos int default 21,add racha_actual int
 create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric);
 create table rewards_redemptions(jugador_id uuid,snapshot jsonb,estado text,reserva_hasta timestamptz);create table tournaments(id uuid,name text);create table torneo_express(id uuid,nombre text);
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;`)
-for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198","0200","0201"]){
+for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198","0202","0201"]){
 const dir="supabase/migrations/";
 await db.exec(fs.readFileSync(dir+fs.readdirSync(dir).find(f=>f.startsWith(key+"_")),"utf8"))
 }

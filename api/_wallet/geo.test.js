@@ -32,7 +32,7 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
   );
   await db.exec(`alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
     alter table jugador_stats add total_partidos int default 21,add racha_actual int;`);
-  for(const file of ["0197_memberships29","0200_wallet_compact"])
+  for(const file of ["0197_memberships29","0202_wallet_compact"])
     await db.exec(fs.readFileSync("supabase/migrations/"+file+".sql","utf8"));
   const sql = async (q, ...a) =>
     (await db.query("select " + q + " v", a)).rows[0].v;
