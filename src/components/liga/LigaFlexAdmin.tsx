@@ -1067,17 +1067,17 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             <article className="liga-flex-kpi">
               <span className="liga-flex-kpi__label">Partidos de jornada</span>
               <strong className="liga-flex-kpi__value">{partidos.length}</strong>
+              <span className="liga-flex-kpi__sub">
+                {partidos.length > 0
+                  ? `${scoredMatchesCount}/${partidos.length} jugados (${matchesProgressPercent}%)`
+                  : "Pendiente generar"}
+              </span>
               <div className="liga-flex-kpi__progress" aria-hidden>
                 <div
                   className="liga-flex-kpi__progress-fill"
                   style={{ width: `${matchesProgressPercent}%` }}
                 />
               </div>
-              <span className="liga-flex-kpi__sub">
-                {partidos.length > 0
-                  ? `${scoredMatchesCount}/${partidos.length} jugados (${matchesProgressPercent}%)`
-                  : "Pendiente generar"}
-              </span>
             </article>
 
             <article className="liga-flex-kpi">
