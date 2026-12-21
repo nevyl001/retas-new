@@ -290,6 +290,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const [errorTone, setErrorTone] = useState<"warn" | "danger">("danger");
   const [success, setSuccess] = useState<string | null>(null);
   const [successTitle, setSuccessTitle] = useState("¡Ya estás apuntado!");
+  const [leaveShareReady, setLeaveShareReady] = useState(false);
   const [joinedConfirmation, setJoinedConfirmation] = useState<{
     jugadorId: string;
     nombre: string;
@@ -403,6 +404,20 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     0,
     FLEX_CONVOCATORIA_MAX_RESERVES - reserveCount
   );
+
+  const prevCountsRef = useRef({ count, reserveCount });
+  useEffect(() => {
+    const prev = prevCountsRef.current;
+    prevCountsRef.current = { count, reserveCount };
+    if (
+      full &&
+      (count < prev.count || reserveCount < prev.reserveCount) &&
+      ((cap != null && count < cap) ||
+        reserveCount < FLEX_CONVOCATORIA_MAX_RESERVES)
+    ) {
+      setFull(false);
+    }
+  }, [full, cap, count, reserveCount]);
   const formClosed = closed || cupoLleno;
   const statusTone = closed
     ? "closed"
@@ -466,6 +481,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setBusy(true);
     setError(null);
     setSuccess(null);
+    setLeaveShareReady(false);
     const result = await previewFlexConvocatoriaRivieraId(jornadaId, trimmed);
     setBusy(false);
     if (!result.ok) {
@@ -616,6 +632,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
       (id): id is string => Boolean(id)
     );
     const promoted = result.promotedCard ?? null;
+    const promotedFromWaitlist = promoted
+      ? waitlistList.find((player) => player.id === promoted.jugadorId) ?? null
+      : null;
     setExtra((current) => {
       const filtered = current.filter(
         (player) => !removedIds.includes(player.id)
@@ -625,10 +644,14 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
         ...filtered.filter((player) => player.id !== promoted.jugadorId),
         {
           id: promoted.jugadorId,
-          nombre: promoted.nombre,
-          rivieraId: promoted.rivieraId || null,
-          fotoUrl: promoted.fotoUrl,
-          rating: promoted.rating,
+          nombre:
+            promoted.nombre && promoted.nombre !== "Jugador"
+              ? promoted.nombre
+              : promotedFromWaitlist?.nombre || "Jugador",
+          rivieraId:
+            promoted.rivieraId || promotedFromWaitlist?.rivieraId || null,
+          fotoUrl: promoted.fotoUrl || promotedFromWaitlist?.fotoUrl || null,
+          rating: promoted.rating ?? promotedFromWaitlist?.rating ?? null,
         },
       ];
     });
@@ -657,10 +680,16 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     setLeaveTarget(null);
     setSelfLeave(false);
     setLeaveInput("");
+    setLinkCopied(false);
+    setLeaveShareReady(true);
     setSuccessTitle("Lugar liberado");
     setSuccess(
       promoted
-        ? `${result.card.nombre} se dio de baja y ${promoted.nombre} subió de reserva a confirmado.`
+        ? `${result.card.nombre} se dio de baja y ${
+            promoted.nombre && promoted.nombre !== "Jugador"
+              ? promoted.nombre
+              : promotedFromWaitlist?.nombre || "el primer reserva"
+          } subió automáticamente de reserva a confirmado.`
         : `${result.card.nombre} se dio de baja y su lugar quedó disponible.`
     );
     onJoined();
@@ -1173,9 +1202,23 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   <span className="flex-call__ok-icon" aria-hidden>
                     <CheckIcon />
                   </span>
-                  <div>
+                  <div className="flex-call__ok-body">
                     <strong>{successTitle}</strong>
                     <p>{success}</p>
+                    {leaveShareReady ? (
+                      <button
+                        type="button"
+                        className="flex-call__inline-copy"
+                        onClick={() => void handleCopyUpdatedMessage()}
+                      >
+                        {linkCopied ? <CheckIcon /> : <CopyIcon />}
+                        <span>
+                          {linkCopied
+                            ? "Lista copiada — pégala en el grupo"
+                            : "Copiar lista actualizada"}
+                        </span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ) : null}

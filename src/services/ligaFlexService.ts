@@ -413,6 +413,76 @@ export async function removeFlexReserva(jornadaId: string, jugadorId: string): P
   if (error) throw new Error(error.message);
 }
 
+export function computeAutoPromotedParticipantes(input: {
+  participantes: readonly string[];
+  reservas: readonly string[];
+  cupoMax: number;
+}): {
+  nextParticipantes: string[];
+  promotedIds: string[];
+  remainingReservas: string[];
+} {
+  const nextParticipantes = Array.from(new Set(input.participantes));
+  const cupo = Number.isInteger(input.cupoMax) && input.cupoMax > 0 ? input.cupoMax : 16;
+  const queue = input.reservas.filter((id) => !nextParticipantes.includes(id));
+  const promotedIds: string[] = [];
+
+  while (nextParticipantes.length < cupo && queue.length > 0) {
+    const nextId = queue.shift();
+    if (!nextId) break;
+    nextParticipantes.push(nextId);
+    promotedIds.push(nextId);
+  }
+
+  return {
+    nextParticipantes,
+    promotedIds,
+    remainingReservas: queue,
+  };
+}
+
+export async function removeFlexParticipanteAndPromote(input: {
+  jornadaId: string;
+  jugadorId: string;
+  currentParticipantes: readonly string[];
+  currentReservas: readonly string[];
+  cupoMax: number;
+}): Promise<{ nextParticipantes: string[]; promotedIds: string[] }> {
+  const withoutRemoved = input.currentParticipantes.filter(
+    (id) => id !== input.jugadorId
+  );
+  const { nextParticipantes, promotedIds } = computeAutoPromotedParticipantes({
+    participantes: withoutRemoved,
+    reservas: input.currentReservas,
+    cupoMax: input.cupoMax,
+  });
+
+  await setFlexParticipantes(input.jornadaId, nextParticipantes);
+  for (const promotedId of promotedIds) {
+    await removeFlexReserva(input.jornadaId, promotedId);
+  }
+  return { nextParticipantes, promotedIds };
+}
+
+export async function promoteWaitingFlexReservas(input: {
+  jornadaId: string;
+  currentParticipantes: readonly string[];
+  currentReservas: readonly string[];
+  cupoMax: number;
+}): Promise<string[]> {
+  const { nextParticipantes, promotedIds } = computeAutoPromotedParticipantes({
+    participantes: input.currentParticipantes,
+    reservas: input.currentReservas,
+    cupoMax: input.cupoMax,
+  });
+  if (promotedIds.length === 0) return [];
+  await setFlexParticipantes(input.jornadaId, nextParticipantes);
+  for (const promotedId of promotedIds) {
+    await removeFlexReserva(input.jornadaId, promotedId);
+  }
+  return promotedIds;
+}
+
 export async function promoteFlexReserva(
   jornadaId: string,
   jugadorId: string,

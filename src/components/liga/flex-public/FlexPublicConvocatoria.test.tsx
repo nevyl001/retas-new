@@ -366,11 +366,23 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar baja" }));
 
     expect(
-      await screen.findByText(/reserva uno subió de reserva a confirmado/i)
+      await screen.findByText(
+        /reserva uno subió automáticamente de reserva a confirmado/i
+      )
     ).toBeInTheDocument();
     expect(screen.queryByText("Jugador 12")).toBeNull();
     expect(screen.getByText("Reserva Uno")).toBeInTheDocument();
     expect(screen.getByText("1 de 2")).toBeInTheDocument();
+
+    // El botón limpio de copiar tras la baja ya refleja al reserva promovido en confirmados
+    const copyAfterLeave = screen.getByRole("button", {
+      name: "Copiar lista actualizada",
+    });
+    fireEvent.click(copyAfterLeave);
+    const msgAfterLeave = writeText.mock.calls[2][0] as string;
+    expect(msgAfterLeave).toContain("12. Reserva Uno");
+    expect(msgAfterLeave).toContain("Reserva:\n1.- Reserva Dos\n2.-");
+    expect(msgAfterLeave).toContain("confirmados=12&reservas=1");
   });
 
   it("muestra estado vacío limpio, chip de categoría completo y validación inline", async () => {
@@ -426,6 +438,44 @@ describe("FlexPublicConvocatoria", () => {
     rerender(<FlexPublicConvocatoria {...base} closed />);
     expect(screen.getByText(/ya cerró/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Riviera ID")).toBeNull();
+  });
+
+  it("reabre el formulario si estaba marcado lleno pero al recargar ya hay cupo disponible", async () => {
+    const fullRoster = Array.from({ length: 12 }, (_, index) => ({
+      id: `p${index + 1}`,
+      nombre: `Jugador ${index + 1}`,
+      rivieraId: `RIV-${String(index + 1).padStart(8, "0")}`,
+      fotoUrl: null,
+      rating: 3.1,
+    }));
+    preview.mockResolvedValue({ ok: false, error: "full" });
+    const { rerender } = render(
+      <FlexPublicConvocatoria
+        {...base}
+        confirmados={fullRoster.slice(0, 11)}
+        reservas={[
+          { id: "r1", nombre: "Reserva Uno", rivieraId: "RIV-00000013", fotoUrl: null, rating: 3.1 },
+          { id: "r2", nombre: "Reserva Dos", rivieraId: "RIV-00000014", fotoUrl: null, rating: 3.0 },
+        ]}
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Riviera ID"), {
+      target: { value: "RIV-00000001" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText(/ya está lleno/i)).toBeInTheDocument();
+
+    // Al bajar a 1 reserva (p. ej. tras actualización), ya no debe quedar atorado en CUPO LLENO
+    rerender(
+      <FlexPublicConvocatoria
+        {...base}
+        confirmados={fullRoster}
+        reservas={[
+          { id: "r2", nombre: "Reserva Dos", rivieraId: "RIV-00000014", fotoUrl: null, rating: 3.0 },
+        ]}
+      />
+    );
+    expect(screen.getByLabelText("Riviera ID")).toBeInTheDocument();
   });
 
   it("permite dar de baja a un jugador confirmado incluso con cupo y reservas llenos (12+2) y oculta Quitar cuando cierra", async () => {
