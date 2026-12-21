@@ -427,7 +427,7 @@ module.exports = handler(async (req, res, db) => {
     if(state.plan==="BLACK"){
       const full=await profile(db,credential.id,true);
       check(full && full.rid===rivieraId,403);
-      card={...card,...full,matches:full.stats?.matches,clubs:full.clubs.filter(c=>c.position!=null)};
+      card={...card,...full,matches:full.stats?.matches??card.matches,clubs:full.clubs.filter(c=>c.position!=null)};
     }
     return res.json({
       state,

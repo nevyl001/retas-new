@@ -26,7 +26,27 @@
     }
   }
 
+  function clearLegacyCaches() {
+    try {
+      if (!("caches" in w) || !w.caches || typeof w.caches.keys !== "function")
+        return;
+      w.caches
+        .keys()
+        .then(function (keys) {
+          var jobs = [];
+          for (var i = 0; i < keys.length; i++) {
+            if (keys[i].indexOf("riviera-open-") === 0) {
+              jobs.push(w.caches.delete(keys[i]));
+            }
+          }
+          return Promise.all(jobs);
+        })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
   function unregisterServiceWorkers() {
+    clearLegacyCaches();
     try {
       if (!("serviceWorker" in navigator) || !navigator.serviceWorker) return;
       var pending = navigator.serviceWorker.getRegistrations();

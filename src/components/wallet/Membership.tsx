@@ -108,6 +108,10 @@ export function Membership({
   const { state: s, card: c } = view;
 
   const [now, tick] = useState(Date.now);
+  const [photoBroken, setPhotoBroken] = useState(false);
+  useEffect(() => {
+    setPhotoBroken(false);
+  }, [c.photo, c.rid]);
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(id);
@@ -137,11 +141,20 @@ export function Membership({
           </div>
         </div>
         <div className="rm-owner">
-          {black && (c.photo ? (
-            <img src={c.photo} alt="Foto del titular" />
-          ) : (
-            <span>Sin foto oficial</span>
-          ))}
+          {black &&
+            (c.photo && !photoBroken ? (
+              <img
+                src={c.photo}
+                alt="Foto del titular"
+                onError={() => setPhotoBroken(true)}
+              />
+            ) : (
+              <img
+                className="rm-owner__fallback"
+                src="/riviera-open-isotipo-white.png"
+                alt="Isotipo oficial de Riviera Open"
+              />
+            ))}
           <div>
             <strong>{c.name}</strong>
             <code>{c.rid}</code>
@@ -151,7 +164,7 @@ export function Membership({
         </div>
         <div className="rm-stats">
           <div>{home?.name || "Club de registro por confirmar"}<b>{home?.position?"#"+home.position:"Sin ranking"}</b></div>
-          <div>Partidos disputados<b>{(black?c.stats?.matches:c.matches)??"Sin datos"}</b></div>
+          <div>Partidos disputados<b>{(black?(c.stats?.matches??c.matches):c.matches)??"Sin datos"}</b></div>
           {black && <><div>Ranking nacional<b>{c.ranking || "Sin ranking"}</b></div><div>Puntos nacionales<b>{c.points??"—"}</b></div></>}
         </div>
         {left > 0 ? (
@@ -173,7 +186,7 @@ export function Membership({
         {!black && <small>GRATIS · Tu identidad. Tu comunidad. Tu Riviera ID.</small>}
       </article>
       <div className="rm-save-actions">
-        <CardDownload view={view} />
+        <CardDownload key={c.rid + "-" + s.plan} view={view} />
         <a href={"/mi-riviera-card/" + c.rid}>Ver mi Riviera Card</a>
         <details className="rid-save">
           <summary>Guardar mi Riviera Card en el celular</summary>

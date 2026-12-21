@@ -30,8 +30,33 @@ export default function PlayerWallet({
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [active, setActive] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const generation = useRef(0);
+  const [code, setCode] = useState("");
+  const [retryView, setRetryView] = useState(false);
+  const [message, setMessage] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [step, setStep] = useState<"contact" | "otp" | "mismatch">("contact");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   useEffect(() => {
     let live = true;
+    generation.current++;
+    launched.current = false;
+    setView(null);
+    setActive(false);
+    setStale(false);
+    setUnavailable(false);
+    setRetryView(false);
+    setMessage("");
+    setCode("");
+    setEmail("");
+    setPhone("");
+    setStep("contact");
+    setCooldown(0);
+    allow(restricted ? null : true);
     request<{ active: boolean }>({ action: "status", rivieraId })
       .then((v) => {
         if (live) {
@@ -49,9 +74,6 @@ export default function PlayerWallet({
       live = false;
     };
   }, [rivieraId, restricted]);
-  const [busy, setBusy] = useState(false);
-  const [stale, setStale] = useState(false);
-  const generation = useRef(0);
   useEffect(() => {
     if (!view) return;
     const current = generation.current;
@@ -101,17 +123,10 @@ export default function PlayerWallet({
     };
   }, [rivieraId, view, busy]);
 
-  const [code, setCode] = useState("");
-
-  const [retryView, setRetryView] = useState(false);
-  const [message, setMessage] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [step, setStep] = useState<"contact" | "otp" | "mismatch">("contact");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [cooldown, setCooldown] = useState(0);
   useEffect(() => {
-    if (open) dialog.current?.showModal?.();
+    if (open && dialog.current && !dialog.current.hasAttribute("open")) {
+      dialog.current.showModal?.();
+    }
   }, [open]);
   useEffect(() => {
     if (!cooldown) return;
@@ -129,8 +144,8 @@ export default function PlayerWallet({
     setView(null);
   }
   async function run(action: string) {
-    generation.current++;
     if (busy) return;
+    const reqGen = ++generation.current;
     setBusy(true);
     setRetryView(false);
     let verified = false;
@@ -147,6 +162,7 @@ export default function PlayerWallet({
           rivieraId,
           code,
         });
+        if (reqGen !== generation.current) return;
         setCode("");
         setPhone("");
         setEmail("");
@@ -160,6 +176,7 @@ export default function PlayerWallet({
           email,
           phone,
         });
+        if (reqGen !== generation.current) return;
         if (delivery?.ok !== true || delivery.accepted !== true)
           throw new Error(
             "El envío de códigos no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
@@ -173,6 +190,7 @@ export default function PlayerWallet({
         action: action === "confirmOtp" ? "view" : action,
         rivieraId,
       });
+      if (reqGen !== generation.current) return;
       setActive(current.state.selected);
       if (current.card.rid !== rivieraId)
         throw new Error("La credencial no corresponde a este perfil.");
@@ -180,6 +198,7 @@ export default function PlayerWallet({
       setView(current);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
+      if (reqGen !== generation.current) return;
       if (action === "sendOtp") {
         setCode("");
         setStep(err instanceof IdentityMismatch ? "mismatch" : "contact");

@@ -81,9 +81,22 @@
 }
 .rid-wallet .rm-owner img {
   width: 27%;
+  min-width: 68px;
+  max-width: 112px;
+  flex-shrink: 0;
   aspect-ratio: 4/5;
   object-fit: cover;
+  object-position: top center;
   border-radius: var(--ro-radius-md);
+}
+.rid-wallet .rm-owner img.rm-owner__fallback {
+  object-fit: contain;
+  object-position: center;
+  padding: 14%;
+  background: color-mix(in srgb, var(--snow) 10%, var(--night));
+}
+.rid-wallet .rm-owner > div {
+  min-width: 0;
 }
 .rid-wallet .rm-owner strong {
   font-size: 1.17rem;
@@ -173,6 +186,8 @@
   border-color: currentColor;
 }
 .rid-pilot-screen {
+  width: 100%;
+  box-sizing: border-box;
   max-width: 32rem;
   margin: 0 auto;
   padding: clamp(1rem, 4vw, 2rem);
@@ -236,6 +251,17 @@
   gap: 0.7rem;
   text-align: center;
   min-width: 0;
+}
+.rid-wallet--player .rm-download {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rid-wallet--player .rm-download button {
+  width: 100%;
+}
+.rid-wallet--player .rm-download-status {
+  font-weight: 600;
 }
 .rid-wallet--player .rm-save-actions summary {
   cursor: pointer;

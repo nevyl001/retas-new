@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
 import type { Provider } from "./client";
@@ -66,13 +66,26 @@ export default function WalletPreview({
   initial: Provider;
 }) {
   const [provider, setProvider] = useState(initial);
+  const [photoBroken, setPhotoBroken] = useState(false);
+  useEffect(() => {
+    setPhotoBroken(false);
+  }, [card.photo, card.rid]);
   const apple = provider === "apple";
-  const portrait = apple || googlePortrait ? card.photo : null;
+  const portrait =
+    (apple || googlePortrait) && card.photo && !photoBroken
+      ? card.photo
+      : null;
   const photo = (
     <img
-      className="rid-wallet__portrait"
+      className={
+        "rid-wallet__portrait" +
+        (portrait ? " rid-wallet__portrait--photo" : "")
+      }
       alt={portrait ? "Foto del titular" : "Isotipo institucional"}
       src={portrait || logo}
+      onError={() => {
+        if (portrait) setPhotoBroken(true);
+      }}
     />
   );
   const clubs = card.clubs || [];

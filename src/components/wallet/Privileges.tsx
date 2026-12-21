@@ -7,7 +7,9 @@ export type Item={id:string;revision:string;category:string;title:string;sponsor
 type Ticket={title:string;code:string;until:string;final?:number;destination?:string}
 function Offer({item:b,rid,black}:{item:Item;rid:string;black:boolean}){
  const [ticket,set]=useState<Ticket>(),[error,say]=useState(""),[busy,wait]=useState(false)
+ const [imageBroken,setImageBroken]=useState(false),[logoBroken,setLogoBroken]=useState(false)
  const ref=useRef<HTMLElement>(null)
+ useEffect(()=>{setImageBroken(false);setLogoBroken(false)},[b.revision,b.image,b.logo])
  const call=(operation:string)=>request<Ticket>({action:"privileges",rivieraId:rid,operation,input:{id:b.id,revision:b.revision}})
  useEffect(()=>{
   const el=ref.current
@@ -20,8 +22,8 @@ function Offer({item:b,rid,black}:{item:Item;rid:string;black:boolean}){
  },[b.id,b.revision,rid])
  useEffect(()=>{if(!ticket)return;const t=setTimeout(()=>set(undefined),Math.max(0,Date.parse(ticket.until)-Date.now()));return ()=>clearTimeout(t)},[ticket])
  return <article ref={ref} className="rm-box rc29-offer">
- {b.image && <img className="rc29-image" alt="" loading="lazy" src={b.image}/>}
- {b.logo&&<img className="rc29-logo" alt={b.sponsor} src={b.logo}/>}
+ {b.image && !imageBroken && <img className="rc29-image" alt="" loading="lazy" src={b.image} onError={()=>setImageBroken(true)}/>}
+ {b.logo && <img className="rc29-logo" alt={b.sponsor} src={logoBroken?"/riviera-open-isotipo-white.png":b.logo} onError={()=>{if(!logoBroken)setLogoBroken(true)}}/>}
  <span className="rm-cap">{b.category} · {b.sponsor}</span><h3>{b.title}</h3>
  <p>{b.description}</p>{b.amount && <strong>{b.kind==="percentage"?b.amount+"%":"$"+b.amount+" MXN"} de descuento</strong>}
  <small>{new Date(b.starts).toLocaleDateString("es-MX")} – {new Date(b.ends).toLocaleString("es-MX")} · {b.available??"Sin límite"} disponibles · {b.per_player} por persona</small>
