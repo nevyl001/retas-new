@@ -9,6 +9,7 @@ import {
   resolveFlexCourtsGridVariant,
 } from "./FlexPublicJornada";
 import * as flexPublicConvocatoriaModule from "../../../lib/ligaFlex/flexPublicConvocatoria";
+import * as convocatoriaViewModule from "./FlexPublicConvocatoria";
 
 const mockLoadFlexLeague = jest.fn();
 const mockResolveProfiles = jest.fn();
@@ -840,6 +841,68 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     } finally {
       previewSpy.mockRestore();
       joinSpy.mockRestore();
+    }
+  });
+
+  it("la convocatoria pública usa el cupo propio de la jornada y no el de la liga", async () => {
+    const viewSpy = jest.spyOn(convocatoriaViewModule, "FlexPublicConvocatoria");
+    const detalle = buildMockDetalle();
+    detalle.jornadas[0] = {
+      ...detalle.jornadas[0]!,
+      partidos: [],
+      parejas: [],
+      estado: "upcoming",
+    };
+    const jornadaFlex = {
+      ligaId: "liga-flex-1",
+      canchas: 4,
+      rondas: 5,
+      duracionRondaMin: 20,
+      descansoMin: 3,
+      horaInicio: "19:00",
+      horaFin: "21:00",
+      seed: null,
+      programacionEstado: "vacia" as const,
+      advertencia: null,
+      esFinal: false,
+      calidad: null,
+    };
+    mockLoadFlexLeague.mockResolvedValue({
+      config: {
+        ligaId: "liga-flex-1",
+        jornadasPlaneadas: 12,
+        jugadoresMin: 12,
+        jugadoresMax: 16,
+        rondasSugeridas: 5,
+        duracionRondaMin: 20,
+        descansoMin: 3,
+        categoria: "6ª alta",
+        horarioSugerido: null,
+        inscripcionTemporadaMxn: null,
+        participacionJornadaMxn: null,
+        premioCampeon: null,
+        premioSubcampeon: null,
+        premioTercer: null,
+        jornadaFinalId: null,
+        cerradoAt: null,
+      },
+      jornadas: [
+        { ...jornadaFlex, jornadaId: "j0", cupoMax: 16 },
+        { ...jornadaFlex, jornadaId: "j1", cupoMax: 12 },
+      ],
+      participantes: { j1: [] },
+      posiciones: [],
+      honores: null,
+    });
+
+    try {
+      render(<FlexPublicJornada detalle={detalle} numero={1} />);
+      await waitFor(() => expect(viewSpy).toHaveBeenCalled());
+      const props = viewSpy.mock.calls[viewSpy.mock.calls.length - 1][0];
+      expect(props.maxJugadores).toBe(12);
+      expect(props.minJugadores).toBe(12);
+    } finally {
+      viewSpy.mockRestore();
     }
   });
 
