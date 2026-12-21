@@ -230,3 +230,10 @@ describe("invariante total = suma byClub", () => {
     expect(resolveCareerTotalAllClubsDisplay(j, false)).toBe(1750);
   });
 });
+
+it("conserva el saldo negativo de otro club en la suma de carrera, separado del ledger",()=>{
+  const b=breakdownFromCareerResult(career([{org:RIVIERA_OPEN,pts:-570},{org:HACKPADEL,pts:715}]),HACKPADEL);
+  expect(b.currentClubPoints).toBe(715);
+  expect(b.careerTotalAllClubs).toBe(145);
+  expect(b.pointsByClub).toHaveLength(2);
+});

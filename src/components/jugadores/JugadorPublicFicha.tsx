@@ -465,8 +465,14 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jugador, viewingOrgId, registrationOrgIdForRankings, historial, historialOtrosClubes, clubLabelsEpoch]);
 
+  // Reuse only successful results during the initial handoff/profile hydration.
+  const positionsForProfile = useRef<{
+    key: string;
+    until: number;
+    rows: typeof clubPositionsByOrg;
+  }>();
   const clubAccountsKey = useMemo(
-    () => baseClubAccounts.map((a) => a.organizadorId).join("|"),
+    () => baseClubAccounts.map((a) => a.organizadorId).sort().join("|"),
     [baseClubAccounts]
   );
   const linkedProfilesKey = useMemo(
@@ -484,14 +490,26 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       return;
     }
     let cancelled = false;
+    const key = JSON.stringify([jugador.id, jugador.categoria, jugador.genero, viewingOrgId,
+      identity?.canonicalJugadorId, linkedProfilesKey]);
+    const last = positionsForProfile.current;
+    const known = last?.key === key && last.until > Date.now() ? last.rows : {};
+    const pending = baseClubAccounts.filter(a => !known[a.organizadorId]?.posicion);
+    setClubPositionsByOrg(known);
+    if (!pending.length) {
+      setPositionsLoading(false);
+      return;
+    }
     setPositionsLoading(true);
-    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador, {
+    void fetchPositionsForPlayerClubs(pending, jugador, {
       linkedProfiles: identity?.linkedProfiles,
       canonicalJugadorId: identity?.canonicalJugadorId,
     })
       .then((map) => {
         if (cancelled) return;
-        setClubPositionsByOrg(map);
+        const rows = { ...known, ...map };
+        positionsForProfile.current = { key, rows, until: Date.now() + 4000 };
+        setClubPositionsByOrg(rows);
       })
       .catch(() => {
         /* mantener valores actuales */
@@ -508,6 +526,7 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     jugador?.categoria,
     jugador?.genero,
     clubAccountsKey,
+    viewingOrgId,
     linkedProfilesKey,
     identity?.canonicalJugadorId,
   ]);
@@ -519,12 +538,10 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
         acc.isContextClub && rankingPos != null ? rankingPos : null;
       return {
         ...acc,
-        posicion: fetched ? fetched.posicion : fallbackPos,
+        posicion: fetched?.posicion ?? fallbackPos,
         posicionLoading: positionsLoading && !fetched && fallbackPos == null,
-        points:
-          fetched?.puntos != null && fetched.puntos > acc.points
-            ? fetched.puntos
-            : acc.points,
+        // El ranking del anfitrión prevalece incluso con cero o penalizaciones.
+        points: fetched?.puntos ?? acc.points,
       };
     });
   }, [baseClubAccounts, clubPositionsByOrg, positionsLoading, rankingPos]);

@@ -215,3 +215,26 @@ describe("playerClubRankings", () => {
     });
   });
 });
+
+it("distingue cinco rankings de tres emisores sin truncar negativos ni perder el cero con actividad", async () => {
+  const local = [-570, 885, 715, 150, 0].map((points,i)=>({
+    organizador_id:"org-"+i, club_name:"Sede "+i,points
+  }));
+  const j=makeJugador({pointsBreakdown:{
+    currentClubPoints:-570,careerTotalAllClubs:1180,officialGlobalPoints:1750,
+    pointsByClub:local.slice(0,4),officialPointsByClub:local.slice(1,4)
+  }});
+  const accounts=collectPlayerRankingAccounts(j,{viewingOrgId:"org-0",
+    historial:local.map(x=>({metadata:{organizador_id:x.organizador_id}})) as never});
+  expect(accounts).toHaveLength(5);
+  expect(accounts[0].points).toBe(-570);
+  expect(accounts.find(x=>x.organizadorId==="org-4")?.points).toBe(0);
+  mockGetPos.mockImplementation(async (org:string)=>({
+    posicion:[136,1,6,11,20][Number(org.slice(-1))],
+    puntos:local[Number(org.slice(-1))].points,jugador_id:j.id
+  }));
+  const rows=await fetchPositionsForPlayerClubs(accounts,j);
+  expect(rows["org-0"]).toEqual({posicion:136,puntos:-570});
+  expect(rows["org-1"]).toEqual({posicion:1,puntos:885});
+  expect(rows["org-4"]).toEqual({posicion:20,puntos:0});
+});

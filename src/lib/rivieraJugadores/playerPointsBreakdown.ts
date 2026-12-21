@@ -71,7 +71,7 @@ export function breakdownFromCareerResult(
   const byClub = sortCareerClubsForDisplay(career.byClub, viewOrg);
 
   const pointsByClub: PlayerPointsBreakdownClub[] = byClub
-    .filter((entry) => entry.puntos > 0 || entry.organizadorId === viewOrg)
+    .filter((entry) => entry.puntos !== 0 || entry.organizadorId === viewOrg)
     .map((entry) => ({
       organizador_id: entry.organizadorId,
       // Solo nombre ya resuelto en caché; nunca stamp del fallback madre.

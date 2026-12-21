@@ -22,7 +22,7 @@ export const JugadorClubRankingsDirectory: React.FC<
   JugadorClubRankingsDirectoryProps
 > = ({ accounts, loading = false, onSelectClub }) => {
   const activeAccounts = accounts.filter(
-    (a) => a.points > 0 || a.posicion != null || a.isContextClub
+    (a) => a.points !== 0 || a.posicion != null || a.isContextClub
   );
 
   return (

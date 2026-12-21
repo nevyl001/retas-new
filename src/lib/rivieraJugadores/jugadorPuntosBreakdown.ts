@@ -82,7 +82,7 @@ export function buildClubPointsDisplayRows(
   for (const club of pointsByClub) {
     const id = club.organizador_id?.trim();
     if (!id) continue;
-    if (club.points <= 0 && id !== viewOrg) continue;
+    if (club.points === 0 && id !== viewOrg) continue;
     const prev = byId.get(id);
     byId.set(id, {
       points: club.points,
@@ -121,7 +121,7 @@ export function breakdownToDisplayLines(
   }
 ): JugadorPuntosBreakdownLine[] {
   const viewOrg = currentOrganizadorId?.trim() || null;
-  const clubsWithPoints = breakdown.pointsByClub.filter((c) => c.points > 0);
+  const clubsWithPoints = breakdown.pointsByClub.filter((c) => c.points !== 0);
   const multiClub = clubsWithPoints.length >= 2;
 
   if (!options?.forceBreakdown && clubsWithPoints.length === 0) {
@@ -146,7 +146,7 @@ export function breakdownToDisplayLines(
   const clubsSum = sumCareerClubPoints(
     rows.map((row) => ({ points: row.points }))
   );
-  if (multiClub && clubsSum > 0) {
+  if (multiClub && clubsSum !== 0) {
     lines.push({
       key: "career-total",
       clubLabel: "Total carrera",

@@ -22,7 +22,7 @@ export interface PlayerClubRankingEntry {
 }
 
 function addPointsEntry(
-  map: Map<string, { points: number; hint: string; hasActivity: boolean }>,
+  map: Map<string, { points?: number; hint: string; hasActivity: boolean }>,
   orgId: string | null | undefined,
   opts: { points?: number; hint?: string; hasActivity?: boolean }
 ): void {
@@ -31,8 +31,8 @@ function addPointsEntry(
   const prev = map.get(cleanId);
   const nextPoints =
     opts.points != null && Number.isFinite(opts.points)
-      ? Math.max(prev?.points ?? 0, opts.points)
-      : prev?.points ?? 0;
+      ? prev?.points ?? opts.points
+      : prev?.points;
   const nextHint =
     opts.hint && isValidClubDisplayName(opts.hint)
       ? opts.hint.trim()
@@ -63,22 +63,21 @@ export function collectPlayerRankingAccounts(
 
   const byOrg = new Map<
     string,
-    { points: number; hint: string; hasActivity: boolean }
+    { points?: number; hint: string; hasActivity: boolean }
   >();
 
-  // 1) Desglose oficial / carrera si ya está disponible
+  // El ledger nacional solo identifica clubes. No sustituye los puntos locales.
   for (const club of jugador.pointsBreakdown?.pointsByClub ?? []) {
     addPointsEntry(byOrg, club.organizador_id, {
       points: club.points,
       hint: club.club_name,
-      hasActivity: club.points > 0,
+      hasActivity: club.points !== 0,
     });
   }
   for (const club of jugador.pointsBreakdown?.officialPointsByClub ?? []) {
     addPointsEntry(byOrg, club.organizador_id, {
-      points: club.points,
       hint: club.club_name,
-      hasActivity: club.points > 0,
+      hasActivity: true,
     });
   }
 
@@ -86,13 +85,13 @@ export function collectPlayerRankingAccounts(
   for (const club of jugador.careerPuntosByClub ?? []) {
     addPointsEntry(byOrg, club.organizadorId, {
       points: club.puntos,
-      hasActivity: club.puntos > 0,
+      hasActivity: club.puntos !== 0,
     });
   }
   for (const club of jugador.multiclubGranteePuntos ?? []) {
     addPointsEntry(byOrg, club.organizadorId, {
       points: club.puntosTotales,
-      hasActivity: club.puntosTotales > 0,
+      hasActivity: club.puntosTotales !== 0,
     });
   }
 
@@ -121,22 +120,22 @@ export function collectPlayerRankingAccounts(
 
   // 4) Club de registro / acceso origen / contexto actual si ya tiene actividad o puntaje
   const fallbackPts = jugador.stats?.puntos_totales ?? 0;
-  if (regOrg && (byOrg.has(regOrg) || fallbackPts > 0 || byOrg.size === 0)) {
+  if (regOrg && (byOrg.has(regOrg) || fallbackPts !== 0 || byOrg.size === 0)) {
     addPointsEntry(byOrg, regOrg, {
       points: byOrg.get(regOrg)?.points ?? (jugador.organizador_id === regOrg ? fallbackPts : 0),
-      hasActivity: Boolean(byOrg.get(regOrg)?.hasActivity || fallbackPts > 0),
+      hasActivity: Boolean(byOrg.get(regOrg)?.hasActivity || fallbackPts !== 0),
     });
   }
-  if (viewOrg && (byOrg.has(viewOrg) || fallbackPts > 0)) {
+  if (viewOrg && (byOrg.has(viewOrg) || fallbackPts !== 0)) {
     addPointsEntry(byOrg, viewOrg, {
       points: byOrg.get(viewOrg)?.points ?? jugador.pointsBreakdown?.currentClubPoints ?? 0,
-      hasActivity: Boolean(byOrg.get(viewOrg)?.hasActivity || fallbackPts > 0),
+      hasActivity: Boolean(byOrg.get(viewOrg)?.hasActivity || fallbackPts !== 0),
     });
   }
 
   const entries: PlayerClubRankingEntry[] = [];
   for (const [organizadorId, info] of Array.from(byOrg.entries())) {
-    if (!info.hasActivity && info.points <= 0 && organizadorId !== viewOrg) {
+    if (!info.hasActivity && !info.points && organizadorId !== viewOrg) {
       continue;
     }
     const cachedName = getOrganizerDisplayNameSync(organizadorId);
@@ -149,7 +148,7 @@ export function collectPlayerRankingAccounts(
     entries.push({
       organizadorId,
       clubName,
-      points: info.points,
+      points: info.points ?? 0,
       posicion: null,
       posicionLoading: false,
       rankingUrl: buildPublicRankingUrl(organizadorId, genero),
@@ -192,8 +191,8 @@ export async function fetchPositionsForPlayerClubs(
     if (org && jid && !idByOrg.has(org)) idByOrg.set(org, jid);
   }
 
-  const results = await Promise.allSettled(
-    accounts.map(async (acc) => {
+  // Do not fan out every club at once on a public profile.
+  const lookup = async (acc: PlayerClubRankingEntry) => {
       const candidates = Array.from(
         new Set(
           [idByOrg.get(acc.organizadorId), jugador.id, canonicalId].filter(
@@ -216,8 +215,11 @@ export async function fetchPositionsForPlayerClubs(
         posicion: row && row.posicion > 0 ? row.posicion : null,
         puntos: row && Number.isFinite(row.puntos) ? row.puntos : undefined,
       };
-    })
-  );
+  };
+  const results = [];
+  for (let i = 0; i < accounts.length; i += 2) {
+    results.push(...await Promise.allSettled(accounts.slice(i, i + 2).map(lookup)));
+  }
 
   const out: Record<string, { posicion: number | null; puntos?: number }> = {};
   for (const r of results) {
