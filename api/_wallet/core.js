@@ -101,27 +101,29 @@ async function profile(db, id, withPhoto = false, includeLevel = withPhoto) {
     }),
   );
   if (!row || !admitted(row.rid)) return null;
-  if (row.activity?.length) {
-    const {
-      computePublicProfileStats,
-    } = require("../../src/lib/rivieraJugadores/profileStats.ts");
-    const summary = computePublicProfileStats(row.activity);
-    row.wins = summary.partidosGanados;
-    row.losses = summary.partidosPerdidos;
-    row.draws = summary.partidosEmpatados;
-    row.formats = {
-      events: summary.eventosJugados,
-      retas: summary.retasClasicas,
-      tournaments: summary.torneosExpress,
-      americans: summary.americanos,
-      leagues: summary.ligas,
-      titles: row.activity.filter(
-        (p) =>
-          p.tipo_evento === "torneo_express" &&
-          (p.metadata?.placement === "campeon" ||
-            p.metadata?.campeon_torneo === true),
-      ).length,
-    };
+  if (Array.isArray(row.activity) && row.activity.length) {
+    try {
+      const { computePublicProfileStats } = require("./stats.cjs");
+      const summary = computePublicProfileStats(row.activity);
+      row.wins = summary.partidosGanados;
+      row.losses = summary.partidosPerdidos;
+      row.draws = summary.partidosEmpatados;
+      row.formats = {
+        events: summary.eventosJugados,
+        retas: summary.retasClasicas,
+        tournaments: summary.torneosExpress,
+        americans: summary.americanos,
+        leagues: summary.ligas,
+        titles: row.activity.filter(
+          (p) =>
+            p.tipo_evento === "torneo_express" &&
+            (p.metadata?.placement === "campeon" ||
+              p.metadata?.campeon_torneo === true),
+        ).length,
+      };
+    } catch {
+      console.warn("wallet_stats_unavailable");
+    }
   }
   const gender = row.gender?.trim().toUpperCase();
   const group = ["F", "FEMENIL", "FEMENINO"].includes(gender)
@@ -133,7 +135,9 @@ async function profile(db, id, withPhoto = false, includeLevel = withPhoto) {
     name: row.name,
     rid: row.rid,
     category:
-      row.category === "open" ? "Open" : row.category.replace(/_/g, " "),
+      row.category === "open"
+        ? "Open"
+        : (row.category || "Sin categoría").replace(/_/g, " "),
     ranking: row.rank ? "#" + row.rank : "Sin clasificación nacional",
     visits: row.visits ?? 0,
     formats: row.formats,

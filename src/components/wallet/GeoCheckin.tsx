@@ -185,11 +185,14 @@ export function GeoCheckin({
   );
 }
 
+const VenueMap = React.lazy(() => import("./VenueMap"));
 export function VenueSettings({
   name,
   value,
   save,
+  expanded = false,
 }: {
+  expanded?: boolean;
   name: string;
   value?: Venue;
   save: (v: Venue) => Promise<void>;
@@ -199,6 +202,43 @@ export function VenueSettings({
     [gps, setGps] = useState(!!value?.gps),
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
+  const [link, setLink] = useState(""),
+    [radius, setRadius] = useState(String(value?.radius ?? 100));
+  function select(a: number, b: number) {
+    if (busy) return;
+    setLat(a.toFixed(7));
+    setLng(b.toFixed(7));
+    say("Punto ajustado. Revisa antes de guardar.");
+  }
+  async function resolve() {
+    wait(true);
+    try {
+      const point = await request<{
+        lat: number;
+        lng: number;
+        center: boolean;
+      }>({ action: "network", operation: "mapPoint", link: link.trim() });
+      select(point.lat, point.lng);
+      setLink("");
+      if (point.center)
+        say("El enlace indica el centro del mapa. Ajusta el marcador al club.");
+    } catch {
+      say(
+        "No encontramos el punto. Pega un enlace de Google Maps con coordenadas o ingrésalas manualmente.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  const valid =
+    !!lat &&
+    !!lng &&
+    Math.abs(Number(lat)) <= 90 &&
+    Math.abs(Number(lng)) <= 180 &&
+    (Number(lat) !== 0 || Number(lng) !== 0);
+  useEffect(() => {
+    if (!valid) setGps(false);
+  }, [valid]);
   async function here() {
     wait(true);
     try {
@@ -217,11 +257,21 @@ export function VenueSettings({
     }
   }
   return (
-    <details className="rn-geo">
+    <details className="rn-geo" open={expanded}>
       <summary>Ubicación y métodos · {name}</summary>
       <form
+        onChange={() => say("")}
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
+          if (link.trim()) {
+            say("Localiza el enlace o bórralo antes de guardar.");
+            return;
+          }
+          if ((gps || lat || lng) && !valid) {
+            say("Comprueba las dos coordenadas de la sede.");
+            return;
+          }
           const f = new FormData(e.currentTarget);
           wait(true);
           try {
@@ -258,6 +308,17 @@ export function VenueSettings({
         <button type="button" disabled={busy} onClick={here}>
           Usar mi ubicación actual
         </button>
+        <label className="rn-link">
+          Enlace de Google Maps
+          <input
+            value={link}
+            placeholder="https://maps.app.goo.gl/…"
+            onChange={(e) => setLink(e.target.value)}
+          />
+        </label>
+        <button type="button" disabled={busy || !link.trim()} onClick={resolve}>
+          Localizar en el mapa
+        </button>
         <label>
           Latitud
           <input
@@ -290,21 +351,39 @@ export function VenueSettings({
             name="radius"
             min="10"
             max="1000"
-            defaultValue={value?.radius ?? 100}
+            value={radius}
+            onChange={(e) => setRadius(e.target.value)}
           />
         </label>
+        {expanded && (
+          <React.Suspense fallback={<small>Cargando mapa…</small>}>
+            <VenueMap
+              select={select}
+              lat={valid ? Number(lat) : null}
+              lng={valid ? Number(lng) : null}
+              radius={Number(radius)}
+            />
+          </React.Suspense>
+        )}
         <label>
           <input
             type="checkbox"
-            checked={gps}
+            disabled={!valid}
+            checked={gps && valid}
             onChange={(e) => setGps(e.target.checked)}
           />
-          Check-in GPS
+          Geo Check-in (GPS)
         </label>
         <label>
           <input type="checkbox" name="qr" defaultChecked={value?.qr ?? true} />
-          Escáner QR
+          QR Check-in
         </label>
+        {!valid && (
+          <small>
+            Ingresa ambas coordenadas para habilitar GPS. Usa la ubicación
+            actual solo desde el club.
+          </small>
+        )}
         <button type="submit" disabled={busy}>
           Guardar ubicación y métodos
         </button>

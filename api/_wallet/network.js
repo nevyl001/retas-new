@@ -39,6 +39,35 @@ async function history(db, actor, scope, session, options) {
     }),
   );
   check(result, 403, "forbidden");
+  // La consulta global devuelve el nombre de la sede. Solo enriquecer la
+  // página individual ya autorizada, sin exponer las claves de los perfiles.
+  if (scope === "master" && options.club && result.rows?.length) {
+    const visits = await data(
+      db
+        .from("wallet_visits")
+        .select("id,profile_id")
+        .eq("club", options.club)
+        .in(
+          "id",
+          result.rows.map((r) => r.id),
+        ),
+    );
+    const profiles = visits.length
+      ? await data(
+          db
+            .from("riviera_jugadores")
+            .select("id,nombre")
+            .in(
+              "id",
+              visits.map((v) => v.profile_id),
+            ),
+        )
+      : [];
+    const names = new Map(profiles.map((p) => [p.id, p.nombre]));
+    const byVisit = new Map(visits.map((v) => [v.id, names.get(v.profile_id)]));
+    for (const row of result.rows)
+      row.name = byVisit.get(row.id) || "Sin nombre";
+  }
   return result;
 }
 async function network(db, req, res) {
@@ -55,7 +84,14 @@ async function network(db, req, res) {
     club,
     enabled,
   } = req.body;
-  const master = ["overview", "venue", "grant", "settings", "all"].includes(op);
+  const master = [
+    "mapPoint",
+    "overview",
+    "venue",
+    "grant",
+    "settings",
+    "all",
+  ].includes(op);
   let actor;
   if (master) {
     actor = await authorizeAdmin(db, req);
@@ -95,6 +131,7 @@ async function network(db, req, res) {
       );
     return result;
   };
+  if (op === "all" && club) check(uuid.test(club));
   if (op === "all" || op === "insights")
     return res.json(
       await history(db, actor, master ? "master" : "club", null, {
@@ -103,6 +140,8 @@ async function network(db, req, res) {
       }),
     );
   if (master) {
+    if (op === "mapPoint")
+      return res.json(await require("./maps").point(req.body.link));
     if (op === "grant") check(uuid.test(club) && typeof enabled === "boolean");
     if (op === "settings")
       check(
@@ -110,6 +149,27 @@ async function network(db, req, res) {
           (!enabled ||
             (Number.isInteger(minutes) && minutes > 0 && minutes <= 525600)),
       );
+    if (op === "grant" && enabled && req.body.initialize === true) {
+      // Una cuenta sin fila de permisos usa los valores predeterminados de
+      // organizadorGameModes. No sobrescribir ajustes existentes o concurrentes.
+      check(
+        await data(db.from("users").select("id").eq("id", club).maybeSingle()),
+        404,
+      );
+      check(
+        (await data(db.rpc("is_student_only_account", { p_user_id: club }))) ===
+          false,
+        403,
+      );
+      await data(
+        db
+          .from("organizador_game_modes")
+          .upsert(
+            { organizador_id: club, coaching_enabled: true },
+            { onConflict: "organizador_id", ignoreDuplicates: true },
+          ),
+      );
+    }
     const result = await rpc(
       op,
       op === "venue"

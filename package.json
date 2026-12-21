@@ -19,7 +19,9 @@
     "react-easy-crop": "^6.2.3",
     "react-scripts": "5.0.1",
     "sharp": "^0.34.5",
-    "typescript": "^4.9.0"
+    "typescript": "^4.9.0",
+    "@types/leaflet": "1.9.16",
+    "leaflet": "1.9.4"
   },
   "scripts": {
     "prestart": "node -e \"try{require('fs').rmSync('node_modules/.cache',{recursive:true,force:true})}catch(e){}\"",

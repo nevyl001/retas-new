@@ -97,6 +97,7 @@ export default function PlayerWallet({
 
   const [code, setCode] = useState("");
 
+  const [retryView, setRetryView] = useState(false);
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<"contact" | "otp">("contact");
@@ -125,6 +126,8 @@ export default function PlayerWallet({
     generation.current++;
     if (busy) return;
     setBusy(true);
+    setRetryView(false);
+    let verified = false;
     setMessage("");
     try {
       if (action === "logout") {
@@ -141,6 +144,7 @@ export default function PlayerWallet({
         setCode("");
         setPhone("");
         setEmail("");
+        verified = true;
         setStep("contact");
       }
       if (action === "sendOtp") {
@@ -161,6 +165,17 @@ export default function PlayerWallet({
       setView(current);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
+      if (
+        !view &&
+        (verified || (retryView && action === "view")) &&
+        !(err instanceof SessionRequired)
+      ) {
+        setRetryView(true);
+        setMessage(
+          "No se pudo cargar la tarjeta. Vuelve a intentar con la misma sesión.",
+        );
+        return;
+      }
       if (err instanceof SessionRequired) setView(null);
       else if (view) setStale(true);
       if (action !== "view" || view || !(err instanceof SessionRequired))
@@ -249,7 +264,12 @@ export default function PlayerWallet({
             </header>
             {busy && <p role="status">Procesando…</p>}
             {message && <p role="status">{message}</p>}
-            {!view && !busy && (
+            {!view && !busy && retryView && (
+              <button type="button" onClick={() => void run("view")}>
+                Reintentar carga
+              </button>
+            )}
+            {!view && !busy && !retryView && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();

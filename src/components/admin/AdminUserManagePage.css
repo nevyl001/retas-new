@@ -556,3 +556,65 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.admin-club-detail__network :is(.rid-network, .rid-wallet) {
+  --rn-ink: var(--acc-text-primary);
+  --rn-paper: var(--acc-surface-1);
+  --rid-line: var(--acc-border-default);
+  color: var(--acc-text-primary);
+  background: var(--acc-surface-1);
+  font-family: var(--acc-font-sans);
+  font-size: .82rem;
+  margin: 0;
+}
+.admin-club-detail__network fieldset.rid-network {
+  border: 0;
+  padding: 0;
+}
+.admin-club-detail__network .rid-network details.rn-geo {
+  border: 0;
+  padding: 0;
+}
+.admin-club-detail__network .rid-network .rn-geo form {
+  max-width: none;
+  margin: 12px 0 0;
+  gap: 12px;
+  align-items: end;
+}
+.admin-club-detail__network .rid-network label {
+  font-size: .79rem;
+  font-weight: 600;
+  margin: 0;
+  color: var(--acc-text-secondary);
+  min-width: 0;
+}
+.admin-club-detail__network .rid-network input:not([type="checkbox"]),
+.admin-club-detail__network .rid-network button {
+  background: var(--acc-surface-2);
+  border: 1px solid var(--acc-border-default);
+  border-radius: var(--acc-radius-sm);
+  color: var(--acc-text-primary);
+  font-size: .82rem;
+  min-height: 38px;
+  margin: 0;
+  padding: 7px 12px;
+  max-width: 100%;
+}
+.admin-club-detail__network .rid-network input[type="checkbox"] {margin: 0;}
+.admin-club-detail__network .rn-geo button[type="submit"] {
+  background: var(--acc-text-primary);
+  color: var(--acc-surface-1);
+}
+.admin-club-detail__network .rid-network .rn-filter {margin-block: 12px;}
+@media (min-width: 800px) {
+  .admin-club-detail__network .rid-network .rn-geo form {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  .admin-club-detail__network .rn-geo :is(small,[role="status"]) {grid-column:1/-1}
+}
+.admin-club-detail__network .rn-map {grid-column:1/-1; min-width:0;}
+.admin-club-detail__network .rn-map .leaflet-container {height:290px;border-radius:var(--acc-radius-md);isolation:isolate;font-family:inherit}
+.admin-club-detail__network .rn-map img {width:revert;aspect-ratio:auto;border-radius:0}
+.admin-club-detail__network .rn-map .rn-pin {background:var(--acc-text-primary);border:4px solid var(--acc-surface-1);border-radius:50%}
+.admin-club-detail__network .rn-map .rn-ring {stroke:var(--acc-surface-1);fill:var(--acc-surface-1)}
+@media(min-width:800px){.admin-club-detail__network .rn-link{grid-column:span 2}}

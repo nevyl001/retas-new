@@ -98,7 +98,9 @@ export function ActivityPanel({
   scope,
   rid,
   clubs,
+  account,
 }: {
+  account?: string;
   scope: Scope;
   rid?: string;
   clubs?: Dashboard["clubs"];
@@ -111,6 +113,7 @@ export function ActivityPanel({
     [offset, page] = useState(0),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
+  const individual = !!account || scope === "club";
   const panel = useRef<HTMLDetailsElement>(null);
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
@@ -120,7 +123,7 @@ export function ActivityPanel({
   });
   useEffect(() => {
     const sync = () => reload.current();
-    const timer = setInterval(sync, 10000);
+    const timer = setInterval(sync, individual ? 5000 : 10000);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("riviera-visit", sync);
     window.addEventListener("online", sync);
@@ -130,7 +133,7 @@ export function ActivityPanel({
       window.removeEventListener("riviera-visit", sync);
       window.removeEventListener("online", sync);
     };
-  }, []);
+  }, [individual]);
   async function load(n: number, visit?: string) {
     if (busy) return;
     const reason = visit
@@ -149,7 +152,7 @@ export function ActivityPanel({
               offset: n,
             })
           : await call<Activity>(scope === "club" ? "insights" : "all", {
-              club,
+              club: account || club,
               filter: { start, end, player, offset: n },
             });
       set(result);
@@ -167,15 +170,21 @@ export function ActivityPanel({
       onToggle={(e) => {
         if (e.currentTarget.open) void load(0);
       }}
+      open={individual}
       ref={panel}
     >
       <summary>
         {scope === "player"
           ? "Consultar mis visitas"
-          : scope === "club"
-            ? "RIVIERA CLUB INSIGHTS"
+          : individual
+            ? "Visitas del club"
             : "Actividad global de la red"}
       </summary>
+      {individual && (
+        <p>
+          Actualización automática cada 5 segundos · Hora del centro de México
+        </p>
+      )}
       {scope === "player" && <h3>MI ACTIVIDAD EN LA RED RIVIERA</h3>}
       <fieldset disabled={busy}>
         {scope !== "player" && (
@@ -206,7 +215,7 @@ export function ActivityPanel({
             </label>
           </div>
         )}
-        {scope === "master" && (
+        {scope === "master" && !account && (
           <label>
             Club
             <select
@@ -283,6 +292,7 @@ export function ActivityPanel({
               </>
             )}
             <h3>Historial · hora del centro de México</h3>
+            {!a.rows?.length && <p>Sin visitas para esta consulta.</p>}
             {a.rows?.map((v) => (
               <div key={v.id} className="rn-row">
                 <span>
@@ -339,18 +349,40 @@ export default function ClubNetwork({
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     let active = true;
-    call<{ name: string; minutes: number; qr?: boolean }>("club")
-      .then((c) => {
-        if (active) {
-          setClub(c);
-          done(true);
-        }
-      })
-      .catch(() => {
+    let pending = false;
+    async function refresh() {
+      if (!active || pending || document.hidden) return;
+      pending = true;
+      try {
+        const current = await call<{
+          name: string;
+          minutes: number;
+          qr?: boolean;
+        }>("club");
+        if (!active) return;
+        setClub(current);
+        if (current.qr !== false) return;
+      } catch {
+        if (!active) return;
+        setClub(undefined);
+      } finally {
+        pending = false;
         if (active) done(true);
-      });
+      }
+      show(false);
+      setReview(undefined);
+      setQr("");
+      mark(false);
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
     };
   }, []);
   async function scan(value: string, method: string) {
@@ -494,7 +526,7 @@ export default function ClubNetwork({
           }
         }}
       >
-        <summary>RIVIERA NETWORK — CHECK-IN</summary>
+        <summary>QR Check-in · Escáner de respaldo</summary>
         <p>
           {club.name} · Intervalo mínimo de {club.minutes} min
         </p>
@@ -700,5 +732,158 @@ export function MasterNetwork() {
         )}
       </fieldset>
     </details>
+  );
+}
+
+export function AccountNetwork({ id, name }: { id: string; name: string }) {
+  const [data, setData] = useState<Dashboard>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [retry, reload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setError("");
+    call<Dashboard>("overview")
+      .then((next) => {
+        if (live) setData(next);
+      })
+      .catch((e) => {
+        if (live) setError(walletError(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, retry]);
+  if (!data)
+    return (
+      <div role="status">
+        {error || "Consultando la red…"}
+        {error && (
+          <button className="admin-cc__btn" onClick={() => reload(retry + 1)}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    );
+  const club = data.clubs?.find((c) => c.id === id);
+  const venue = data.venues?.[id];
+  const enabled = !!club?.enabled;
+  const active = data.allowed && data.settings.enabled;
+  async function grant() {
+    if (
+      busy ||
+      !window.confirm(
+        (enabled
+          ? "¿Retirar la afiliación de "
+          : "¿Autorizar la afiliación de ") +
+          name +
+          "?",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await call<Dashboard>("grant", {
+        club: id,
+        enabled: !enabled,
+        initialize: !club,
+      });
+      if (next.clubs?.find((c) => c.id === id)?.enabled !== !enabled)
+        throw new Error("Afiliación sin confirmar.");
+      setData(next);
+    } catch (e) {
+      setError(walletError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="admin-club-detail__network admin-club-detail__stack">
+      <section className="admin-club-detail__panel">
+        <header className="admin-club-detail__panel-head">
+          <div>
+            <span className="admin-club-detail__panel-eyebrow">
+              Riviera Network · {name}
+            </span>
+            <h3 aria-live="polite" className="admin-club-detail__panel-title">
+              {enabled ? "Club afiliado" : "Sin afiliación"}
+            </h3>
+          </div>
+          <button
+            className="admin-cc__btn admin-cc__btn--sm"
+            type="button"
+            onClick={grant}
+            disabled={busy || !data.allowed}
+          >
+            {enabled ? "Retirar afiliación" : "Autorizar afiliación"}
+          </button>
+        </header>
+        <div className="admin-club-detail__dl-row" role="status">
+          <span>{active ? "Red activa" : "Red pausada"}</span>
+          <span>
+            {venue
+              ? "Ubicación " + (venue.lat == null ? "pendiente" : "guardada")
+              : "Sin ubicación guardada"}
+          </span>
+          <span>
+            GPS {enabled && active && venue?.gps ? "activo" : "inactivo"}
+          </span>
+          <span>
+            QR{" "}
+            {enabled && active && venue?.qr !== false ? "activo" : "inactivo"}
+          </span>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!club && (
+          <p>
+            Autoriza primero la afiliación de esta cuenta. Solo se admiten
+            cuentas de organización.
+          </p>
+        )}
+        {club && (
+          <fieldset
+            disabled={busy || !data.allowed}
+            className="rid-wallet rid-network"
+          >
+            <VenueSettings
+              expanded
+              name={club.name || name}
+              value={venue}
+              save={async (v) => {
+                setBusy(true);
+                setError("");
+                try {
+                  const next = await call<Dashboard>("venue", {
+                    club: id,
+                    venue: v,
+                  });
+                  const stored = next.venues?.[id];
+                  if (
+                    !stored ||
+                    stored.gps !== v.gps ||
+                    stored.qr !== v.qr ||
+                    stored.lat !== v.lat ||
+                    stored.lng !== v.lng ||
+                    stored.radius !== v.radius ||
+                    stored.address !== v.address.trim() ||
+                    stored.name !== v.name.trim()
+                  )
+                    throw new Error(
+                      "No se pudo verificar la configuración guardada.",
+                    );
+                  setData(next);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </fieldset>
+        )}
+      </section>
+      <section className="admin-club-detail__panel rid-wallet">
+        <ActivityPanel scope="master" account={id} />
+      </section>
+    </div>
   );
 }

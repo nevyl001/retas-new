@@ -26,7 +26,10 @@ function venue({ club, venue: v }) {
       radius >= 10 &&
       radius <= 1000,
   );
-  check(valid(lat, lng) || (!gps && lat === null && lng === null));
+  check(
+    (valid(lat, lng) && (lat !== 0 || lng !== 0)) ||
+      (!gps && lat === null && lng === null),
+  );
   return {
     club,
     name: v.name.trim(),
