@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { getConfig, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VenueSettings } from "./GeoCheckin";
 import { request } from "./client";
@@ -22,6 +22,15 @@ function setup() {
 const field = (label: RegExp) =>
   screen.getByLabelText(label) as HTMLInputElement;
 
+// user-event y React Testing Library resuelven versiones distintas de DOM Testing Library.
+const { configure: configureDom, getConfig: domConfig } =
+  jest.requireActual<typeof import("@testing-library/dom")>("@testing-library/dom");
+const previous = domConfig();
+beforeAll(() => {
+  const { eventWrapper, asyncWrapper } = getConfig();
+  configureDom({ eventWrapper, asyncWrapper });
+});
+afterAll(() => configureDom(previous));
 beforeEach(() => mocked.mockReset());
 
 test("enlace sin coordenadas: busca por dirección y rellena latitud y longitud", async () => {

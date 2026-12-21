@@ -17,6 +17,7 @@ function subscribe(key: string, club: string | undefined, notify: Listener) {
     const listeners = new Set<Listener>();
     const channel = supabase.channel("wallet-sync-" + key);
     const emit = () => listeners.forEach((listener) => listener());
+    const revisions = new Map<string, string>();
     channel
       .on(
         "postgres_changes",
@@ -26,7 +27,16 @@ function subscribe(key: string, club: string | undefined, notify: Listener) {
           table: "wallet_network_signal",
           ...(club ? { filter: "club=eq." + club } : {}),
         },
-        emit,
+        (payload) => {
+          const row = payload?.new as
+            { club?: string; revision?: string } | undefined;
+          if (row?.club && row.revision) {
+            if (club && row.club !== club) return;
+            if (revisions.get(row.club) === row.revision) return;
+            revisions.set(row.club, row.revision);
+          }
+          emit();
+        },
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") emit(); // reconcile the connection gap
