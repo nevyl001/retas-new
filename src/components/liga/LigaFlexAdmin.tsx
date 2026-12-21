@@ -1632,7 +1632,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       </div>
                     </div>
 
-                    {/* 3 Sub-pestañas internas */}
+                    {/* 3 Sub-pestañas internas: Configuración -> Convocatoria -> Partidos */}
                     <div
                       className="liga-flex-subtabs"
                       role="tablist"
@@ -1641,14 +1641,13 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       <button
                         type="button"
                         role="tab"
-                        aria-selected={jornadaSubTab === "partidos"}
+                        aria-selected={jornadaSubTab === "config"}
                         className={`liga-flex-subtab${
-                          jornadaSubTab === "partidos" ? " is-active" : ""
+                          jornadaSubTab === "config" ? " is-active" : ""
                         }`}
-                        onClick={() => setJornadaSubTab("partidos")}
+                        onClick={() => setJornadaSubTab("config")}
                       >
-                        <span>Partidos</span>
-                        <span className="liga-flex-subtab__badge">{partidos.length}</span>
+                        <span>Configuración de Jornada</span>
                       </button>
 
                       <button
@@ -1669,13 +1668,14 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                       <button
                         type="button"
                         role="tab"
-                        aria-selected={jornadaSubTab === "config"}
+                        aria-selected={jornadaSubTab === "partidos"}
                         className={`liga-flex-subtab${
-                          jornadaSubTab === "config" ? " is-active" : ""
+                          jornadaSubTab === "partidos" ? " is-active" : ""
                         }`}
-                        onClick={() => setJornadaSubTab("config")}
+                        onClick={() => setJornadaSubTab("partidos")}
                       >
-                        <span>Configuración de Jornada</span>
+                        <span>Partidos</span>
+                        <span className="liga-flex-subtab__badge">{partidos.length}</span>
                       </button>
                     </div>
 

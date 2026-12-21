@@ -267,12 +267,12 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       expect.stringContaining("Resumen"),
     ]);
 
-    // Sub-pestañas internas dentro de la jornada seleccionada (Partidos activa por defecto)
+    // Sub-pestañas internas dentro de la jornada seleccionada (orden: Configuración -> Convocatoria -> Partidos)
     const subtabs = Array.from(container.querySelectorAll(".liga-flex-subtab"));
     expect(subtabs.map((t) => t.textContent)).toEqual([
-      expect.stringContaining("Partidos"),
-      expect.stringContaining("Convocatoria"),
       expect.stringContaining("Configuración de Jornada"),
+      expect.stringContaining("Convocatoria"),
+      expect.stringContaining("Partidos"),
     ]);
     expect(container.textContent).toContain("Partidos de la jornada");
 
