@@ -1,3 +1,4 @@
+import {Messages} from "./Messages"
 import {PrivilegesAdmin} from "./PrivilegesAdmin";
 import PilotControl from "./PilotControl";
 import MembershipAdmin from "./MembershipAdmin";
@@ -164,7 +165,7 @@ export default function AdminWallet() {
           {process.env.REACT_APP_RIVIERA_RESTRICTED === "true" && (
             <PilotControl />
           )}
-          <MembershipAdmin /><PrivilegesAdmin />
+          <MembershipAdmin /><PrivilegesAdmin />{process.env.REACT_APP_CARD_MESSAGES==="true"&&<Messages/>}
           <MasterNetwork />
           <fieldset disabled={busy}>
             <label>

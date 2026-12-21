@@ -28,6 +28,7 @@ export default function PlayerWallet({
     }
   }, [invited, shortcut]);
   const [open, setOpen] = useState(false);
+  const [welcome, greet] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export default function PlayerWallet({
     let live = true;
     generation.current++;
     launched.current = false;
+    greet(false);
     setView(null);
     setActive(false);
     setStale(false);
@@ -87,7 +89,7 @@ export default function PlayerWallet({
       if (document.hidden || busy || pending || !navigator.onLine) return;
       pending = true;
       const attempt = ++latest;
-      request<View>({ action: "view", rivieraId })
+      request<View>({ action: "compact", rivieraId })
         .then((v) => {
           if (
             current === generation.current &&
@@ -141,6 +143,7 @@ export default function PlayerWallet({
     setPhone("");
     setMessage("");
     setStep("contact");
+    greet(false);
     setView(null);
   }
   async function run(action: string) {
@@ -167,6 +170,7 @@ export default function PlayerWallet({
         setPhone("");
         setEmail("");
         verified = true;
+        greet(true);
         setStep("contact");
       }
       if (action === "sendOtp") {
@@ -187,10 +191,12 @@ export default function PlayerWallet({
         return;
       }
       const current = await request<View>({
-        action: action === "confirmOtp" ? "view" : action,
+        action:
+          action === "confirmOtp" || action === "view" ? "compact" : action,
         rivieraId,
       });
       if (reqGen !== generation.current) return;
+      if (action !== "confirmOtp") greet(false);
       setActive(current.state.selected);
       if (current.card.rid !== rivieraId)
         throw new Error("La credencial no corresponde a este perfil.");
@@ -263,7 +269,7 @@ export default function PlayerWallet({
           ? "Consultando credencial…"
           : active
             ? "Acceder a mi Riviera Card"
-            : "Descargar mi Riviera Card"}
+            : "Obtener mi Riviera Card"}
       </button>
       {invited === false ? (
         <small role="status">
@@ -293,7 +299,9 @@ export default function PlayerWallet({
         >
           <div className="rid-wallet__body" aria-busy={busy}>
             <header>
-              <strong id="rid-title">Riviera ID · {rivieraId}</strong>
+              <strong id="rid-title">
+                {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
+              </strong>
               <button
                 type="button"
                 disabled={busy}
@@ -426,7 +434,7 @@ export default function PlayerWallet({
                 </small>
               </form>
             )}
-            {view && (
+            {view && view.card.rid === rivieraId && (
               <>
                 {stale ? (
                   <p role="status">
@@ -434,24 +442,22 @@ export default function PlayerWallet({
                     actualizaremos tu tarjeta.
                   </p>
                 ) : (
-                  <Membership view={view} busy={busy} run={run} />
+                  <Membership
+                    key={view.card.rid + view.state.plan}
+                    welcome={welcome}
+                    view={view}
+                    busy={busy}
+                    run={run}
+                  />
                 )}
-                <div className="rid-wallet__actions">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void run("view")}
-                  >
-                    Actualizar estado
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void run("logout")}
-                  >
-                    Cerrar acceso
-                  </button>
-                </div>
+                {stale && (
+                  <>
+                    <button onClick={() => run("view")}>
+                      Actualizar estado
+                    </button>
+                    <button onClick={() => run("logout")}>Cerrar acceso</button>
+                  </>
+                )}
               </>
             )}
           </div>

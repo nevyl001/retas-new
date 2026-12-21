@@ -32,9 +32,17 @@ function setSession(res, token) {
       (token ? 28800 : 0),
   );
 }
+async function messages(db,req,res,actor,session){
+ const {operation,input={},rivieraId}=req.body
+ check(membership.enabled()&&process.env.RIVIERA_NOTICES==="true"&&process.env.REACT_APP_CARD_MESSAGES==="true",404)
+ check(actor?["manage","create","stop"].includes(operation):session&&["read","dismiss","preferences"].includes(operation),403)
+ const result=await data(db.rpc("card_messages",{actor_id:actor,sess:session,rid:actor?null:rivieraId,op:operation,x:input}))
+ return res.json(result)
+}
 async function admin(db, req, res) {
   const actor = await authorizeAdmin(db, req);
   if (membership.enabled()) check(process.env.RIVIERA_MASTER === "true", 403);
+  if(req.body.action==="messages")return messages(db,req,res,actor,null)
   if (req.body.action === "pilot") {
     const { operation, rivieraId, enabled } = req.body;
     check(
@@ -240,7 +248,7 @@ async function admin(db, req, res) {
 
 module.exports = handler(async (req, res, db) => {
   if (req.method === "POST" && req.body?.action === "worker") {
-    check(membership.legacy(), 404);
+    check(membership.legacy() || Object.values(require("./_wallet/native").available()).some(Boolean), 404);
     const secret = process.env.WALLET_WORKER_SECRET;
     check(
       secret?.length >= 32 &&
@@ -373,6 +381,7 @@ module.exports = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if(action==="messages")return messages(db,req,res,null,session)
   if(action==="privileges"){
     check(credential.selected_at,403);
     return res.json(await require("./_wallet/privileges").privileges(db,req.body,null,session));
@@ -411,6 +420,19 @@ module.exports = handler(async (req, res, db) => {
     return res.json({ ticket });
   }
   if (membership.enabled()) {
+    if(action==="compact"||action==="issue"){
+      const native=require("./_wallet/native")
+      if(action==="issue"){
+        check(credential.selected_at && native.ready(provider),403,"unavailable")
+        await limit(db,req,"native:"+credential.id,3)
+        const issued=await processPass(db,credential.id,provider,session)
+        return provider==="apple"?sendPass(res,issued.buffer):res.json({link:issued.link})
+      }
+      if(!credential.selected_at)await membership.member(db,session,rivieraId,"view")
+      const view=await native.compact(db,credential.id)
+      check(view?.card.rid===rivieraId,403,"inactive")
+      return res.json({native:native.available(),state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
+    }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);
       return res.json(membership.token(credential.id, session));

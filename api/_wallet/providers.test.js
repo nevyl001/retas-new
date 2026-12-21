@@ -234,7 +234,18 @@ test("Apple: empaquetado y firma de laboratorio en memoria, sin certificado de A
   process.env.APPLE_WALLET_TEAM_ID = "TEAMTEST01";
   process.env.APPLE_WALLET_PASS_TYPE = "pass.org.example.test";
   const card = await read();
+  assert.equal(apple.signerReady(),false);
   const pass = await apple.pass(id, card);
+  const filesSigned=entries(pass)
+  const baseManifest=JSON.parse(filesSigned.get("manifest.json"))
+  for(const [file,digest] of Object.entries(baseManifest))
+    assert.equal(crypto.createHash("sha1").update(filesSigned.get(file)).digest("hex"),digest)
+  for(const plan of ["ESSENTIAL","BLACK","ESSENTIAL"]){
+    const v=JSON.parse(entries(await apple.pass(id,{...card,plan,visits:plan==="BLACK"?30:10,qr:"RON1.test"})).get("pass.json"))
+    assert.equal(v.serialNumber,id)
+    assert.equal(v.logoText,"RIVIERA "+plan)
+    assert.equal(v.barcodes[0].message,"RON1.test")
+  }
   assert.equal(pass.subarray(0, 2).toString(), "PK");
   for (const value of [
     "manifest.json",

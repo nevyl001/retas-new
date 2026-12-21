@@ -30,6 +30,10 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
   await db.exec(
     fs.readFileSync("supabase/migrations/0196_wallet_network_sync.sql", "utf8"),
   );
+  await db.exec(`alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
+    alter table jugador_stats add total_partidos int default 21,add racha_actual int;`);
+  for(const file of ["0197_memberships29","0200_wallet_compact"])
+    await db.exec(fs.readFileSync("supabase/migrations/"+file+".sql","utf8"));
   const sql = async (q, ...a) =>
     (await db.query("select " + q + " v", a)).rows[0].v;
   await db.exec(`update membership_pilot_control set enabled=true;
@@ -115,9 +119,12 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
       method: "camera",
       credential: id,
     });
+  await db.query("insert into wallet_passes(credential,provider,next_sync) values($1,'apple',null)",[id]);
   const results = await Promise.allSettled([confirm(), confirm()]);
   assert(results.some((r) => r.value?.remaining === 9));
   assert.equal((await qr()).error, "duplicate");
+  assert.equal((await sql("wallet_compact($1)",id)).state.remaining,9);
+  assert.equal(await sql("(select next_sync is not null from wallet_passes)"),true);
   const history = (actor) => sql("wallet_activity($1,'club',null,'{}')", actor);
   assert.equal((await history(x)).rows[0].method, "gps");
   assert.equal((await history(x)).hours[0].n, 1);

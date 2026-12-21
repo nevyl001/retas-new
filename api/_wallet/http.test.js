@@ -246,7 +246,7 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   assert.equal(
     (await send({ action: "issue", rivieraId, provider: "google" }, { cookie }))
       .code,
-    400,
+    403,
   );
   assert.equal((await send({ action: "worker" })).code, 404);
   assert.equal((await send({}, headers, route, "GET")).code, 404);

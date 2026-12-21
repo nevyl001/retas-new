@@ -230,7 +230,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
     try {
       render(<CardDownload view={makeView({ card: { ranking: null } })} />);
       fireEvent.click(
-        screen.getByRole("button", { name: "Descargar mi Riviera Card BLACK" }),
+        screen.getByRole("button", { name: "Descargar copia identificativa" }),
       );
 
       expect(
@@ -269,7 +269,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
     try {
       render(<CardDownload view={makeView({ card: { photo: brokenPhoto } })} />);
       fireEvent.click(
-        screen.getByRole("button", { name: "Descargar mi Riviera Card BLACK" }),
+        screen.getByRole("button", { name: "Descargar copia identificativa" }),
       );
 
       expect(
@@ -309,11 +309,11 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
     try {
       render(<CardDownload view={makeView()} />);
       fireEvent.click(
-        screen.getByRole("button", { name: "Descargar mi Riviera Card BLACK" }),
+        screen.getByRole("button", { name: "Descargar copia identificativa" }),
       );
       await waitFor(() => {
         expect(
-          screen.getByRole("button", { name: "Descargar mi Riviera Card BLACK" }),
+          screen.getByRole("button", { name: "Descargar copia identificativa" }),
         ).toBeEnabled();
       });
       expect(screen.queryByRole("alert")).toBeNull();
@@ -338,12 +338,13 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
   test("Membership sustituye la foto rota del titular por el isotipo oficial mediante onError", async () => {
     const view = makeView();
     render(<Membership view={view} run={jest.fn()} busy={false} />);
-    expect(
-      await screen.findByText(/Próximamente · Nuevos beneficios/),
-    ).toBeInTheDocument();
+
     const photo = screen.getByAltText("Foto del titular");
     fireEvent.error(photo);
     expect(screen.queryByAltText("Foto del titular")).toBeNull();
+    fireEvent.click(screen.getByText("Privileges"));
+    expect(await screen.findByText(/Estamos preparando nuevas experiencias/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Mi tarjeta"));
     expect(
       screen.getByAltText("Isotipo oficial de Riviera Open"),
     ).toHaveAttribute("src", "/riviera-open-isotipo-white.png");
@@ -361,7 +362,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
 
     rerender(<PlayerWallet rivieraId="RIV-00000022" />);
     expect(
-      await screen.findByRole("button", { name: "Descargar mi Riviera Card" }),
+      await screen.findByRole("button", { name: "Obtener mi Riviera Card" }),
     ).toBeInTheDocument();
     expect(api).toHaveBeenCalledWith({
       action: "status",
