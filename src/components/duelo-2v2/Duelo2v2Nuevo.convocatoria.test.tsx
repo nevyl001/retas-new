@@ -365,12 +365,22 @@ describe("clearDuelo2v2CreateSession", () => {
 describe("Ausencia de CTA en modos excluidos (código fuente)", () => {
   const rootDir = path.join(__dirname, "..");
 
+  // La convocatoria de Liga Flex es independiente. Comprobar el símbolo
+  // completo y también rutas de importación con alias, sin excluir archivos.
+  const excluded = /\bConvocatoriaWhatsAppPanel\b|Lanzar por WhatsApp/;
+  it("distingue el panel de Flex del panel compartido y detecta alias", () => {
+    expect("FlexConvocatoriaWhatsAppPanel").not.toMatch(excluded);
+    expect('import { ConvocatoriaWhatsAppPanel as Panel } from "./otro"').toMatch(excluded);
+    expect('import Panel from "./ConvocatoriaWhatsAppPanel"').toMatch(excluded);
+    expect("Lanzar por WhatsApp").toMatch(excluded);
+  });
+
   it("Liga no importa ConvocatoriaWhatsAppPanel", () => {
     const ligaDir = path.join(rootDir, "liga");
     const files = fs.readdirSync(ligaDir).filter((f) => f.endsWith(".tsx"));
     for (const f of files) {
       const src = fs.readFileSync(path.join(ligaDir, f), "utf8");
-      expect(src).not.toMatch(/ConvocatoriaWhatsAppPanel|Lanzar por WhatsApp/);
+      expect(src).not.toMatch(excluded);
     }
   });
 
