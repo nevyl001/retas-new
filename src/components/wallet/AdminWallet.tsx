@@ -1,3 +1,4 @@
+import {PrivilegesAdmin} from "./PrivilegesAdmin";
 import PilotControl from "./PilotControl";
 import MembershipAdmin from "./MembershipAdmin";
 import React, { useState } from "react";
@@ -163,7 +164,7 @@ export default function AdminWallet() {
           {process.env.REACT_APP_RIVIERA_RESTRICTED === "true" && (
             <PilotControl />
           )}
-          <MembershipAdmin />
+          <MembershipAdmin /><PrivilegesAdmin />
           <MasterNetwork />
           <fieldset disabled={busy}>
             <label>

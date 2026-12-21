@@ -5,10 +5,12 @@ import { GeoCheckin } from "./GeoCheckin";
 import { ActivityPanel } from "./Network";
 import { BlackPayment } from "./BlackPayment";
 import { CardDownload } from "./CardDownload";
+import {Privileges} from "./Privileges";
 import "./membership.css";
 
 export type Entitlement = {
   selected: boolean;
+  price?:number;
   plan: "ID" | "BLACK";
   gift: boolean;
   hadGift: boolean;
@@ -30,7 +32,7 @@ export type Entitlement = {
   trend?: { fecha: string; rating_antes: number; rating_despues: number }[];
 };
 export type View = {
-  card: WalletCard & { deadline: number };
+  card: WalletCard & { deadline: number;matches?:number;registration?:{name:string;position:number|null}|null;streak?:number;duos?:Array<{kind:string;name:string;wins:number;games:number}> };
   state: Entitlement;
 };
 const zone = "America/Mexico_City";
@@ -104,96 +106,23 @@ export function Membership({
   busy: boolean;
 }) {
   const { state: s, card: c } = view;
-  const [compare, setCompare] = useState(false);
+
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const black = s.plan === "BLACK",
-    left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
-  const action = s.paidEnd ? "Renovar mi BLACK" : "Obtener mi BLACK";
-  const order = () => {
-    setCompare(false);
-    run("order");
-  };
-  const decision = s.notices?.find((n) =>
-    ["confirm", "reject", "order"].includes(n.op),
-  )?.op;
-  const update =
-    decision === "reject" && !s.pending && !black ? (
-      <p role="status">
-        Tu solicitud BLACK fue rechazada. Comprueba el pago con Riviera Open
-        antes de iniciar otra solicitud.
-      </p>
-    ) : decision === "confirm" &&
-      black &&
-      s.paidEnd &&
-      Date.parse(s.paidEnd) > Date.parse(s.asOf || new Date().toISOString()) ? (
-      <p role="status">
-        ¡Bienvenido a Riviera Black! Tu membresía ha sido activada. Ya puedes
-        descargar tu Black Card.
-      </p>
-    ) : null;
-  if (!s.selected && s.pending)
-    return (
-      <div className="rm">
-        <BlackPayment view={view} />
-        <button disabled={busy} onClick={() => run("select")}>
-          Obtener mi Essential
-        </button>
-        <small>Tu solicitud de BLACK seguirá pendiente.</small>
-      </div>
-    );
-  if (!s.selected || (compare && !black && !s.pending))
-    return (
-      <div className="rm">
-        {update}
-        <h2>Elige tu membresía</h2>
-        <p>Una identidad para toda tu trayectoria.</p>
-        <section className="rm-box">
-          <h3>RIVIERA ESSENTIAL</h3>
-          <b>$0 MXN · Sin vencimiento</b>
-          <p>
-            Credencial digital oficial con foto, Riviera ID y QR personal.
-            Rankings nacional y por club, estadísticas básicas y acceso a
-            Riviera Network con historial de tus últimas cinco visitas.
-          </p>
-          <strong>{s.limits.ID} check-ins al mes en toda la red</strong>
-          <button
-            disabled={busy}
-            onClick={() => {
-              setCompare(false);
-              if (!s.selected) run("select");
-            }}
-          >
-            {s.selected ? "Volver a mi credencial" : "Obtener mi Essential"}
-          </button>
-        </section>
-        <section className="rm-box rm-black">
-          <h3>RIVIERA BLACK</h3>
-          <b>$49 MXN mensuales</b>
-          <p>
-            Todo lo de Essential, diseño premium, historial completo de visitas
-            en Riviera Network, evolución de nivel y estadísticas avanzadas por
-            formato.
-          </p>
-          <strong>{s.limits.BLACK} check-ins al mes en toda la red</strong>
-          <p>
-            Renovación manual por Clip. Inicia al confirmar el pago o al vencer
-            el periodo pagado actual.
-          </p>
-          <button disabled={busy || !s.payments} onClick={order}>
-            {action}
-          </button>
-          {!s.payments && <small>Contratación aún no habilitada.</small>}
-        </section>
-      </div>
-    );
+  const expiry=s.gift && !s.giftEnd ? null : [s.giftEnd,s.paidEnd].filter((x):x is string=>!!x).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+  const black = s.plan==="BLACK" && (!expiry || Date.parse(expiry)>now);
+  const left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
+  const home=c.registration;
+  if(!s.selected)return <div className="rm"><p>{s.pending}</p><button disabled={busy} onClick={()=>run("select")}>Obtener mi Essential</button><BlackPayment view={view}/></div>;
+  if(s.plan==="BLACK"&&!black)return <button onClick={()=>run("view")}>Actualizar mi membresía</button>
   return (
-    <div className="rm">
-      {update}
-      <BlackPayment view={view} />
+    <div className="rm rc29">
+      {black && <p role="status">Tu membresía BLACK {expiry?"vence el "+date(expiry):"está vigente sin vencimiento"}.</p>}
+      <div className="rc29-grid">
+      <section className="rc29-card">
       <article
         aria-label={"Credencial Riviera " + s.plan}
         className={"rm-pass rm-box " + (black ? "rm-black" : "")}
@@ -203,30 +132,27 @@ export function Membership({
           <div>
             <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
             <span className="rm-cap">
-              OFFICIAL PLAYER {black ? "MEMBERSHIP" : "CREDENTIAL"}
+              {black ? "BLACK MEMBER" : "Tu identidad deportiva"}
             </span>
           </div>
         </div>
         <div className="rm-owner">
-          {c.photo ? (
+          {black && (c.photo ? (
             <img src={c.photo} alt="Foto del titular" />
           ) : (
             <span>Sin foto oficial</span>
-          )}
+          ))}
           <div>
             <strong>{c.name}</strong>
             <code>{c.rid}</code>
-            {[c.category, c.branch, c.level].filter(Boolean).join(" · ")}
+            {black && [c.category, c.branch, c.level].filter(Boolean).join(" · ")}
             <small>✓ Identidad verificada</small>
           </div>
         </div>
         <div className="rm-stats">
-          <div>
-            Ranking nacional<b>{c.ranking || "Sin clasificación"}</b>
-          </div>
-          <div>
-            Puntos nacionales<b>{c.points ?? "—"}</b>
-          </div>
+          <div>{home?.name || "Club de registro por confirmar"}<b>{home?.position?"#"+home.position:"Sin ranking"}</b></div>
+          <div>Partidos disputados<b>{(black?c.stats?.matches:c.matches)??"Sin datos"}</b></div>
+          {black && <><div>Ranking nacional<b>{c.ranking || "Sin ranking"}</b></div><div>Puntos nacionales<b>{c.points??"—"}</b></div></>}
         </div>
         {left > 0 ? (
           <>
@@ -241,16 +167,14 @@ export function Membership({
         ) : (
           <button onClick={() => run("view")}>Actualizar QR</button>
         )}
-        {!c.photo && (
-          <small>Se necesita foto oficial para confirmar visitas.</small>
-        )}
         <strong>
           {s.remaining} de {s.quota} check-ins disponibles
         </strong>
+        {!black && <small>GRATIS · Tu identidad. Tu comunidad. Tu Riviera ID.</small>}
       </article>
       <div className="rm-save-actions">
-        <a href={"/mi-riviera-card/" + c.rid}>Ver mi Riviera Card</a>
         <CardDownload view={view} />
+        <a href={"/mi-riviera-card/" + c.rid}>Ver mi Riviera Card</a>
         <details className="rid-save">
           <summary>Guardar mi Riviera Card en el celular</summary>
           <p>Abre «Ver mi Riviera Card» en tu navegador.</p>
@@ -262,6 +186,22 @@ export function Membership({
           </small>
         </details>
       </div>
+      </section>
+      <section className={"rm-box rc29-offer "+(black?"":"rm-black")}>
+        <span className="rm-cap">Riviera BLACK · ${s.price} MXN mensuales</span>
+        <h3>Tu identidad deportiva, elevada</h3>
+        <p>Descubre una nueva forma de vivir el pádel. Una membresía que conecta tu rendimiento deportivo con experiencias y beneficios exclusivos.</p>
+        <strong>{black?"BLACK MEMBER":"Eleva tu juego"}</strong>
+        <ul><li>Credencial premium con fotografía</li><li>30 check-ins mensuales en Riviera Network</li><li>Todos tus rankings y estadísticas avanzadas</li><li>Riviera Card Privileges</li><li>Promociones con patrocinadores y descuentos en torneos y retas seleccionados</li><li>Acceso anticipado y experiencias exclusivas según disponibilidad</li></ul>
+        <BlackPayment view={view} renew={black || !!s.paidEnd}/>
+        <small>Atención personalizada por WhatsApp. Renovación manual.</small>
+      </section>
+      </div>
+      <details className="rm-box"><summary>Comparar membresías</summary>
+      <h3>Tu identidad deportiva</h3><p>Forma parte de Riviera Open y lleva contigo tu identidad deportiva.</p>
+      <div className="rc29-compare"><strong>ESSENTIAL · GRATIS</strong><strong>BLACK · ${s.price} MXN / mes</strong>
+      {["Riviera ID y tarjeta digital","Geo Check-in y QR","Ranking de registro","Partidos y estadísticas básicas","Check-ins mensuales","Historial de visitas","Foto del jugador","Ranking nacional y multiclub","Análisis y evolución deportiva","Riviera Card Privileges","Descuentos con patrocinadores","Torneos y retas seleccionados","Acceso anticipado y experiencias"].map((text,i)=><React.Fragment key={text}><span>{text} · {i===4?10:i===5?"Básico":i<4?"Sí":"No"}</span><span>{text} · {i===4?30:i===5?"Detallado":"Sí"}</span></React.Fragment>)}</div>
+      </details>
       <section className="rm-box">
         <div className="rm-split">
           <strong>Check-ins del mes</strong>
@@ -296,18 +236,7 @@ export function Membership({
             {m}
           </p>
         ))}
-      {s.paidEnd && <p>Periodo pagado hasta el {date(s.paidEnd)}</p>}
-      {!s.pending &&
-        !s.gift &&
-        (black || s.paidEnd ? (
-          <button disabled={busy || !s.payments} onClick={order}>
-            {action}
-          </button>
-        ) : (
-          <button onClick={() => setCompare(true)}>
-            Descubre Riviera Black
-          </button>
-        ))}
+      <Privileges key={c.rid+s.plan} view={view}/>
       {s.notifications && (
         <details>
           <summary>Mis notificaciones</summary>
@@ -319,7 +248,7 @@ export function Membership({
           {!s.notices?.length && "Sin avisos recientes."}
         </details>
       )}
-      <h3>Trayectoria deportiva</h3>
+      {black && <> <h3>Trayectoria deportiva</h3>
       {c.stats ? (
         <div className="rm-stats">
           {Object.entries({
@@ -349,8 +278,6 @@ export function Membership({
           {club.points ?? "—"} pts.
         </p>
       ))}
-      {black && (
-        <>
           <details>
             <summary>Evolución del nivel y formatos</summary>
             {c.formats && (
@@ -367,18 +294,11 @@ export function Membership({
                 ))
               : "Sin cambios de nivel registrados."}
           </details>
-          <details>
-            <summary>Beneficios BLACK</summary>
-            {s.benefits?.length
-              ? s.benefits.map((b, i) => (
-                  <p key={i}>
-                    <strong>{b.title}</strong> {b.description}
-                  </p>
-                ))
-              : "Sin promociones vigentes."}
-          </details>
-        </>
-      )}
+          <p>Racha deportiva · {c.streak??"Información insuficiente"}</p>
+          {["Compañeros","Rivalidades"].map(kind=><details key={kind}><summary>{kind}</summary>
+            {c.duos?.some(x=>x.kind===kind)? c.duos.filter(x=>x.kind===kind).map((x,i)=><p key={i}>{x.name} · {x.games} partidos · {x.wins} victorias</p>):"Información insuficiente"}
+          </details>)}
+        </>}
       <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
       <a href={c.url}>Ver ficha pública</a>
     </div>

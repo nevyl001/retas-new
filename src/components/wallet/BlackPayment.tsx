@@ -1,84 +1,15 @@
-import React, { useState } from "react";
-import type { View } from "./Membership";
-import { officialClipUrl } from "../../pagos/utils/paymentLinks";
+import React from "react";
+import type {View} from "./Membership";
 
-export function receiptUrl(name: string, rid: string, reference: string) {
-  const message = [
-    "Hola, quiero activar mi Riviera BLACK Card. Adjunto mi comprobante de pago de $49 MXN. Mi Riviera ID es " +
-      rid +
-      ".",
-    "",
-    "Concepto: BLACK CARD.",
-    "Jugador: " + name.replace(/[\r\n]+/g, " ") + ".",
-    "Referencia: " + reference + ".",
-  ].join("\n");
-  return "https://wa.me/525514745677?text=" + encodeURIComponent(message);
-}
-
-export function BlackPayment({ view }: { view: View }) {
-  const { state: s, card: c } = view;
-  const [notice, say] = useState("");
-  const clip = officialClipUrl();
-  if (!s.pending) return null;
-  return (
-    <details open className="rm-pay">
-      <summary>Consultar activación de Riviera Black</summary>
-      <section className="rm-box">
-        <h3>Tu Riviera Black está pendiente de activación.</h3>
-        <p>Riviera ID · {c.rid}</p>
-        <small>Referencia de solicitud</small>
-        <code>{s.pending}</code>
-        {s.gift && <p>Disfrutas de BLACK por cortesía. No necesitas pagar.</p>}
-        {!s.gift && s.payments && clip ? (
-          <>
-            <strong>Completa tu pago para activar Riviera Black.</strong>
-            <p>
-              Si ya pagaste, evita repetir el pago. En Clip introduce
-              manualmente el importe y la descripción.
-            </p>
-            <b>$49.00 MXN</b>
-            <code>BLACK CARD</code>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText("BLACK CARD");
-                  say("Concepto copiado.");
-                } catch {
-                  say("Selecciona y copia BLACK CARD manualmente.");
-                }
-              }}
-            >
-              Copiar concepto
-            </button>
-            <small role="status">{notice}</small>
-            <a href={clip} target="_blank" rel="noreferrer">
-              Pagar con Clip
-            </a>
-          </>
-        ) : (
-          !s.gift && <p>Los cobros están deshabilitados.</p>
-        )}
-        {s.payments && (
-          <>
-            <p>
-              Envía tu comprobante por WhatsApp para activar tu Riviera Black
-              Card.
-            </p>
-            <a
-              href={receiptUrl(c.name, c.rid, s.pending)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Enviar comprobante por WhatsApp
-            </a>
-            <small>
-              55 1474 5677 · Adjunta el archivo manualmente. El equipo
-              comprobará el ingreso en Clip antes de activar BLACK.
-            </small>
-          </>
-        )}
-      </section>
-    </details>
-  );
+export function BlackPayment({view,renew=false}:{view:View;renew?:boolean}){
+ const {card:c,state:s}=view;
+ const label=renew?"Renovar mi BLACK":"Quiero formar parte";
+ if(!s.payments||!s.price||!c.name||!s.selected)return <button disabled>{label}</button>
+ const text=[
+ renew?"Hola, Riviera Open. Quiero renovar mi membresía Riviera BLACK.":"Hola, Riviera Open. Quiero formar parte de Riviera BLACK y disfrutar de los beneficios de Riviera Card Privileges.",
+ "Nombre: "+c.name.replace(/[\r\n]+/g," "),
+ "Riviera ID: "+c.rid,
+ renew?"Me gustaría recibir el enlace de pago correspondiente.":"Me gustaría recibir el enlace de pago para activar mi membresía BLACK de $"+s.price+" MXN mensuales"
+ ].join("\n\n")
+ return <a className="rc29-join" href={"https://wa.me/525514745677?text="+encodeURIComponent(text)} target="_blank" rel="noopener noreferrer">{label}</a>
 }

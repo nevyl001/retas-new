@@ -64,6 +64,10 @@ async function admin(db, req, res) {
     );
     return res.json({ ...pilot, audit });
   }
+  if (req.body.action === "privileges") {
+    check(["pilot","on"].includes(process.env.WALLET_MODE),503);
+    return res.json(await require("./_wallet/privileges").privileges(db,req.body,actor,null));
+  }
   if (req.body.action === "memberships") {
     check(["pilot", "on"].includes(process.env.WALLET_MODE), 503);
     return res.json(await membership.commercial(db, actor, req.body));
@@ -369,6 +373,10 @@ module.exports = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if(action==="privileges"){
+    check(credential.selected_at,403);
+    return res.json(await require("./_wallet/privileges").privileges(db,req.body,null,session));
+  }
   if (action === "geo") {
     check(membership.enabled() && credential.selected_at, 403, "inactive");
     await limit(db, req, "geo:" + credential.id, 12);
@@ -408,12 +416,18 @@ module.exports = handler(async (req, res, db) => {
       return res.json(membership.token(credential.id, session));
     }
     const state = await membership.member(db, session, rivieraId, action);
-    const card = await profile(db, credential.id, true);
-    check(card && card.rid === rivieraId, 403);
-    if (state.plan !== "BLACK") {
-      const f = card.formats;
-      card.formats = f ? { events: f.events, titles: f.titles } : null;
-      delete card.confidence;
+    const basic=await data(db.rpc("membership_card29",{p_session:session,p_rid:rivieraId}));
+    check(basic && basic.rid===rivieraId,403);
+    const {activity,...summary}=basic;
+    if(state.plan!=="BLACK" && activity?.length) {
+      const totals=require("./_wallet/stats.cjs").computePublicProfileStats(activity);
+      summary.matches=totals.partidosGanados+totals.partidosPerdidos+totals.partidosEmpatados;
+    }
+    let card={...summary,url:process.env.WALLET_ORIGIN+"/ranking/jugador/"+rivieraId};
+    if(state.plan==="BLACK"){
+      const full=await profile(db,credential.id,true);
+      check(full && full.rid===rivieraId,403);
+      card={...card,...full,matches:full.stats?.matches,clubs:full.clubs.filter(c=>c.position!=null)};
     }
     return res.json({
       state,

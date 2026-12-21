@@ -1,10 +1,11 @@
+import {catalog,Catalog} from "./PrivilegesAdmin";
 import React, { useState, useEffect } from "react";
 import { request, walletError } from "./client";
 import { date, Entitlement } from "./Membership";
 type Person = {
   name: string;
   rid: string;
-  category: string;
+  category: string;home?:string;activation?:string;
   active: boolean;
   s: Entitlement;
   status: string;
@@ -49,6 +50,7 @@ function Player({
   refresh: () => Promise<void>;
 }) {
   const { name, rid, category, s, active } = person;
+  const [clubs,setClubs]=useState<Catalog["clubs"]>([]),[club,setClub]=useState("")
   const [grant, toggle] = useState(false),
     [reason, setReason] = useState(""),
     [note, setNote] = useState(""),
@@ -69,10 +71,7 @@ function Player({
             (duration === "date" ? end + " inclusive" : durations[duration])
           : op === "remove"
             ? "Retirar la cortesía y conservar los periodos pagados"
-            : "Confirmo que verifiqué en Clip el ingreso de $49 MXN y su correspondencia con la solicitud " +
-              s.pending +
-              " · Transacción " +
-              reference;
+            : op==="origin"?"Confirmar el club original según los registros de alta":op==="downgrade"?"Cancelar BLACK y volver a ESSENTIAL sin borrar el historial":"Confirmo que verifiqué en Clip el ingreso de $"+s.price+" MXN · Transacción "+reference;
     if (op !== "timeline" && !window.confirm(name + " · " + rid + "\n" + label))
       return;
     wait(true);
@@ -90,7 +89,7 @@ function Player({
         note,
         reason,
         reference,
-        order: s.pending,
+        club,mxn:s.price,previous:s.paidEnd,order:s.pending,
         verified: op === "confirm",
       });
       toggle(false);
@@ -115,8 +114,14 @@ function Player({
             {rid} · {active ? "Activa" : "Sin acceso activo"}
           </small>
         </div>
-        <b>{s.plan}</b>
+        <b>{s.plan==="ID"?"ESSENTIAL":s.plan}</b>
       </div>
+      <small>{person.home||"Club de registro por confirmar"} · {s.used} utilizados · {s.remaining} disponibles {person.activation&&" · Alta "+date(person.activation)}</small>
+      <details><summary onClick={()=>{if(!clubs.length)void catalog().then(x=>setClubs(x.clubs||[])).catch(()=>say("No se pudo cargar el catálogo."))}}>Resolver club de registro</summary>
+      <select value={club} onChange={e=>setClub(e.target.value)}><option value="">Seleccionar club</option>{clubs.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      <label>Fundamento del registro<input value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <button disabled={!club||!reason.trim()} onClick={()=>void save("origin")}>Guardar club de registro</button></details>
+      {s.plan==="BLACK"&&<button onClick={()=>void save("downgrade")}>Revocar BLACK y volver a ESSENTIAL</button>}
       {s.gift && (
         <p>
           BLACK de cortesía ·{" "}
@@ -199,13 +204,13 @@ function Player({
           Historial de membresía
         </button>
       </div>
-      {s.pending && (
+      {(s.pending || active) && (
         <div>
-          <p>Solicitud BLACK pendiente · $49.00 MXN</p>
+          <p>BLACK · ${s.price} MXN mensuales</p>
           <code>{s.pending}</code>
           {s.pendingAt && <p>Solicitada el {date(s.pendingAt)}</p>}
           <p>
-            Comprueba el ingreso y su correspondencia con esta solicitud
+            Comprueba el importe y la identidad del titular
             directamente en Clip. Una captura no es suficiente.
           </p>
           {paid && (
@@ -222,11 +227,11 @@ function Player({
                 disabled={!/^[\w-]{6,100}$/.test(reference)}
                 onClick={() => void save("confirm")}
               >
-                Confirmar pago
+                {s.plan==="BLACK"?"Renovar BLACK por pago verificado":"Activar BLACK por pago verificado"}
               </button>
-              <button type="button" onClick={() => void save("reject")}>
+              {s.pending && <button type="button" onClick={() => void save("reject")}>
                 Rechazar solicitud
-              </button>
+              </button>}
             </>
           )}
         </div>
@@ -238,7 +243,7 @@ function Player({
             {date(e.at)} · {e.op}
           </b>
           <small>{e.actor || "Jugador"}</small>
-          {["starts", "ends", "reason", "note", "reference", "order"].map(
+          {["starts", "ends", "reason", "note", "reference", "mxn", "order"].map(
             (k) =>
               e.details[k] && (
                 <small key={k}>

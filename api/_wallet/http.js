@@ -44,7 +44,7 @@ function handler(run) {
           503,
           "pilot_configuration",
         );
-        check(Number(req.headers["content-length"] || 0) <= 16384, 413);
+        check(Number(req.headers["content-length"] || 0) <= (req.body?.admin === true && req.body.action === "privileges" && req.body.operation === "save" ? 140000 : 16384), 413);
         // La ficha nacional solo lee el indicador público de emisión, sin sesión ni credenciales.
         if (publicSites.has(req.headers.origin)) {
           const preflight =
@@ -102,7 +102,7 @@ function handler(run) {
           503,
           "pilot_configuration",
         );
-      check(Number(req.headers["content-length"] || 0) <= 16384, 413);
+      check(Number(req.headers["content-length"] || 0) <= (req.body?.admin === true && req.body.action === "privileges" && req.body.operation === "save" ? 140000 : 16384), 413);
       return await run(req, res, createAdminClient());
     } catch (error) {
       const known = error instanceof WalletError;

@@ -34,7 +34,7 @@ async function saveCard({ card, state }: View, root: HTMLElement) {
   ctx.textAlign = "left";
   ctx.fillStyle = black ? white : ink;
   let x = 60;
-  if (card.photo?.startsWith("data:image/")) {
+  if (black && card.photo?.startsWith("data:image/")) {
     const photo = await image(card.photo);
     const d = Math.min(photo.width, photo.height);
     ctx.drawImage(
@@ -63,11 +63,11 @@ async function saveCard({ card, state }: View, root: HTMLElement) {
   );
   ctx.font = "bold 32px sans-serif";
   ctx.fillText(
-    "Ranking nacional · " +
+    black?"Ranking nacional · " +
       card.ranking +
       "     /     " +
       (card.points ?? "—") +
-      " puntos",
+      " puntos": (card.registration?.name||"Club de registro por confirmar")+" · "+(card.registration?.position?"#"+card.registration.position:"Sin ranking")+" · "+(card.matches??"—")+" partidos",
     60,
     505,
     965,
@@ -114,7 +114,7 @@ export function CardDownload({ view }: { view: View }) {
           }
         }}
       >
-        Descargar mi Riviera Card
+        Descargar mi Riviera Card {view.state.plan==="BLACK"?"BLACK":"ESSENTIAL"}
       </button>
       <small>
         La imagen es identificativa. Para registrar visitas abre tu tarjeta y

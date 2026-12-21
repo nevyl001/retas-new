@@ -57,6 +57,16 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
       assert.equal(payload.p_rid, rivieraId);
       return Response.json({ plan: "ID", selected: true });
     }
+    if (path === "membership_card29") {
+      assert.equal(payload.p_session, session);
+      assert.equal(payload.p_rid, rivieraId);
+      return Response.json({
+        rid: rivieraId,
+        name: "Prueba",
+        matches: 0,
+        registration: null,
+      });
+    }
     if (path === "wallet_claim") return Response.json(null);
     if (path === "wallet_activate") {
       session = payload.p_session;
@@ -231,7 +241,7 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   assert.equal(web.body.available, undefined);
   assert.equal(
     (await send({ action: "order", rivieraId }, { cookie })).code,
-    403,
+    400,
   );
   assert.equal(
     (await send({ action: "issue", rivieraId, provider: "google" }, { cookie }))

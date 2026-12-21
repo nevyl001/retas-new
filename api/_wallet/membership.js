@@ -53,7 +53,7 @@ async function commercial(db, actor, body) {
   check(
     [
       "dashboard",
-      "timeline",
+      "timeline","origin","downgrade",
       "gift",
       "remove",
       "limits",
@@ -68,7 +68,7 @@ async function commercial(db, actor, body) {
     );
   if (operation === "reject") check(payments() && uuid.test(input.order), 403);
   if (operation === "confirm")
-    check(payments() && input.verified === true && uuid.test(input.order), 403);
+    check(payments() && input.verified === true && Number.isSafeInteger(input.mxn), 403);
   if (!["dashboard", "limits"].includes(operation))
     check(rid.test(input.rid) && admitted(input.rid), 403);
   if (!["dashboard", "timeline"].includes(operation))
@@ -82,8 +82,8 @@ async function commercial(db, actor, body) {
   return { ...result, payments: payments() };
 }
 async function member(db, session, rivieraId, op) {
-  check(["order", "select", "view"].includes(op));
-  if (op === "order") check(payments(), 403, "disabled");
+  check(["select", "view"].includes(op));
+
   const state = await data(
     db.rpc("membership_player", {
       p_session: session,

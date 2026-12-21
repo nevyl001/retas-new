@@ -275,3 +275,19 @@
 .rid-wallet--player .rm-box .rm-cap {
   font-size: 0.72rem;
 }
+
+/* Private membership only. */
+.rid-wallet--player dialog:has(.rc29) {width:min(58rem,94vw)}
+.rid-wallet .rc29-grid,.rid-wallet .rc29-card,.rid-wallet .rc29-compare {display:grid;gap:1rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+.rid-wallet .rc29-compare {grid-template-columns:repeat(2,minmax(0,1fr));font-size:.88rem;margin-top:1rem}
+.rid-wallet .rc29-compare span {border-top:1px solid var(--rid-line);padding-top:.6rem}
+.rid-wallet .rc29-offer {align-content:start;overflow-wrap:anywhere}
+.rid-wallet .rc29-offer ul {padding-left:1.2rem;margin:0;line-height:1.65}
+.rid-wallet .rc29 .rc29-join {display:block;text-align:center;text-decoration:none;background:var(--night);color:var(--snow);border-radius:var(--ro-radius-md);padding:.95rem}
+.rid-wallet .rc29 .rm-black .rc29-join {background:var(--snow);color:var(--night)}
+.rid-wallet .rc29 .rm-black :is(p,small,li,strong,h3,.rm-cap){color:inherit}
+.rid-wallet .rc29-logo {width:6rem;height:3rem;object-fit:contain}
+.rid-wallet .rc29-image {width:100%;max-height:16rem;object-fit:contain}
+.rid-wallet .rc29 details:not([open]){display:block}
+.rid-wallet .rc29 summary{cursor:pointer}
+@media(min-width:48rem){.rid-wallet .rc29-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
