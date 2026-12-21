@@ -16,6 +16,7 @@ function makeFlexParticipacion(
     evento_id: "liga-flex-1",
     evento_nombre: "Riviera League Flex · Jornada 3",
     fecha: "2026-12-12",
+    pareja_con: null,
     resultado: posicion === 1 ? "victoria" : "derrota",
     sets_favor: 0,
     sets_contra: 0,
@@ -34,7 +35,7 @@ function makeFlexParticipacion(
       puntos_aplicados: true,
     },
     created_at: "2026-12-12T23:00:00.000Z",
-  } as JugadorParticipacion;
+  };
 }
 
 describe("JugadorPublicHistorial — Liga Flex «En Riviera Open todo cuenta»", () => {
