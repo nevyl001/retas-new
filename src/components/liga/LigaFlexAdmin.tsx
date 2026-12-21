@@ -774,11 +774,27 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     ? resolveFlexJornadaVisualState(jornada, flex, participantIds.length)
     : null;
 
+  const jornadaUpcoming = jornada?.estado === "upcoming";
+  const jornadaStarted = jornada?.estado === "in_progress";
+  const canStartJornada =
+    Boolean(jornada) && jornadaUpcoming && !seasonClosed && layout.ok;
+
   const canGenerateRound =
     Boolean(jornada && flex) &&
-    !jornadaCompleted &&
+    jornadaStarted &&
+    !seasonClosed &&
     layout.ok &&
     (roundAction?.kind === "generate" || roundAction?.kind === "replace");
+
+  const handleStartJornada = () => {
+    if (!jornada || !canStartJornada) return;
+    void run(async () => {
+      await startFlexJornada(jornada.id, detalle.id);
+      setNotice(
+        `Jornada ${jornada.numero} iniciada. Ya puedes generar los enfrentamientos.`
+      );
+    });
+  };
 
   const programmedRoundsReady =
     Boolean(jornada && flex) &&
@@ -824,6 +840,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     if (
       !jornada ||
       !flex ||
+      !jornadaStarted ||
+      seasonClosed ||
+      !layout.ok ||
       !roundAction ||
       (roundAction.kind !== "generate" && roundAction.kind !== "replace")
     ) {
@@ -1743,7 +1762,12 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                                 ))}
                               </div>
                             </div>
-                          ) : null}
+                          ) : (
+                            <span className="liga-flex-matches-readiness">
+                              {participantIds.length}/{cupoMax} jugadores · {flex.canchas}{" "}
+                              {flex.canchas === 1 ? "cancha" : "canchas"}
+                            </span>
+                          )}
                         </div>
 
                         {generatedRounds.length > 0 ? (
@@ -1789,36 +1813,123 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             })}
                           </div>
                         ) : (
-                          <div className="liga-flex-empty-box">
-                            <TablerIcon name="ball-tennis" size={28} />
-                            <p className="liga-flex__empty">
-                              {layout.ok
-                                ? "Aún no hay enfrentamientos generados para esta jornada."
-                                : `Completa el cupo (${participantIds.length}/12 mínimo) en Convocatoria para generar enfrentamientos.`}
-                            </p>
-                            {layout.ok && canGenerateRound ? (
-                              <Button
-                                type="button"
-                                variant="primary"
-                                disabled={busy}
-                                onClick={handleGenerateRound}
+                          <div className="liga-flex-stage-card">
+                            <ol className="liga-flex-stage-steps" aria-label="Pasos para generar partidos">
+                              <li
+                                className={`liga-flex-stage-step ${
+                                  layout.ok ? "is-done" : "is-current"
+                                }`}
                               >
-                                <TablerIcon name="sparkles" size={15} />
+                                <span className="liga-flex-stage-step__num">
+                                  {layout.ok ? "✓" : "1"}
+                                </span>
+                                <span>Convocatoria ({participantIds.length}/12 mín.)</span>
+                              </li>
+                              <li
+                                className={`liga-flex-stage-step ${
+                                  jornadaStarted || jornadaCompleted
+                                    ? "is-done"
+                                    : layout.ok
+                                      ? "is-current"
+                                      : "is-locked"
+                                }`}
+                              >
+                                <span className="liga-flex-stage-step__num">
+                                  {jornadaStarted || jornadaCompleted ? "✓" : "2"}
+                                </span>
+                                <span>Iniciar jornada</span>
+                              </li>
+                              <li
+                                className={`liga-flex-stage-step ${
+                                  jornadaStarted && layout.ok ? "is-current" : "is-locked"
+                                }`}
+                              >
+                                <span className="liga-flex-stage-step__num">3</span>
                                 <span>Generar enfrentamientos</span>
-                              </Button>
-                            ) : !layout.ok ? (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setJornadaSubTab("convocatoria")}
-                              >
-                                Ir a Convocatoria ({participantIds.length}/{cupoMax})
-                              </Button>
-                            ) : null}
+                              </li>
+                            </ol>
+
+                            <div className="liga-flex-stage-card__body">
+                              <div className="liga-flex-stage-card__info">
+                                <span className="liga-flex-stage-card__icon" aria-hidden>
+                                  <TablerIcon
+                                    name={
+                                      !layout.ok
+                                        ? "users"
+                                        : jornadaUpcoming
+                                          ? "player-play"
+                                          : jornadaStarted
+                                            ? "sparkles"
+                                            : "lock"
+                                    }
+                                    size={18}
+                                  />
+                                </span>
+                                <div className="liga-flex-stage-card__copy">
+                                  <h3 className="liga-flex-stage-card__title">
+                                    {jornadaCompleted
+                                      ? "Jornada finalizada sin partidos"
+                                      : !layout.ok
+                                        ? "Completa la convocatoria"
+                                        : jornadaUpcoming
+                                          ? "Inicia la jornada para generar encuentros"
+                                          : "Listo para generar la Ronda 1"}
+                                  </h3>
+                                  <p className="liga-flex-stage-card__desc">
+                                    {jornadaCompleted
+                                      ? "Esta jornada cerró sin enfrentamientos registrados."
+                                      : !layout.ok
+                                        ? `Reúne al menos 12 jugadores confirmados (${participantIds.length}/12) antes de iniciar la jornada.`
+                                        : jornadaUpcoming
+                                          ? `Tienes ${participantIds.length} jugadores confirmados en ${flex.canchas} ${
+                                              flex.canchas === 1 ? "cancha" : "canchas"
+                                            }. Inicia la jornada primero para habilitar el sorteo de cruces.`
+                                          : `Se generarán los cruces iniciales para ${participantIds.length} jugadores en ${flex.canchas} ${
+                                              flex.canchas === 1 ? "cancha" : "canchas"
+                                            }.`}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="liga-flex-stage-card__cta">
+                                {!jornadaCompleted && !layout.ok ? (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => setJornadaSubTab("convocatoria")}
+                                  >
+                                    Ir a Convocatoria ({participantIds.length}/{cupoMax})
+                                  </Button>
+                                ) : canStartJornada ? (
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    disabled={busy}
+                                    onClick={handleStartJornada}
+                                  >
+                                    <TablerIcon name="player-play" size={15} />
+                                    <span>Iniciar jornada</span>
+                                  </Button>
+                                ) : canGenerateRound ? (
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    disabled={busy}
+                                    onClick={handleGenerateRound}
+                                  >
+                                    <TablerIcon name="sparkles" size={15} />
+                                    <span>Generar enfrentamientos</span>
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </div>
                           </div>
                         )}
 
-                        {roundActionShown && !jornadaCompleted ? (
+                        {generatedRounds.length > 0 &&
+                        roundActionShown &&
+                        jornadaStarted &&
+                        !seasonClosed ? (
                           <div className="liga-flex__actions liga-flex-schedule-actions">
                             {roundAction?.kind === "generate" || roundAction?.kind === "replace" ? (
                               <Button
@@ -2425,20 +2536,47 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                     </div>
 
                     <div className="liga-flex-quick-actions">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        className="liga-flex-quick-actions__btn"
-                        disabled={busy || !canGenerateRound}
-                        onClick={handleGenerateRound}
-                      >
-                        <TablerIcon name="sparkles" size={15} />
-                        <span>Generar enfrentamientos</span>
-                      </Button>
+                      {jornadaCompleted ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          className="liga-flex-quick-actions__btn"
+                          disabled
+                        >
+                          <TablerIcon name="sparkles" size={15} />
+                          <span>Generar enfrentamientos</span>
+                        </Button>
+                      ) : jornadaUpcoming && jornadaSubTab !== "partidos" ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          className="liga-flex-quick-actions__btn"
+                          disabled={busy || !canStartJornada}
+                          onClick={handleStartJornada}
+                        >
+                          <TablerIcon name="player-play" size={15} />
+                          <span>Iniciar jornada</span>
+                        </Button>
+                      ) : jornadaStarted && canGenerateRound && jornadaSubTab !== "partidos" ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          className="liga-flex-quick-actions__btn"
+                          disabled={busy}
+                          onClick={handleGenerateRound}
+                        >
+                          <TablerIcon name="sparkles" size={15} />
+                          <span>
+                            {roundAction?.kind === "replace"
+                              ? `Regenerar ronda ${roundAction.round}`
+                              : `Generar ronda ${roundAction?.round ?? 1}`}
+                          </span>
+                        </Button>
+                      ) : null}
 
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant={canConfirmOrCloseRound && jornadaStarted ? "primary" : "secondary"}
                         className="liga-flex-quick-actions__btn"
                         disabled={busy || !canConfirmOrCloseRound}
                         onClick={handleCloseOrConfirmJornada}
@@ -2446,37 +2584,26 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         <TablerIcon name="check" size={15} />
                         <span>Cerrar jornada</span>
                       </Button>
-
-                      {flex.programacionEstado === "confirmada" &&
-                      jornada.estado === "upcoming" ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="liga-flex-quick-actions__btn"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(() => startFlexJornada(jornada.id, detalle.id))
-                          }
-                        >
-                          Iniciar jornada
-                        </Button>
-                      ) : null}
                     </div>
 
                     <p className="liga-flex-ops__status">
                       {jornada.estado === "completed"
                         ? "Jornada cerrada. Los puntos oficiales ya impactaron la clasificación."
-                        : roundAction?.kind === "confirm"
-                          ? `Ronda ${roundAction.round} lista para confirmar o cerrar.`
-                          : !layout.ok
-                            ? "Completa mínimo 12 jugadores en Convocatoria para generar partidos."
+                        : jornadaUpcoming
+                          ? !layout.ok
+                            ? "Completa mínimo 12 jugadores en Convocatoria para poder iniciar la jornada."
+                            : "Convocatoria lista. Inicia la jornada para habilitar la generación de encuentros."
+                          : roundAction?.kind === "confirm"
+                            ? `Ronda ${roundAction.round} lista para confirmar o cerrar.`
                             : pendingMatchesCount > 0
                               ? `Captura ${pendingMatchesCount} ${
                                   pendingMatchesCount === 1 ? "resultado pendiente" : "resultados pendientes"
                                 } para avanzar.`
                               : roundAction?.kind === "blocked"
                                 ? roundAction.reason
-                                : "Listo para generar los cruces de la siguiente ronda."}
+                                : generatedRounds.length === 0
+                                  ? "Jornada en curso. Genera los enfrentamientos desde el panel de Partidos."
+                                  : `Listo para generar la ronda ${roundAction?.round ?? generatedRounds.length + 1}.`}
                     </p>
                   </section>
                 </aside>

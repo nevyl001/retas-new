@@ -732,4 +732,113 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       )
     ).toHaveLength(4);
   });
+
+  it("exige iniciar la jornada antes de generar enfrentamientos y evita botones duplicados", async () => {
+    const startSpy = jest
+      .spyOn(ligaFlexService, "startFlexJornada")
+      .mockResolvedValue(undefined);
+    const saveRoundSpy = jest
+      .spyOn(ligaFlexService, "saveFlexRound")
+      .mockResolvedValue(undefined);
+
+    const twelveIds = Array.from({ length: 12 }, (_, i) => `px-${i + 1}`);
+    const twelvePlayers = twelveIds.map((id, i) => ({
+      id,
+      nombre: `Jugador ${i + 1}`,
+      email: `j${i + 1}@club.com`,
+      telefono: null,
+      genero: "M" as const,
+      nivel: null,
+      estado: "activo" as const,
+      organizador_id: "org-1",
+      created_at: "2026-11-01T00:00:00Z",
+      categoria: "5ta_fuerza" as const,
+      riviera_id: `RIV-000002${String(i).padStart(2, "0")}`,
+      foto_url: null,
+    }));
+
+    const upcomingDetalle: LigaDetalle = {
+      ...mockDetalle,
+      jugadores: twelvePlayers,
+      jornadas: [
+        {
+          ...mockDetalle.jornadas[0],
+          estado: "upcoming",
+          puntos_aplicados: false,
+          parejas: [],
+          partidos: [],
+        } as unknown as LigaDetalle["jornadas"][number],
+      ],
+    };
+
+    const upcomingBundle: ligaFlexService.FlexBundle = {
+      ...mockBundle,
+      jornadas: [
+        {
+          ...mockBundle.jornadas[0],
+          programacionEstado: "vacia",
+        },
+      ],
+      participantes: {
+        "jor-1": twelveIds,
+      },
+    };
+
+    jest.spyOn(ligaFlexService, "loadFlexLeague").mockResolvedValue(upcomingBundle);
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={upcomingDetalle} pool={twelvePlayers} onReload={jest.fn()} />
+      );
+    });
+
+    // Con jornada "upcoming", no debe ofrecer botón "Generar enfrentamientos" ni "Generar ronda 1"
+    const genButtonsWhileUpcoming = Array.from(
+      container.querySelectorAll("button")
+    ).filter((btn) =>
+      /Generar enfrentamientos|Generar ronda/i.test(btn.textContent || "")
+    );
+    expect(genButtonsWhileUpcoming).toHaveLength(0);
+
+    const startButtons = Array.from(container.querySelectorAll("button")).filter((btn) =>
+      btn.textContent?.includes("Iniciar jornada")
+    );
+    expect(startButtons).toHaveLength(1);
+    expect(container.textContent).toContain("Inicia la jornada para generar encuentros");
+
+    await act(async () => {
+      (startButtons[0] as HTMLButtonElement).click();
+    });
+    expect(startSpy).toHaveBeenCalledWith("jor-1", "liga-flex-1");
+
+    // Una vez iniciada ("in_progress") y sin partidos, debe mostrar UN SOLO botón "Generar enfrentamientos"
+    const inProgressDetalle: LigaDetalle = {
+      ...upcomingDetalle,
+      jornadas: [
+        {
+          ...upcomingDetalle.jornadas[0],
+          estado: "in_progress",
+        } as unknown as LigaDetalle["jornadas"][number],
+      ],
+    };
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={inProgressDetalle} pool={twelvePlayers} onReload={jest.fn()} />
+      );
+    });
+
+    const genButtonsWhenStarted = Array.from(
+      container.querySelectorAll("button")
+    ).filter((btn) =>
+      /Generar enfrentamientos|Generar ronda/i.test(btn.textContent || "")
+    );
+    expect(genButtonsWhenStarted).toHaveLength(1);
+    expect(genButtonsWhenStarted[0].textContent).toContain("Generar enfrentamientos");
+
+    await act(async () => {
+      (genButtonsWhenStarted[0] as HTMLButtonElement).click();
+    });
+    expect(saveRoundSpy).toHaveBeenCalledTimes(1);
+  });
 });
