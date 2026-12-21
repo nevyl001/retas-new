@@ -12,7 +12,7 @@ test("OTP y trayectoria con datos sintéticos en PostgreSQL aislado", async (t) 
   t.after(() => db.close());
   const p = randomUUID(),
     rid = "RIV-00001234";
-  await require("./fixture.cjs")(db,p,rid);
+  await require("./fixture.cjs")(db, p, rid);
   const sql = async (q, params = []) =>
     (await db.query("select " + q + " as result", params)).rows[0].result;
   const call = (
@@ -243,25 +243,62 @@ test("el transporte no devuelve el OTP ni entrega correo a un destinatario difer
       phone: "5500000000",
     },
   };
-  const run = async (mail) => {
+  const run = async (mail, input = {}, status = 200) => {
     let saved, cookie;
     const db = {
       rpc: async (name, args) => {
+        if (name === "check_rate_limit")
+          return { data: { allowed: !input.block } };
         saved = args;
         return { data: mail };
       },
     };
+    db.from = (table) => ({
+      select() {
+        return this;
+      },
+      eq(k, v) {
+        this[k] = v;
+        return this;
+      },
+      async maybeSingle() {
+        return {
+          data:
+            table === "riviera_official_player_identity"
+              ? this.riviera_id === req.body.rivieraId
+                ? { canonical_riviera_jugador_id: "p" }
+                : null
+              : this.id === "p"
+                ? { email: req.body.email, telefono: "+52 55 0000 0000" }
+                : null,
+        };
+      },
+    });
     const res = { setHeader: (k, v) => (cookie = v), json: (o) => o };
+    if (status !== 200) {
+      await assert.rejects(
+        otp(db, { ...req, body: { ...req.body, ...input } }, res),
+        { status },
+      );
+      assert.equal(cookie, undefined);
+      if (status === 422) assert.equal(saved, undefined);
+      return;
+    }
     const result = await otp(db, req, res);
-    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(result, { ok: true, accepted: true });
     assert.equal(saved.p_proof.length, 43);
     assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
     return cookie;
   };
   const [cookie] = await Promise.all([
     run("demo@example.org"),
-    run(null),
-    run("otra@example.org"),
+    run(null, { block: true }, 429),
+    run(null, {}, 429),
+    run("otra@example.org", {}, 429),
+    run(null, { email: "otro@example.org" }, 422),
+    run(null, { phone: "5522222222" }, 422),
+    run(null, { phone: "5522222222", email: "otro@example.org" }, 422),
+    run(null, { rivieraId: "RIV-99999999" }, 422),
   ]);
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, ["demo@example.org"]);

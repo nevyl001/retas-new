@@ -3,7 +3,7 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { notices, Entitlement } from "./Membership";
-import { request } from "./client";
+import { request, IdentityMismatch } from "./client";
 
 jest.mock("../../lib/supabaseClient", () => ({ supabase: {} }));
 jest.mock("./client", () => ({
@@ -56,7 +56,7 @@ beforeEach(() => {
 test("solo revela la tarjeta tras validar el código y evita botones sin configuración", async () => {
   api
     .mockRejectedValueOnce(new Error("Se requiere un nuevo código de acceso."))
-    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ok: true, accepted: true })
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
@@ -153,7 +153,7 @@ test("actualiza la fotografía y el QR web", async () => {
 test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
   api
     .mockRejectedValueOnce(new Error("Sesión"))
-    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ok: true, accepted: true })
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
@@ -218,3 +218,40 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
   expect(screen.queryByText("Pagar con Clip")).toBeNull();
   expect(screen.getByText("Obtener mi Essential")).toBeEnabled();
 });
+
+test.each(["mismatch", "provider", "legacy"])(
+  "no muestra el código sin aceptación explícita (%s)",
+  async (scenario) => {
+    api.mockRejectedValueOnce(new Error("Sesión requerida"));
+    if (scenario === "legacy") api.mockResolvedValueOnce({ ok: true });
+    else
+      api.mockRejectedValueOnce(
+        scenario === "mismatch"
+          ? new IdentityMismatch()
+          : new Error("Envío temporalmente indisponible"),
+      );
+    render(<PlayerWallet rivieraId={rivieraId} />);
+    fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+    fireEvent.change(
+      await screen.findByLabelText("Correo electrónico registrado"),
+      { target: { value: "perfil@example.org" } },
+    );
+    fireEvent.change(screen.getByLabelText("Teléfono registrado"), {
+      target: { value: "5500000000" },
+    });
+    fireEvent.click(screen.getByText("Enviar código"));
+    const mismatch = scenario === "mismatch";
+    const expected = mismatch ? "No pudimos validar tus datos" : /temporalmente/;
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    const link = screen.queryByText("Contactar a Riviera Open");
+    expect(link?.getAttribute("href")).toBe(
+      mismatch ? "https://wa.me/525514745677" : undefined,
+    );
+    if (mismatch) fireEvent.click(screen.getByText("Intentar nuevamente"));
+    expect(
+      screen.getByLabelText("Correo electrónico registrado"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Revisa tu correo")).toBeNull();
+    expect(screen.queryByLabelText("Código de un solo uso")).toBeNull();
+  },
+);

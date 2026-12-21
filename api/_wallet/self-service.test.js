@@ -77,9 +77,19 @@ test("0194 · correo y teléfono, OTP único, sesión, cuotas y revocación sin 
     });
   assert.equal(await send(), null);
   await sql("membership_pilot($1,'switch',null,true)", p);
+  await db.exec(`
+    insert into riviera_jugadores(id,estado,visible_publico,email,telefono)
+    values(gen_random_uuid(),'activo',true,'other@example.org','5500000001');
+    insert into riviera_official_player_identity
+    select gen_random_uuid(),id,'RIV-76543211' from riviera_jugadores
+    where email='other@example.org';
+  `);
+  assert.equal(await send("other@example.org", "5500000001"), null);
   assert.equal(await send("other@example.org"), null);
   assert.equal(await send(email, "5500000001"), null);
   assert.equal(await send(email, phone, "RIV-00000001"), null);
+  assert.equal(await sql("(select count(*)::int from wallet_challenges)"), 0);
+  assert.equal(await sql("(select count(*)::int from wallet_credentials)"), 0);
   assert.equal(await send(), email);
   assert.equal(await verify(), null);
   assert.equal(await mail(), email);

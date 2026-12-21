@@ -1,5 +1,6 @@
 import { supabase } from "../../lib/supabaseClient";
 
+export class IdentityMismatch extends Error {}
 export class AccessRestricted extends Error {}
 export class SessionRequired extends Error {}
 export type Provider = "apple" | "google";
@@ -38,6 +39,16 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
+    if (body.action === "sendOtp") {
+      if (response.status === 422) throw new IdentityMismatch();
+      if (response.status === 429)
+        throw new Error(
+          "Espera al menos un minuto antes de reintentar. Si agotaste tus intentos, vuelve más tarde.",
+        );
+      throw new Error(
+        "El envío de códigos no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
+      );
+    }
     if (body.action === "geo") {
       const code = await response
         .json()

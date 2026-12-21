@@ -5,6 +5,7 @@ import {
   SessionRequired,
   walletError,
   AccessRestricted,
+  IdentityMismatch,
 } from "./client";
 import "./wallet.css";
 import "./membership.css";
@@ -105,7 +106,7 @@ export default function PlayerWallet({
   const [retryView, setRetryView] = useState(false);
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const [step, setStep] = useState<"contact" | "otp">("contact");
+  const [step, setStep] = useState<"contact" | "otp" | "mismatch">("contact");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [cooldown, setCooldown] = useState(0);
@@ -153,7 +154,16 @@ export default function PlayerWallet({
         setStep("contact");
       }
       if (action === "sendOtp") {
-        await request({ action, rivieraId, email, phone });
+        const delivery = await request<{ ok: boolean; accepted: boolean }>({
+          action,
+          rivieraId,
+          email,
+          phone,
+        });
+        if (delivery?.ok !== true || delivery.accepted !== true)
+          throw new Error(
+            "El envío de códigos no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
+          );
         setStep("otp");
         setCode("");
         setCooldown(60);
@@ -170,6 +180,13 @@ export default function PlayerWallet({
       setView(current);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
+      if (action === "sendOtp") {
+        setCode("");
+        setStep(err instanceof IdentityMismatch ? "mismatch" : "contact");
+        dialog.current?.scrollTo(0, 0);
+        if (!(err instanceof IdentityMismatch)) setMessage(walletError(err));
+        return;
+      }
       if (
         !view &&
         (verified || (retryView && action === "view")) &&
@@ -274,7 +291,34 @@ export default function PlayerWallet({
                 Reintentar carga
               </button>
             )}
-            {!view && !busy && !retryView && (
+            {!view && !busy && step === "mismatch" && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setStep("contact");
+                }}
+              >
+                <h2 role="alert">No pudimos validar tus datos</h2>
+                <p>
+                  La información proporcionada no coincide con tu registro en
+                  Riviera Open. Verifica tus datos o comunícate con nosotros
+                  para recibir asistencia.
+                </p>
+                <button className="rid-wallet__primary" type="submit">
+                  Intentar nuevamente
+                </button>
+                <div className="rid-wallet__details">
+                  <a
+                    href="https://wa.me/525514745677"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Contactar a Riviera Open
+                  </a>
+                </div>
+              </form>
+            )}
+            {!view && !busy && !retryView && step !== "mismatch" && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -320,8 +364,9 @@ export default function PlayerWallet({
                 ) : (
                   <>
                     <p>
-                      Si los datos coinciden, recibirás un código de seis
-                      dígitos. Vence en cinco minutos.
+                      Tus datos coinciden con tu registro en Riviera Open. Hemos
+                      enviado un código de seis dígitos a tu correo registrado.
+                      El código vence en cinco minutos.
                     </p>
                     <label>
                       Código de un solo uso
