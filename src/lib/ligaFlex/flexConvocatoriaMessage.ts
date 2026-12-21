@@ -264,6 +264,82 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
     .join("\n\n");
 }
 
+export type FlexPublicShareMessageInput = {
+  ligaNombre: string;
+  jornadaNumero: number;
+  categoria?: string | null;
+  whenLabel?: string | null;
+  club?: string | null;
+  maxJugadores: number | null;
+  confirmados: readonly string[];
+  reservas?: readonly string[];
+  publicUrl: string;
+};
+
+/**
+ * Mensaje completo para pegar en el grupo de WhatsApp justo después de que un
+ * jugador se apunta: incluye encabezado, lista numerada completa, reservas y link.
+ */
+export function buildFlexPublicShareMessage(
+  input: FlexPublicShareMessageInput
+): string {
+  const title = (input.ligaNombre.trim() || "Riviera League Flex").toUpperCase();
+  const headerLines = [`🎾 *${title} · JORNADA ${input.jornadaNumero}*`];
+  const categoria = input.categoria?.trim() || "";
+  if (categoria) headerLines.push(categoria);
+  const when = input.whenLabel?.trim() || "";
+  if (when && when !== "Fecha por confirmar") {
+    headerLines.push(`🗓️ ${when}`);
+  }
+  const club = input.club?.trim() || "";
+  if (club) headerLines.push(`📍 ${club}`);
+
+  const confirmedNames = input.confirmados
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const maxSlots =
+    input.maxJugadores != null && Number.isInteger(input.maxJugadores) && input.maxJugadores > 0
+      ? input.maxJugadores
+      : 0;
+  const totalConfirmedSlots = Math.max(maxSlots, confirmedNames.length);
+
+  const listLines = ["Confirma tu lugar:"];
+  for (let place = 1; place <= totalConfirmedSlots; place += 1) {
+    const name = confirmedNames[place - 1] ?? "";
+    listLines.push(name ? `${place}. ${name}` : `${place}.`);
+  }
+
+  const reserveNames = (input.reservas ?? [])
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const totalReserveSlots = Math.max(
+    FLEX_CONVOCATORIA_RESERVE_SLOTS,
+    reserveNames.length
+  );
+  listLines.push("");
+  listLines.push("En reserva:");
+  for (let slot = 1; slot <= totalReserveSlots; slot += 1) {
+    const name = reserveNames[slot - 1] ?? "";
+    listLines.push(name ? `Reserva ${slot}. ${name}` : `Reserva ${slot}.`);
+  }
+
+  const blocks: string[][] = [headerLines, listLines];
+  const url = input.publicUrl.trim();
+  if (url) {
+    blocks.push([`Convocatoria:\n\n${url}`]);
+  }
+
+  return blocks
+    .map((block) =>
+      block
+        .map((line) => (line.trim().length > 0 ? line : ""))
+        .join("\n")
+        .trim()
+    )
+    .filter((block) => block.length > 0)
+    .join("\n\n");
+}
+
 export function flexWhatsAppHref(message: string): string {
   return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 }

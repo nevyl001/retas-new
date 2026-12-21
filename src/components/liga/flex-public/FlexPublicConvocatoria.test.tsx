@@ -89,22 +89,31 @@ describe("FlexPublicConvocatoria", () => {
     expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
     expect(screen.getByText("¡Ya estás apuntado!")).toBeInTheDocument();
     expect(
-      screen.getByText(/copia este link en el grupo para confirmar tu asistencia/i)
+      screen.getByText(
+        /copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu asistencia/i
+      )
     ).toBeInTheDocument();
-    const updatedLinkInput = screen.getByLabelText(
-      "Link actualizado de la convocatoria"
-    ) as HTMLInputElement;
-    expect(updatedLinkInput.value).toBe(
-      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
+    const updatedMessageArea = screen.getByLabelText(
+      "Mensaje actualizado con lista completa y link de la convocatoria"
+    ) as HTMLTextAreaElement;
+    expect(updatedMessageArea.value).toContain(
+      "🎾 *RIVIERA LEAGUE FLEX · JORNADA 3*"
+    );
+    expect(updatedMessageArea.value).toContain("6ª alta / 5ª baja");
+    expect(updatedMessageArea.value).toContain("🗓️ 21 dic · 7:00 – 9:00 p.m.");
+    expect(updatedMessageArea.value).toContain("📍 Padelito Warehouse");
+    expect(updatedMessageArea.value).toContain("Confirma tu lugar:\n1. Oswaldo M\n2.");
+    expect(updatedMessageArea.value).toContain("\n12.");
+    expect(updatedMessageArea.value).toContain("En reserva:\nReserva 1.\nReserva 2.");
+    expect(updatedMessageArea.value).toContain(
+      "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
     );
     expect(screen.getByText("1 confirmado")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
-    expect(writeText).toHaveBeenCalledWith(
-      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Copiar lista y link" }));
+    expect(writeText).toHaveBeenCalledWith(updatedMessageArea.value);
     expect(
       await screen.findByRole("button", {
-        name: /link copiado — pégalo en el grupo/i,
+        name: /lista y link copiados — pégalo en el grupo/i,
       })
     ).toBeInTheDocument();
     expect(screen.getByText("Oswaldo M")).toBeInTheDocument();
@@ -164,10 +173,17 @@ describe("FlexPublicConvocatoria", () => {
     );
 
     expect(await screen.findByText("¡Ya estás apuntado!")).toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Link actualizado de la convocatoria")
-    ).toHaveValue(
-      "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12"
+    const msg = (
+      screen.getByLabelText(
+        "Mensaje actualizado con lista completa y link de la convocatoria"
+      ) as HTMLTextAreaElement
+    ).value;
+    expect(msg).toContain("1. Jugador 1");
+    expect(msg).toContain("11. Jugador 11");
+    expect(msg).toContain("12. Jugador 12");
+    expect(msg).toContain("En reserva:\nReserva 1.\nReserva 2.");
+    expect(msg).toContain(
+      "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12"
     );
     expect(
       screen.getByText(/cupo titular completo \(12\)\. quedan 2 lugares en reserva\./i)
@@ -285,9 +301,14 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
 
     expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Link actualizado de la convocatoria")
-    ).toHaveValue(
+    const msgReserve1 = (
+      screen.getByLabelText(
+        "Mensaje actualizado con lista completa y link de la convocatoria"
+      ) as HTMLTextAreaElement
+    ).value;
+    expect(msgReserve1).toContain("12. Jugador 12");
+    expect(msgReserve1).toContain("En reserva:\nReserva 1. Reserva Uno\nReserva 2.");
+    expect(msgReserve1).toContain(
       "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=1"
     );
     expect(screen.getByText("En reserva")).toBeInTheDocument();
@@ -306,9 +327,17 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
 
     expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Link actualizado de la convocatoria")
-    ).toHaveValue(
+    const msgReserve2 = (
+      screen.getByLabelText(
+        "Mensaje actualizado con lista completa y link de la convocatoria"
+      ) as HTMLTextAreaElement
+    ).value;
+    expect(msgReserve2).toContain("1. Jugador 1");
+    expect(msgReserve2).toContain("12. Jugador 12");
+    expect(msgReserve2).toContain(
+      "En reserva:\nReserva 1. Reserva Uno\nReserva 2. Reserva Dos"
+    );
+    expect(msgReserve2).toContain(
       "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=2"
     );
     expect(

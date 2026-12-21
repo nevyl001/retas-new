@@ -16,6 +16,7 @@ import {
   type FlexConvocatoriaSlot,
   type FlexPublicPlayerCard,
 } from "../../../lib/ligaFlex/flexPublicConvocatoria";
+import { buildFlexPublicShareMessage } from "../../../lib/ligaFlex/flexConvocatoriaMessage";
 
 export const FLEX_CONVOCATORIA_MAX_RESERVES = 2;
 
@@ -146,23 +147,6 @@ const AlertIcon: React.FC = () => (
     <circle cx="12" cy="12" r="10" />
     <line x1="12" x2="12" y1="8" y2="12" />
     <line x1="12" x2="12.01" y1="16" y2="16" />
-  </svg>
-);
-
-const LinkIcon: React.FC = () => (
-  <svg
-    width="15"
-    height="15"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.85"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden
-  >
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
   </svg>
 );
 
@@ -451,6 +435,17 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
   const cleanCategoria = categoria?.trim() || "";
   const cleanClub = club.trim();
+  const updatedShareMessage = buildFlexPublicShareMessage({
+    ligaNombre,
+    jornadaNumero,
+    categoria: cleanCategoria,
+    whenLabel: hasWhen ? whenLabel : null,
+    club: cleanClub,
+    maxJugadores: cap,
+    confirmados: confirmedList.map((player) => player.nombre),
+    reservas: waitlistList.map((player) => player.nombre),
+    publicUrl: updatedLink,
+  });
 
   const showError = (message: string, tone: "warn" | "danger") => {
     setErrorTone(tone);
@@ -570,11 +565,11 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     onJoined();
   };
 
-  const handleCopyUpdatedLink = async () => {
-    const ok = await copyTextToClipboard(updatedLink);
+  const handleCopyUpdatedMessage = async () => {
+    const ok = await copyTextToClipboard(updatedShareMessage);
     if (!ok) {
       showError(
-        "No pudimos copiar automáticamente; selecciona el link y cópialo manualmente.",
+        "No pudimos copiar automáticamente; selecciona el mensaje y cópialo manualmente.",
         "warn"
       );
       return;
@@ -1017,29 +1012,28 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   </p>
                   <p className="flex-call__ok-hint">
                     {joinedConfirmation.slot === "reserve"
-                      ? "Copia este link en el grupo para confirmar tu lugar en reserva."
-                      : "Copia este link en el grupo para confirmar tu asistencia."}
+                      ? "Copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu lugar en reserva."
+                      : "Copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu asistencia."}
                   </p>
                 </div>
               </div>
 
               <div className="flex-call__share-box">
                 <div className="flex-call__share-head">
-                  <label htmlFor="flex-call-updated-link">Link actualizado</label>
+                  <label htmlFor="flex-call-updated-message">
+                    Mensaje y lista actualizada
+                  </label>
                   <span className="flex-call__share-badge">
                     {shareBadgeLabel}
                   </span>
                 </div>
-                <div className="flex-call__share-url-wrap">
-                  <span className="flex-call__input-icon" aria-hidden>
-                    <LinkIcon />
-                  </span>
-                  <input
-                    id="flex-call-updated-link"
-                    type="text"
+                <div className="flex-call__share-msg-wrap">
+                  <textarea
+                    id="flex-call-updated-message"
                     readOnly
-                    value={updatedLink}
-                    aria-label="Link actualizado de la convocatoria"
+                    rows={7}
+                    value={updatedShareMessage}
+                    aria-label="Mensaje actualizado con lista completa y link de la convocatoria"
                     onClick={(event) => event.currentTarget.select()}
                   />
                 </div>
@@ -1058,13 +1052,13 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
               <button
                 type="button"
                 className="flex-call__cta"
-                onClick={() => void handleCopyUpdatedLink()}
+                onClick={() => void handleCopyUpdatedMessage()}
               >
                 {linkCopied ? <CheckIcon /> : <CopyIcon />}
                 <span>
                   {linkCopied
-                    ? "Link copiado — pégalo en el grupo"
-                    : "Copiar link"}
+                    ? "Lista y link copiados — pégalo en el grupo"
+                    : "Copiar lista y link"}
                 </span>
               </button>
 
