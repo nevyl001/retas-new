@@ -257,6 +257,41 @@ function Player({
     </fieldset>
   );
 }
+export function MembershipFocus({
+  rid,
+  onChanged,
+}: {
+  rid: string;
+  onChanged?: () => void;
+}) {
+  const [data, set] = useState<Dashboard>(),
+    [msg, say] = useState("");
+  const load = React.useCallback(async () => {
+    say("");
+    try {
+      set(await call<Dashboard>("dashboard", { search: rid, offset: 0 }));
+    } catch (e) {
+      say(walletError(e));
+    }
+  }, [rid]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const person = data?.rows?.find((p) => p.rid === rid);
+  if (msg) return <p role="alert">{msg}</p>;
+  if (!data) return <p role="status">Cargando membresía…</p>;
+  if (!person) return <p>Este Riviera ID aún no tiene identidad oficial.</p>;
+  return (
+    <Player
+      person={person}
+      paid={data.payments}
+      refresh={async () => {
+        await load();
+        onChanged?.();
+      }}
+    />
+  );
+}
 export default function MembershipAdmin() {
   const [data, set] = useState<Dashboard>(),
     [msg, say] = useState(""),

@@ -12,7 +12,7 @@ alter table jugador_stats add total_partidos int default 21,add racha_actual int
 create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric);
 create table rewards_redemptions(jugador_id uuid,snapshot jsonb,estado text,reserva_hasta timestamptz);create table tournaments(id uuid,name text);create table torneo_express(id uuid,nombre text);
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;`)
-for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198","0202","0201"]){
+for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198","0202","0201","0204"]){
 const dir="supabase/migrations/";
 await db.exec(fs.readFileSync(dir+fs.readdirSync(dir).find(f=>f.startsWith(key+"_")),"utf8"))
 }
@@ -29,6 +29,9 @@ assert.equal(await sql("card_otp($1,$2,$3,null,null,$4)",rid,nonce,proof,session
 assert.equal((await read()).selected,true)
 assert.equal((await read()).quota,10)
 assert.equal((await read()).price,99)
+const segment=(actor=p)=>sql("membership_segment($1,$2)",actor,[rid,"RIV-99999999"])
+assert.deepEqual(await segment(),{[rid]:{plan:"ID",card:true}})
+await assert.rejects(segment(randomUUID()),/forbidden/)
 assert.equal((await card()).registration,null)
 const compact=()=>sql("wallet_compact((select id from wallet_credentials))")
 assert.equal((await compact()).state.quota,10)
@@ -73,7 +76,7 @@ const previous=(await read()).paidEnd
 assert.equal((await compact()).state.quota,30)
 assert.equal((await compact()).card.rank,12)
 assert.equal(await sql("(select next_sync is not null from wallet_passes)"),true)
-assert.equal((await read()).quota,30);assert("duos" in (await card()))
+assert.equal((await read()).quota,30);assert.equal((await segment())[rid].plan,"BLACK");assert("duos" in (await card()))
 await assert.rejects(admin("confirm",{...payment,previous}))
 await assert.rejects(admin("confirm",{...payment,reference:"TEST-5678"}))
 await admin("confirm",{...payment,reference:"TEST-5678",previous})
@@ -127,7 +130,9 @@ assert.equal(await sql("(select count(*)::int from wallet_credentials)"),1)
 assert.equal((await compact()).state.quota,10)
 await db.exec("update wallet_credentials set revoked_at=now()")
 assert.equal(await compact(),null)
+assert.equal((await segment())[rid].card,false)
 await db.exec("set role authenticated")
+await assert.rejects(segment(),/permission denied/)
 await assert.rejects(sql("wallet_compact(null)"),/permission denied/)
 await assert.rejects(priv("report",{},p),/permission denied/)
 })

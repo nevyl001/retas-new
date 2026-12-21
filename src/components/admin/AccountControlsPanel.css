@@ -618,6 +618,42 @@
   color: #bbf7d0;
 }
 
+.account-controls__status-pill--tier-black {
+  background: var(--admin-text, var(--ro-text-primary));
+  border: 1px solid var(--admin-text, var(--ro-text-primary));
+  color: var(--admin-surface, var(--ro-bg-card));
+  letter-spacing: 0.06em;
+}
+
+.account-controls__status-pill--tier-essential {
+  border: 1px solid var(--admin-input-border, var(--ro-border-strong));
+  color: var(--admin-text, var(--ro-text-primary));
+}
+
+.account-controls__status-pill--tier-none {
+  border: 1px dashed var(--admin-input-border, var(--ro-border-strong));
+  color: var(--admin-text-muted, var(--ro-text-muted));
+}
+
+.account-controls__membership-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.account-controls__membership-bar .account-controls__bulk-meta {
+  margin: 0;
+}
+
+.player-membership-modal__body.rid-wallet {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  padding-bottom: 1rem;
+  background: transparent;
+}
+
 .account-controls__player-select--disabled {
   opacity: 0.4;
   cursor: not-allowed;
