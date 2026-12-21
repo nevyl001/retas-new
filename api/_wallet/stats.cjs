@@ -1,0 +1,225 @@
+// Generado por node api/_wallet/compile-stats.cjs. No editar.
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.computePublicProfileStats = exports.computeWinRatePct = exports.extractPartidosFromParticipacion = exports.isLigaInscripcionParticipacion = exports.resolveLugarLabel = exports.recordOficialDuelo = exports.participacionCuentaComoDerrota = exports.participacionCuentaComoVictoria = exports.formatLugarOrdinal = exports.metaNum = exports.filterParticipacionesHistorialVisible = exports.isParticipacionAjusteManual = exports.metaStr = void 0;
+function metaStr(meta, key) {
+    const v = meta[key];
+    return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
+exports.metaStr = metaStr;
+function isParticipacionAjusteManual(row) {
+    const meta = (row.metadata ?? {});
+    if (meta.subtipo === "ajuste_manual")
+        return true;
+    const nombre = row.evento_nombre?.trim() ?? "";
+    return nombre.startsWith("Ajuste manual");
+}
+exports.isParticipacionAjusteManual = isParticipacionAjusteManual;
+function filterParticipacionesHistorialVisible(rows) {
+    return rows;
+}
+exports.filterParticipacionesHistorialVisible = filterParticipacionesHistorialVisible;
+function metaNum(meta, key) {
+    const v = meta[key];
+    if (typeof v === "number" && !Number.isNaN(v))
+        return v;
+    if (typeof v === "string" && v.trim()) {
+        const n = Number(v);
+        if (!Number.isNaN(n))
+            return n;
+    }
+    return undefined;
+}
+exports.metaNum = metaNum;
+function formatLugarOrdinal(pos, total) {
+    if (pos === 1)
+        return "1er lugar";
+    if (pos === 2)
+        return "2do lugar";
+    if (pos === 3)
+        return "3er lugar";
+    if (total && total > 0)
+        return `${pos}º de ${total}`;
+    return `${pos}º lugar`;
+}
+exports.formatLugarOrdinal = formatLugarOrdinal;
+function participacionCuentaComoVictoria(row) {
+    if (row.resultado === "victoria")
+        return true;
+    if (row.resultado === "derrota")
+        return false;
+    const meta = row.metadata ?? {};
+    if (meta.placement === "campeon" || meta.campeon_torneo === true)
+        return true;
+    const pos = metaNum(meta, "posicion") ??
+        metaNum(meta, "posicion_final") ??
+        metaNum(meta, "posicion_jornada");
+    if (pos === 1)
+        return true;
+    const lugar = (metaStr(meta, "lugar") ?? resolveLugarLabel(row)).toLowerCase();
+    if (lugar === "campeón" || lugar.startsWith("1er"))
+        return true;
+    return false;
+}
+exports.participacionCuentaComoVictoria = participacionCuentaComoVictoria;
+function participacionCuentaComoDerrota(row) {
+    if (row.resultado === "derrota")
+        return true;
+    if (participacionCuentaComoVictoria(row))
+        return false;
+    const meta = row.metadata ?? {};
+    const pos = metaNum(meta, "posicion") ?? metaNum(meta, "posicion_final");
+    if (pos != null && pos > 1)
+        return true;
+    return false;
+}
+exports.participacionCuentaComoDerrota = participacionCuentaComoDerrota;
+function recordOficialDuelo(row) {
+    if (row.tipo_evento !== "duelo_2v2")
+        return null;
+    if (row.resultado === "victoria")
+        return { ganados: 1, perdidos: 0, empates: 0 };
+    if (row.resultado === "derrota")
+        return { ganados: 0, perdidos: 1, empates: 0 };
+    if (row.resultado === "empate")
+        return { ganados: 0, perdidos: 0, empates: 1 };
+    return null;
+}
+exports.recordOficialDuelo = recordOficialDuelo;
+function resolveLugarLabel(row) {
+    const meta = row.metadata ?? {};
+    const stored = metaStr(meta, "lugar") ?? metaStr(meta, "lugar_label");
+    if (stored)
+        return stored;
+    const placement = metaStr(meta, "placement");
+    if (placement === "campeon" || meta.campeon_torneo === true) {
+        return "Campeón";
+    }
+    if (placement === "subcampeon" || meta.subcampeon_torneo === true) {
+        return "Subcampeón";
+    }
+    const pos = metaNum(meta, "posicion") ??
+        metaNum(meta, "posicion_final") ??
+        metaNum(meta, "posicion_jornada");
+    const total = metaNum(meta, "total_participantes");
+    if (pos != null && pos > 0) {
+        if (pos === 1 && row.tipo_evento === "liga")
+            return "1er lugar en jornada";
+        return formatLugarOrdinal(pos, total);
+    }
+    if (row.resultado === "victoria")
+        return "Victoria";
+    if (row.resultado === "derrota")
+        return "Derrota";
+    if (row.resultado === "empate")
+        return "Empate";
+    return "Participación";
+}
+exports.resolveLugarLabel = resolveLugarLabel;
+function isLigaInscripcionParticipacion(row) {
+    const meta = row.metadata ?? {};
+    return meta.subtipo === "liga_inscripcion";
+}
+exports.isLigaInscripcionParticipacion = isLigaInscripcionParticipacion;
+function extractPartidosFromParticipacion(row) {
+    const meta = row.metadata ?? {};
+    const duelo = recordOficialDuelo(row);
+    if (duelo)
+        return duelo;
+    if (isLigaInscripcionParticipacion(row)) {
+        return { ganados: 0, perdidos: 0, empates: 0 };
+    }
+    const hasWinsKey = metaNum(meta, "partidos_ganados") != null;
+    const hasLossesKey = metaNum(meta, "partidos_perdidos") != null;
+    const victoriasRanking = metaNum(meta, "victorias_ranking");
+    const jugados = metaNum(meta, "partidos_jugados") ?? metaNum(meta, "partidos");
+    let ganados = metaNum(meta, "partidos_ganados") ?? victoriasRanking;
+    let perdidos = metaNum(meta, "partidos_perdidos");
+    let empates = metaNum(meta, "partidos_empatados") ?? 0;
+    if (hasWinsKey || hasLossesKey || victoriasRanking != null) {
+        if (perdidos == null && jugados != null && ganados != null) {
+            perdidos = Math.max(0, jugados - ganados - empates);
+        }
+        const g = ganados ?? 0;
+        const p = perdidos ?? 0;
+        if (g + p + empates > 0) {
+            return { ganados: g, perdidos: p, empates };
+        }
+        if (jugados != null && jugados > 0) {
+        }
+        else {
+            return { ganados: g, perdidos: p, empates };
+        }
+    }
+    const sf = row.sets_favor ?? 0;
+    const sc = row.sets_contra ?? 0;
+    const skipSetsAsSingleMatch = row.tipo_evento === "reta" ||
+        row.tipo_evento === "americano" ||
+        row.tipo_evento === "liga" ||
+        row.tipo_evento === "duelo_2v2";
+    if (!skipSetsAsSingleMatch && (sf > 0 || sc > 0)) {
+        if (sf > sc)
+            return { ganados: 1, perdidos: 0, empates: 0 };
+        if (sc > sf)
+            return { ganados: 0, perdidos: 1, empates: 0 };
+        return { ganados: 0, perdidos: 0, empates: 1 };
+    }
+    if (participacionCuentaComoVictoria(row)) {
+        return { ganados: 1, perdidos: 0, empates: 0 };
+    }
+    if (participacionCuentaComoDerrota(row)) {
+        return { ganados: 0, perdidos: 1, empates: 0 };
+    }
+    if (row.resultado === "empate") {
+        return { ganados: 0, perdidos: 0, empates: 1 };
+    }
+    return { ganados: 0, perdidos: 0, empates: 0 };
+}
+exports.extractPartidosFromParticipacion = extractPartidosFromParticipacion;
+function computeWinRatePct(ganados, perdidos) {
+    const decididos = ganados + perdidos;
+    if (decididos <= 0)
+        return ganados > 0 ? 100 : null;
+    return Math.round((ganados / decididos) * 100);
+}
+exports.computeWinRatePct = computeWinRatePct;
+function computePublicProfileStats(participaciones) {
+    let retasClasicas = 0;
+    let torneosExpress = 0;
+    let ligas = 0;
+    let americanos = 0;
+    let partidosGanados = 0;
+    let partidosPerdidos = 0;
+    let partidosEmpatados = 0;
+    const visible = filterParticipacionesHistorialVisible(participaciones).filter((p) => !isParticipacionAjusteManual(p));
+    for (const p of visible) {
+        if (p.tipo_evento === "reta")
+            retasClasicas += 1;
+        else if (p.tipo_evento === "torneo_express")
+            torneosExpress += 1;
+        else if (p.tipo_evento === "liga")
+            ligas += 1;
+        else if (p.tipo_evento === "americano")
+            americanos += 1;
+        else if (p.tipo_evento === "duelo_2v2")
+            retasClasicas += 1;
+        const m = extractPartidosFromParticipacion(p);
+        partidosGanados += m.ganados;
+        partidosPerdidos += m.perdidos;
+        partidosEmpatados += m.empates;
+    }
+    const winRate = computeWinRatePct(partidosGanados, partidosPerdidos);
+    return {
+        retasClasicas,
+        eventosJugados: visible.length,
+        torneosExpress,
+        ligas,
+        americanos,
+        partidosGanados,
+        partidosPerdidos,
+        partidosEmpatados,
+        victorias: partidosGanados,
+        winRate,
+    };
+}
+exports.computePublicProfileStats = computePublicProfileStats;

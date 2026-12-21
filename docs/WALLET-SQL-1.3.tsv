@@ -1,0 +1,539 @@
+regla	tipo	objeto	alcance	dependencias	ruta
+SEC003	FUNCTION	_allocate_riviera_coach_code	sin coincidencia directa		-
+SEC003	TABLE	organizer_player_access	sin coincidencia directa		-
+SEC003	FUNCTION	_assert	sin coincidencia directa		-
+SEC003	FUNCTION	_assert_concedidos_ranking_caller	referencia	is_master_admin	-
+SEC003	FUNCTION	_assert_rating_rpc_authenticated	sin coincidencia directa		-
+SEC003	FUNCTION	_assert_rating_rpc_organizador_caller	referencia	is_master_admin	-
+SEC003	FUNCTION	_block_hard_delete_event_with_career	sin coincidencia directa		-
+SEC003	FUNCTION	_create_empty_jugador_stats	sin coincidencia directa		-
+SEC003	FUNCTION	_ensure_unique_jugador_slug	referencia	riviera_jugadores	-
+SEC003	FUNCTION	_format_riviera_coach_code	sin coincidencia directa		-
+SEC003	FUNCTION	_map_liga_nivel_to_riviera	sin coincidencia directa		-
+SEC003	FUNCTION	_resolve_organizador_for_player	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_historical_event_name_whitelist_hit	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_id_lookup_client_key	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_jugador_nombre_key	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_normalize_evento_nombre	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_normalize_player_name	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_official_jugador_ids_for_key	referencia	riviera_official_player_identity riviera_official_player_profile_link	-
+SEC003	FUNCTION	_riviera_participacion_parent_lookup_table	sin coincidencia directa		-
+SEC003	FUNCTION	_riviera_participacion_parent_row_exists	sin coincidencia directa		-
+SEC003	FUNCTION	_slugify_jugador_nombre	sin coincidencia directa		-
+SEC003	FUNCTION	_tor_open_reg_slug	sin coincidencia directa		-
+SEC003	FUNCTION	accept_coach_club_invitation	sin coincidencia directa		-
+SEC003	FUNCTION	adjust_coach_student_classes	referencia	is_master_admin	-
+SEC003	FUNCTION	archive_coach_from_club	referencia	is_master_admin	-
+SEC003	FUNCTION	assign_coach_classes	referencia	is_master_admin	-
+SEC003	FUNCTION	assign_student_to_club_coach	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	-
+SEC003	FUNCTION	auth_uid	sin coincidencia directa		-
+SEC003	FUNCTION	can_access_global_pool_player	sin coincidencia directa		-
+SEC003	FUNCTION	can_access_player	sin coincidencia directa		-
+SEC003	FUNCTION	cancel_coach_class	referencia	is_master_admin	-
+SEC003	FUNCTION	cancel_coach_club_invitation	referencia	is_master_admin	-
+SEC003	FUNCTION	cancel_tournament_open_registration	sin coincidencia directa		-
+SEC003	FUNCTION	check_student_only_restriction	sin coincidencia directa		-
+SEC003	FUNCTION	claim_student_invitation	referencia	admin_users riviera_jugadores riviera_official_player_identity coach_student_account_links	-
+SEC003	FUNCTION	coach_audit_write	sin coincidencia directa		-
+SEC003	FUNCTION	coach_content_audit	sin coincidencia directa		-
+SEC003	FUNCTION	coach_owns_relationship	sin coincidencia directa		-
+SEC003	FUNCTION	coach_player_relationships_set_primary	sin coincidencia directa		-
+SEC003	FUNCTION	confirmar_verificacion_supervision_liga	sin coincidencia directa		-
+SEC003	FUNCTION	credit_coach_class_package	sin coincidencia directa		-
+SEC003	FUNCTION	current_riviera_coach_id	sin coincidencia directa		-
+SEC003	FUNCTION	deactivate_coach_from_club	referencia	is_master_admin	-
+SEC003	FUNCTION	deactivate_student_access	referencia	coach_student_account_links is_master_admin	-
+SEC003	FUNCTION	diag_players_aislamiento_completo	sin coincidencia directa		-
+SEC003	FUNCTION	diag_players_aislamiento_resumen	sin coincidencia directa		-
+SEC003	FUNCTION	diag_players_aislamiento_user_dist	sin coincidencia directa		-
+SEC003	FUNCTION	ensure_granted_player_local	referencia	riviera_jugadores	-
+SEC003	FUNCTION	fetch_club_coaching_agenda	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	-
+SEC003	FUNCTION	fetch_coach_agenda	referencia	riviera_jugadores riviera_official_player_identity	-
+SEC003	FUNCTION	finalize_coach_removal_from_club	referencia	is_master_admin	-
+SEC003	FUNCTION	get_club_coach_detail	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	-
+SEC003	FUNCTION	get_club_student_access_status	referencia	riviera_jugadores coach_student_account_links is_master_admin	-
+SEC003	FUNCTION	get_organizador_branding_public	sin coincidencia directa		-
+SEC003	FUNCTION	get_organizador_display_name	sin coincidencia directa		-
+SEC003	FUNCTION	get_public_career_jugador_ids	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	-
+SEC003	FUNCTION	get_public_career_jugador_ids_batch	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	-
+SEC003	FUNCTION	get_public_duelo2v2_rating_moves	sin coincidencia directa		-
+SEC003	FUNCTION	get_public_jugador_id_for_riviera_id	referencia	riviera_jugadores riviera_official_player_identity	-
+SEC003	FUNCTION	get_public_jugador_rating_bundle	referencia	riviera_jugadores	-
+SEC003	FUNCTION	get_public_riviera_id_for_jugador	referencia	riviera_jugadores riviera_official_player_identity	-
+SEC003	FUNCTION	get_public_riviera_ids_for_jugadores	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	-
+SEC003	FUNCTION	get_riviera_oficial_jugador_public_profile	referencia	riviera_jugadores	-
+SEC003	FUNCTION	get_student_coaching_overview	referencia	riviera_jugadores riviera_official_player_identity coach_student_account_links	-
+SEC003	FUNCTION	get_tournament_open_registration_public	referencia	riviera_jugadores	-
+SEC003	FUNCTION	handle_new_organizador_user	sin coincidencia directa		-
+SEC003	FUNCTION	inspeccionar_verificacion_supervision_liga	sin coincidencia directa		-
+SEC003	FUNCTION	is_active_coach_of_org	sin coincidencia directa		-
+SEC003	FUNCTION	is_coach_only_account	referencia	is_master_admin	-
+SEC003	FUNCTION	is_duelo_public	sin coincidencia directa		-
+SEC003	FUNCTION	is_jugador_import_blocked	sin coincidencia directa		-
+SEC003	FUNCTION	is_jugador_participacion_excluded	sin coincidencia directa		-
+SEC003	FUNCTION	is_jugador_visible_sitio_oficial	referencia	riviera_jugadores	-
+SEC003	FUNCTION	is_liga_owner	sin coincidencia directa		-
+SEC003	FUNCTION	is_liga_public	sin coincidencia directa		-
+SEC003	FUNCTION	is_master_admin	directo	admin_users is_master_admin	-
+SEC003	FUNCTION	is_organizador_ranking_publico	sin coincidencia directa		-
+SEC003	FUNCTION	is_player_publicly_readable	sin coincidencia directa		-
+SEC003	FUNCTION	is_restricted_sub_account	sin coincidencia directa		-
+SEC003	FUNCTION	is_student_only_account	referencia	is_master_admin	-
+SEC003	FUNCTION	is_torneo_express_evento_public	sin coincidencia directa		-
+SEC003	FUNCTION	is_torneo_express_grupo_owner	sin coincidencia directa		-
+SEC003	FUNCTION	is_torneo_express_owner	sin coincidencia directa		-
+SEC003	FUNCTION	is_torneo_express_public	sin coincidencia directa		-
+SEC003	FUNCTION	is_tournament_owner	sin coincidencia directa		-
+SEC003	FUNCTION	is_tournament_publicly_readable	sin coincidencia directa		-
+SEC003	FUNCTION	join_tournament_open_registration	sin coincidencia directa		-
+SEC003	FUNCTION	liga_notificacion_hash_token	sin coincidencia directa		-
+SEC003	FUNCTION	liga_notificaciones_guardar_supervision	sin coincidencia directa		-
+SEC003	FUNCTION	liga_notificaciones_preferencias_guardar	sin coincidencia directa		-
+SEC003	FUNCTION	link_coach_student_by_club	referencia	riviera_jugadores coach_student_account_links is_master_admin	-
+SEC003	FUNCTION	link_existing_coach_to_club	referencia	is_master_admin	-
+SEC003	FUNCTION	link_player_to_coach_by_riviera_id	sin coincidencia directa		-
+SEC003	FUNCTION	link_student_by_riviera_id	referencia	riviera_jugadores riviera_official_player_identity coach_student_account_links	-
+SEC003	FUNCTION	list_liga_sustituciones_publicas	referencia	is_master_admin	-
+SEC003	FUNCTION	list_public_grants_for_ranking	sin coincidencia directa		-
+SEC003	FUNCTION	list_riviera_official_cross_club_activity	sin coincidencia directa		-
+SEC003	TABLE	jugador_participaciones	sin coincidencia directa		-
+SEC003	FUNCTION	list_riviera_official_legacy_participaciones	sin coincidencia directa		-
+SEC003	FUNCTION	list_riviera_official_player_activity	sin coincidencia directa		-
+SEC003	FUNCTION	log_atleta_skill_change	sin coincidencia directa		-
+SEC003	FUNCTION	lookup_coach_for_invitation	referencia	is_master_admin	-
+SEC003	FUNCTION	lookup_student_by_riviera_id	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	-
+SEC003	FUNCTION	preview_riviera_id_for_open_registration	referencia	riviera_jugadores	-
+SEC003	FUNCTION	reactivate_student_access	referencia	coach_student_account_links is_master_admin	-
+SEC003	FUNCTION	reassign_student_coach	referencia	is_master_admin	-
+SEC003	FUNCTION	reassign_tournament_match_rounds_if_unscored	referencia	is_master_admin	-
+SEC003	FUNCTION	record_coach_class_session	referencia	is_master_admin	-
+SEC003	FUNCTION	register_riviera_jugador_import_blocklist	referencia	is_master_admin	-
+SEC003	FUNCTION	remove_coach_from_club	referencia	is_master_admin	-
+SEC003	FUNCTION	replace_tournament_matches_if_unscored	referencia	is_master_admin	-
+SEC003	FUNCTION	reschedule_coach_class	referencia	is_master_admin	-
+SEC003	FUNCTION	reset_torneo_express_grupo	sin coincidencia directa		-
+SEC003	FUNCTION	resolve_official_player_key_for_jugador	sin coincidencia directa		-
+SEC003	FUNCTION	resolve_public_club_player_context	referencia	riviera_jugadores	-
+SEC003	FUNCTION	resolve_public_player_identity	referencia	riviera_jugadores riviera_official_player_identity	-
+SEC003	FUNCTION	resolve_public_player_identity_batch	referencia	riviera_jugadores riviera_official_player_identity	-
+SEC003	FUNCTION	revert_coach_class_session	referencia	is_master_admin	-
+SEC003	FUNCTION	rewards_expires_at	sin coincidencia directa		-
+SEC003	FUNCTION	rewards_lots_set_expires_at	sin coincidencia directa		-
+SEC003	FUNCTION	rewards_player_public_summary	sin coincidencia directa		-
+SEC003	FUNCTION	rewards_sync_historical_participations	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_career_event_host_manual_override	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_coaches_set_code	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_coaches_touch_updated	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_event_legacy_player_avatars	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_event_player_avatars	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_event_player_avatars	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_jugador_interno_por_id	referencia	riviera_jugadores is_master_admin	-
+SEC003	FUNCTION	riviera_jugador_interno_por_slug	referencia	riviera_jugadores is_master_admin	-
+SEC003	FUNCTION	riviera_jugadores_set_updated_at	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_list_career_participaciones_public	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_list_participaciones_enriched	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_list_participaciones_for_jugador_ids	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_official_display_puntos_for_jugador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_official_display_puntos_for_jugador_batch	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_official_ledger_points_for_jugador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_official_legacy_points_for_jugador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_official_points_by_club_for_jugador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_official_ranking_posicion_for_jugador	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_organizadores_ranking_oficial	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_participacion_expected_host_org	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_participacion_parent_exists	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_participaciones_interno	referencia	riviera_jugadores	-
+SEC003	FUNCTION	riviera_participaciones_mensual_detalle_public	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_club_label	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_event_legacy_player_identity	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_event_legacy_player_profiles	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_event_player_names	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_liga_jugador_profiles	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_reta_event_players	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_public_riviera_jugador_profiles	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_ranking_interno_por_organizador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_ranking_participaciones_mensual_public	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_ranking_posicion_jugador_por_organizador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_ranking_posicion_sitio_oficial_global	directo		-
+SEC003	FUNCTION	riviera_ranking_sitio_oficial_global	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_ranking_sitio_oficial_por_organizador	sin coincidencia directa		-
+SEC003	FUNCTION	riviera_resolve_event_organizador_ids	sin coincidencia directa		-
+SEC003	FUNCTION	schedule_coach_class	sin coincidencia directa		-
+SEC003	FUNCTION	sustituir_jugador_liga_individual_rotativo	sin coincidencia directa		-
+SEC003	FUNCTION	te_lado_participante_valido	sin coincidencia directa		-
+SEC003	FUNCTION	te_participantes_completos	sin coincidencia directa		-
+SEC003	FUNCTION	te_partidos_participantes_biu	sin coincidencia directa		-
+SEC003	FUNCTION	trg_jugador_participaciones_refresh_stats	sin coincidencia directa		-
+SEC003	FUNCTION	trg_notif_clasificacion_batch	sin coincidencia directa		-
+SEC003	FUNCTION	trg_notif_inscripcion_grupo	sin coincidencia directa		-
+SEC003	FUNCTION	trg_notif_partido_programado	sin coincidencia directa		-
+SEC003	FUNCTION	trg_notif_resultado_partido	sin coincidencia directa		-
+SEC003	FUNCTION	trg_reverse_official_ledger_on_participacion_delete	sin coincidencia directa		-
+SEC003	FUNCTION	unarchive_coach_from_club	sin coincidencia directa		-
+SEC003	FUNCTION	update_coach_club_membership_settings	sin coincidencia directa		-
+SEC003	FUNCTION	update_tournament_courts_and_unassign	sin coincidencia directa		-
+SEC003	FUNCTION	update_updated_at_column	sin coincidencia directa		-
+SEC003	FUNCTION	verify_student_invitation	sin coincidencia directa		-
+SEC003	TABLE	_backup_concedidos_pre_sync_20260711	sin coincidencia directa		-
+SEC003	TABLE	_edge_rate_limits	directo		-
+SEC003	SEQUENCE	_riviera_id_lookup_throttle_id_seq	sin coincidencia directa		-
+SEC003	TABLE	admin_users	directo		-
+SEC003	TABLE	career_event_host_manual_overrides	sin coincidencia directa		-
+SEC003	TABLE	coach_agenda_blocks	sin coincidencia directa		-
+SEC003	TABLE	coach_audit_log	sin coincidencia directa		-
+SEC003	TABLE	coach_club_membership_audit_log	sin coincidencia directa		-
+SEC003	TABLE	coach_club_private_notes	sin coincidencia directa		-
+SEC003	TABLE	coach_evaluations	sin coincidencia directa		-
+SEC003	TABLE	coach_objectives	sin coincidencia directa		-
+SEC003	TABLE	coach_player_messages	sin coincidencia directa		-
+SEC003	TABLE	coach_private_notes	sin coincidencia directa		-
+SEC003	TABLE	coach_public_recommendations	sin coincidencia directa		-
+SEC003	TABLE	coach_relationship_status_idempotency	sin coincidencia directa		-
+SEC003	TABLE	coach_rubric_versions	sin coincidencia directa		-
+SEC003	TABLE	coach_student_account_links	directo		-
+SEC003	TABLE	coach_student_invitations	sin coincidencia directa		-
+SEC003	TABLE	coach_student_reassignment_log	sin coincidencia directa		-
+SEC003	TABLE	duelos_2v2	sin coincidencia directa		-
+SEC003	TABLE	galeria_eventos	sin coincidencia directa		-
+SEC003	TABLE	games	sin coincidencia directa		-
+SEC003	TABLE	jugador_participacion_exclusiones	sin coincidencia directa		-
+SEC003	TABLE	jugador_participaciones_historical_orphan_backup_20260713_16253	sin coincidencia directa		-
+SEC003	TABLE	jugador_participaciones_orphan_backup_20260713_160744	sin coincidencia directa		-
+SEC003	TABLE	jugador_stats	sin coincidencia directa		-
+SEC003	TABLE	liga_equipos	sin coincidencia directa		-
+SEC003	TABLE	liga_inscripciones	sin coincidencia directa		-
+SEC003	TABLE	liga_jornada_parejas	sin coincidencia directa		-
+SEC003	TABLE	liga_jornadas	sin coincidencia directa		-
+SEC003	TABLE	liga_partidos	sin coincidencia directa		-
+SEC003	TABLE	ligas	sin coincidencia directa		-
+SEC003	TABLE	matches	sin coincidencia directa		-
+SEC003	TABLE	notificaciones_log	sin coincidencia directa		-
+SEC003	TABLE	organizador_game_modes	sin coincidencia directa		-
+SEC003	TABLE	pairs	sin coincidencia directa		-
+SEC003	TABLE	players	sin coincidencia directa		-
+SEC003	TABLE	rating_historial	sin coincidencia directa		-
+SEC003	TABLE	rewards_enqueue_failures	sin coincidencia directa		-
+SEC003	SEQUENCE	riviera_coach_code_serial_seq	sin coincidencia directa		-
+SEC003	TABLE	riviera_coaches	sin coincidencia directa		-
+SEC003	SEQUENCE	riviera_id_serial_seq	sin coincidencia directa		-
+SEC003	TABLE	riviera_jugador_import_blocklist	sin coincidencia directa		-
+SEC003	TABLE	riviera_jugadores_sitio_oficial	sin coincidencia directa		-
+SEC003	TABLE	riviera_official_player_identity	directo		-
+SEC003	TABLE	riviera_official_player_profile_link	directo		-
+SEC003	TABLE	riviera_official_player_totals	sin coincidencia directa		-
+SEC003	TABLE	riviera_official_points_ledger	sin coincidencia directa		-
+SEC003	TABLE	riviera_official_points_ledger_orphan_backup_20260713_160744	sin coincidencia directa		-
+SEC003	TABLE	riviera_official_ranking_emitters	sin coincidencia directa		-
+SEC003	TABLE	torneo_express	sin coincidencia directa		-
+SEC003	TABLE	torneo_express_eliminatoria_partidos	sin coincidencia directa		-
+SEC003	TABLE	torneo_express_evento	sin coincidencia directa		-
+SEC003	TABLE	torneo_express_grupo_parejas	sin coincidencia directa		-
+SEC003	TABLE	torneo_express_grupos	sin coincidencia directa		-
+SEC003	TABLE	torneo_express_partidos	sin coincidencia directa		-
+SEC003	TABLE	tournament_public_config	sin coincidencia directa		-
+SEC003	TABLE	tournaments	sin coincidencia directa		-
+SEC003	TABLE	users	sin coincidencia directa		-
+SEC003	SEQUENCES	DEFAULT PRIVILEGES	sin coincidencia directa		-
+SEC003	FUNCTIONS	DEFAULT PRIVILEGES	sin coincidencia directa		-
+SEC003	TABLES	DEFAULT PRIVILEGES	sin coincidencia directa		-
+SEC004	FUNCTION	_allocate_riviera_coach_code	sin coincidencia directa		declarada
+SEC004	FUNCTION	_apply_granted_local_identity_sync	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_assert_concedidos_ranking_caller	referencia	is_master_admin	declarada
+SEC004	FUNCTION	_assert_rating_rpc_authenticated	sin coincidencia directa		declarada
+SEC004	FUNCTION	_assert_rating_rpc_organizador_caller	referencia	is_master_admin	declarada
+SEC004	FUNCTION	_assign_riviera_id_to_identity	referencia	riviera_official_player_identity	declarada
+SEC004	FUNCTION	_block_hard_delete_event_with_career	sin coincidencia directa		declarada
+SEC004	FUNCTION	_create_empty_jugador_stats	sin coincidencia directa		declarada
+SEC004	FUNCTION	_ensure_debut_riviera_if_missing	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	_ensure_granted_player_local_as	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_ensure_official_identity_for_participation_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	_ensure_official_player_identity_for_jugador	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_ensure_official_profile_link_for_granted_local	referencia	riviera_jugadores riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_insert_jugador_import_blocklist_internal	sin coincidencia directa		declarada
+SEC004	FUNCTION	_is_official_ranking_emitter	sin coincidencia directa		declarada
+SEC004	FUNCTION	_link_membership_local_profile	referencia	riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_open_reg_auto_promote_waitlist	sin coincidencia directa		declarada
+SEC004	FUNCTION	_open_reg_entity_title	sin coincidencia directa		declarada
+SEC004	FUNCTION	_open_reg_organizer_id	sin coincidencia directa		declarada
+SEC004	FUNCTION	_open_reg_sync_americano_roster	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_open_reg_sync_duelo_slots	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_propagate_source_jugador_delete	sin coincidencia directa		declarada
+SEC004	FUNCTION	_purge_granted_local_jugador	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_purge_riviera_jugador_scoped	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_recalc_official_player_totals	sin coincidencia directa		declarada
+SEC004	FUNCTION	_resolve_canonical_jugador_for_official	sin coincidencia directa		declarada
+SEC004	FUNCTION	_resolve_home_organizador_for_jugador	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	_resolve_identity_by_riviera_id	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	_resolve_official_player_key	referencia	riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_reverse_ledger_for_participacion_safe	sin coincidencia directa		declarada
+SEC004	FUNCTION	_revert_rating_for_partido_ref	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_riviera_id_lookup_rate_limited	sin coincidencia directa		declarada
+SEC004	FUNCTION	_riviera_official_jugador_ids_for_key	referencia	riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_riviera_orphan_profile_audit	referencia	riviera_jugadores riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_riviera_participacion_parent_row_exists	sin coincidencia directa		declarada
+SEC004	FUNCTION	_riviera_participaciones_canonicas_mensual	sin coincidencia directa		declarada
+SEC004	FUNCTION	_riviera_profile_link_resolution	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	_riviera_ranking_interno_scored_roster	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	_safe_resolve_official_player_key	sin coincidencia directa		declarada
+SEC004	FUNCTION	accept_coach_club_invitation	sin coincidencia directa		declarada
+SEC004	FUNCTION	actualizar_participacion_jugador_con_ledger	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	add_organizer_membership_by_riviera_id	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	adjust_coach_student_classes	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_create_official_player_identity_from_jugador	referencia	riviera_jugadores riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	admin_delete_liga_cascade	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_delete_torneo_express_categoria_cascade	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_delete_user_completo	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link coach_student_account_links is_master_admin	declarada
+SEC004	FUNCTION	admin_get_official_player_identity_by_jugador	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	admin_grant_organizer_player_access	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	admin_link_official_player_profile	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	admin_list_official_player_profiles	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	admin_list_official_ranking_emitters	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_list_organizer_player_access	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_merge_riviera_jugador_history	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	admin_repair_liga_inscripcion_career	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	admin_repair_liga_jornada_career	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	admin_repair_liga_podio_career	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	admin_revoke_organizer_player_access	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	admin_set_official_ranking_emitter	referencia	is_master_admin	declarada
+SEC004	FUNCTION	admin_sync_auth_email_identity	sin coincidencia directa		declarada
+SEC004	FUNCTION	admin_unlink_official_player_profile	referencia	riviera_official_player_identity riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	admin_update_organizador_name	referencia	is_master_admin	declarada
+SEC004	FUNCTION	aplicar_programacion_torneo_express_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	aplicar_rating_partido	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	append_torneo_express_pareja_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	apply_americano_live_match_score	sin coincidencia directa		declarada
+SEC004	FUNCTION	apply_americano_live_metadata	sin coincidencia directa		declarada
+SEC004	FUNCTION	apply_americano_new_round	sin coincidencia directa		declarada
+SEC004	FUNCTION	apply_reta_match_update	referencia	is_master_admin	declarada
+SEC004	FUNCTION	apply_torneo_express_eliminatoria_writes	sin coincidencia directa		declarada
+SEC004	FUNCTION	apply_torneo_express_grupo_resultado	sin coincidencia directa		declarada
+SEC004	FUNCTION	archive_coach_from_club	referencia	is_master_admin	declarada
+SEC004	FUNCTION	assign_coach_classes	referencia	is_master_admin	declarada
+SEC004	FUNCTION	assign_student_to_club_coach	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	declarada
+SEC004	FUNCTION	begin_dynamic_team_block	sin coincidencia directa		declarada
+SEC004	FUNCTION	cambiar_torneo_express_jugador_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	can_access_global_pool_player	sin coincidencia directa		declarada
+SEC004	FUNCTION	can_access_player	sin coincidencia directa		declarada
+SEC004	FUNCTION	cancel_coach_class	referencia	is_master_admin	declarada
+SEC004	FUNCTION	cancel_coach_club_invitation	referencia	is_master_admin	declarada
+SEC004	FUNCTION	cancel_tournament_open_registration	sin coincidencia directa		declarada
+SEC004	FUNCTION	check_rate_limit	directo	check_rate_limit _edge_rate_limits	declarada
+SEC004	FUNCTION	check_student_invitation_account	referencia	admin_users riviera_official_player_identity coach_student_account_links	declarada
+SEC004	FUNCTION	claim_student_invitation	referencia	admin_users riviera_jugadores riviera_official_player_identity coach_student_account_links	declarada
+SEC004	FUNCTION	close_open_game_registration	sin coincidencia directa		declarada
+SEC004	FUNCTION	coach_audit_write	sin coincidencia directa		declarada
+SEC004	FUNCTION	coach_content_audit	sin coincidencia directa		declarada
+SEC004	FUNCTION	coach_owns_relationship	sin coincidencia directa		declarada
+SEC004	FUNCTION	coach_player_relationships_set_primary	sin coincidencia directa		declarada
+SEC004	FUNCTION	commit_dynamic_team_block	sin coincidencia directa		declarada
+SEC004	FUNCTION	confirmar_torneo_express_fase_eliminatoria_transicion	sin coincidencia directa		declarada
+SEC004	FUNCTION	confirmar_verificacion_supervision_liga	sin coincidencia directa		declarada
+SEC004	FUNCTION	credit_coach_class_package	sin coincidencia directa		declarada
+SEC004	FUNCTION	current_riviera_coach_id	sin coincidencia directa		declarada
+SEC004	FUNCTION	deactivate_coach_from_club	referencia	is_master_admin	declarada
+SEC004	FUNCTION	deactivate_student_access	referencia	coach_student_account_links is_master_admin	declarada
+SEC004	FUNCTION	delete_jugador_participacion_linked	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	delete_riviera_jugador	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	diag_players_aislamiento_completo	sin coincidencia directa		declarada
+SEC004	FUNCTION	diag_players_aislamiento_resumen	sin coincidencia directa		declarada
+SEC004	FUNCTION	diag_players_aislamiento_user_dist	sin coincidencia directa		declarada
+SEC004	FUNCTION	dispatch_notificaciones_webhook	sin coincidencia directa		declarada
+SEC004	FUNCTION	encolar_bienvenida_liga	sin coincidencia directa		declarada
+SEC004	FUNCTION	encolar_bienvenida_liga	referencia	is_master_admin	declarada
+SEC004	FUNCTION	encolar_comunicacion_manual_liga	referencia	is_master_admin	declarada
+SEC004	FUNCTION	enqueue_notif_event	sin coincidencia directa		declarada
+SEC004	FUNCTION	ensure_granted_player_local	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	ensure_official_profile_link_for_participacion	referencia	riviera_jugadores riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	ensure_riviera_identity	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link is_master_admin	declarada
+SEC004	FUNCTION	fetch_club_coaching_agenda	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	declarada
+SEC004	FUNCTION	fetch_coach_agenda	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	finalize_coach_removal_from_club	referencia	is_master_admin	declarada
+SEC004	FUNCTION	flex_aplicar_jornada	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_cerrar_liga	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_corregir_jornada	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_escribir_posiciones	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_guardar_marcador	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_guardar_programacion	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_league_can_write	referencia	is_master_admin	declarada
+SEC004	FUNCTION	flex_programar_jornada	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_rank_scores	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_reabrir_liga	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_recalcular_puntos_inscripcion	sin coincidencia directa		declarada
+SEC004	FUNCTION	flex_set_participantes	sin coincidencia directa		declarada
+SEC004	FUNCTION	get_club_coach_detail	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	declarada
+SEC004	FUNCTION	get_club_student_access_status	referencia	riviera_jugadores coach_student_account_links is_master_admin	declarada
+SEC004	FUNCTION	get_coach_class_followup	referencia	is_master_admin	declarada
+SEC004	FUNCTION	get_coach_followup_digest	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	get_coach_public_profile	referencia	coach_student_account_links	declarada
+SEC004	FUNCTION	get_open_game_registration	sin coincidencia directa		declarada
+SEC004	FUNCTION	get_organizador_branding_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	get_organizador_display_name	sin coincidencia directa		declarada
+SEC004	FUNCTION	get_public_career_jugador_ids	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	get_public_career_jugador_ids_batch	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	get_public_duelo2v2_rating_moves	sin coincidencia directa		declarada
+SEC004	FUNCTION	get_public_jugador_id_for_riviera_id	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	get_public_jugador_rating_bundle	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	get_public_riviera_id_for_jugador	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	get_public_riviera_ids_for_jugadores	referencia	riviera_jugadores riviera_official_player_identity riviera_official_player_profile_link	declarada
+SEC004	FUNCTION	get_riviera_oficial_jugador_public_profile	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	get_student_coaching_overview	referencia	riviera_jugadores riviera_official_player_identity coach_student_account_links	declarada
+SEC004	FUNCTION	get_student_training_timeline	referencia	coach_student_account_links	declarada
+SEC004	FUNCTION	get_tournament_open_registration_public	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	handle_new_organizador_user	sin coincidencia directa		declarada
+SEC004	FUNCTION	inspeccionar_verificacion_supervision_liga	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_active_coach_of_org	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_coach_only_account	referencia	is_master_admin	declarada
+SEC004	FUNCTION	is_duelo_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_jugador_import_blocked	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_jugador_participacion_excluded	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_jugador_visible_sitio_oficial	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	is_liga_owner	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_liga_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_master_admin	directo	admin_users is_master_admin	declarada
+SEC004	FUNCTION	is_organizador_ranking_publico	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_player_publicly_readable	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_restricted_sub_account	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_student_only_account	referencia	is_master_admin	declarada
+SEC004	FUNCTION	is_torneo_express_evento_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_torneo_express_grupo_owner	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_torneo_express_owner	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_torneo_express_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_tournament_owner	sin coincidencia directa		declarada
+SEC004	FUNCTION	is_tournament_publicly_readable	sin coincidencia directa		declarada
+SEC004	FUNCTION	join_tournament_open_registration	sin coincidencia directa		declarada
+SEC004	FUNCTION	leave_organizer_membership	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	liga_inscritos_contacto_autorizado	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	liga_jugador_resolver_contacto	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	liga_notificacion_evaluar_correo	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	liga_notificaciones_actor_puede	referencia	admin_users	declarada
+SEC004	FUNCTION	liga_notificaciones_anular_verificacion_supervision	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_emitir_verificacion_supervision	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_guardar_automatizacion	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_guardar_supervision	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_marcar_alta	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_programar_bienvenida	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_programar_resultados	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_reservar_prueba_supervision	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_sync_recordatorio	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_alta	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_borrar_jornada	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_config	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_config_after	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_hora	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_jornada	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_jornada_nueva	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_notificaciones_trg_preferencia	sin coincidencia directa		declarada
+SEC004	FUNCTION	liga_playoffs_freeze_and_generate_jornada9	sin coincidencia directa		declarada
+SEC004	FUNCTION	link_coach_student_by_club	referencia	riviera_jugadores coach_student_account_links is_master_admin	declarada
+SEC004	FUNCTION	link_existing_coach_to_club	referencia	is_master_admin	declarada
+SEC004	FUNCTION	link_player_to_coach_by_riviera_id	sin coincidencia directa		declarada
+SEC004	FUNCTION	link_student_by_riviera_id	referencia	riviera_jugadores riviera_official_player_identity coach_student_account_links	declarada
+SEC004	FUNCTION	list_liga_sustituciones_publicas	referencia	is_master_admin	declarada
+SEC004	FUNCTION	list_open_game_registration_entries	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	list_organizer_memberships	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	list_public_grants_for_ranking	sin coincidencia directa		declarada
+SEC004	FUNCTION	list_riviera_official_cross_club_activity	sin coincidencia directa		declarada
+SEC004	FUNCTION	list_riviera_official_legacy_participaciones	sin coincidencia directa		declarada
+SEC004	FUNCTION	list_riviera_official_player_activity	sin coincidencia directa		declarada
+SEC004	FUNCTION	list_tournament_open_registration_entries	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	log_atleta_skill_change	sin coincidencia directa		declarada
+SEC004	FUNCTION	lookup_coach_for_invitation	referencia	is_master_admin	declarada
+SEC004	FUNCTION	lookup_student_by_riviera_id	referencia	riviera_jugadores riviera_official_player_identity is_master_admin	declarada
+SEC004	FUNCTION	pausar_bienvenida_pendiente_liga	referencia	is_master_admin	declarada
+SEC004	FUNCTION	preview_riviera_id_for_open_registration	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	probe_delete_riviera_jugador_auth	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	promote_tournament_open_registration_entry	sin coincidencia directa		declarada
+SEC004	FUNCTION	reactivate_student_access	referencia	coach_student_account_links is_master_admin	declarada
+SEC004	FUNCTION	reassign_student_coach	referencia	is_master_admin	declarada
+SEC004	FUNCTION	reassign_tournament_match_rounds_if_unscored	referencia	is_master_admin	declarada
+SEC004	FUNCTION	reconciliar_torneo_express_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	record_coach_class_session	referencia	is_master_admin	declarada
+SEC004	FUNCTION	record_coach_class_session_with_followup	sin coincidencia directa		declarada
+SEC004	FUNCTION	reemplazar_torneo_express_pareja_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	refresh_jugador_stats	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	register_riviera_jugador_import_blocklist	referencia	is_master_admin	declarada
+SEC004	FUNCTION	registrar_participacion_jugador	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	registrar_participacion_jugador_con_ledger	sin coincidencia directa		declarada
+SEC004	FUNCTION	remove_coach_from_club	referencia	is_master_admin	declarada
+SEC004	FUNCTION	remove_open_game_registration_entry	sin coincidencia directa		declarada
+SEC004	FUNCTION	reorganize_torneo_express_grupos	sin coincidencia directa		declarada
+SEC004	FUNCTION	replace_torneo_express_pair_player	sin coincidencia directa		declarada
+SEC004	FUNCTION	replace_tournament_matches_if_unscored	referencia	is_master_admin	declarada
+SEC004	FUNCTION	reschedule_coach_class	referencia	is_master_admin	declarada
+SEC004	FUNCTION	reset_torneo_express_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	reset_torneo_express_grupo_partido	sin coincidencia directa		declarada
+SEC004	FUNCTION	resolve_official_player_key_for_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	resolve_player_by_riviera_id	sin coincidencia directa		declarada
+SEC004	FUNCTION	resolve_public_club_player_context	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	resolve_public_player_identity	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	resolve_public_player_identity_batch	referencia	riviera_jugadores riviera_official_player_identity	declarada
+SEC004	FUNCTION	resolve_student_login_identifier	referencia	riviera_official_player_identity coach_student_account_links	declarada
+SEC004	FUNCTION	resolve_torneo_express_virtual_pair	sin coincidencia directa		declarada
+SEC004	FUNCTION	retirar_torneo_express_pareja_grupo	sin coincidencia directa		declarada
+SEC004	FUNCTION	retry_dynamic_team_block	sin coincidencia directa		declarada
+SEC004	FUNCTION	retry_official_ledger_for_organizer	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	reverse_riviera_official_ledger_for_participacion	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	revert_coach_class_session	referencia	is_master_admin	declarada
+SEC004	FUNCTION	rewards_accrue_one	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_adjust	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_admin_incidents_list	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_admin_players_list	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_assert_can_request	referencia	is_master_admin	declarada
+SEC004	FUNCTION	rewards_assert_club_admin	referencia	is_master_admin	declarada
+SEC004	FUNCTION	rewards_assign_benefit_use	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_balance	referencia	is_master_admin	declarada
+SEC004	FUNCTION	rewards_cancel_redemption	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_close_campaigns	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_compensate_lot	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_confirm_redemption	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_duplicate_campaign	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_enqueue_candidate	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_expire_lots	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_invalidate_participation	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_link_player	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_list_players	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_lots_set_expires_at	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_modalidad	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_on_participacion_insert	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_player_public_summary	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_player_snapshot	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_process_accrual_queue	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_process_queue	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_reconcile_missing_candidates	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_recover_participaciones	referencia	is_master_admin	declarada
+SEC004	FUNCTION	rewards_release_hold	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_request_redemption	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_reserve_redemption	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_retry_accruals	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_review_participations	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_same_player	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_save_campaign	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_save_reward	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_settle_invalid_lot	sin coincidencia directa		declarada
+SEC004	FUNCTION	rewards_sync_candidates	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_sync_historical_participations	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	rewards_unlink_player	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_career_event_host_manual_override	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_coaches_set_code	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_concedidos_ranking_enriquecimiento	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_event_legacy_player_avatars	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_event_player_avatars	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	riviera_event_player_avatars	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_jugador_interno_por_id	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	riviera_jugador_interno_por_slug	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	riviera_jugador_privado_por_id	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	riviera_jugadores_privados_listar	referencia	riviera_jugadores is_master_admin	declarada
+SEC004	FUNCTION	riviera_list_career_participaciones_public	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_list_participaciones_enriched	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_list_participaciones_for_jugador_ids	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	riviera_official_display_puntos_for_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_official_display_puntos_for_jugador_batch	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_official_ledger_points_for_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_official_legacy_points_for_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_official_points_by_club_for_jugador	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_official_ranking_posicion_for_jugador	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	riviera_organizadores_ranking_oficial	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	riviera_participacion_expected_host_org	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_participacion_parent_exists	sin coincidencia directa		declarada
+SEC004	FUNCTION	riviera_participaciones_interno	referencia	riviera_jugadores	declarada
+SEC004	FUNCTION	riviera_participaciones_mensual_detalle_public	sin coincidencia directa		declarada

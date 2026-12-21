@@ -1,0 +1,190 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { randomUUID, randomBytes } = require("node:crypto");
+const { PGlite } = require("@electric-sql/pglite");
+const fs = require("node:fs");
+const { locate, venue } = require("./geo");
+test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo único", async (t) => {
+  const db = new PGlite(),
+    p = randomUUID(),
+    rid = "RIV-12345678",
+    session = "b".repeat(64);
+  t.after(() => db.close());
+  await require("./fixture.cjs")(db, p, rid);
+  await db.exec(
+    "create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)",
+  );
+  for (const n of ["0190", "0191", "0193", "0194", "0195"])
+    await db.exec(
+      fs.readFileSync(
+        "supabase/migrations/" +
+          fs
+            .readdirSync("supabase/migrations")
+            .find((x) => x.startsWith(n + "_")),
+        "utf8",
+      ),
+    );
+  await db.exec(
+    "create schema auth; create function auth.uid() returns uuid language sql as $$select null::uuid$$",
+  );
+  await db.exec(
+    fs.readFileSync("supabase/migrations/0196_wallet_network_sync.sql", "utf8"),
+  );
+  const sql = async (q, ...a) =>
+    (await db.query("select " + q + " v", a)).rows[0].v;
+  await db.exec(`update membership_pilot_control set enabled=true;
+update riviera_jugadores set organizador_id='${p}',foto_url='https://pilot.example.org/jugadores-avatars/${p}/${p}.jpg';
+insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
+select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  const id = await sql("(select id from wallet_credentials)"),
+    [x, y, z] = (await db.query("select id from users limit 3")).rows.map(
+      (c) => c.id,
+    );
+  const network = (actor, op, input = {}) =>
+    sql("wallet_network($1,$2,$3)", actor, op, input);
+  await network(p, "settings", { enabled: true, minutes: 60 });
+  const config = (club, v = {}) =>
+    venue({
+      club,
+      venue: {
+        name: "Norte",
+        address: "Calle 1",
+        lat: 19,
+        lng: -99,
+        radius: 100,
+        gps: true,
+        qr: true,
+        ...v,
+      },
+    });
+  await assert.rejects(network(x, "venue", config(x)));
+  for (const club of [x, y, z]) {
+    await network(p, "grant", { club, enabled: club !== z });
+    await network(p, "venue", config(club));
+  }
+  process.env.WALLET_NETWORK_ENABLED = "true";
+  process.env.WALLET_SECRET_BASE64 = randomBytes(32).toString("base64");
+  const adapter = {
+    rpc: async (n, a) => ({
+      data: await sql("wallet_geo($1,$2,$3,$4,$5)", ...Object.values(a)),
+    }),
+  };
+  const fix = { lat: 19, lng: -99, accuracy: 5, at: Date.now() };
+  const near = (f = {}, key = session) =>
+    locate(adapter, key, {
+      rivieraId: rid,
+      operation: "nearby",
+      fix: { ...fix, ...f },
+    });
+  for (const f of [
+    { lat: NaN },
+    { lng: 181 },
+    { at: Date.now() - 31000 },
+    { accuracy: 51 },
+    { accuracy: 0 },
+    { lat: 19.002 },
+    { lat: 19.00088 },
+  ])
+    await assert.rejects(near(f));
+  await assert.rejects(near({}, "c".repeat(64)));
+  const options = await near();
+  assert.equal(options.clubs.length, 2);
+  assert(!JSON.stringify(options).includes("lat"));
+  const confirm = (club = x, mods = {}) =>
+    locate(adapter, session, {
+      rivieraId: rid,
+      operation: "checkin",
+      fix,
+      club,
+      visit: options.visit,
+      proof: options.clubs.find((c) => c.id === x).proof,
+      ...mods,
+    });
+  await assert.rejects(confirm(y));
+  await assert.rejects(confirm(x, { fix: { ...fix, lat: 19.0001 } }));
+  await network(p, "venue", config(x, { gps: false }));
+  await assert.rejects(confirm());
+  await network(p, "venue", config(x));
+  const qr = () =>
+    network(x, "confirm", {
+      visit: randomUUID(),
+      digest: randomBytes(32).toString("hex"),
+      binding: session,
+      deadline: Date.now() + 90000,
+      confirmed: true,
+      method: "camera",
+      credential: id,
+    });
+  const results = await Promise.allSettled([confirm(), confirm()]);
+  assert(results.some((r) => r.value?.remaining === 9));
+  assert.equal((await qr()).error, "duplicate");
+  const history = (actor) => sql("wallet_activity($1,'club',null,'{}')", actor);
+  assert.equal((await history(x)).rows[0].method, "gps");
+  assert.equal((await history(x)).hours[0].n, 1);
+  assert.equal((await history(x)).days[0].n, 1);
+  assert.equal(
+    (await sql("wallet_activity($1,'master',null,$2)", p, { club: y })).total,
+    0,
+  );
+  assert.equal((await history(y)).total, 0);
+  assert.equal(await history(z), null);
+  await db.exec("update wallet_visits set visited_at=now()-interval '2 hours'");
+  // La misma visita no debe consumirse por ambos canales a la vez.
+  const before = await sql(
+    "(select revision from wallet_network_signal where club=$1)",
+    x,
+  );
+  assert.ok(before);
+  const race = await near();
+  const responses = await Promise.allSettled([
+    qr(),
+    confirm(x, {
+      visit: race.visit,
+      proof: race.clubs.find((c) => c.id === x).proof,
+    }),
+  ]);
+  assert.equal(
+    responses.filter((r) => r.status === "fulfilled" && !r.value.error).length,
+    1,
+  );
+  assert.equal((await history(x)).total, 2);
+  assert.notEqual(
+    await sql("(select revision from wallet_network_signal where club=$1)", x),
+    before,
+  );
+  assert.equal(
+    await sql("(select count(*)::int from wallet_network_signal)"),
+    1,
+  );
+  const next = await near();
+  await assert.rejects(
+    confirm(x, {
+      visit: next.visit,
+      proof: next.clubs.find((c) => c.id === x).proof,
+    }),
+    /duplicate/,
+  );
+  await network(p, "venue", config(x, { qr: false }));
+  assert.equal((await qr()).error, "forbidden");
+  const fill = (n) =>
+    db.exec(
+      `insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method,plan) select gen_random_uuid(),credential,player_key,profile_id,riviera_id,club,actor,'gps',plan from (select * from wallet_visits limit 1) v cross join generate_series(1,${n})`,
+    );
+  await fill(8);
+  await assert.rejects(near(), /quota/);
+  await sql("membership_admin($1,'gift',$2)", p, {
+    rid,
+    request: randomUUID(),
+    duration: "30",
+    reason: "Test",
+  });
+  assert.equal((await near()).remaining, 20);
+  await fill(20);
+  await assert.rejects(near(), /quota/);
+  assert.equal((await history(x)).total, 30);
+  await db.exec("set role authenticated");
+  await assert.rejects(
+    db.query("select * from wallet_venues"),
+    /permission denied/,
+  );
+});

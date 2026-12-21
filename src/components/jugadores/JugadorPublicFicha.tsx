@@ -64,6 +64,8 @@ import {
 } from "../../lib/rivieraJugadores/playerClubRankings";
 import "./riviera-jugadores-public-ficha.css";
 
+const PlayerWallet = React.lazy(() => import("../wallet/PlayerWallet"));
+
 interface JugadorPublicFichaProps {
   slug?: string;
   playerId?: string;
@@ -467,6 +469,13 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     () => baseClubAccounts.map((a) => a.organizadorId).join("|"),
     [baseClubAccounts]
   );
+  const linkedProfilesKey = useMemo(
+    () =>
+      (identity?.linkedProfiles ?? [])
+        .map((p) => `${p.organizadorId}:${p.jugadorId}`)
+        .join("|"),
+    [identity?.linkedProfiles]
+  );
 
   useEffect(() => {
     if (!jugador?.id || baseClubAccounts.length === 0) {
@@ -476,7 +485,10 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     }
     let cancelled = false;
     setPositionsLoading(true);
-    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador)
+    void fetchPositionsForPlayerClubs(baseClubAccounts, jugador, {
+      linkedProfiles: identity?.linkedProfiles,
+      canonicalJugadorId: identity?.canonicalJugadorId,
+    })
       .then((map) => {
         if (cancelled) return;
         setClubPositionsByOrg(map);
@@ -491,7 +503,14 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jugador?.id, jugador?.categoria, jugador?.genero, clubAccountsKey]);
+  }, [
+    jugador?.id,
+    jugador?.categoria,
+    jugador?.genero,
+    clubAccountsKey,
+    linkedProfilesKey,
+    identity?.canonicalJugadorId,
+  ]);
 
   const clubRankings = useMemo<PlayerClubRankingEntry[]>(() => {
     return baseClubAccounts.map((acc) => {
@@ -635,6 +654,8 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     ? getOrganizerDisplayNameSync(viewingOrgId)
     : null;
   const redes = getRedesPublicas(jugador);
+  // El perfil de un club puede tener otro UUID. La tarjeta pertenece a la identidad oficial.
+  const cardRid = identity?.rivieraId ?? (detailLoading ? null : jugador.riviera_id);
   const showRivieraId = isValidRivieraId(jugador.riviera_id);
   const hasPhoto = Boolean(heroPhoto.src);
 
@@ -891,6 +912,12 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                 </div>
               </div>
             </section>
+            {process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" && (process.env.REACT_APP_RIVIERA_WALLET === "true" ||
+            (process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true" && (process.env.REACT_APP_RIVIERA_RESTRICTED==="true" || window.location.hash === "#wallet-pilot"))) && isValidRivieraId(cardRid) && (
+              <React.Suspense fallback={null}>
+                <PlayerWallet key={cardRid} rivieraId={cardRid} />
+              </React.Suspense>
+            )}
           </aside>
 
           {/* Columna derecha: Resumen deportivo -> Nivel de juego -> Historial de carrera */}

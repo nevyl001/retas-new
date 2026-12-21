@@ -18,6 +18,8 @@ import {
 } from "../../lib/admin/adminNav";
 import "./AdminDashboard.css";
 
+const AdminWallet = React.lazy(() => import("../wallet/AdminWallet"));
+
 const SECTION_TITLES: Record<
   AdminControlSection,
   { title: string; eyebrow: string }
@@ -763,6 +765,13 @@ export const AdminDashboard: React.FC = () => {
           </section>
         </div>
       ) : null}
+
+      {section === "cuentas" && process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" && (process.env.REACT_APP_RIVIERA_WALLET === "true" ||
+        (process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true")) && (
+        <React.Suspense fallback={null}>
+          <AdminWallet />
+        </React.Suspense>
+      )}
 
       {section === "cuentas" ? (
         <UserManagement

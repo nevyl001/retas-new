@@ -3,3 +3,6 @@ tmp/
 .tmp-shots/
 *.md
 !README.md
+
+# Piloto web 2.5 sin servicio PassKit de Apple
+api/wallet-pass.js

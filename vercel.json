@@ -1,9 +1,23 @@
 {
   "rewrites": [
+    { "source": "/api/wallet-pass/v1/:walletPath*", "destination": "/api/wallet-pass?walletPath=:walletPath*" },
     { "source": "/s/:slug", "destination": "/api/share-og?slug=:slug" },
     { "source": "/((?!static/).*)", "destination": "/index.html" }
   ],
   "headers": [
+    { "source": "/((?!riviera-network-check-in$|mi-riviera-card/[^/]+$|admin-dashboard$|admin-dashboard/usuario/[^/]+/?$|public/jugadores|ranking/).*)", "headers": [{
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+        }] },
+    { "source": "/(mi-riviera-card/[^/]+|admin-dashboard|admin-dashboard/usuario/[^/]+/?|public/jugadores.*|ranking/.*)", "headers": [{
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()"
+        }] },
+    { "source": "/riviera-network-check-in", "headers": [{
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+        },{"key":"Cache-Control","value":"private, no-store"}] },
+    { "source": "/mi-riviera-card/:rid", "headers": [{"key":"Cache-Control","value":"private, no-store"},{"key":"X-Robots-Tag","value":"noindex, nofollow"}] },
     {
       "source": "/(.*)",
       "headers": [
@@ -18,12 +32,8 @@
           "value": "strict-origin-when-cross-origin"
         },
         {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
-        },
-        {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://appriviera.rivieraopen.com https://giswxhmjgjepoobdoljb.supabase.co; media-src 'self' blob: https://*.r2.cloudflarestorage.com https://live-padelito.rivieraopen.com; connect-src 'self' https://giswxhmjgjepoobdoljb.supabase.co wss://giswxhmjgjepoobdoljb.supabase.co https://*.r2.cloudflarestorage.com https://live-padelito.rivieraopen.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://tile.openstreetmap.org data: blob: https://appriviera.rivieraopen.com https://giswxhmjgjepoobdoljb.supabase.co; media-src 'self' blob: https://*.r2.cloudflarestorage.com https://live-padelito.rivieraopen.com; connect-src 'self' https://giswxhmjgjepoobdoljb.supabase.co wss://giswxhmjgjepoobdoljb.supabase.co https://*.r2.cloudflarestorage.com https://live-padelito.rivieraopen.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     },

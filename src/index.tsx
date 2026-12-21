@@ -34,7 +34,20 @@ const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement
 );
 
+const cardPath = window.location.pathname.match(/^\/mi-riviera-card\/(RIV-\d{8})$/);
+const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
+  (process.env.REACT_APP_RIVIERA_WALLET === "true" || process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true") &&
+  process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" &&
+  (cardPath || window.location.pathname === "/riviera-network-check-in");
+
 function renderApp(): void {
+  if (pilotScreen) {
+    const Screen = React.lazy(() => import("./components/wallet/PilotScreen"));
+    document.title = cardPath ? "Mi Riviera Card" : "Riviera Network";
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content",document.title);
+    root.render(<ErrorBoundary><React.Suspense fallback={null}><Screen rid={cardPath?.[1]} /></React.Suspense></ErrorBoundary>);
+    return;
+  }
   root.render(
     <React.StrictMode>
       <ErrorBoundary>

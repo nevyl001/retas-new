@@ -1,0 +1,452 @@
+const { admitted, portraitAllowed, publicCard } = require("./_wallet/pilot");
+const { parseCookies } = require("./rivieracam/_lib/cookies");
+const {
+  uuid,
+  rid,
+  check,
+  data,
+  hash,
+  random,
+  profile,
+  verifyQr,
+  equal,
+} = require("./_wallet/core");
+const { handler, browser, limit, sendPass } = require("./_wallet/http");
+const {
+  fields,
+  present,
+  authorizeAdmin,
+  processPass,
+} = require("./_wallet/service");
+const membership = require("./_wallet/membership");
+
+const cookie = "__Host-riviera-wallet";
+function setSession(res, token) {
+  res.setHeader(
+    "Set-Cookie",
+    cookie +
+      "=" +
+      token +
+      "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" +
+      (token ? 28800 : 0),
+  );
+}
+async function admin(db, req, res) {
+  const actor = await authorizeAdmin(db, req);
+  if (membership.enabled()) check(process.env.RIVIERA_MASTER === "true", 403);
+  if (req.body.action === "pilot") {
+    const { operation, rivieraId, enabled } = req.body;
+    check(
+      require("./_wallet/pilot").productionPilot() &&
+        ["read", "switch", "player"].includes(operation),
+      403,
+    );
+    check(operation === "read" || typeof enabled === "boolean");
+    if (publicCard()) check(operation !== "player", 403);
+    if (operation === "player")
+      check(typeof rivieraId === "string" && rid.test(rivieraId));
+    const pilot = await data(
+      db.rpc("membership_pilot", {
+        p_actor: actor,
+        p_op: operation,
+        p_rid: operation === "player" ? rivieraId : null,
+        p_enabled: enabled ?? null,
+      }),
+    );
+    const audit = await data(
+      db
+        .from("wallet_network_audit")
+        .select("at,operation,actor,details")
+        .in("operation", ["pilot_player", "pilot_switch"])
+        .order("id", { ascending: false })
+        .limit(20),
+    );
+    return res.json({ ...pilot, audit });
+  }
+  if (req.body.action === "memberships") {
+    check(["pilot", "on"].includes(process.env.WALLET_MODE), 503);
+    return res.json(await membership.commercial(db, actor, req.body));
+  }
+  const { action, id, rivieraId, offset = 0 } = req.body;
+  if (action === "list") {
+    check(Number.isSafeInteger(offset) && offset >= 0);
+    let q = db
+      .from("wallet_credentials")
+      .select(
+        membership.enabled()
+          ? "id,riviera_id,created_at,activated_at,revoked_at,selected_at"
+          : fields,
+      )
+      .order("created_at", { ascending: false });
+    if (rivieraId) {
+      check(rid.test(rivieraId));
+      q = q.eq("riviera_id", rivieraId);
+    }
+    const rows = await data(q.range(offset, offset + 24));
+    return res.json({ rows: membership.enabled() ? rows : rows.map(present) });
+  }
+  if (action === "contacts") {
+    check(Number.isSafeInteger(offset) && offset >= 0);
+    const rows = await data(
+      db
+        .from("riviera_official_player_identity")
+        .select("riviera_id,canonical_riviera_jugador_id")
+        .order("riviera_id")
+        .range(offset, offset + 24),
+    );
+    const players = await data(
+      db
+        .from("riviera_jugadores")
+        .select("id,nombre,email,telefono")
+        .in(
+          "id",
+          rows.map((r) => r.canonical_riviera_jugador_id),
+        )
+        .eq("estado", "activo"),
+    );
+    return res.json({
+      rows: rows.map((r) => {
+        const p = players.find((x) => x.id === r.canonical_riviera_jugador_id);
+        return {
+          rid: r.riviera_id,
+          name: p?.nombre,
+          email: !!p?.email?.trim(),
+          phone: !!p?.telefono?.trim(),
+        };
+      }),
+    });
+  }
+  if (action === "verify") {
+    const cid = membership.enabled()
+      ? (await membership.readToken(db, req.body.qr)).credential
+      : verifyQr(req.body.qr);
+    const card = await profile(db, cid);
+    check(card, 403, "inactive");
+    await data(
+      db.rpc("membership_manage", {
+        p_actor: actor,
+        p_op: "verify",
+
+        p_id: cid,
+      }),
+    );
+    return res.json({ name: card.name, rid: card.rid });
+  }
+  if (action === "lookup") {
+    check(rid.test(rivieraId));
+    const identity = await data(
+      db
+        .from("riviera_official_player_identity")
+        .select("canonical_riviera_jugador_id")
+        .eq("riviera_id", rivieraId)
+        .maybeSingle(),
+    );
+    check(identity, 404, "missing");
+    const player = await data(
+      db
+        .from("riviera_jugadores")
+        .select("id,nombre,email,telefono")
+        .eq("id", identity.canonical_riviera_jugador_id)
+        .eq("estado", "activo")
+        .maybeSingle(),
+    );
+    check(player, 404, "missing");
+    return res.json({
+      id: player.id,
+      nombre: player.nombre,
+      email: !!player.email?.trim(),
+      phone: !!player.telefono?.trim(),
+    });
+  }
+  check(uuid.test(id));
+  if (action === "completeContact") {
+    check(
+      req.body.verified === true &&
+        rid.test(rivieraId) &&
+        admitted(rivieraId) &&
+        ["pilot", "on"].includes(process.env.WALLET_MODE),
+      403,
+    );
+    const fields = require("./_wallet/otp").normalize(
+      req.body.email,
+      req.body.phone,
+    );
+    check(
+      await data(
+        db.rpc("wallet_complete_contact", {
+          p_actor: actor,
+          p_profile: id,
+          p_rid: rivieraId,
+          ...fields,
+        }),
+      ),
+      403,
+    );
+    return res.json({ ok: true });
+  }
+  if (action === "history") {
+    const events = await data(
+      db
+        .from("wallet_audit")
+        .select("at,operation,provider,error_code,actor")
+        .eq("credential", id)
+        .order("at", { ascending: false })
+        .limit(50),
+    );
+    return res.json({ events });
+  }
+  check(["authorize", "revoke"].includes(action));
+  let reference;
+  if (action === "authorize") {
+    check(!publicCard(), 403);
+    check(
+      ["pilot", "on"].includes(process.env.WALLET_MODE) &&
+        rid.test(rivieraId) &&
+        req.body.verified === true,
+    );
+    check(admitted(rivieraId), 403, "not_invited");
+    check(req.body.phoneVerified === true, 403, "phone_required");
+    reference = req.body.reference;
+    check(typeof reference === "string" && /^[a-f0-9]{64}$/.test(reference));
+    check(
+      await data(
+        db.rpc("wallet_supervise", {
+          p_actor: actor,
+          p_rid: rivieraId,
+          p_id: id,
+          p_reference: reference,
+        }),
+      ),
+      403,
+      "pending",
+    );
+    return res.json({ ok: true });
+  }
+  await data(
+    db.rpc("membership_manage", {
+      p_actor: actor,
+      p_op: action,
+
+      p_id: id,
+    }),
+  );
+  return res.json({ ok: true });
+}
+
+module.exports = handler(async (req, res, db) => {
+  if (req.method === "POST" && req.body?.action === "worker") {
+    check(membership.legacy(), 404);
+    const secret = process.env.WALLET_WORKER_SECRET;
+    check(
+      secret?.length >= 32 &&
+        equal(req.headers.authorization, "Bearer " + secret),
+      401,
+      "unauthorized",
+    );
+    // Acotar cada invocación. Las instancias pueden trabajar en paralelo.
+    const jobs = await Promise.allSettled(
+      Array.from({ length: 4 }, () => processPass(db)),
+    );
+    const failed = jobs.filter((j) => j.status === "rejected").length;
+    return res
+      .status(failed ? 503 : 200)
+      .json({ failed, processed: jobs.filter((j) => j.value).length });
+  }
+  browser(req);
+  check(membership.enabled() || membership.legacy(), 404);
+  const { action, rivieraId, provider } = req.body || {};
+  await limit(
+    db,
+    req,
+    action === "activate" ? "activation" : "browser",
+    action === "activate" ? 10 : 90,
+  );
+  if (action === "network") {
+    check(membership.enabled(), 404);
+    check(
+      ["pilot", "on"].includes(process.env.WALLET_MODE),
+      503,
+      "maintenance",
+    );
+    return require("./_wallet/network").network(db, req, res);
+  }
+  if (req.body?.admin === true) return admin(db, req, res);
+  check(["pilot", "on"].includes(process.env.WALLET_MODE), 503, "maintenance");
+  if (action === "authenticity") {
+    const id = membership.enabled()
+      ? (await membership.readToken(db, req.body.qr)).credential
+      : verifyQr(req.body.qr);
+    const card = await profile(db, id);
+    check(card, 403, "inactive");
+    return res.json({ active: true, url: card.url });
+  }
+  check(typeof rivieraId === "string" && rid.test(rivieraId));
+  if (action === "sendOtp" || action === "confirmOtp") {
+    await limit(db, req, "otp", 8);
+    return require("./_wallet/otp").otp(db, req, res, setSession);
+  }
+  if (action !== "logout") check(admitted(rivieraId), 403, "not_invited");
+  if (action === "status") {
+    if (publicCard()) {
+      const active = await data(db.rpc("card_status", { p_rid: rivieraId }));
+      return res.json({ active: active === true });
+    }
+    check(membership.enabled(), 404);
+    const row = await data(
+      db
+        .from("wallet_credentials")
+        .select("activated_at,selected_at")
+        .eq("riviera_id", rivieraId)
+        .is("revoked_at", null)
+        .maybeSingle(),
+    );
+    return res.json({ active: !!(row?.activated_at && row.selected_at) });
+  }
+  const pairing = "__Host-wallet-pair";
+  if (action === "activate") {
+    check(!publicCard(), 403);
+    const secret = parseCookies(req)[pairing];
+    check(
+      typeof secret === "string" && /^[\w-]{32}$/.test(secret),
+      403,
+      "invalid_code",
+    );
+    const session = random();
+    const id = await data(
+      db.rpc("wallet_activate", {
+        p_rid: rivieraId,
+        p_code: hash("pair:" + rivieraId + ":" + secret),
+        p_session: hash(session),
+      }),
+    );
+    check(id, 403, "invalid_code");
+    setSession(res, session);
+    return res.json({ ok: true });
+  }
+  if (action === "redeem") {
+    check(membership.legacy(), 404);
+    const mobile = random();
+    check(
+      typeof req.body.ticket === "string" &&
+        /^[\w-]{32}$/.test(req.body.ticket),
+    );
+    check(
+      await data(
+        db.rpc("wallet_transfer", {
+          p_rid: rivieraId,
+          p_ticket: hash(req.body.ticket),
+          p_session: hash(mobile),
+          p_redeem: true,
+        }),
+      ),
+      403,
+      "expired",
+    );
+    setSession(res, mobile);
+    return res.json({ ok: true });
+  }
+  const token = parseCookies(req)[cookie];
+  check(token, 401, "session");
+  const session = hash(token);
+  if (action === "logout") {
+    await data(db.rpc("wallet_logout", { p_session: session }));
+    setSession(res, "");
+    return res.json({ ok: true });
+  }
+  const credential = await data(
+    db
+      .from("wallet_credentials")
+      .select(
+        membership.enabled()
+          ? "id,riviera_id,created_at,activated_at,revoked_at,selected_at"
+          : fields,
+      )
+      .eq("riviera_id", rivieraId)
+      .eq("session_hash", session)
+      .gt("session_until", new Date().toISOString())
+      .is("revoked_at", null)
+      .maybeSingle(),
+  );
+  check(credential, 401, "session");
+  if (action === "geo") {
+    check(membership.enabled() && credential.selected_at, 403, "inactive");
+    await limit(db, req, "geo:" + credential.id, 12);
+    return res.json(
+      await require("./_wallet/geo").locate(db, session, req.body),
+    );
+  }
+  if (action === "visits")
+    return res.json(
+      await require("./_wallet/network").history(db, null, "player", session, {
+        rid: rivieraId,
+        offset:
+          Number.isSafeInteger(req.body.offset) && req.body.offset >= 0
+            ? req.body.offset
+            : 0,
+      }),
+    );
+  if (action === "mobile") {
+    check(membership.legacy(), 404);
+    const ticket = random();
+    check(
+      await data(
+        db.rpc("wallet_transfer", {
+          p_rid: rivieraId,
+          p_ticket: hash(ticket),
+          p_session: session,
+          p_redeem: false,
+        }),
+      ),
+      403,
+    );
+    return res.json({ ticket });
+  }
+  if (membership.enabled()) {
+    if (action === "refreshQr") {
+      check(credential.selected_at, 403);
+      return res.json(membership.token(credential.id, session));
+    }
+    const state = await membership.member(db, session, rivieraId, action);
+    const card = await profile(db, credential.id, true);
+    check(card && card.rid === rivieraId, 403);
+    if (state.plan !== "BLACK") {
+      const f = card.formats;
+      card.formats = f ? { events: f.events, titles: f.titles } : null;
+      delete card.confidence;
+    }
+    return res.json({
+      state,
+      card: {
+        ...card,
+        qr: "",
+        ...(state.selected ? membership.token(credential.id, session) : {}),
+      },
+    });
+  }
+  check(membership.legacy(), 404);
+  const google = require("./_wallet/google"),
+    apple = require("./_wallet/apple");
+  const available = {
+    apple:
+      process.env.WALLET_APPLE_ENABLED === "true" &&
+      apple.configured() &&
+      apple.assetsReady(),
+    google: google.configured(),
+  };
+  if (action === "view") {
+    const card = await profile(db, credential.id, true);
+    check(card, 403, "inactive");
+    return res.json({
+      card,
+      googlePortrait: portraitAllowed("google"),
+      available,
+      passes: present(credential).passes,
+    });
+  }
+  check(action === "issue" && ["apple", "google"].includes(provider));
+  check(available[provider], 503, "unavailable");
+  const result = await processPass(db, credential.id, provider, session);
+  return provider === "apple"
+    ? sendPass(res, result.buffer)
+    : res.json({ link: result.link });
+});

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Riviera ID · Piloto 1.3</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.55 system-ui}body{max-width:45rem;margin:auto;padding:1.3rem}
+header{display:flex;align-items:center;gap:1rem}img{border-radius:12px}
+h1,h2{letter-spacing:-.035em;line-height:1.15}h1{font-size:1.8rem}
+a{color:inherit;text-underline-offset:4px}button,label,summary{cursor:pointer}
+nav{display:flex;gap:.4rem;flex-wrap:wrap}button{font:inherit;color:inherit;background:transparent;border:1px solid;border-radius:2rem;padding:.65rem 1rem}
+button[aria-pressed=true]{color:Canvas;background:CanvasText}
+label{display:flex;gap:1rem;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,transparent);padding:1rem 0}
+input{flex:none;width:1.2rem;height:1.2rem;accent-color:CanvasText}
+small{display:block;margin-top:.3rem}output{display:block;margin:1rem 0;font-weight:650}
+@media print{nav,button{display:none}section[hidden]{display:block}}
+</style>
+<header><img src="../public/icon-192x192.png" width="58" alt="Riviera Open"><h1>Riviera ID · Piloto 1.3</h1></header>
+<p>Marca cada paso después de comprobarlo. Solo se guardan casillas en este navegador si lo permite. No introduzcas datos personales ni claves. Esta guía no activa servicios.</p>
+<nav></nav><output aria-live="polite"></output><main></main>
+<p><button onclick="window.print()">Imprimir checklist</button></p>
+<a href="WALLET-PILOTO-1.3.md">Informe y recuperación</a>
+<script>
+const steps=[
+["Preparación","WALLET-PILOTO-1.3.md",[
+"Responsable · Confirmar por separado el proyecto Supabase de ensayo, dominio HTTPS y presupuesto. No reutilizar producción.",
+"Operaciones · Revisar catálogo, privilegios estructurales, RLS y escritura de fotos. Bloquear el ensayo externo hasta resolver los riesgos.",
+"Operaciones · Preparar un administrador, un organizador sin privilegios, A y B ficticios. Incluir solo A en WALLET_PILOT_IDS.",
+"Operaciones · Con ambos modos globales apagados ejecutar el verificador del proveedor. Revisar su salida antes de habilitar solo el piloto.",
+"Administrador · Identificar A personalmente, autorizar un código y entregarlo en privado. Abrir su ficha con #wallet-pilot. Confirmar que B queda excluido.",
+"Operaciones · Verificar trabajador, registro de errores sin datos privados y recuperación."]],
+["Apple","WALLET-APPLE-1.2.md",[
+"Titular · Comprobar el equipo en Apple Developer y el doble factor. Si exige compra, detenerse y autorizarla por separado.",
+"Admin de Apple · Registrar un Pass Type ID exclusivo y anotar el Team ID. Crear el CSR en Acceso a Llaveros y subir solo el CSR.",
+"Custodio · Instalar el .cer, exportar la identidad protegida y obtener el WWDR correspondiente. Validar los PEM y guardar en el gestor de secretos.",
+"Titular · Revisar la licencia y obtener el botón oficial en español. Operaciones comprueba public/wallet/apple.svg y los PNG.",
+"Operaciones · Verificar firma, MIME, HTTPS y rutas de registro. Confirmar autorización antes de enviar avisos reales con APNs.",
+"Titular · En Safari tocar el botón, confirmar Añadir y abrir la tarjeta en Cartera. Comprobar el alta del dispositivo."]],
+["Google","WALLET-GOOGLE-1.2.md",[
+"Titular · Seleccionar o registrar el emisor en Google Pay & Wallet Console. Verificar Issuer ID y Demo Mode.",
+"Admin · Seleccionar Cloud de ensayo y habilitar Google Wallet API. Crear una cuenta de servicio sin privilegios generales y asignar Developer en la consola del emisor.",
+"Custodio · Guardar el JSON codificado en el gestor del servidor. Añadir al probador Android con su cuenta autorizada.",
+"Operaciones · Verificar clase riviera_id_v1, titular único y objeto individual. Empezar con isotipo, sin subir fotos.",
+"Titular · Guardar en Android, verificar la cuenta y abrir Wallet. Solo con material autorizado probar Secure Private Images en el objeto.",
+"Publicación futura · Perfil empresarial y de pagos, clase y objeto probados, checklist de lanzamiento y aprobación independiente antes de solicitar acceso."]],
+...["iPhone","Android"].map(device=>[device,"WALLET-PILOTO-1.3.md",[
+"Instalación física completada en "+device+". Registrar modelo, versión y fecha fuera de la guía.",
+"Comparar logo, grafito, contraste, textos largos, ID, nombre, categoría, rama y posición con la ficha.",
+"Verificar retrato permitido e isotipo sin foto. Cambiar y retirar el avatar. Comprobar el mismo pase.",
+"Leer QR autorizadamente y contrastar titular. Rechazar código alterado y segundo uso de activación.",
+"Actualizar categoría y ranking sintéticos por separado. Esperar al trabajador y comprobar el mismo serial u objeto.",
+"Repetir guardado y probar otro titular. Verificar que no haya duplicados ni acceso ajeno.",
+"Simular fallo en laboratorio y recuperar la sincronización. Desconectar el móvil, revisar tarjeta local y volver a conectar.",
+"Revocar desde Administración. Verificar rechazo inmediato del QR y posterior baja en el dispositivo, también tras reconexión."]])];
+const all=[];const nav=document.querySelector("nav");
+function refresh(){document.querySelector("output").textContent=all.filter(c=>c.checked).length+" de "+all.length+" comprobaciones marcadas · Sin validación automática"}
+steps.forEach(([title,url,items],i)=>{
+ const section=document.createElement("section"), tab=document.createElement("button");
+ tab.textContent=title;nav.append(tab);document.querySelector("main").append(section);
+ tab.onclick=()=>{document.querySelectorAll("section").forEach((s,j)=>s.hidden=i!==j);[...nav.children].forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)))};
+ const h=document.createElement("h2");h.textContent=title;section.append(h);
+ const a=document.createElement("a");a.href=url;a.textContent="Abrir procedimiento detallado";section.append(a);
+ items.forEach((value,n)=>{const label=document.createElement("label"),c=document.createElement("input"),key="rid13-"+i+"-"+n;c.type="checkbox";all.push(c);
+ try{c.checked=localStorage.getItem(key)==="1"}catch{}
+ c.onchange=()=>{try{localStorage.setItem(key,c.checked?"1":"0")}catch{}refresh()};
+ label.append(c,value);section.append(label)});
+});nav.firstChild.click();refresh();
+</script></html>

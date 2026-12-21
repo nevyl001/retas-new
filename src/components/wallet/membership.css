@@ -1,0 +1,277 @@
+.rid-wallet .rm {
+  --night: hsl(from var(--ro-text-primary) h 0% 6%);
+  --snow: hsl(from var(--ro-chrome-text) h 0% 100%);
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+}
+
+.rid-wallet--player {
+  --rid-ink: hsl(from var(--ro-text-primary) h 0% 9%);
+  --rid-paper: hsl(from var(--ro-chrome-text) h 0% 100%);
+}
+.rid-wallet .rm h3 {
+  font: inherit;
+  font-size: 1.3rem;
+  letter-spacing: -0.04em;
+  font-weight: 750;
+  margin: 0;
+  color: inherit;
+}
+.rid-wallet .rm p,
+.rid-wallet .rm code {
+  margin: 0;
+  color: inherit;
+}
+.rid-wallet .rm code {
+  font-size: 0.9rem;
+  letter-spacing: 0.045em;
+  user-select: all;
+}
+.rid-wallet .rm a {
+  color: inherit;
+  text-underline-offset: 0.22em;
+  font-weight: 600;
+}
+.rid-wallet .rm-box {
+  display: grid;
+  gap: 0.8rem;
+  border: 1px solid var(--rid-line);
+  border-radius: var(--ro-radius-lg);
+  padding: clamp(0.85rem, 4vw, 1.25rem);
+  min-width: 0;
+}
+.rid-wallet .rm-pass {
+  text-align: center;
+  gap: 1rem;
+  background: color-mix(in srgb, var(--night) 4%, var(--snow));
+  color: var(--night);
+}
+.rid-wallet .rm .rm-black {
+  background: var(--night);
+  color: var(--snow);
+  border: 1px solid color-mix(in srgb, var(--snow) 23%, var(--night));
+}
+.rid-wallet .rm-head,
+.rid-wallet .rm-owner,
+.rid-wallet .rm-split {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+}
+.rid-wallet .rm-split {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rid-wallet .rm-head img {
+  width: 46px;
+  padding: 7px;
+  background: var(--night);
+  border-radius: 50%;
+}
+.rid-wallet .rm-cap {
+  font-size: 0.65rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  opacity: 0.8;
+  font-weight: 600;
+}
+.rid-wallet .rm-owner img {
+  width: 27%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  border-radius: var(--ro-radius-md);
+}
+.rid-wallet .rm-owner strong {
+  font-size: 1.17rem;
+  letter-spacing: -0.025em;
+}
+.rid-wallet .rm-owner {
+  font-size: 0.85rem;
+}
+.rid-wallet .rm-pass svg {
+  justify-self: center;
+  border-radius: var(--ro-radius-md);
+  max-width: 100%;
+  height: auto;
+}
+.rid-wallet .rm-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  font-size: 0.8rem;
+  padding-block: 0.75rem;
+  border-block: 1px solid color-mix(in srgb, currentColor 19%, transparent);
+}
+.rid-wallet .rm-stats b {
+  display: block;
+  font-size: 1.12rem;
+}
+.rid-wallet .rm-track {
+  height: 6px;
+  background: var(--rid-line);
+  overflow: hidden;
+  border-radius: 1rem;
+}
+.rid-wallet .rm-track div {
+  height: 100%;
+  background: currentColor;
+}
+.rid-wallet .rm button,
+.rid-wallet .rm select {
+  border: 1px solid var(--rid-line);
+  border-radius: var(--ro-radius-md);
+  min-height: 44px;
+  padding: 0.65rem;
+  font: inherit;
+  background: var(--rid-paper);
+  color: var(--rid-ink);
+}
+.rid-wallet .rm button {
+  font-weight: 650;
+}
+.rid-wallet .rm .rm-black button,
+.rid-wallet .rm .rm-black button:hover {
+  background: var(--snow);
+  color: var(--night);
+}
+.rid-wallet .rm select {
+  max-width: 100%;
+}
+.rid-wallet .rm .rm-form {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.rid-wallet .rm .rm-form > * {
+  min-width: 0;
+}
+.rid-wallet .rm input[type="checkbox"] {
+  min-height: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+  vertical-align: middle;
+  accent-color: var(--rid-ink);
+}
+.rid-wallet .rm .rm-metrics {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.rid-wallet .rm .rm-metrics b {
+  display: block;
+  font-size: 1.4rem;
+}
+.rid-wallet .rm details {
+  border-top: 1px solid var(--rid-line);
+}
+.rid-wallet .rm .rm-box:focus-within {
+  border-color: currentColor;
+}
+.rid-pilot-screen {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: var(--ro-text-primary);
+}
+.rid-pilot-screen > a {
+  color: inherit;
+}
+.rid-pilot-screen > h1 {
+  letter-spacing: -0.04em;
+}
+.rid-wallet .rm .rm-box {
+  min-width: 0;
+}
+
+.rid-wallet--player .rid-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  text-align: left;
+  margin-bottom: 1rem;
+}
+.rid-wallet--player .rid-entry img {
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  background: var(--rid-ink);
+  border-radius: var(--ro-radius-md);
+  padding: 0.48rem;
+}
+.rid-wallet--player .rid-entry strong {
+  font-size: 1.18rem;
+  letter-spacing: -0.035em;
+}
+.rid-wallet--player .rid-wallet__toggle {
+  justify-content: center;
+  font-size: 0.95rem;
+}
+.rid-wallet--player .rid-wallet__toggle:disabled {
+  cursor: not-allowed;
+}
+.rid-wallet--player .rid-save {
+  margin-bottom: 0.8rem;
+}
+.rid-wallet--player .rid-save a {
+  color: inherit;
+  text-decoration: underline;
+}
+.rid-wallet--player .rm .rm-pay a {
+  display: block;
+  text-align: center;
+  padding: 0.85rem;
+  color: var(--snow);
+  background: var(--night);
+  text-decoration: none;
+  border-radius: var(--ro-radius-md);
+}
+
+.rid-wallet--player .rm-save-actions {
+  display: grid;
+  gap: 0.7rem;
+  text-align: center;
+  min-width: 0;
+}
+.rid-wallet--player .rm-save-actions summary {
+  cursor: pointer;
+  padding: 0.8rem 0;
+  font-weight: 650;
+}
+.rid-wallet--player .rm-save-actions details[open] {
+  text-align: left;
+  line-height: 1.6;
+}
+.rid-wallet--player .rm-pass {
+  padding: clamp(1rem, 4vw, 1.6rem);
+  border-radius: 1.25rem;
+  gap: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rm-pass .rm-owner {
+  padding-block: 0.8rem;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rm-pass .rm-owner strong {
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.rid-wallet--player .rm-pass svg {
+  width: min(100%, 210px);
+  height: auto;
+  justify-self: center;
+}
+.rid-wallet--player .rm-box p {
+  line-height: 1.5;
+}
+.rid-wallet--player .rm-box button {
+  min-height: 46px;
+}
+.rid-wallet--player .rm-box .rm-cap {
+  font-size: 0.72rem;
+}

@@ -14,12 +14,17 @@ import { getOfficialRankingsPageUrl } from "../../lib/rivieraOfficialSite";
 import { buildInternalClubRankingUrl } from "../jugadores/jugadoresPublicNav";
 import "./AdminUserManagePage.css";
 
+const AccountNetwork = React.lazy(() =>
+  import("../wallet/Network").then(({ AccountNetwork }) => ({ default: AccountNetwork }))
+);
+
 interface AdminUserManagePageProps {
   userId: string;
 }
 
 type ClubDetailTab =
   | "info"
+  | "network"
   | "configuracion"
   | "jugadores"
   | "competencias"
@@ -34,6 +39,7 @@ const DETAIL_TABS: Array<{
 }> = [
   { id: "info", label: "Información general", icon: "info-circle" },
   { id: "configuracion", label: "Configuración", icon: "settings" },
+  { id: "network", label: "Riviera Network", icon: "qrcode" },
   { id: "jugadores", label: "Jugadores", icon: "users" },
   { id: "competencias", label: "Competencias", icon: "trophy" },
   { id: "ranking", label: "Ranking", icon: "chart-bar" },
@@ -339,7 +345,7 @@ export const AdminUserManagePage: React.FC<AdminUserManagePageProps> = ({
             </div>
           </section>
 
-          {/* 7 Section Navigation Tabs */}
+          {/* Section Navigation Tabs */}
           <nav
             className="admin-club-detail__tabs"
             aria-label="Secciones de gestión del club"
@@ -574,6 +580,12 @@ export const AdminUserManagePage: React.FC<AdminUserManagePageProps> = ({
               onSaved={() => void loadDetail()}
             />
           ) : null}
+
+          {activeTab === "network" && (
+            <React.Suspense fallback={<p role="status">Cargando Riviera Network…</p>}>
+              <AccountNetwork key={user.id} id={user.id} name={displayName} />
+            </React.Suspense>
+          )}
 
           {/* SECTION 3: JUGADORES */}
           {activeTab === "jugadores" ? (

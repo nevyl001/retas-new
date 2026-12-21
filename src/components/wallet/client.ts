@@ -1,0 +1,126 @@
+import { supabase } from "../../lib/supabaseClient";
+
+export class AccessRestricted extends Error {}
+export class SessionRequired extends Error {}
+export type Provider = "apple" | "google";
+export type Pass = {
+  provider: Provider;
+  issued_at: string | null;
+  synced_at: string | null;
+  installed: boolean | null;
+  last_error: string | null;
+  next_sync: string | null;
+};
+export const providerNames = { apple: "Apple Wallet", google: "Google Wallet" };
+
+export function providerStatus(p: Pass) {
+  if (!p.issued_at)
+    return p.last_error ? "Error de emisión" : "Preparando emisión";
+  if (p.provider === "apple" && p.installed) return "Dispositivo registrado";
+  if (p.provider === "google" && p.installed) return "Guardada en Google";
+  return "Emitida · instalación sin confirmar";
+}
+
+export async function request<T>(body: Record<string, unknown>): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (body.admin || body.action === "network") {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw new Error("Inicia sesión como administrador.");
+    headers.Authorization = "Bearer " + data.session.access_token;
+  }
+  const response = await fetch("/api/wallet", {
+    method: "POST",
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    if (body.action === "geo") {
+      const code = await response
+        .json()
+        .then((x) => x.error)
+        .catch(() => null);
+      const errors: Record<string, string> = {
+        duplicate:
+          "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.",
+        outside:
+          "No se detectó un club autorizado dentro del perímetro. Acércate a la recepción.",
+        quota: "Agotaste las visitas de este mes.",
+        location:
+          "La ubicación es imprecisa o ha caducado. Vuelve a localizarte.",
+        inactive: "Vuelve a abrir tu credencial para continuar.",
+        disabled: "La red está desactivada.",
+      };
+      if (errors[code]) throw new Error(errors[code]);
+    }
+    if (
+      body.action === "network" &&
+      (body.operation === "mapPoint" || body.operation === "geocode")
+    ) {
+      const code = await response
+        .json()
+        .then((x) => x.error)
+        .catch(() => null);
+      const errors: Record<string, string> = {
+        map_link_invalid:
+          "El enlace no es válido. Pégalo completo desde Google Maps.",
+        map_link_unsupported:
+          "Solo se admiten enlaces de Google Maps (maps.app.goo.gl o google.com/maps).",
+        map_link_unresolved:
+          "No pudimos abrir el enlace corto. Copia el enlace completo desde el navegador.",
+        map_link_no_coordinates:
+          "Ese enlace de Google Maps no incluye coordenadas.",
+        geocode_busy:
+          "Hay otra búsqueda en curso. Espera unos segundos antes de reintentar.",
+        geocode_invalid:
+          "Escribe el nombre o la dirección del club (mínimo 4 caracteres).",
+        geocode_no_results:
+          "No encontramos esa dirección. Revisa calle, número y ciudad, o toca el mapa para colocar el punto.",
+        geocode_unavailable:
+          "El servicio de búsqueda de direcciones no responde. Inténtalo en un minuto o coloca el punto en el mapa.",
+        disabled:
+          "Riviera Network está desactivada; actívala para configurar sedes.",
+      };
+      if (code && errors[code]) throw new Error(errors[code]);
+      if (response.status === 429)
+        throw new Error("Demasiadas búsquedas. Espera un minuto.");
+    }
+    const messages: Record<number, string> = {
+      400: "Revisa los datos ingresados.",
+      401: "Se requiere un nuevo código de acceso.",
+      403: "Acceso denegado. Verifica el código y la vigencia de la credencial.",
+      404: "No se encontró una identidad activa.",
+      409: "Hay una actualización en curso. Inténtalo en un momento.",
+      429: "Demasiados intentos. Espera un minuto.",
+    };
+    if (response.status === 403 && body.action === "confirmOtp")
+      throw new Error(
+        "El código no es válido o ha vencido. Revisa tus datos e inténtalo de nuevo.",
+      );
+    if (response.status === 403 && body.action === "status")
+      throw new AccessRestricted(messages[403]);
+    if (response.status === 401) throw new SessionRequired(messages[401]);
+    throw new Error(
+      messages[response.status] ||
+        "Riviera ID Digital no está disponible en este momento.",
+    );
+  }
+  if (
+    response.headers
+      .get("content-type")
+      ?.includes("application/vnd.apple.pkpass")
+  ) {
+    return (await response.blob()) as T;
+  }
+  return response.json();
+}
+
+export function walletError(error: unknown) {
+  return error instanceof Error &&
+    !(error instanceof TypeError || error instanceof SyntaxError)
+    ? error.message
+    : "No se pudo conectar. Inténtalo de nuevo.";
+}
