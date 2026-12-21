@@ -1,3 +1,4 @@
+import { runInNewContext } from "vm";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { syncPwaInstallabilityForSession } from "./pwaInstallability";
@@ -156,11 +157,30 @@ describe("index.html y scripts de PWA", () => {
     expect(html).not.toMatch(/sw-unregister\.js/);
   });
 
-  it("no toca sesión, cachés ni registro de service worker", () => {
+  it("al cargar solo retira las cachés heredadas de Riviera Open", async () => {
+    const remove = jest.fn().mockResolvedValue(true);
+    const events: Record<string, () => void> = {};
+    const window = {
+      addEventListener(name: string, callback: () => void) {
+        events[name] = callback;
+      },
+      caches: {
+        keys: async () => ["riviera-open-v1", "otra", "x-riviera-open-v2", "riviera-open-v3"],
+        delete: remove,
+      },
+    };
+    runInNewContext(scope, { window, document: { querySelectorAll: () => [] }, navigator: {} });
+    expect(remove).not.toHaveBeenCalled();
+    events.load();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(remove.mock.calls).toEqual([["riviera-open-v1"], ["riviera-open-v3"]]);
+    expect(legacy).not.toMatch(/caches\./);
+  });
+
+  it("no toca sesión ni registro de service worker", () => {
     for (const source of [scope, legacy]) {
       expect(source).not.toMatch(/localStorage/);
       expect(source).not.toMatch(/document\.cookie/);
-      expect(source).not.toMatch(/caches\./);
       expect(source).not.toMatch(/serviceWorker\.register/);
       expect(source).not.toMatch(/signOut/);
       expect(source).toMatch(/serviceWorker" in navigator/);
