@@ -451,24 +451,14 @@ const FlexPublicJornadaBody: React.FC<{
       ? partidos.filter((partido) => partido.ronda === visibleRound)
       : partidos;
 
-  const totalConfiguredRounds = Math.max(
-    flex?.rondas ?? 0,
-    programmedRounds.length
-  );
-  const allRoundNumbers =
-    totalConfiguredRounds > programmedRounds.length
-      ? Array.from({ length: totalConfiguredRounds }, (_, idx) => idx + 1)
-      : programmedRounds;
-
-  const roundNavItems: FlexRoundNavItem[] = allRoundNumbers.map((ronda) => {
+  const roundNavItems: FlexRoundNavItem[] = programmedRounds.map((ronda) => {
     const ofRound = partidos.filter((partido) => partido.ronda === ronda);
-    if (ofRound.length === 0) {
-      return { ronda, estado: "pendiente", hasPartidos: false };
-    }
-    const allScored = ofRound.every(
-      (partido) =>
-        partido.score_pareja1 != null && partido.score_pareja2 != null
-    );
+    const allScored =
+      ofRound.length > 0 &&
+      ofRound.every(
+        (partido) =>
+          partido.score_pareja1 != null && partido.score_pareja2 != null
+      );
     if (allScored) {
       return { ronda, estado: "confirmada", hasPartidos: true };
     }
@@ -637,7 +627,7 @@ const FlexPublicJornadaBody: React.FC<{
           fecha={fecha}
           horario={horario}
           statusLabel={status.label}
-          totalRounds={totalConfiguredRounds}
+          totalRounds={programmedRounds.length}
           focusRound={focusRound}
           rounds={roundNavItems}
           partidos={partidos}
@@ -700,7 +690,15 @@ const FlexPublicJornadaBody: React.FC<{
                   ? `Ronda ${String(visibleRound).padStart(2, "0")} · ${flex?.canchas ?? canchasEnRonda} canchas`
                   : convocatoriaAbierta
                     ? `${convocados.length} ${convocados.length === 1 ? "confirmado" : "confirmados"}`
-                    : `${flex?.canchas ?? canchasEnRonda} canchas · ${flex?.rondas ?? (programmedRounds.length || "—")} rondas · ${convocados.length} jugadores`
+                    : [
+                        `${flex?.canchas ?? canchasEnRonda} canchas`,
+                        programmedRounds.length > 0
+                          ? `${programmedRounds.length} ${programmedRounds.length === 1 ? "ronda" : "rondas"}`
+                          : null,
+                        `${convocados.length} jugadores`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
               }
             />
           ) : (
@@ -732,9 +730,12 @@ const FlexPublicJornadaBody: React.FC<{
                     <span className="flex-pub-toolbar__pill">
                       {flex?.canchas ?? canchasEnRonda} canchas
                     </span>
-                    <span className="flex-pub-toolbar__pill">
-                      {flex?.rondas ?? (programmedRounds.length || "—")} rondas
-                    </span>
+                    {programmedRounds.length > 0 ? (
+                      <span className="flex-pub-toolbar__pill">
+                        {programmedRounds.length}{" "}
+                        {programmedRounds.length === 1 ? "ronda" : "rondas"}
+                      </span>
+                    ) : null}
                     <span className="flex-pub-toolbar__pill">
                       {convocados.length} participantes
                     </span>

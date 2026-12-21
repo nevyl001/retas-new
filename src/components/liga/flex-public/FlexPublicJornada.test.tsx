@@ -529,8 +529,11 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     });
     expect(container.querySelector(".flex-pub-live.ro-public-view")).not.toBeNull();
     expect(screen.queryByText(/pantalla completa/i)).toBeNull();
-    expect(screen.getByText(/ronda 01 de 05/i)).toBeInTheDocument();
-    expect(screen.getByText(/4 rondas por disputar/i)).toBeInTheDocument();
+    expect(screen.getByText(/^RONDA 01$/)).toBeInTheDocument();
+    expect(screen.getByText(/2 rondas en juego/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ronda 01 de 05/i)).toBeNull();
+    expect(screen.queryByText(/por disputar/i)).toBeNull();
+    expect(screen.queryByRole("tab", { name: /ronda 03/i })).toBeNull();
     expect(screen.getByText(/cancha 01/i)).toBeInTheDocument();
     expect(screen.getByText(/clasificación de la jornada/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^participantes$/i })).toBeInTheDocument();
@@ -667,6 +670,13 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     const grid = screen.getByTestId("flex-courts-grid");
     expect(grid).toHaveClass("flex-pub-matches-grid--4");
     expect(grid).toHaveAttribute("data-court-count", "4");
+    // Solo se muestran rondas ya generadas (1 y 2): nunca exponer rondas futuras (3..6) ni "6 rondas"
+    expect(screen.getByRole("button", { name: /RONDA 1/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /RONDA 2/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /RONDA 3/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /RONDA 6/i })).toBeNull();
+    expect(screen.queryByText(/6 rondas/i)).toBeNull();
+    expect(screen.getAllByText(/2 rondas/i).length).toBeGreaterThanOrEqual(1);
 
     // Cada cancha divide en Pareja 1 | divisor central | Pareja 2 y 16 jugadores en las canchas
     const gridScope = within(grid);

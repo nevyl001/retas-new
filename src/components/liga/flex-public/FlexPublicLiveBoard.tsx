@@ -210,9 +210,6 @@ export const FlexPublicLiveBoard: React.FC<FlexPublicLiveBoardProps> = ({
           .slice()
           .sort((a, b) => (a.cancha ?? 0) - (b.cancha ?? 0));
 
-  const remaining =
-    focusRound == null ? totalRounds : Math.max(0, totalRounds - focusRound);
-
   const courtCols = Math.min(4, Math.max(1, visibleMatches.length || 3));
 
   const standingByPlayer = useMemo(() => {
@@ -311,23 +308,23 @@ export const FlexPublicLiveBoard: React.FC<FlexPublicLiveBoardProps> = ({
             {totalRounds > 0 && visibleRound != null ? (
               <div className="flex-pub-live__progress-copy">
                 <p className="flex-pub-live__progress-now">
-                  RONDA {pad(visibleRound)} DE {pad(totalRounds)}
+                  RONDA {pad(visibleRound)}
                 </p>
                 <p className="flex-pub-live__progress-left">
-                  {remaining === 0
-                    ? "TODAS LAS RONDAS DISPUTADAS"
-                    : remaining === 1
-                      ? "1 RONDA POR DISPUTAR"
-                      : `${remaining} RONDAS POR DISPUTAR`}
+                  {statusLabel === "Finalizada"
+                    ? totalRounds === 1
+                      ? "1 RONDA DISPUTADA"
+                      : `${totalRounds} RONDAS DISPUTADAS`
+                    : totalRounds === 1
+                      ? "RONDA EN JUEGO"
+                      : `${totalRounds} RONDAS EN JUEGO`}
                 </p>
               </div>
             ) : (
               <div className="flex-pub-live__progress-copy">
                 <p className="flex-pub-live__progress-now">PROGRAMACIÓN</p>
                 <p className="flex-pub-live__progress-left">
-                  {totalRounds > 0
-                    ? `${totalRounds} RONDAS POR DISPUTAR`
-                    : "SIN RONDAS CONFIGURADAS"}
+                  ESPERANDO PRIMERA RONDA
                 </p>
               </div>
             )}
