@@ -114,14 +114,46 @@ function formatShortDate(fecha: string | null | undefined): string | null {
   });
 }
 
-function getInitials(name: string): string {
+function FlexPlayerAvatar({
+  fotoUrl,
+  nombre,
+  size = "md",
+  className = "",
+}: {
+  fotoUrl?: string | null;
+  nombre: string;
+  size?: "xs" | "sm" | "md";
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [fotoUrl]);
+
+  const showPhoto = Boolean(fotoUrl && !failed);
+  const classes = ["liga-flex-avatar", `is-${size}`, showPhoto ? "has-photo" : "is-fallback", className]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.slice(0, 1).toUpperCase())
-      .join("") || "J"
+    <span className={classes}>
+      {showPhoto ? (
+        <img
+          src={fotoUrl ?? undefined}
+          alt={nombre}
+          className="liga-flex-avatar__img"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <img
+          src="/riviera-open-isotipo-white.png"
+          alt={nombre}
+          className="liga-flex-avatar__fallback"
+        />
+      )}
+    </span>
   );
 }
 
@@ -139,6 +171,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [activeTab, setActiveTab] = useState<FlexAdminTab>("jornadas");
   const [jornadaSubTab, setJornadaSubTab] = useState<FlexJornadaSubTab>("partidos");
   const [matchFilter, setMatchFilter] = useState<FlexMatchFilter>("todos");
+  const [courtFilter, setCourtFilter] = useState<string>("todas");
   const [bundle, setBundle] = useState<FlexBundle | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pickedRound, setPickedRound] = useState<number | null>(null);
@@ -518,6 +551,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   }, [query, selectedId]);
 
   useEffect(() => {
+    setCourtFilter("todas");
+  }, [selectedId, shownRound]);
+
+  useEffect(() => {
     setDirectoryShown(12);
   }, [directoryQuery]);
 
@@ -593,20 +630,39 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   );
 
   const scoredMatchesCount = partidos.length - pendingMatchesCount;
+  const matchesProgressPercent =
+    partidos.length > 0 ? Math.round((scoredMatchesCount / partidos.length) * 100) : 0;
+
+  const courtOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          shownMatches
+            .map((m) => m.cancha)
+            .filter((c): c is number => typeof c === "number" && c > 0)
+        )
+      ).sort((a, b) => a - b),
+    [shownMatches]
+  );
 
   const filteredMatches = useMemo(() => {
+    let base = shownMatches;
+    if (courtFilter !== "todas") {
+      const targetCourt = Number(courtFilter);
+      base = base.filter((m) => m.cancha === targetCourt);
+    }
     if (matchFilter === "pendientes") {
-      return shownMatches.filter(
+      return base.filter(
         (m) => m.score_pareja1 == null || m.score_pareja2 == null
       );
     }
     if (matchFilter === "jugados") {
-      return shownMatches.filter(
+      return base.filter(
         (m) => m.score_pareja1 != null && m.score_pareja2 != null
       );
     }
-    return shownMatches;
-  }, [shownMatches, matchFilter]);
+    return base;
+  }, [shownMatches, matchFilter, courtFilter]);
 
   const pendingInShownRound = useMemo(
     () =>
@@ -881,12 +937,62 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
               <span>Volver</span>
             </Button>
 
-            <span
-              className={`liga-flex-status-pill liga-flex-status-pill--${leagueStatusMeta.key}`}
-            >
-              <span className="liga-flex-status-pill__dot" aria-hidden />
-              {leagueStatusMeta.label}
-            </span>
+            <div className="liga-flex-header__top-actions">
+              <a
+                className="liga-flex-public-btn"
+                href={
+                  jornada
+                    ? publicLigaJornadaUrl(detalle.id, jornada.numero)
+                    : publicLigaUrl(detalle.id)
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <TablerIcon name="external-link" size={14} />
+                <span>Vista pública</span>
+              </a>
+              <button
+                type="button"
+                className={`liga-flex-copy-btn${copiedLinkKey === "liga" ? " is-copied" : ""}`}
+                aria-label="Copiar enlace público de la liga"
+                onClick={() =>
+                  void copyLink(
+                    jornada
+                      ? publicLigaJornadaUrl(detalle.id, jornada.numero)
+                      : publicLigaUrl(detalle.id),
+                    "liga"
+                  )
+                }
+              >
+                <TablerIcon
+                  name={copiedLinkKey === "liga" ? "check" : "copy"}
+                  size={14}
+                />
+                <span>{copiedLinkKey === "liga" ? "Copiado" : "Copiar enlace"}</span>
+              </button>
+              <button
+                type="button"
+                className="liga-flex-header__add-btn"
+                disabled={
+                  busy || calendarLocked || totalJornadas >= FLEX_MAX_SEASON_JORNADAS
+                }
+                onClick={() =>
+                  void run(async () => {
+                    await applyCalendarTarget(totalJornadas + 1);
+                    setNotice("Se agregó una jornada.");
+                  })
+                }
+              >
+                <TablerIcon name="plus" size={14} />
+                <span>Agregar jornada</span>
+              </button>
+              <span
+                className={`liga-flex-status-pill liga-flex-status-pill--${leagueStatusMeta.key}`}
+              >
+                <span className="liga-flex-status-pill__dot" aria-hidden />
+                {leagueStatusMeta.label}
+              </span>
+            </div>
           </div>
 
           <div className="liga-flex-header__main">
@@ -942,9 +1048,15 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             <article className="liga-flex-kpi">
               <span className="liga-flex-kpi__label">Partidos de jornada</span>
               <strong className="liga-flex-kpi__value">{partidos.length}</strong>
+              <div className="liga-flex-kpi__progress" aria-hidden>
+                <div
+                  className="liga-flex-kpi__progress-fill"
+                  style={{ width: `${matchesProgressPercent}%` }}
+                />
+              </div>
               <span className="liga-flex-kpi__sub">
                 {partidos.length > 0
-                  ? `${scoredMatchesCount}/${partidos.length} jugados`
+                  ? `${scoredMatchesCount}/${partidos.length} jugados (${matchesProgressPercent}%)`
                   : "Pendiente generar"}
               </span>
             </article>
@@ -1355,49 +1467,51 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             {/* Selector compacto de jornadas J1–J14 */}
             <div className="liga-flex-selector-card">
               <div className="liga-flex-selector-card__head">
-                <span className="liga-flex-card__eyebrow">Jornadas</span>
-                <div className="liga-flex-selector-legend">
-                  <span className="liga-flex-legend-item is-pendiente">Pendiente</span>
-                  <span className="liga-flex-legend-item is-configurada">Configurada</span>
-                  <span className="liga-flex-legend-item is-en_curso">En curso</span>
-                  <span className="liga-flex-legend-item is-finalizada">Finalizada</span>
+                <div className="liga-flex-selector-card__title-group">
+                  <span className="liga-flex-card__eyebrow">Jornadas</span>
+                  <div className="liga-flex-selector-legend">
+                    <span className="liga-flex-legend-item is-pendiente">Pendiente</span>
+                    <span className="liga-flex-legend-item is-configurada">Configurada</span>
+                    <span className="liga-flex-legend-item is-en_curso">En curso</span>
+                    <span className="liga-flex-legend-item is-finalizada">Finalizada</span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="liga-flex-calendar-controls liga-flex-calendar-controls--inline">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={
-                    busy ||
-                    calendarLocked ||
-                    totalJornadas <= FLEX_MIN_SEASON_JORNADAS ||
-                    lastJornadaHasOfficialResults
-                  }
-                  onClick={() =>
-                    void run(async () => {
-                      await applyCalendarTarget(totalJornadas - 1);
-                      setNotice("Se quitó la última jornada.");
-                    })
-                  }
-                >
-                  Quitar última
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={
-                    busy || calendarLocked || totalJornadas >= FLEX_MAX_SEASON_JORNADAS
-                  }
-                  onClick={() =>
-                    void run(async () => {
-                      await applyCalendarTarget(totalJornadas + 1);
-                      setNotice("Se agregó una jornada.");
-                    })
-                  }
-                >
-                  Agregar jornada
-                </Button>
+                <div className="liga-flex-calendar-controls liga-flex-calendar-controls--inline">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      calendarLocked ||
+                      totalJornadas <= FLEX_MIN_SEASON_JORNADAS ||
+                      lastJornadaHasOfficialResults
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await applyCalendarTarget(totalJornadas - 1);
+                        setNotice("Se quitó la última jornada.");
+                      })
+                    }
+                  >
+                    Quitar última
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      busy || calendarLocked || totalJornadas >= FLEX_MAX_SEASON_JORNADAS
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await applyCalendarTarget(totalJornadas + 1);
+                        setNotice("Se agregó una jornada.");
+                      })
+                    }
+                  >
+                    + Agregar jornada
+                  </Button>
+                </div>
               </div>
 
               <div className="liga-flex__jornadas" role="tablist" aria-label="Selector de jornadas">
@@ -1586,29 +1700,48 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                           </div>
 
                           {generatedRounds.length > 0 ? (
-                            <div
-                              className="liga-flex-match-filters"
-                              role="group"
-                              aria-label="Filtrar partidos"
-                            >
-                              {(
-                                [
-                                  { id: "todos" as const, label: `Todos (${shownMatches.length})` },
-                                  { id: "pendientes" as const, label: `Pendientes (${pendingInShownRound})` },
-                                  { id: "jugados" as const, label: `Jugados (${scoredInShownRound})` },
-                                ] as const
-                              ).map((f) => (
-                                <button
-                                  key={f.id}
-                                  type="button"
-                                  className={`liga-flex-filter-pill${
-                                    matchFilter === f.id ? " is-active" : ""
-                                  }`}
-                                  onClick={() => setMatchFilter(f.id)}
-                                >
-                                  {f.label}
-                                </button>
-                              ))}
+                            <div className="liga-flex-matches-toolbar__right">
+                              {courtOptions.length > 1 ? (
+                                <label className="liga-flex-court-filter">
+                                  <span className="liga-flex-court-filter__label">Cancha</span>
+                                  <select
+                                    aria-label="Filtrar por cancha"
+                                    value={courtFilter}
+                                    onChange={(e) => setCourtFilter(e.target.value)}
+                                  >
+                                    <option value="todas">Todas</option>
+                                    {courtOptions.map((c) => (
+                                      <option key={c} value={String(c)}>
+                                        Cancha {c}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : null}
+                              <div
+                                className="liga-flex-match-filters"
+                                role="group"
+                                aria-label="Filtrar partidos"
+                              >
+                                {(
+                                  [
+                                    { id: "todos" as const, label: `Todos (${shownMatches.length})` },
+                                    { id: "pendientes" as const, label: `Pendientes (${pendingInShownRound})` },
+                                    { id: "jugados" as const, label: `Jugados (${scoredInShownRound})` },
+                                  ] as const
+                                ).map((f) => (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    className={`liga-flex-filter-pill${
+                                      matchFilter === f.id ? " is-active" : ""
+                                    }`}
+                                    onClick={() => setMatchFilter(f.id)}
+                                  >
+                                    {f.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           ) : null}
                         </div>
@@ -1730,7 +1863,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
 
                         {shownMatches.length > 0 && filteredMatches.length === 0 ? (
                           <p className="liga-flex__empty">
-                            {matchFilter === "pendientes"
+                            {courtFilter !== "todas"
+                              ? "No hay partidos que coincidan con la cancha y filtro seleccionados."
+                              : matchFilter === "pendientes"
                               ? "No hay partidos pendientes en esta ronda."
                               : "Aún no hay partidos jugados en esta ronda."}
                           </p>
@@ -1738,6 +1873,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                           <MatchEditor
                             partidos={filteredMatches}
                             names={names}
+                            playersById={playerDetailsById}
                             mode={roundEditMode}
                             busy={busy}
                             savedId={savedMatchId}
@@ -1986,13 +2122,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                                   key={player.id}
                                   className="liga-flex-person-card is-selected"
                                 >
-                                  <div className="liga-flex-person-card__avatar" aria-hidden>
-                                    {player.foto_url ? (
-                                      <img src={player.foto_url} alt={player.nombre} />
-                                    ) : (
-                                      getInitials(player.nombre)
-                                    )}
-                                  </div>
+                                  <FlexPlayerAvatar
+                                    fotoUrl={player.foto_url}
+                                    nombre={player.nombre}
+                                  />
                                   <div className="liga-flex-person-card__info">
                                     <strong className="liga-flex-person-card__name">
                                       {player.nombre}
@@ -2037,13 +2170,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                             <ul className="liga-flex__people liga-flex-people-grid">
                               {reserveParticipantRows.map((player, index) => (
                                 <li key={player.id} className="liga-flex-person-card">
-                                  <div className="liga-flex-person-card__avatar" aria-hidden>
-                                    {player.foto_url ? (
-                                      <img src={player.foto_url} alt={player.nombre} />
-                                    ) : (
-                                      getInitials(player.nombre)
-                                    )}
-                                  </div>
+                                  <FlexPlayerAvatar
+                                    fotoUrl={player.foto_url}
+                                    nombre={player.nombre}
+                                  />
                                   <div className="liga-flex-person-card__info">
                                     <strong className="liga-flex-person-card__name">
                                       {player.nombre}
@@ -2124,13 +2254,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                               <ul className="liga-flex__people liga-flex-people-grid">
                                 {visiblePool.map((player) => (
                                   <li key={player.id} className="liga-flex-person-card">
-                                    <div className="liga-flex-person-card__avatar" aria-hidden>
-                                      {player.foto_url ? (
-                                        <img src={player.foto_url} alt={player.nombre} />
-                                      ) : (
-                                        getInitials(player.nombre)
-                                      )}
-                                    </div>
+                                    <FlexPlayerAvatar
+                                      fotoUrl={player.foto_url}
+                                      nombre={player.nombre}
+                                    />
                                     <div className="liga-flex-person-card__info">
                                       <strong className="liga-flex-person-card__name">
                                         {player.nombre}
@@ -2433,13 +2560,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                           </td>
                           <td data-label="Jugador">
                             <div className="liga-flex-standings-player">
-                              <div className="liga-flex-standings-player__avatar" aria-hidden>
-                                {info?.foto_url ? (
-                                  <img src={info.foto_url} alt={playerName} />
-                                ) : (
-                                  getInitials(playerName)
-                                )}
-                              </div>
+                              <FlexPlayerAvatar
+                                fotoUrl={info?.foto_url}
+                                nombre={playerName}
+                              />
                               <div className="liga-flex-standings-player__body">
                                 <strong className="liga-flex-standings-player__name">
                                   {playerName}
@@ -2557,13 +2681,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                     return (
                       <article key={player.id} className="liga-flex-directory-card">
                         <div className="liga-flex-directory-card__top">
-                          <div className="liga-flex-person-card__avatar" aria-hidden>
-                            {player.foto_url ? (
-                              <img src={player.foto_url} alt={player.nombre} />
-                            ) : (
-                              getInitials(player.nombre)
-                            )}
-                          </div>
+                          <FlexPlayerAvatar
+                            fotoUrl={player.foto_url}
+                            nombre={player.nombre}
+                          />
                           <div className="liga-flex-directory-card__identity">
                             <strong className="liga-flex-directory-card__name">
                               {player.nombre}
@@ -3017,6 +3138,7 @@ function plannedHistory(
 function MatchEditor({
   partidos,
   names,
+  playersById,
   mode,
   busy,
   savedId,
@@ -3028,6 +3150,7 @@ function MatchEditor({
 }: {
   partidos: LigaPartido[];
   names: Map<string, string>;
+  playersById: Map<string, LigaJugadorPoolItem>;
   mode: "capture" | "confirmed" | "locked";
   busy: boolean;
   savedId: string | null;
@@ -3046,6 +3169,7 @@ function MatchEditor({
           key={partido.id}
           partido={partido}
           names={names}
+          playersById={playersById}
           mode={mode}
           busy={busy}
           saved={savedId === partido.id}
@@ -3060,9 +3184,38 @@ function MatchEditor({
   );
 }
 
+function PairAvatarStack({
+  playerIds,
+  names,
+  playersById,
+}: {
+  playerIds: [string | undefined, string | undefined];
+  names: Map<string, string>;
+  playersById: Map<string, LigaJugadorPoolItem>;
+}) {
+  return (
+    <span className="liga-flex-match-row__avatars" aria-hidden>
+      {playerIds.map((playerId, index) => {
+        const player = playerId ? playersById.get(playerId) : undefined;
+        const playerName = (playerId ? names.get(playerId) : undefined) ?? "Jugador";
+        return (
+          <FlexPlayerAvatar
+            key={`${playerId ?? "empty"}-${index}`}
+            fotoUrl={player?.foto_url}
+            nombre={playerName}
+            size="xs"
+            className="liga-flex-match-row__avatar"
+          />
+        );
+      })}
+    </span>
+  );
+}
+
 function ScoreRow({
   partido,
   names,
+  playersById,
   mode,
   busy,
   saved,
@@ -3074,6 +3227,7 @@ function ScoreRow({
 }: {
   partido: LigaPartido;
   names: Map<string, string>;
+  playersById: Map<string, LigaJugadorPoolItem>;
   mode: "capture" | "confirmed" | "locked";
   busy: boolean;
   saved: boolean;
@@ -3121,92 +3275,122 @@ function ScoreRow({
         .filter(Boolean)
         .join(" ")}
     >
-      <span className="liga-flex-match-row__tag">
-        R{String(partido.ronda).padStart(2, "0")} · C{partido.cancha ?? "—"}
-      </span>
-      <span className="liga-flex-match-row__pair is-local">
-        {formatPairNames(partido, "pareja1", names)}
-      </span>
-      <div className="liga-flex-match-row__scores">
-        <input
-          className="liga-flex-score-input"
-          inputMode="numeric"
-          value={a}
-          disabled={!canEditInputs}
-          aria-label={`Marcador pareja 1 ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
-          onChange={(event) => setA(event.target.value)}
-        />
-        <span className="liga-flex-match-row__vs" aria-hidden>
-          -
+      <div className="liga-flex-match-row__meta">
+        <span className="liga-flex-match-row__tag">
+          R{String(partido.ronda).padStart(2, "0")} · C{partido.cancha ?? "—"}
         </span>
-        <input
-          className="liga-flex-score-input"
-          inputMode="numeric"
-          value={b}
-          disabled={!canEditInputs}
-          aria-label={`Marcador pareja 2 ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
-          onChange={(event) => setB(event.target.value)}
-        />
+        <span
+          className={`liga-flex-match-row__status ${
+            hasCaptured ? "is-done" : "is-pending"
+          }`}
+        >
+          {hasCaptured ? "Finalizado" : "Pendiente"}
+        </span>
       </div>
-      <span className="liga-flex-match-row__pair is-visit">
-        {formatPairNames(partido, "pareja2", names)}
-      </span>
 
-      {mode === "capture" ? (
-        <Button
-          type="button"
-          variant="secondary"
-          className="liga-flex-match-row__save"
-          disabled={busy || !validScores}
-          onClick={() => onSave(partido, parsedA, parsedB)}
-        >
-          {saved && !dirty ? "Guardado" : "Guardar"}
-        </Button>
-      ) : null}
+      <div className="liga-flex-match-row__matchup">
+        <div className="liga-flex-match-row__team is-local">
+          <PairAvatarStack
+            playerIds={[partido.pareja1?.jugador1_id, partido.pareja1?.jugador2_id]}
+            names={names}
+            playersById={playersById}
+          />
+          <span className="liga-flex-match-row__pair is-local">
+            {formatPairNames(partido, "pareja1", names)}
+          </span>
+        </div>
 
-      {mode === "confirmed" && !editing ? (
-        <button
-          type="button"
-          className="liga-flex-match-row__edit"
-          disabled={busy}
-          aria-label={`Editar partido ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
-          onClick={() => {
-            setA(capturedA);
-            setB(capturedB);
-            onStartEdit(partido.id);
-          }}
-        >
-          <TablerIcon name="pencil" size={14} />
-          <span>Editar</span>
-        </button>
-      ) : null}
+        <div className="liga-flex-match-row__scores">
+          <input
+            className="liga-flex-score-input"
+            inputMode="numeric"
+            value={a}
+            disabled={!canEditInputs}
+            aria-label={`Marcador pareja 1 ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
+            onChange={(event) => setA(event.target.value)}
+          />
+          <span className="liga-flex-match-row__vs" aria-hidden>
+            -
+          </span>
+          <input
+            className="liga-flex-score-input"
+            inputMode="numeric"
+            value={b}
+            disabled={!canEditInputs}
+            aria-label={`Marcador pareja 2 ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
+            onChange={(event) => setB(event.target.value)}
+          />
+        </div>
 
-      {mode === "confirmed" && editing ? (
-        <div className="liga-flex-match-row__actions">
-          <Button
-            type="button"
-            variant="primary"
-            className="liga-flex-match-row__confirm-btn"
-            disabled={busy || !validScores || !dirty}
-            onClick={() => onRequestCorrection(partido, parsedA, parsedB)}
-          >
-            Guardar cambios
-          </Button>
+        <div className="liga-flex-match-row__team is-visit">
+          <PairAvatarStack
+            playerIds={[partido.pareja2?.jugador1_id, partido.pareja2?.jugador2_id]}
+            names={names}
+            playersById={playersById}
+          />
+          <span className="liga-flex-match-row__pair is-visit">
+            {formatPairNames(partido, "pareja2", names)}
+          </span>
+        </div>
+      </div>
+
+      <div className="liga-flex-match-row__controls">
+        {mode === "capture" ? (
           <Button
             type="button"
             variant="secondary"
-            className="liga-flex-match-row__cancel-btn"
+            className="liga-flex-match-row__save"
+            disabled={busy || !validScores}
+            onClick={() => onSave(partido, parsedA, parsedB)}
+          >
+            {saved && !dirty ? "Guardado" : "Guardar"}
+          </Button>
+        ) : null}
+
+        {mode === "confirmed" && !editing ? (
+          <button
+            type="button"
+            className="liga-flex-match-row__edit"
             disabled={busy}
+            aria-label={`Editar partido ronda ${partido.ronda} cancha ${partido.cancha ?? ""}`}
             onClick={() => {
               setA(capturedA);
               setB(capturedB);
-              onCancelEdit();
+              onStartEdit(partido.id);
             }}
           >
-            Cancelar
-          </Button>
-        </div>
-      ) : null}
+            <TablerIcon name="pencil" size={14} />
+            <span>Editar</span>
+          </button>
+        ) : null}
+
+        {mode === "confirmed" && editing ? (
+          <div className="liga-flex-match-row__actions">
+            <Button
+              type="button"
+              variant="primary"
+              className="liga-flex-match-row__confirm-btn"
+              disabled={busy || !validScores || !dirty}
+              onClick={() => onRequestCorrection(partido, parsedA, parsedB)}
+            >
+              Guardar cambios
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="liga-flex-match-row__cancel-btn"
+              disabled={busy}
+              onClick={() => {
+                setA(capturedA);
+                setB(capturedB);
+                onCancelEdit();
+              }}
+            >
+              Cancelar
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

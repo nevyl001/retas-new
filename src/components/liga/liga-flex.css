@@ -8,16 +8,18 @@
 
 .liga-page.liga-flex {
   padding: 0 0 calc(var(--mobile-app-nav-total-height, 56px) + 2.5rem);
+  max-width: 100%;
+  overflow-x: clip;
   background: #09090b;
   color: #fafafa;
   --ro-bg-base: #09090b;
   --ro-bg-surface: #09090b;
-  --ro-bg-card: #121215;
-  --ro-bg-elevated: #18181b;
-  --ro-bg-inset: #18181b;
-  --ro-border: #27272a;
-  --ro-border-subtle: #27272a;
-  --ro-border-strong: #3f3f46;
+  --ro-bg-card: #121216;
+  --ro-bg-elevated: #18181d;
+  --ro-bg-inset: #18181d;
+  --ro-border: rgba(255, 255, 255, 0.09);
+  --ro-border-subtle: rgba(255, 255, 255, 0.08);
+  --ro-border-strong: rgba(255, 255, 255, 0.16);
   --ro-text-primary: #fafafa;
   --ro-text-secondary: #a1a1aa;
   --ro-text-muted: #a1a1aa;
@@ -35,11 +37,11 @@
 
 .liga-flex {
   --lf-bg: #09090b;
-  --lf-surface: #121215;
-  --lf-surface-alt: #18181b;
-  --lf-surface-elevated: #1f1f24;
-  --lf-border: #27272a;
-  --lf-border-strong: #3f3f46;
+  --lf-surface: #121216;
+  --lf-surface-alt: #18181d;
+  --lf-surface-elevated: #1f1f26;
+  --lf-border: rgba(255, 255, 255, 0.09);
+  --lf-border-strong: rgba(255, 255, 255, 0.16);
   --lf-text: #fafafa;
   --lf-text-secondary: #a1a1aa;
   --lf-text-muted: #a1a1aa;
@@ -60,6 +62,14 @@
   border-color: transparent;
 }
 
+.liga-flex .rv-button-primary:disabled {
+  background: #1c1c22;
+  color: #71717a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .liga-flex .rv-button-secondary {
   background: var(--lf-surface-alt);
   color: #fafafa;
@@ -68,40 +78,34 @@
 
 .liga-flex .rv-button-secondary:hover:not(:disabled) {
   background: var(--lf-surface-elevated);
-  border-color: #52525b;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.liga-flex .rv-button-secondary:disabled {
+  background: rgba(255, 255, 255, 0.025);
+  color: #71717a;
+  border-color: rgba(255, 255, 255, 0.07);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .liga-flex-console {
+  position: relative;
+  z-index: 1;
   width: 100%;
-  max-width: none;
-  margin: 0;
+  max-width: 1360px;
+  margin: 0 auto;
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
   box-sizing: border-box;
   min-width: 0;
+  overflow-x: clip;
 }
 
 @media (max-width: 767px) {
-  .liga-flex .rv-button-primary {
-  background: var(--ro-accent, #fafafa);
-  color: var(--ro-text-on-accent, #09090b);
-  border-color: transparent;
-}
-
-.liga-flex .rv-button-secondary {
-  background: var(--lf-surface-alt);
-  color: #fafafa;
-  border: 1px solid var(--lf-border-strong);
-}
-
-.liga-flex .rv-button-secondary:hover:not(:disabled) {
-  background: var(--lf-surface-elevated);
-  border-color: #52525b;
-}
-
-.liga-flex-console {
+  .liga-flex-console {
     padding: 16px;
     gap: 16px;
   }
@@ -147,8 +151,11 @@
   border: 1px solid var(--lf-border);
   border-radius: 16px;
   background: var(--lf-surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   padding: 20px 24px;
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 640px) {
@@ -174,6 +181,40 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.liga-flex-header__top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.liga-flex-header__add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.35rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface-alt);
+  color: #fafafa;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.liga-flex-header__add-btn:hover:not(:disabled) {
+  background: var(--lf-surface-elevated);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.liga-flex-header__add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .liga-flex-header__back {
@@ -318,6 +359,23 @@
   font-size: 0.78rem;
   color: var(--lf-text-secondary);
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.liga-flex-kpi__progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.liga-flex-kpi__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--lf-accent);
+  transition: width 0.25s ease;
 }
 
 /* ── Alertas ───────────────────────────────────────────────── */
@@ -350,6 +408,10 @@
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 0.35rem;
   border-radius: 14px;
   background: var(--lf-surface);
@@ -671,7 +733,15 @@
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  margin: 0.65rem 0 0.15rem;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.liga-flex-calendar-controls--inline button {
+  min-height: 34px !important;
+  padding: 0 0.75rem !important;
+  font-size: 0.78rem !important;
+  border-radius: 9px !important;
 }
 
 .liga-flex-calendar-controls__label {
@@ -831,6 +901,8 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .liga-flex-selector-card {
@@ -845,7 +917,18 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+
+.liga-flex-selector-card__title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem 1rem;
+}
+
+.liga-flex-selector-card__title-group .liga-flex-card__eyebrow {
+  margin-bottom: 0;
 }
 
 .liga-flex-selector-legend {
@@ -995,10 +1078,10 @@
   color: #34d399;
 }
 
-/* ── Distribución Dos Columnas: Main fluido + Sidebar sticky 320px ── */
+/* ── Distribución Dos Columnas: Main fluido + Sidebar sticky 340px ── */
 .liga-flex-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 24px;
   align-items: start;
 }
@@ -1023,7 +1106,7 @@
   gap: 16px;
   min-width: 0;
   position: sticky;
-  top: 84px;
+  top: 24px;
 }
 
 @media (max-width: 1024px) {
@@ -1034,10 +1117,12 @@
 
 /* ── 3 Sub-pestañas internas dentro de la Jornada ── */
 .liga-flex-subtabs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 4px;
+  width: fit-content;
+  max-width: 100%;
   border-radius: 12px;
   background: var(--lf-bg);
   border: 1px solid var(--lf-border);
@@ -1051,12 +1136,12 @@
 }
 
 .liga-flex-subtab {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 36px;
   padding: 0 14px;
   border-radius: 8px;
   border: 1px solid transparent;
@@ -1067,6 +1152,17 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+@media (max-width: 640px) {
+  .liga-flex-subtabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .liga-flex-subtab {
+    flex: 1 0 auto;
+  }
 }
 
 .liga-flex-subtab:hover {
@@ -1103,6 +1199,47 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 14px;
+}
+
+.liga-flex-matches-toolbar__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.liga-flex-court-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  min-height: 36px;
+  border-radius: 999px;
+  background: var(--lf-surface-alt);
+  border: 1px solid var(--lf-border);
+}
+
+.liga-flex-court-filter__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lf-text-secondary);
+}
+
+.liga-flex-court-filter select {
+  border: 0;
+  background: transparent;
+  color: #fafafa;
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-height: 34px;
+  padding-right: 4px;
+  cursor: pointer;
+}
+
+.liga-flex-court-filter select:focus {
+  outline: none;
 }
 
 .liga-flex-match-filters {
@@ -1970,24 +2107,149 @@
   gap: 8px;
 }
 
+/* ── Avatares unificados (foto o isotipo oficial Riviera Open) ── */
+.liga-flex-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  overflow: hidden;
+}
+
+.liga-flex-avatar.is-xs {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+}
+
+.liga-flex-avatar.is-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.liga-flex-avatar__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+
+.liga-flex-avatar__fallback {
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+  opacity: 0.68;
+  display: block;
+}
+
+.liga-flex-avatar.is-fallback {
+  background: #141418;
+}
+
 .liga-flex-match-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 12px 16px;
+  padding: 12px 14px;
   border-radius: 12px;
   background: var(--lf-surface-alt);
   border: 1px solid var(--lf-border);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.liga-flex-match-row:hover {
+  border-color: var(--lf-border-strong);
 }
 
 .liga-flex-match-row.is-captured {
-  border-color: color-mix(in srgb, var(--lf-success) 32%, var(--lf-border));
+  border-color: rgba(52, 211, 153, 0.28);
 }
 
 .liga-flex-match-row.is-editing {
   border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border-strong));
   background: color-mix(in srgb, var(--lf-accent) 7%, var(--lf-surface-alt));
+}
+
+.liga-flex-match-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.liga-flex-match-row__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.liga-flex-match-row__status.is-done {
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: #34d399;
+}
+
+.liga-flex-match-row__status.is-pending {
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  color: #fbbf24;
+}
+
+.liga-flex-match-row__matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.liga-flex-match-row__team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.liga-flex-match-row__team.is-local {
+  justify-content: flex-end;
+}
+
+.liga-flex-match-row__team.is-local .liga-flex-match-row__avatars {
+  order: 2;
+}
+
+.liga-flex-match-row__team.is-local .liga-flex-match-row__pair {
+  order: 1;
+}
+
+.liga-flex-match-row__avatars {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.liga-flex-match-row__avatar + .liga-flex-match-row__avatar {
+  margin-left: -6px;
+}
+
+.liga-flex-match-row__controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .liga-flex-match-row__edit {
@@ -2000,7 +2262,7 @@
   border-radius: 999px;
   border: 1px solid var(--lf-border-strong);
   background: var(--lf-surface);
-  color: var(--lf-text-secondary);
+  color: var(--lf-text);
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
@@ -2037,7 +2299,43 @@
 @media (max-width: 720px) {
   .liga-flex-match-row {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .liga-flex-match-row__meta {
+    justify-content: space-between;
+  }
+
+  .liga-flex-match-row__matchup {
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+  }
+
+  .liga-flex-match-row__team.is-local {
+    justify-content: flex-start;
+  }
+
+  .liga-flex-match-row__team.is-local .liga-flex-match-row__avatars {
+    order: 0;
+  }
+
+  .liga-flex-match-row__team.is-local .liga-flex-match-row__pair {
+    order: 0;
+  }
+
+  .liga-flex-match-row__scores {
+    justify-content: flex-start;
+  }
+
+  .liga-flex-match-row__controls {
+    justify-content: stretch;
+  }
+
+  .liga-flex-match-row__save,
+  .liga-flex-match-row__edit {
+    width: 100%;
+    justify-content: center;
   }
 }
 
@@ -2046,6 +2344,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
   padding: 0.25rem 0.55rem;
   border-radius: 8px;
   background: var(--lf-surface);
@@ -2055,12 +2354,13 @@
 }
 
 .liga-flex-match-row__pair {
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   font-weight: 650;
+  line-height: 1.25;
   color: #fafafa;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .liga-flex-match-row__pair.is-local {
@@ -2075,6 +2375,7 @@
   .liga-flex-match-row__pair.is-local,
   .liga-flex-match-row__pair.is-visit {
     text-align: left;
+    white-space: normal;
   }
 }
 

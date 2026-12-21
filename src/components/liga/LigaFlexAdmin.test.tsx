@@ -577,4 +577,159 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     });
     expect(saveCupo).toHaveBeenCalledWith("liga-flex-1", 12);
   });
+
+  it("muestra acciones rápidas en header, barra de progreso en KPI y filtro por cancha con estado de partido", async () => {
+    const detalleWithCourts: LigaDetalle = {
+      ...mockDetalle,
+      jornadas: [
+        {
+          ...mockDetalle.jornadas[0],
+          estado: "in_progress",
+          puntos_aplicados: false,
+          parejas: [
+            { id: "par-a", jugador1_id: "p1", jugador2_id: "p2" },
+            { id: "par-b", jugador1_id: "p2", jugador2_id: "p1" },
+          ],
+          partidos: [
+            {
+              id: "m1",
+              liga_id: "liga-flex-1",
+              jornada_id: "jor-1",
+              ronda: 1,
+              cancha: 1,
+              pareja1_id: "par-a",
+              pareja2_id: "par-b",
+              score_pareja1: 6,
+              score_pareja2: 2,
+              ganador_pareja_id: "par-a",
+            },
+            {
+              id: "m2",
+              liga_id: "liga-flex-1",
+              jornada_id: "jor-1",
+              ronda: 1,
+              cancha: 2,
+              pareja1_id: "par-a",
+              pareja2_id: "par-b",
+              score_pareja1: null,
+              score_pareja2: null,
+              ganador_pareja_id: null,
+            },
+          ],
+        } as unknown as LigaDetalle["jornadas"][number],
+        mockDetalle.jornadas[1],
+      ],
+    };
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={detalleWithCourts} pool={mockPool} onReload={jest.fn()} />
+      );
+    });
+
+    const headerActions = container.querySelector(".liga-flex-header__top-actions");
+    expect(headerActions?.textContent).toContain("Vista pública");
+    expect(headerActions?.textContent).toContain("Copiar enlace");
+    expect(headerActions?.textContent).toContain("Agregar jornada");
+    expect(headerActions?.textContent).toContain("En curso");
+
+    const progressFill = container.querySelector(
+      ".liga-flex-kpi__progress-fill"
+    ) as HTMLElement | null;
+    expect(progressFill?.style.width).toBe("50%");
+
+    const statuses = Array.from(
+      container.querySelectorAll(".liga-flex-match-row__status")
+    ).map((el) => el.textContent);
+    expect(statuses).toEqual(["Finalizado", "Pendiente"]);
+
+    const courtSelect = container.querySelector(
+      'select[aria-label="Filtrar por cancha"]'
+    ) as HTMLSelectElement | null;
+    expect(courtSelect).not.toBeNull();
+    expect(Array.from(courtSelect!.options).map((o) => o.textContent)).toEqual([
+      "Todas",
+      "Cancha 1",
+      "Cancha 2",
+    ]);
+
+    await act(async () => {
+      const selectSetter = Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value"
+      )?.set;
+      selectSetter?.call(courtSelect, "2");
+      courtSelect?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const filteredRows = container.querySelectorAll(".liga-flex-match-row");
+    expect(filteredRows).toHaveLength(1);
+    expect(filteredRows[0].textContent).toContain("R01 · C2");
+    expect(filteredRows[0].textContent).toContain("Pendiente");
+  });
+
+  it("muestra avatares de pareja y cambia al isotipo oficial de Riviera Open si no hay foto o falla la carga", async () => {
+    const detalleMatchAvatars: LigaDetalle = {
+      ...mockDetalle,
+      jornadas: [
+        {
+          ...mockDetalle.jornadas[0],
+          estado: "in_progress",
+          puntos_aplicados: false,
+          parejas: [
+            { id: "par-a", jugador1_id: "p1", jugador2_id: "p2" },
+            { id: "par-b", jugador1_id: "p2", jugador2_id: "p1" },
+          ],
+          partidos: [
+            {
+              id: "m1",
+              liga_id: "liga-flex-1",
+              jornada_id: "jor-1",
+              ronda: 1,
+              cancha: 1,
+              pareja1_id: "par-a",
+              pareja2_id: "par-b",
+              score_pareja1: null,
+              score_pareja2: null,
+              ganador_pareja_id: null,
+            },
+          ],
+        } as unknown as LigaDetalle["jornadas"][number],
+        mockDetalle.jornadas[1],
+      ],
+    };
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin detalle={detalleMatchAvatars} pool={mockPool} onReload={jest.fn()} />
+      );
+    });
+
+    const carlosImgs = Array.from(
+      container.querySelectorAll(
+        '.liga-flex-match-row img[src="https://example.com/carlos.jpg"]'
+      )
+    ) as HTMLImageElement[];
+    expect(carlosImgs).toHaveLength(2);
+
+    const fallbackImgsBefore = container.querySelectorAll(
+      '.liga-flex-match-row img[src="/riviera-open-isotipo-white.png"]'
+    );
+    expect(fallbackImgsBefore).toHaveLength(2);
+
+    await act(async () => {
+      carlosImgs.forEach((img) => {
+        img.dispatchEvent(new Event("error", { bubbles: false }));
+      });
+    });
+
+    expect(
+      container.querySelectorAll('.liga-flex-match-row img[src="https://example.com/carlos.jpg"]')
+    ).toHaveLength(0);
+    expect(
+      container.querySelectorAll(
+        '.liga-flex-match-row img[src="/riviera-open-isotipo-white.png"]'
+      )
+    ).toHaveLength(4);
+  });
 });
