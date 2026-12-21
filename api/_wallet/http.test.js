@@ -247,11 +247,12 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     (await send({ action: "order", rivieraId }, { cookie })).code,
     400,
   );
-  assert.equal(
-    (await send({ action: "issue", rivieraId, provider: "google" }, { cookie }))
-      .code,
-    403,
+  const unconfigured = await send(
+    { action: "issue", rivieraId, provider: "google" },
+    { cookie },
   );
+  assert.equal(unconfigured.code, 503);
+  assert.equal(unconfigured.body.error, "not_configured");
   assert.equal((await send({ action: "worker" })).code, 404);
   assert.equal((await send({}, headers, route, "GET")).code, 404);
   assert.equal((await send({}, headers, rewritten, "GET")).code, 404);

@@ -38,6 +38,7 @@ export type Entitlement = {
 };
 export type View = {
   native?: { apple: boolean; google: boolean };
+  nativeExclusive?: boolean;
   card: WalletCard & {
     deadline: number;
     matches?: number;
@@ -286,7 +287,7 @@ export function Membership({
             remaining={s.remaining}
             refresh={() => run("view")}
           />
-          <NativeSave view={base} />
+          <NativeSave view={base} black={black} />
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))

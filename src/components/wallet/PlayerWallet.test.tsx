@@ -260,7 +260,7 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
  try{
    Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
    window.fetch=jest.fn().mockResolvedValue({ok:false})
-   api.mockResolvedValueOnce({...view,native:{google:true,apple:false}})
+   api.mockResolvedValueOnce({...view,state:{...state,plan:"BLACK"},native:{google:true,apple:false}})
    render(<PlayerWallet rivieraId={rivieraId}/>)
    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"))
    const btn=await screen.findByRole("button",{name:"Añadir a Google Wallet"})
@@ -275,4 +275,30 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
    if(original)Object.defineProperty(window,"isSecureContext",original)
    else Reflect.deleteProperty(window,"isSecureContext")
  }
+})
+
+async function openCard(response:object){
+ Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
+ api.mockResolvedValueOnce(response)
+ render(<PlayerWallet rivieraId={rivieraId}/>)
+ fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
+}
+describe("candado BLACK para Wallet nativa",()=>{
+ const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
+ afterEach(()=>{
+   if(original)Object.defineProperty(window,"isSecureContext",original)
+   else Reflect.deleteProperty(window,"isSecureContext")
+ })
+ test("ESSENTIAL con emisor activo: aviso BLACK sin botón y conserva tarjeta web y check-in",async()=>{
+   await openCard({...view,nativeExclusive:true,native:{google:false,apple:false}})
+   expect(await screen.findByText(/beneficio exclusivo de Riviera BLACK/)).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+   expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
+   expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument()
+ })
+ test("BLACK vencido no muestra Wallet aunque el servidor ofrezca Google",async()=>{
+   await openCard({...view,state:{...state,plan:"BLACK",paidEnd:"2020-01-01T00:00:00Z"},native:{google:true,apple:false}})
+   expect(await screen.findByText("Actualizar mi membresía")).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+ })
 })

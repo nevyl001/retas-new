@@ -416,7 +416,12 @@ const web = handler(async (req, res, db) => {
     if(action==="compact"||action==="issue"){
       const native=require("./_wallet/native")
       if(action==="issue"){
-        check(credential.selected_at && native.ready(provider),403,"unavailable")
+        check(["apple","google"].includes(provider))
+        check(native.ready(provider),503,"not_configured")
+        const current=await native.compact(db,credential.id)
+        check(current?.card.rid===rivieraId,403,"inactive")
+        const gate=native.canIssueNativeWallet({state:current.state,credential,rid:rivieraId})
+        check(gate.ok,403,gate.reason)
         await limit(db,req,"native:"+credential.id,3)
         const issued=await processPass(db,credential.id,provider,session)
         return provider==="apple"?sendPass(res,issued.buffer):res.json({link:issued.link})
@@ -424,7 +429,8 @@ const web = handler(async (req, res, db) => {
       if(!credential.selected_at)await membership.member(db,session,rivieraId,"view")
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
-      return res.json({native:native.available(),state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
+      const providers=native.available(),eligible=native.canIssueNativeWallet({state:view.state,credential,rid:rivieraId}).ok
+      return res.json({native:eligible?providers:{apple:false,google:false},nativeExclusive:!eligible&&Object.values(providers).some(Boolean),state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);

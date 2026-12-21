@@ -44,19 +44,18 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
             },
           },
   };
+  assert.equal(await compact(db, id, "google"), null);
+  assert.equal((await compact(db, id)).card.ranking, "#4");
+  plan = "BLACK";
   const before = await compact(db, id, "google");
-  assert.equal(before.ranking, "#4");
+  assert.equal(before.ranking, "#7");
+  assert.equal(before.plan, "BLACK");
   assert(!before.qr.includes(id) && !before.qr.includes(rid));
   await assert.rejects(readToken(db, before.qr), /invalid_qr/);
-  const essential = require("./google").buildObject("test", "class", before);
-  assert.equal(essential.hexBackgroundColor, "#FFFFFF");
-  assert.deepEqual(essential.imageModulesData, []);
-  assert.equal(essential.subheader.defaultValue.value, rid + " · Check-ins: 1 / 10 · Restan 9");
-  plan = "BLACK";
   const after = await compact(db, id, "google");
   assert.equal(after.ranking, "#7");
   const pass = require("./google").buildObject("test", "class", after);
-  assert.notEqual(pass.hexBackgroundColor, essential.hexBackgroundColor);
+  assert.notEqual(pass.hexBackgroundColor, "#FFFFFF");
   assert.deepEqual(pass.imageModulesData, []);
   assert.match(pass.logo.sourceUri.uri, /icon-512x512.png$/);
   assert.equal(
@@ -68,7 +67,6 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
     "Club · #3",
   );
   assert(!JSON.stringify(pass).includes("private"));
-  assert(!before.sports);
   assert.equal(before.qr, after.qr);
   assert.notEqual(after.qr, (await compact(db, id, "apple")).qr);
   assert.equal(

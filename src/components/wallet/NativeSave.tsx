@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { View } from "./Membership";
 import type { Provider } from "./client";
-export function NativeSave({ view }: { view: View }) {
+export function NativeSave({ view, black }: { view: View; black: boolean }) {
   const [busy, set] = useState(false),
     [error, fail] = useState(false);
   const touch =
@@ -11,10 +11,17 @@ export function NativeSave({ view }: { view: View }) {
     touch &&
     (/iPhone|iPad|Mac/.test(navigator.platform) || "ApplePaySession" in window);
   const options: Provider[] = apple ? ["apple", "google"] : ["google", "apple"];
-  const providers = options.filter(
-    (p) =>
-      view.native?.[p] && (p !== "apple" || apple) && window.isSecureContext,
-  );
+  const providers = black
+    ? options.filter(
+        (p) =>
+          view.native?.[p] &&
+          (p !== "apple" || apple) &&
+          window.isSecureContext,
+      )
+    : [];
+  const exclusive =
+    !black &&
+    (!!view.nativeExclusive || !!view.native?.google || !!view.native?.apple);
   async function save(provider: Provider) {
     set(true);
     fail(false);
@@ -86,7 +93,13 @@ export function NativeSave({ view }: { view: View }) {
           nuevamente.
         </p>
       )}
-      {!providers.length && (
+      {exclusive && (
+        <small className="rc-web" role="note">
+          Añadir a Wallet es un beneficio exclusivo de Riviera BLACK. Tu
+          tarjeta web y el check-in siguen activos.
+        </small>
+      )}
+      {!providers.length && !exclusive && (
         <small className="rc-web">
           Tarjeta web · Guarda el acceso desde Mi cuenta.
         </small>
