@@ -1,4 +1,4 @@
-const sharp = require("sharp");
+const sharp = (...args) => require("sharp")(...args);
 const { photoBytes } = require("./photo");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -30,6 +30,18 @@ function certificates() {
     signerKeyPassphrase: process.env.APPLE_WALLET_KEY_PASSWORD,
   };
 }
+function signerReady(){
+  try {
+    const {X509Certificate,createPrivateKey}=require("node:crypto")
+    const {signerCert,wwdr,signerKey,signerKeyPassphrase}=certificates()
+    const leaf=new X509Certificate(signerCert),ca=new X509Certificate(wwdr)
+    return [leaf,ca].every(cert=>Date.parse(cert.validFrom)<=Date.now()&&Date.parse(cert.validTo)>Date.now()) &&
+      ca.ca&&ca.subject.includes("Apple Worldwide Developer Relations")&&leaf.verify(ca.publicKey)&&
+      leaf.subject.split("\n").includes("UID="+passType())&&
+      leaf.subject.split("\n").includes("OU="+process.env.APPLE_WALLET_TEAM_ID)&&
+      leaf.checkPrivateKey(createPrivateKey({key:signerKey,passphrase:signerKeyPassphrase}))
+  }catch{return false}
+}
 const authToken = (id) => mac("ApplePass", id);
 async function pass(id, card) {
   const icon = fs.readFileSync(
@@ -60,7 +72,7 @@ async function pass(id, card) {
   const p = new PKPass(assets, certificates(), {
     formatVersion: 1,
     organizationName: brand,
-    logoText: "RIVIERA ID",
+    logoText: "RIVIERA "+(card?.plan||"ID"),
     description: "Riviera ID Digital",
     passTypeIdentifier: passType(),
     teamIdentifier: process.env.APPLE_WALLET_TEAM_ID,
@@ -74,18 +86,18 @@ async function pass(id, card) {
   p.type = "generic";
   p.primaryFields.push({
     key: "name",
-    label: "OFFICIAL PLAYER CREDENTIAL",
+    label: card?.plan==="BLACK"?"BLACK MEMBER":"TITULAR",
     value: card?.name || "Credencial inactiva",
   });
   if (card) {
     p.headerFields.push({
       key: "visits",
-      label: "VISITAS",
+      label: card.plan?"DISPONIBLES":"VISITAS",
       value: String(card.visits || 0),
     });
     p.secondaryFields.push(
       { key: "rid", label: "RIVIERA ID", value: card.rid },
-      { key: "category", label: "CATEGORÍA", value: card.category },
+      { key: "category", label: card.plan?"RANKING":"CATEGORÍA", value: card.category },
     );
     if (card.level)
       p.auxiliaryFields.push({
@@ -96,7 +108,7 @@ async function pass(id, card) {
     if (card.ranking)
       p.auxiliaryFields.push({
         key: "ranking",
-        label: "GLOBAL MX",
+        label: card.plan?"POSICIÓN":"GLOBAL MX",
         value: card.ranking,
       });
     for (const field of require("./fields").sports(card)) {
@@ -109,12 +121,12 @@ async function pass(id, card) {
     }
     p.backFields.push({
       key: "profile",
-      label: "Perfil oficial",
+      label: card.plan?"Realizar check-in":"Perfil oficial",
       value: card.url,
     });
     p.setBarcodes({
       format: "PKBarcodeFormatQR",
-      message: card.qr,
+      message: card.qr, ...(card.plan?{altText:"Identificación · Check-in en la web"}:{}),
       messageEncoding: "iso-8859-1",
     });
   }
@@ -187,4 +199,4 @@ async function sync(db, job, card, issue) {
   }
   return { buffer };
 }
-module.exports = { authToken, passType, configured, assetsReady, pass, sync };
+module.exports = { signerReady, authToken, passType, configured, assetsReady, pass, sync };

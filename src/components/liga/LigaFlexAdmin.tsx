@@ -7,6 +7,7 @@ import {
   FLEX_MIN_SEASON_JORNADAS,
 } from "../../lib/liga/flex/constants";
 import { clampFlexSeasonJornadas } from "../../lib/liga/flex/season";
+import { resolveFlexJornadaCupo } from "../../lib/liga/flex/cupo";
 import {
   adjustFlexTarget,
   flexActiveRound,
@@ -595,14 +596,15 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     return { key: "upcoming", label: "Publicada" };
   }, [detalle.estado, completedJornadasCount]);
 
-  const cupoMax = useMemo(() => {
-    const configured = bundle?.config.jugadoresMax;
-    if (configured != null && configured >= 4 && configured <= 16) return configured;
-    return Math.max(
-      12,
-      Math.min(16, (flex?.canchas ?? detalle.canchas_disponibles ?? 3) * 4)
-    );
-  }, [bundle?.config.jugadoresMax, flex?.canchas, detalle.canchas_disponibles]);
+  const cupoMax = useMemo(
+    () =>
+      resolveFlexJornadaCupo({
+        jornadaCupo: flex?.cupoMax,
+        ligaCupo: bundle?.config.jugadoresMax,
+        canchas: flex?.canchas ?? detalle.canchas_disponibles,
+      }),
+    [flex?.cupoMax, bundle?.config.jugadoresMax, flex?.canchas, detalle.canchas_disponibles]
+  );
 
   useEffect(() => {
     setCupoText(String(cupoMax));
@@ -615,11 +617,12 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       setError("El cupo de la convocatoria debe ser un número entre 4 y 16.");
       return;
     }
-    if (next === cupoMax) return;
+    if (!jornada || next === cupoMax) return;
+    const jornadaId = jornada.id;
+    const numero = jornada.numero;
     void run(async () => {
-      await updateFlexConvocatoriaCupo(detalle.id, next);
+      await updateFlexConvocatoriaCupo(jornadaId, next);
       if (
-        jornada &&
         jornada.estado === "upcoming" &&
         partidos.length === 0 &&
         participantIds.length < next &&
@@ -632,15 +635,15 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             cupoMax: next,
           });
         if (promotedIds.length > 0) {
-          await setFlexParticipantes(jornada.id, nextParticipantes);
+          await setFlexParticipantes(jornadaId, nextParticipantes);
           for (const promotedId of promotedIds) {
-            await removeFlexReserva(jornada.id, promotedId);
+            await removeFlexReserva(jornadaId, promotedId);
           }
           const promotedNames = promotedIds
             .map((id) => names.get(id) ?? "Jugador")
             .join(", ");
           setNotice(
-            `La convocatoria queda en ${next} jugadores y ${promotedNames} ${
+            `La convocatoria de la Jornada ${numero} queda en ${next} jugadores y ${promotedNames} ${
               promotedIds.length === 1
                 ? "subió automáticamente de reserva a confirmado."
                 : "subieron automáticamente de reserva a confirmados."
@@ -649,7 +652,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
           return;
         }
       }
-      setNotice(`La convocatoria queda en ${next} jugadores.`);
+      setNotice(`La convocatoria de la Jornada ${numero} queda en ${next} jugadores.`);
     });
   };
 

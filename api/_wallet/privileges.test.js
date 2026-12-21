@@ -7,12 +7,12 @@ test("2.9 · identidad, precio, registro, renovaciones y canjes",async t=>{
 const db = new PGlite(),p=randomUUID(),rid="RIV-00000011",session="b".repeat(64);
 t.after(()=>db.close())
 await require("./fixture.cjs")(db,p,rid);
-await db.exec(`alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
+await db.exec(`alter table riviera_jugadores add fecha_nacimiento date,add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
 alter table jugador_stats add total_partidos int default 21,add racha_actual int;
 create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric);
-create table tournaments(id uuid,name text);create table torneo_express(id uuid,nombre text);
+create table rewards_redemptions(jugador_id uuid,snapshot jsonb,estado text,reserva_hasta timestamptz);create table tournaments(id uuid,name text);create table torneo_express(id uuid,nombre text);
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;`)
-for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198"]){
+for(const key of ["0190","0191","0193","0194","0195","0196","0197","0198","0202","0201"]){
 const dir="supabase/migrations/";
 await db.exec(fs.readFileSync(dir+fs.readdirSync(dir).find(f=>f.startsWith(key+"_")),"utf8"))
 }
@@ -30,6 +30,10 @@ assert.equal((await read()).selected,true)
 assert.equal((await read()).quota,10)
 assert.equal((await read()).price,99)
 assert.equal((await card()).registration,null)
+const compact=()=>sql("wallet_compact((select id from wallet_credentials))")
+assert.equal((await compact()).state.quota,10)
+assert.equal((await compact()).card.rank,undefined)
+await db.exec("insert into wallet_passes(credential,provider,next_sync) select id,'google',null from wallet_credentials")
 const {clubs}=await priv("catalog",{},p)
 const club=clubs.find(x=>x.name==="Club 1").id
 await admin("origin",{club,reason:"Registro comprobado"})
@@ -47,11 +51,28 @@ let b=(await priv("report",{},p)).items[0]
 await priv("save",{...b,enabled:true},p)
 b=(await priv("list")).items[0]
 assert(!("destination" in b))
+const notices=(op,x={},a=null)=>sql("card_messages($1,$2,$3,$4,$5)",a,session,rid,op,JSON.stringify(x))
+const campaign={id:randomUUID(),kind:"promotions",benefit:b.id,starts:"2020-01-01",ends:"2099-01-01"}
+await assert.rejects(notices("create",campaign,randomUUID()))
+await notices("create",campaign,p)
+assert.equal((await notices("read")).messages,null)
+const consent={promotions:true,birthday:true,reviews:true}
+assert.equal((await notices("preferences",consent)).messages[0].title,b.title)
+assert.equal((await notices("dismiss",campaign)).messages,null)
+await notices("create",{...campaign,id:randomUUID(),kind:"birthday",benefit:null},p)
+assert.equal((await notices("read")).messages,null)
+await db.exec("update riviera_jugadores set fecha_nacimiento=(now() at time zone 'America/Mexico_City')::date-interval '20 years'")
+assert.match((await notices("read")).messages[0].title,/cumpleaños/)
+await assert.rejects(notices("create",{...campaign,id:randomUUID(),kind:"reviews",benefit:null,link:"https://example.org/"},p))
+assert.equal((await notices("preferences",{...consent,birthday:false})).messages,null)
 await assert.rejects(priv("request",b))
 const payment={verified:true,reference:"TEST-1234",mxn:99}
 await assert.rejects(admin("confirm",{...payment,mxn:1}))
 await admin("confirm",payment)
 const previous=(await read()).paidEnd
+assert.equal((await compact()).state.quota,30)
+assert.equal((await compact()).card.rank,12)
+assert.equal(await sql("(select next_sync is not null from wallet_passes)"),true)
 assert.equal((await read()).quota,30);assert("duos" in (await card()))
 await assert.rejects(admin("confirm",{...payment,previous}))
 await assert.rejects(admin("confirm",{...payment,reference:"TEST-5678"}))
@@ -95,11 +116,18 @@ await admin("downgrade")
 assert.equal((await read()).quota,10)
 await assert.rejects(priv("redeem",{code:r.code,verified:true},p))
 await admin("gift",{duration:"30",reason:"Prueba"})
+assert.equal((await compact()).state.quota,30)
+assert.equal((await compact()).card.rank,12)
+assert.equal(await sql("(select next_sync is not null from wallet_passes)"),true)
 assert.equal((await read()).quota,30);assert("duos" in (await card()))
 await db.exec("update membership_gifts set starts=now()-interval '2 days',ends=now()-interval '1 day'")
 await assert.rejects(priv("request",fixed))
 assert.equal((await read()).quota,10)
 assert.equal(await sql("(select count(*)::int from wallet_credentials)"),1)
+assert.equal((await compact()).state.quota,10)
+await db.exec("update wallet_credentials set revoked_at=now()")
+assert.equal(await compact(),null)
 await db.exec("set role authenticated")
+await assert.rejects(sql("wallet_compact(null)"),/permission denied/)
 await assert.rejects(priv("report",{},p),/permission denied/)
 })

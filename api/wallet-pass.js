@@ -10,7 +10,7 @@ const {
 const { handler, limit, sendPass } = require("./_wallet/http");
 
 module.exports = handler(async (req, res, db) => {
-  check(require("./_wallet/membership").legacy(), 404);
+  check(require("./_wallet/membership").legacy()||require("./_wallet/native").ready("apple"), 404);
   const apple = require("./_wallet/apple");
   await limit(db, req, "passkit", 180);
   check(apple.configured(), 503, "apple_configuration");
@@ -42,7 +42,7 @@ module.exports = handler(async (req, res, db) => {
     auth(action);
     const job = await data(passes().eq("credential", action).maybeSingle());
     check(job, 404);
-    const card = await profile(db, action, true);
+    const card = require("./_wallet/membership").enabled()?await require("./_wallet/native").compact(db,action,"apple"):await profile(db, action, true);
     res.setHeader("Last-Modified", new Date(job.changed_at).toUTCString());
     return sendPass(res, await apple.pass(action, card));
   }
@@ -108,4 +108,4 @@ module.exports = handler(async (req, res, db) => {
     }),
   );
   return res.status(previous ? 200 : 201).end();
-});
+},true);

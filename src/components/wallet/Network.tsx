@@ -400,6 +400,10 @@ export default function ClubNetwork({
     mark(false);
     setReview(undefined);
     try {
+      if(value.startsWith("RON1.")){
+        say("Identificación de Wallet. Pide al titular que abra Riviera Card y muestre el QR temporal o confirme por GPS.")
+        return
+      }
       const result = await call<Review>("scan", { qr: value, method });
       setReview({ ...result, method, qr: value });
       setQr("");

@@ -26,6 +26,7 @@ import {
   loadFlexLeague,
   type FlexBundle,
 } from "../../../services/ligaFlexService";
+import { resolveFlexJornadaCupo } from "../../../lib/liga/flex/cupo";
 import { getLigaById, publicLigaUrl } from "../../../services/ligaService";
 import { PublicModeShell } from "../../platform/PublicModeShell";
 import { StatusBadge } from "../../platform/StatusBadge";
@@ -545,14 +546,11 @@ const FlexPublicJornadaBody: React.FC<{
   const convocatoriaPublica = partidos.length === 0 && !pantalla;
 
   if (convocatoriaPublica) {
-    const canchasJornada =
-      flex?.canchas ?? detalle.canchas_disponibles ?? null;
-    const cupoPorCanchas =
-      canchasJornada != null
-        ? Math.max(12, Math.min(16, canchasJornada * 4))
-        : null;
-    const maxJugadores =
-      bundle?.config.jugadoresMax ?? cupoPorCanchas ?? 12;
+    const maxJugadores = resolveFlexJornadaCupo({
+      jornadaCupo: flex?.cupoMax,
+      ligaCupo: bundle?.config.jugadoresMax,
+      canchas: flex?.canchas ?? detalle.canchas_disponibles,
+    });
     const minJugadores =
       bundle?.config.jugadoresMin != null
         ? Math.min(bundle.config.jugadoresMin, maxJugadores)

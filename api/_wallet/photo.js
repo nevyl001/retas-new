@@ -1,4 +1,5 @@
-const sharp = require("sharp");
+// sharp es nativo: cargarlo al importar haría fallar todas las acciones de /api/wallet en un cold start.
+const sharp = (...args) => require("sharp")(...args);
 const { getSupabaseUrl } = require("../rivieracam/_lib/env");
 
 const maxBytes = 512 * 1024;

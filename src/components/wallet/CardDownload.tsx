@@ -349,8 +349,7 @@ export function CardDownload({ view }: { view: View }) {
           }
         }}
       >
-        Descargar mi Riviera Card{" "}
-        {view.state.plan === "BLACK" ? "BLACK" : "ESSENTIAL"}
+        Descargar copia identificativa
       </button>
       {busy && (
         <small role="status" className="rm-download-status">

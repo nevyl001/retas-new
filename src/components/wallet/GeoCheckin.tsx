@@ -89,7 +89,7 @@ export function GeoCheckin({
     try {
       if (!near) {
         setDone(undefined);
-        await request({ action: "view", rivieraId: rid });
+
         const fix = await locationOnce();
         const result = await request<Nearby>({
           action: "geo",
@@ -127,7 +127,7 @@ export function GeoCheckin({
   }
   return (
     <section className="rm-box rn-geo">
-      <strong>RIVIERA NETWORK</strong>
+
       <div role="status">
         {done ? (
           <>
@@ -156,22 +156,17 @@ export function GeoCheckin({
             <small>Confirma el club antes de registrar la visita.</small>
           </>
         ) : (
-          <p>
-            {msg ||
-              "Usaremos tu ubicación una sola vez para encontrar tu club. No guardamos tus coordenadas."}
-          </p>
+          msg&&<p>{msg}</p>
         )}
       </div>
-      <b>
-        {near?.remaining ?? done?.remaining ?? remaining} visitas disponibles
-      </b>
+
       {!done && (
         <button
           type="button"
           disabled={busy || remaining <= 0}
           onClick={submit}
         >
-          {busy ? "Comprobando…" : "Realizar mi check-in"}
+          {busy ? "Comprobando…" : near?"Confirmar visita":"Realizar check-in"}
         </button>
       )}
       {near ? (
@@ -183,9 +178,7 @@ export function GeoCheckin({
           Listo
         </button>
       ) : (
-        <small>
-          También puedes mostrar tu QR en recepción si el club tiene escáner.
-        </small>
+        null
       )}
     </section>
   );

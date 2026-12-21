@@ -66,6 +66,8 @@ export type FlexJornadaRow = {
   advertencia: string | null;
   esFinal: boolean;
   calidad: FlexScheduleQuality | null;
+  /** Cupo propio de la jornada; null = usa `config.jugadoresMax`. */
+  cupoMax?: number | null;
 };
 
 export type FlexPosicionRow = {
@@ -165,11 +167,21 @@ export async function bootstrapFlexLeague(
   }
 }
 
+const MISSING_COLUMN = "42703";
+
+/** Lee la config por jornada; si `cupo_max` aún no existe (migración 0200 pendiente) reintenta sin ella. */
+async function loadFlexJornadaRows(ids: string[], withCupo: string, base: string) {
+  const res = await supabase.from("liga_jornada_flex").select(withCupo).in("jornada_id", ids);
+  if (res.error?.code !== MISSING_COLUMN) return res;
+  return supabase.from("liga_jornada_flex").select(base).in("jornada_id", ids);
+}
+
 export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   const flexConfigCols =
     "liga_id,jornadas_planeadas,jugadores_min,jugadores_max,rondas_sugeridas,duracion_ronda_min,descanso_min,categoria,horario_sugerido,inscripcion_temporada_mxn,participacion_jornada_mxn,premio_campeon,premio_subcampeon,premio_tercer,jornada_final_id,cerrado_at";
   const flexJornadaCols =
     "jornada_id,liga_id,canchas,rondas,duracion_ronda_min,descanso_min,hora_inicio,hora_fin,seed,programacion_estado,advertencia,es_final,calidad";
+  const flexJornadaColsConCupo = `${flexJornadaCols},cupo_max`;
   const flexPosCols =
     "jornada_id,jugador_id,posicion,puntos,partidos,games_favor,games_contra";
   const flexHonoresCols =
@@ -189,7 +201,7 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   const ids = (jornadas ?? []).map((row) => String(row.id));
   const [flexRes, partRes, resRes, posRes] = await Promise.all([
     ids.length
-      ? supabase.from("liga_jornada_flex").select(flexJornadaCols).in("jornada_id", ids)
+      ? loadFlexJornadaRows(ids, flexJornadaColsConCupo, flexJornadaCols)
       : Promise.resolve({ data: [], error: null }),
     ids.length
       ? supabase
@@ -230,7 +242,7 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
 
   return {
     config: mapConfig(config as Record<string, unknown>),
-    jornadas: (flexRes.data ?? []).map((row) => mapJornada(row as Record<string, unknown>)),
+    jornadas: ((flexRes.data ?? []) as unknown as Record<string, unknown>[]).map(mapJornada),
     participantes,
     reservas,
     posiciones: (posRes.data ?? []).map((row) => ({
@@ -284,7 +296,7 @@ export async function updateFlexSeasonConfig(
 }
 
 export async function updateFlexConvocatoriaCupo(
-  ligaId: string,
+  jornadaId: string,
   jugadores: number
 ): Promise<void> {
   await requireUserId();
@@ -292,26 +304,18 @@ export async function updateFlexConvocatoriaCupo(
   if (!Number.isInteger(next) || next < 4 || next > 16) {
     throw new Error("El cupo de la convocatoria debe ser un número entre 4 y 16.");
   }
-  const { data, error: readError } = await supabase
-    .from("liga_flex_config")
-    .select("jugadores_min")
-    .eq("liga_id", ligaId)
-    .maybeSingle();
-  if (readError) throw new Error(readError.message);
-  const currentMin = Number(data?.jugadores_min);
-  const nextMin =
-    Number.isInteger(currentMin) && currentMin >= 4
-      ? Math.min(currentMin, next)
-      : Math.min(12, next);
-  const { error } = await supabase
-    .from("liga_flex_config")
-    .update({
-      jugadores_max: next,
-      jugadores_min: nextMin,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("liga_id", ligaId);
+  const { data, error } = await supabase
+    .from("liga_jornada_flex")
+    .update({ cupo_max: next })
+    .eq("jornada_id", jornadaId)
+    .select("jornada_id");
+  if (error?.code === MISSING_COLUMN) {
+    throw new Error(
+      "Falta aplicar la migración 0200 para guardar el cupo por jornada. No se modificó ninguna jornada."
+    );
+  }
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("No se encontró la jornada para guardar el cupo.");
 }
 
 export async function resizeFlexCalendar(input: {
@@ -930,5 +934,6 @@ function mapJornada(row: Record<string, unknown>): FlexJornadaRow {
     advertencia: (row.advertencia as string | null) ?? null,
     esFinal: Boolean(row.es_final),
     calidad: (row.calidad as FlexScheduleQuality | null) ?? null,
+    cupoMax: row.cupo_max == null ? null : Number(row.cupo_max),
   };
 }

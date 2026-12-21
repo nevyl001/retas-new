@@ -62,7 +62,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   render(<PlayerWallet rivieraId={rivieraId} />);
   expect(api).toHaveBeenCalledWith({ action: "status", rivieraId });
   fireEvent.click(
-    screen.getByRole("button", { name: "Descargar mi Riviera Card" }),
+    screen.getByRole("button", { name: "Obtener mi Riviera Card" }),
   );
   fireEvent.change(
     await screen.findByLabelText("Correo electrónico registrado"),
@@ -82,6 +82,9 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
   expect(screen.queryByText(/Apple Wallet|Google Wallet/)).toBeNull();
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
+  api.mockResolvedValueOnce(view);
+  fireEvent.click(screen.getByText("Mi cuenta"));
+  expect(await screen.findByText("Descargar copia identificativa")).toBeEnabled();
   expect(
     screen.getByRole("link", { name: "Ver mi Riviera Card" }),
   ).toHaveAttribute("href", "/mi-riviera-card/" + rivieraId);
@@ -90,7 +93,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
 test("descarta una respuesta de otra identidad", async () => {
   api.mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId="RIV-44444444" />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
   expect(await screen.findByText(/no corresponde/)).toBeInTheDocument();
   expect(screen.queryByText(view.card.name)).toBeNull();
 });
@@ -110,12 +113,13 @@ test("avisos según fecha en México y cortesía indefinida", () => {
 test("la elección y la orden pendiente no simulan BLACK", async () => {
   api.mockResolvedValueOnce({...view,card:{...view.card,registration:{name:"Hack Pádel",position:4},matches:21}})
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
-  expect(await screen.findByText("Descargar mi Riviera Card ESSENTIAL")).toBeEnabled()
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
+  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument()
   expect(screen.getByLabelText("Credencial Riviera ID")).toBeInTheDocument();
   expect(screen.getByText("#4")).toBeInTheDocument()
   expect(screen.queryByText("Ranking nacional")).toBeNull()
   expect(screen.queryByAltText("Foto del titular")).toBeNull()
+  fireEvent.click(screen.getByText("Descubrir BLACK"));
   const wa=new URL(screen.getAllByText("Quiero formar parte")[0].getAttribute("href")!)
   expect(wa.searchParams.get("text")).toContain(view.card.name)
   expect(wa.searchParams.get("text")).toContain("$99 MXN mensuales")
@@ -133,10 +137,10 @@ test("actualiza la fotografía y el QR web", async () => {
         ranking: "#7",
         level: "Avanzado",
       },
-    }).mockResolvedValueOnce({items:[]})
+    }).mockResolvedValueOnce(view)
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
   expect(await screen.findByAltText("Foto del titular")).toHaveAttribute(
     "src",
     photo,
@@ -144,8 +148,9 @@ test("actualiza la fotografía y el QR web", async () => {
   expect(screen.getByText(/#7/)).toBeInTheDocument();
   expect(screen.getByText(/Femenil/)).toBeInTheDocument();
   expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Mi cuenta"));
   fireEvent.click(screen.getByText("Actualizar estado"));
-  expect(await screen.findByText("Descargar mi Riviera Card ESSENTIAL")).toBeEnabled();expect(screen.queryByText("Sin foto oficial")).toBeNull();
+  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();expect(screen.queryByText("Sin foto oficial")).toBeNull();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
 test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
@@ -155,7 +160,7 @@ test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
   fireEvent.change(
     await screen.findByLabelText("Correo electrónico registrado"),
     { target: { value: "perfil@example.org" } },
@@ -189,7 +194,7 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
     state: { ...state, selected: false, pending: "SOL-ABC" },
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
   expect(await screen.findByText("SOL-ABC")).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
   expect(screen.queryByText("Pagar con Clip")).toBeNull();
@@ -202,7 +207,7 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
     state: { ...state, selected: false, payments: false },
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+  fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
   expect(await screen.findByText("Quiero formar parte")).toBeDisabled();
   expect(screen.queryByText("Pagar con Clip")).toBeNull();
   expect(screen.getByText("Obtener mi Essential")).toBeEnabled();
@@ -220,7 +225,7 @@ test.each(["mismatch", "provider", "legacy"])(
           : new Error("Envío temporalmente indisponible"),
       );
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(screen.getByText("Descargar mi Riviera Card"));
+    fireEvent.click(screen.getByText("Obtener mi Riviera Card"));
     fireEvent.change(
       await screen.findByLabelText("Correo electrónico registrado"),
       { target: { value: "perfil@example.org" } },
@@ -244,3 +249,26 @@ test.each(["mismatch", "provider", "legacy"])(
     expect(screen.queryByLabelText("Código de un solo uso")).toBeNull();
   },
 );
+
+test("solo ofrece proveedores habilitados y nunca confirma una instalación por un clic",async()=>{
+ const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
+ const transport=window.fetch
+ try{
+   Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
+   window.fetch=jest.fn().mockResolvedValue({ok:false})
+   api.mockResolvedValueOnce({...view,native:{google:true,apple:false}})
+   render(<PlayerWallet rivieraId={rivieraId}/>)
+   fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
+   const btn=await screen.findByRole("button",{name:"Añadir a Google Wallet"})
+   expect(screen.queryByText("Descargar copia identificativa")).toBeNull()
+   expect(screen.queryByRole("button",{name:/Apple Wallet/})).toBeNull()
+   fireEvent.click(btn)
+   expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo preparar/)
+   expect(screen.queryByText(/instalada|guardada/i)).toBeNull()
+   expect(window.fetch).toHaveBeenCalledWith("/api/wallet",expect.objectContaining({credentials:"same-origin",cache:"no-store",body:JSON.stringify({action:"issue",provider:"google",rivieraId})}))
+ }finally{
+   window.fetch=transport
+   if(original)Object.defineProperty(window,"isSecureContext",original)
+   else Reflect.deleteProperty(window,"isSecureContext")
+ }
+})

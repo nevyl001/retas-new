@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { LigaDetalle, LigaJugadorPoolItem } from "../../lib/liga/types";
 import * as ligaFlexService from "../../services/ligaFlexService";
 import { LigaFlexAdmin, resolveFlexJornadaVisualState } from "./LigaFlexAdmin";
+import { resolveFlexJornadaCupo } from "../../lib/liga/flex/cupo";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -575,7 +576,96 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       input.focus();
       input.blur();
     });
-    expect(saveCupo).toHaveBeenCalledWith("liga-flex-1", 12);
+    expect(saveCupo).toHaveBeenCalledWith("jor-2", 12);
+  });
+
+  it("aísla el cupo por jornada: guardar 12 en J5 no contamina el 16 de J4", async () => {
+    const detalle: LigaDetalle = {
+      ...mockDetalle,
+      jornadas: [4, 5].map(
+        (numero) =>
+          ({
+            id: `jor-${numero}`,
+            liga_id: "liga-flex-1",
+            numero,
+            estado: "upcoming",
+            fecha: numero === 4 ? "2026-12-21" : "2026-12-23",
+            puntos_aplicados: false,
+            parejas: [],
+            partidos: [],
+          }) as unknown as LigaDetalle["jornadas"][number]
+      ),
+    };
+    const jornadaBase = { ...mockBundle.jornadas[1] };
+    const bundleWith = (cupoJ5: number): ligaFlexService.FlexBundle => ({
+      ...mockBundle,
+      jornadas: [
+        { ...jornadaBase, jornadaId: "jor-4", cupoMax: 16 },
+        { ...jornadaBase, jornadaId: "jor-5", cupoMax: cupoJ5 },
+      ],
+      participantes: { "jor-4": ["p1", "p2"], "jor-5": [] },
+      posiciones: [],
+    });
+    const load = jest
+      .spyOn(ligaFlexService, "loadFlexLeague")
+      .mockResolvedValue(bundleWith(16));
+    const saveCupo = jest
+      .spyOn(ligaFlexService, "updateFlexConvocatoriaCupo")
+      .mockImplementation(async () => {
+        load.mockResolvedValue(bundleWith(12));
+      });
+
+    await act(async () => {
+      root.render(<LigaFlexAdmin detalle={detalle} pool={mockPool} onReload={jest.fn()} />);
+    });
+
+    const select = async (label: string) => {
+      const chip = container.querySelector(`[aria-label^="${label}"]`) as HTMLButtonElement;
+      await act(async () => {
+        chip.click();
+      });
+      const tab = Array.from(container.querySelectorAll(".liga-flex-subtab")).find((t) =>
+        t.textContent?.includes("Convocatoria")
+      ) as HTMLButtonElement;
+      await act(async () => {
+        tab.click();
+      });
+      return {
+        input: container.querySelector(".liga-flex-cupo-field input") as HTMLInputElement,
+        badge: tab.querySelector(".liga-flex-subtab__badge")?.textContent,
+      };
+    };
+
+    let j4 = await select("J4");
+    expect(j4.input.value).toBe("16");
+    expect(j4.badge).toBe("2/16");
+
+    const j5 = await select("J5");
+    expect(j5.input.value).toBe("16");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(j5.input, "12");
+      j5.input.dispatchEvent(new Event("input", { bubbles: true }));
+      j5.input.focus();
+      j5.input.blur();
+    });
+    expect(saveCupo).toHaveBeenCalledTimes(1);
+    expect(saveCupo).toHaveBeenCalledWith("jor-5", 12);
+
+    const j5After = await select("J5");
+    expect(j5After.input.value).toBe("12");
+    expect(j5After.badge).toBe("0/12");
+
+    j4 = await select("J4");
+    expect(j4.input.value).toBe("16");
+    expect(j4.badge).toBe("2/16");
+  });
+
+  it("resuelve el cupo con prioridad jornada > liga > canchas", () => {
+    expect(resolveFlexJornadaCupo({ jornadaCupo: 12, ligaCupo: 16, canchas: 3 })).toBe(12);
+    expect(resolveFlexJornadaCupo({ jornadaCupo: null, ligaCupo: 16, canchas: 3 })).toBe(16);
+    expect(resolveFlexJornadaCupo({ jornadaCupo: undefined, ligaCupo: null, canchas: 4 })).toBe(16);
+    expect(resolveFlexJornadaCupo({ jornadaCupo: 30, ligaCupo: 2, canchas: 2 })).toBe(12);
   });
 
   it("muestra acciones rápidas en header, barra de progreso en KPI y filtro por cancha con estado de partido", async () => {
