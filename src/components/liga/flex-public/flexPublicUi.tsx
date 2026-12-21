@@ -106,7 +106,15 @@ export const FlexNeutralAvatar: React.FC<{
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="flex-pub-avatar__initials">{playerInitials(name)}</span>
+        <>
+          <img
+            className="flex-pub-avatar__mark"
+            src="/riviera-open-isotipo-white.png"
+            alt=""
+            aria-hidden
+          />
+          <span className="flex-pub-avatar__initials">{playerInitials(name)}</span>
+        </>
       )}
     </span>
   );

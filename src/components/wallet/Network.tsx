@@ -188,57 +188,65 @@ export function ActivityPanel({
       )}
       {scope === "player" && <h3>MI ACTIVIDAD EN LA RED RIVIERA</h3>}
       <fieldset disabled={busy}>
-        {scope !== "player" && (
-          <div className="rn-filter">
+        <div
+          className={`rn-filter${scope === "player" ? " rn-filter--player" : ""}`}
+        >
+          {scope !== "player" && (
+            <>
+              <label>
+                Desde
+                <input
+                  type="date"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </label>
+              <label>
+                Hasta
+                <input
+                  type="date"
+                  value={end}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </label>
+              <label>
+                Riviera ID
+                <input
+                  value={player}
+                  placeholder="RIV-00000000"
+                  onChange={(e) => setPlayer(e.target.value.trim().toUpperCase())}
+                />
+              </label>
+            </>
+          )}
+          {scope === "master" && !account && (
             <label>
-              Desde
-              <input
-                type="date"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
+              Club
+              <select
+                value={club}
+                onChange={(e) => {
+                  setClub(e.target.value);
+                  set(undefined);
+                  page(0);
+                }}
+              >
+                <option value="">Toda la red</option>
+                {clubs?.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label>
-              Hasta
-              <input
-                type="date"
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
-              />
-            </label>
-            <label>
-              Riviera ID
-              <input
-                value={player}
-                placeholder="RIV-00000000"
-                onChange={(e) => setPlayer(e.target.value.trim().toUpperCase())}
-              />
-            </label>
-          </div>
-        )}
-        {scope === "master" && !account && (
-          <label>
-            Club
-            <select
-              value={club}
-              onChange={(e) => {
-                setClub(e.target.value);
-                set(undefined);
-                page(0);
-              }}
-            >
-              <option value="">Toda la red</option>
-              {clubs?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <button type="button" onClick={() => void load(0)}>
-          Actualizar visitas
-        </button>
+          )}
+          <button
+            type="button"
+            className="rn-filter__action"
+            onClick={() => void load(0)}
+          >
+            Actualizar visitas
+          </button>
+        </div>
         <p role="status">{busy ? "Consultando…" : notice}</p>
         {a && (
           <>

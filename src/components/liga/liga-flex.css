@@ -2143,7 +2143,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 20%;
+  object-position: center top;
   display: block;
 }
 
@@ -3383,8 +3383,9 @@
 
 .liga-flex-wa button.is-active,
 .liga-flex-wa button[aria-pressed="true"] {
-  border-color: #d4ff00;
-  color: #d4ff00;
+  border-color: var(--lf-accent);
+  background: color-mix(in srgb, var(--lf-accent) 14%, var(--lf-surface));
+  color: var(--lf-text);
 }
 
 .liga-flex-wa button:disabled,

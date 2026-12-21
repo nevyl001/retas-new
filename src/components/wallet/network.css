@@ -74,7 +74,45 @@ section.rid-network {
   accent-color: var(--rn-ink);
   vertical-align: middle;
 }
-.rid-network .rn-filter,
+.rid-network .rn-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  align-items: end;
+  gap: 0.65rem;
+  margin: 0.65rem 0 0.75rem;
+}
+.rid-network .rn-filter.rn-filter--player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rid-network .rn-filter label {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+.rid-network .rn-filter input,
+.rid-network .rn-filter select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+.rid-network .rn-filter .rn-filter__action {
+  margin: 0;
+  min-height: 44px;
+  width: 100%;
+  white-space: nowrap;
+}
+.rid-network .rn-filter.rn-filter--player .rn-filter__action {
+  width: auto;
+}
 .rid-network dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -91,11 +129,8 @@ section.rid-network {
 .rid-network dd {
   font-weight: 650;
   font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
   margin: 0;
-}
-.rid-network .rn-filter input {
-  display: block;
-  min-width: 0;
 }
 .rid-wallet--player .rn-transfer svg {
   max-width: 100%;
