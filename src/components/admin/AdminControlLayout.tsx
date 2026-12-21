@@ -52,6 +52,9 @@ const NAV_ITEMS: NavItemConfig[] = [
     badgeKey: "actividad",
   },
   {
+    id: "web", label: "Sitio oficial", icon: "world",
+  },
+  {
     id: "rivieracam",
     label: "Riviera Cam",
     icon: "video",

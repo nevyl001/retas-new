@@ -22,7 +22,10 @@ async function processPass(db, id = null, provider = null, session = null) {
     terminal = false,
     failure;
   try {
-    const card = await profile(
+    const modern=require("./membership").enabled()
+    const native=require("./native")
+    if(modern)check(native.ready(job.provider),503,"unavailable")
+    const card = modern ? await native.compact(db,job.credential,job.provider) : await profile(
       db,
       job.credential,
       portraitAllowed(job.provider),
@@ -50,7 +53,7 @@ async function processPass(db, id = null, provider = null, session = null) {
     result =
       !issue &&
       !job.changed &&
-      (job.provider !== "google" || job.installed === true)
+      (modern || job.provider !== "google" || job.installed === true)
         ? { installed: job.installed }
         : job.provider === "apple"
           ? await apple.sync(db, job, card, issue)

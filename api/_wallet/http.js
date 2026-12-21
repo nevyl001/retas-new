@@ -27,7 +27,7 @@ function publicStatus(req) {
   );
 }
 
-function handler(run) {
+function handler(run,passkit=false) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -61,10 +61,16 @@ function handler(run) {
             return res.status(204).end();
           }
         }
-        browser(req);
+        const worker=!passkit&&req.method==="POST"&&req.body?.action==="worker"
+        if(!passkit&&!worker)browser(req);
+        else check(!req.headers.origin,403,"origin");
         const db = createAdminClient();
         const state = await data(db.rpc("membership_pilot", { p_op: "read" }));
         const { action, operation, admin } = req.body || {};
+        if(worker||passkit){
+          check(publicCard()&&state?.enabled,404,"closed")
+          return await context.run(state,()=>run(req,res,db))
+        }
         // Antes de abrir el piloto comprobar el canal privado sin emitir OTP.
         if (
           !publicCard() &&

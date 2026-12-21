@@ -1,0 +1,110 @@
+.rid-wallet--player dialog:has(.rc29) {
+  width: min(30rem, 96vw);
+}
+.rid-wallet--player dialog .rid-wallet__body:has(.rc29) {
+  padding: 1rem;
+}
+.rid-wallet--player .rc29 {
+  gap: 0.65rem;
+}
+.rid-wallet--player .rc29 nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.15rem;
+}
+.rid-wallet--player .rc29 nav button {
+  font-size: 0.78rem;
+  padding: 0.3rem;
+  min-height: 44px;
+  border: none;
+}
+.rid-wallet--player .rc29 nav [aria-pressed="true"],
+.rid-wallet--player .rc29 .rn-geo button:first-of-type,
+.rid-wallet--player .rc29 .rc-offer {
+  background: var(--night);
+  color: var(--snow);
+}
+.rid-wallet--player .rc29 .rm-pass {
+  gap: 0.55rem;
+  padding: 1rem;
+  background: var(--snow);
+}
+.rid-wallet--player .rc29 .rm-black {
+  background: var(--night);
+}
+.rid-wallet--player .rc29 .rm-pass svg {
+  width: min(164px, 42vw);
+  height: auto;
+}
+.rid-wallet--player .rc29 .rm-owner {
+  padding-block: 0.65rem;
+}
+.rid-wallet--player .rc29 .rm-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rid-wallet--player .rc29 .rn-geo {
+  padding: 0;
+  border: none;
+  gap: 0.4rem;
+}
+.rid-wallet--player .rc29 .rn-geo [role="status"]:empty {
+  display: none;
+}
+.rid-wallet--player .rc29 .rc-badge {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  justify-self: center;
+}
+.rid-wallet--player .rc-badge img {
+  height: 44px;
+  max-width: 100%;
+}
+.rid-wallet--player .rc-web {
+  text-align: center;
+}
+.rid-wallet--player .rc29 .rc-offer {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  padding: 1rem;
+}
+.rid-wallet--player .rc29 .rc-offer small {
+  color: inherit;
+  font-weight: 400;
+}
+.rid-wallet--player .rc-offer span {
+  text-decoration: underline;
+}
+@media (max-width: 36rem) {
+  .rid-wallet--player dialog[open],
+  .rid-wallet--player dialog[open]:has(.rc29) {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    box-sizing: border-box;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  .rid-wallet--player .rid-wallet__body header {
+    margin-bottom: 0.5rem;
+  }
+}
+
+.rid-wallet--player .rc29 .rm-owner img.rm-owner__fallback {
+  padding: 0.8rem;
+}
+.rid-wallet--player .rc29 .rm-owner {
+  border-bottom: 0;
+}
+.rid-wallet--player .rc29 .rm-stats {
+  border-top: 0;
+}
+@media (max-width: 23rem) {
+  .rid-wallet--player .rc29 nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rid-wallet--player .rc29 {gap:.4rem}
+  .rid-wallet--player .rc29 .rm-pass {gap:.3rem;padding:.65rem}
+  .rid-wallet--player dialog .rid-wallet__body:has(.rc29) {padding:.65rem}
+  .rid-wallet--player .rc29 .rm-pass .rm-cap {display:none}
+}

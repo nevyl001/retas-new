@@ -42,10 +42,10 @@ export function Privileges({view}:{view:View}){
  return ()=>{active=false}
  },[rid,offset,minute])
  return <section className="rm-box"><span className="rm-cap">Riviera Card Privileges</span>
- <h3>Pertenecer tiene sus privilegios</h3><p>Una comunidad que comparte tu pasión. Una membresía que te conecta con experiencias, marcas y beneficios exclusivos.</p>
- {error?<p role="alert">No se pudieron cargar los beneficios.</p>:!items?<small>Consultando beneficios…</small>:!items.length?<p>{offset?"Fin del catálogo.":"Próximamente · Nuevos beneficios para la comunidad BLACK."}</p>:<div className="rc29-grid">{items.map(b=><Offer key={b.revision} item={b} rid={rid} black={black}/>)}</div>}
+ <h3>Pertenecer tiene sus privilegios</h3>
+ {error?<p role="alert">No se pudieron cargar los beneficios.</p>:!items?<small>Consultando beneficios…</small>:!items.length?<p>{offset?"Fin del catálogo.":"Estamos preparando nuevas experiencias para ti"}</p>:<div className="rc29-grid">{items.map(b=><Offer key={b.revision} item={b} rid={rid} black={black}/>)}</div>}
  {!!offset&&<button onClick={()=>page(offset-12)}>Anteriores</button>}
  {items?.length===12&&<button onClick={()=>page(offset+12)}>Siguientes</button>}
- {!black&&<><strong>Descubre todo lo que significa pertenecer</strong><BlackPayment view={view}/></>}
+ {!black&&<><BlackPayment view={view}/></>}
  </section>
 }

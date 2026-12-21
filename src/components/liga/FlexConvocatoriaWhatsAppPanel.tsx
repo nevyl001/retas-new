@@ -124,6 +124,8 @@ function readDraft(
     return {
       ...defaults,
       ...parsed,
+      // El cupo se guarda por jornada en BD; un borrador local nunca lo reemplaza.
+      maxText: defaults.maxText,
       horaInicio: normalizeFlexClock(
         typeof parsed.horaInicio === "string" ? parsed.horaInicio : defaults.horaInicio,
         defaults.horaInicio

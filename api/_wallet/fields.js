@@ -1,4 +1,11 @@
 function sports(card) {
+  if(card.plan)return [
+    {id:"ranking",header:card.category,body:card.ranking},
+    {id:"count",header:"Visitas disponibles",body:String(card.visits)},
+    {id:"category",header:"Membresía",body:card.plan},
+    {id:"level",header:"Check-in",body:"Abre tu tarjeta web para usar GPS o el QR temporal."},
+    ...(card.validity?[{id:"expiry",header:"Vigencia",body:card.validity}]:[])
+  ]
   const s = card.stats,
     clubs = card.clubs || [];
   const performance = s

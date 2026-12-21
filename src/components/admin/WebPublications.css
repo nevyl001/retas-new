@@ -1,0 +1,24 @@
+.ro-web .ro-web-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ro-web form label {
+  display: grid;
+  gap: 6px;
+}
+.ro-web form label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.ro-web form :is(select, input:not([type="checkbox"])) {
+  font: inherit;
+  color: inherit;
+  background: var(--acc-surface-solid);
+  border: 1px solid var(--acc-border-default);
+  border-radius: var(--acc-radius-md);
+  padding: 10px;
+  width: 100%;
+  min-width: 0;
+}

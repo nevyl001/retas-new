@@ -25,6 +25,7 @@ export type AdminControlSection =
   | "cuentas"
   | "competencias"
   | "actividad"
+  | "web"
   | "rivieracam"
   | "sitio_oficial";
 
@@ -39,6 +40,7 @@ export function readStoredAdminSection(): AdminControlSection {
       raw === "cuentas" ||
       raw === "competencias" ||
       raw === "actividad" ||
+      raw === "web" ||
       raw === "rivieracam" ||
       raw === "sitio_oficial"
     ) {

@@ -1,3 +1,4 @@
+import { WebPublications } from "./WebPublications";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "../../contexts/AdminContext";
 import { TablerIcon } from "../ui/TablerIcon";
@@ -41,6 +42,7 @@ const SECTION_TITLES: Record<
     title: "Actividad del Sistema",
     eyebrow: "Riviera Open · Bitácora Verificable",
   },
+  web: { title: "Sitio oficial", eyebrow: "Riviera Open · Publicaciones" },
   rivieracam: {
     title: "Riviera Cam · Cámaras de clubes",
     eyebrow: "Riviera Open · Control Center",
@@ -1043,6 +1045,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       ) : null}
 
+      {section === "web" && <WebPublications />}
       {section === "rivieracam" ? <AdminRivieraCamPanel /> : null}
       {section === "sitio_oficial" ? <SitioOficialPanel /> : null}
 
