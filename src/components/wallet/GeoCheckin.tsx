@@ -3,6 +3,12 @@ import { request, walletError } from "./client";
 import "./geo.css";
 type Fix = { lat: number; lng: number; at: number; accuracy: number };
 type Choice = { id: string; name: string; address: string; proof: string };
+type GeoOption = {
+  lat: number;
+  lng: number;
+  label: string;
+  approximate: boolean;
+};
 type Nearby = { clubs: Choice[]; remaining: number; visit: string; fix: Fix };
 export type Venue = {
   name: string;
@@ -203,29 +209,73 @@ export function VenueSettings({
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
   const [link, setLink] = useState(""),
-    [radius, setRadius] = useState(String(value?.radius ?? 100));
+    [radius, setRadius] = useState(String(value?.radius ?? 100)),
+    [address, setAddress] = useState(value?.address ?? ""),
+    [clubName, setClubName] = useState(value?.name ?? name),
+    [options, setOptions] = useState<GeoOption[]>([]);
   function select(a: number, b: number) {
     if (busy) return;
     setLat(a.toFixed(7));
     setLng(b.toFixed(7));
     say("Punto ajustado. Revisa antes de guardar.");
   }
+  function apply(c: GeoOption) {
+    setLat(c.lat.toFixed(7));
+    setLng(c.lng.toFixed(7));
+    setOptions([]);
+    setLink("");
+    say(
+      (c.approximate
+        ? "Ubicación aproximada: "
+        : "Ubicación encontrada: ") +
+        c.label +
+        ". Ajusta el marcador al club y revisa el perímetro antes de guardar.",
+    );
+  }
+  // 1) enlace de Google Maps (coordenadas) → 2) búsqueda por dirección/nombre.
+  // Nunca se inventan coordenadas: si nada coincide, se informa el motivo.
   async function resolve() {
     wait(true);
+    setOptions([]);
+    let linkReason = "",
+      hint = "";
     try {
-      const point = await request<{
-        lat: number;
-        lng: number;
-        center: boolean;
-      }>({ action: "network", operation: "mapPoint", link: link.trim() });
-      select(point.lat, point.lng);
-      setLink("");
-      if (point.center)
-        say("El enlace indica el centro del mapa. Ajusta el marcador al club.");
-    } catch {
-      say(
-        "No encontramos el punto. Pega un enlace de Google Maps con coordenadas o ingrésalas manualmente.",
-      );
+      if (link.trim()) {
+        try {
+          const p = await request<{
+            lat?: number;
+            lng?: number;
+            center?: boolean;
+            query?: string;
+          }>({ action: "network", operation: "mapPoint", link: link.trim() });
+          if (typeof p.lat === "number" && typeof p.lng === "number") {
+            select(p.lat, p.lng);
+            setLink("");
+            say(
+              p.center
+                ? "El enlace indica el centro del mapa. Ajusta el marcador al club."
+                : "Ubicación obtenida del enlace. Revisa el marcador antes de guardar.",
+            );
+            return;
+          }
+          hint = p.query ?? "";
+        } catch (e) {
+          linkReason = walletError(e);
+        }
+      }
+      const { results } = await request<{ results: GeoOption[] }>({
+        action: "network",
+        operation: "geocode",
+        name: hint || clubName,
+        address: address,
+      });
+      if (results.length === 1) apply(results[0]);
+      else {
+        setOptions(results);
+        say("Elige la ubicación correcta de la lista.");
+      }
+    } catch (e) {
+      say((linkReason ? linkReason + " " : "") + walletError(e));
     } finally {
       wait(false);
     }
@@ -268,6 +318,11 @@ export function VenueSettings({
             say("Localiza el enlace o bórralo antes de guardar.");
             return;
           }
+          const meters = Number(radius);
+          if (!Number.isInteger(meters) || meters < 10 || meters > 1000) {
+            say("El perímetro debe ser un número entero entre 10 y 1000 metros.");
+            return;
+          }
           if ((gps || lat || lng) && !valid) {
             say("Comprueba las dos coordenadas de la sede.");
             return;
@@ -298,12 +353,18 @@ export function VenueSettings({
             required
             name="name"
             maxLength={100}
-            defaultValue={value?.name ?? name}
+            value={clubName}
+            onChange={(e) => setClubName(e.target.value)}
           />
         </label>
         <label>
           Dirección
-          <input name="address" maxLength={240} defaultValue={value?.address} />
+          <input
+            name="address"
+            maxLength={240}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
         </label>
         <button type="button" disabled={busy} onClick={here}>
           Usar mi ubicación actual
@@ -316,9 +377,29 @@ export function VenueSettings({
             onChange={(e) => setLink(e.target.value)}
           />
         </label>
-        <button type="button" disabled={busy || !link.trim()} onClick={resolve}>
+        <button
+          type="button"
+          disabled={
+            busy ||
+            (!link.trim() &&
+              address.trim().length < 4 &&
+              clubName.trim().length < 4)
+          }
+          onClick={resolve}
+        >
           Localizar en el mapa
         </button>
+        {options.length > 1 && (
+          <ul className="rn-options" aria-label="Ubicaciones encontradas">
+            {options.map((o) => (
+              <li key={o.lat + "," + o.lng}>
+                <button type="button" onClick={() => apply(o)}>
+                  {o.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <label>
           Latitud
           <input

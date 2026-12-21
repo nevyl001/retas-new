@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+const WORLD = L.latLngBounds([-85, -180], [85, 180]);
 export default function VenueMap({
   lat,
   lng,
@@ -19,14 +20,22 @@ export default function VenueMap({
   callback.current = select;
   useEffect(() => {
     const el = node.current!;
+    // Vista inicial regional (solo encuadre, sin marcador) y límites del mundo
+    // para que los tiles no se repitan horizontalmente.
     const m = L.map(el, {
       scrollWheelZoom: false,
       attributionControl: false,
-    }).fitWorld();
+      maxBounds: WORLD,
+      maxBoundsViscosity: 1,
+      worldCopyJump: false,
+    }).setView([23.6345, -102.5528], 5);
+    m.setMinZoom(Math.max(2, Math.ceil(m.getBoundsZoom(WORLD, true))));
     map.current = m;
     L.control.attribution({ prefix: false }).addTo(m);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      noWrap: true,
+      bounds: WORLD,
       attribution:
         '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
     }).addTo(m);
@@ -50,7 +59,7 @@ export default function VenueMap({
       title: "Mover centro del club",
     }).addTo(m);
     const ring = L.circle(center, {
-      radius: radius >= 10 && radius <= 1000 ? radius : 0,
+      radius: radius >= 10 && radius <= 1000 ? radius : 100,
       weight: 2,
       color:
         getComputedStyle(node.current!)
@@ -63,6 +72,7 @@ export default function VenueMap({
       const pos = pin.getLatLng().wrap();
       callback.current(pos.lat, pos.lng);
     });
+    m.invalidateSize();
     m.fitBounds(ring.getBounds(), {
       padding: [22, 22],
       maxZoom: 19,

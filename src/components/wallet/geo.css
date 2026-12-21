@@ -49,3 +49,17 @@
   background: var(--night);
   color: var(--snow);
 }
+.rn-geo .rn-options {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rn-geo .rn-options button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

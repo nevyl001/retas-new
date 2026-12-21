@@ -56,6 +56,33 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       };
       if (errors[code]) throw new Error(errors[code]);
     }
+    if (
+      body.action === "network" &&
+      (body.operation === "mapPoint" || body.operation === "geocode")
+    ) {
+      const code = await response
+        .json()
+        .then((x) => x.error)
+        .catch(() => null);
+      const errors: Record<string, string> = {
+        map_link_invalid: "El enlace no es válido. Pégalo completo desde Google Maps.",
+        map_link_unsupported:
+          "Solo se admiten enlaces de Google Maps (maps.app.goo.gl o google.com/maps).",
+        map_link_unresolved:
+          "No pudimos abrir el enlace corto. Copia el enlace completo desde el navegador.",
+        map_link_no_coordinates:
+          "Ese enlace de Google Maps no incluye coordenadas.",
+        geocode_invalid: "Escribe el nombre o la dirección del club (mínimo 4 caracteres).",
+        geocode_no_results:
+          "No encontramos esa dirección. Revisa calle, número y ciudad, o toca el mapa para colocar el punto.",
+        geocode_unavailable:
+          "El servicio de búsqueda de direcciones no responde. Inténtalo en un minuto o coloca el punto en el mapa.",
+        disabled: "Riviera Network está desactivada; actívala para configurar sedes.",
+      };
+      if (code && errors[code]) throw new Error(errors[code]);
+      if (response.status === 429)
+        throw new Error("Demasiadas búsquedas. Espera un minuto.");
+    }
     const messages: Record<number, string> = {
       400: "Revisa los datos ingresados.",
       401: "Se requiere un nuevo código de acceso.",

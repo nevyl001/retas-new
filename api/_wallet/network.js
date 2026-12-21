@@ -86,6 +86,7 @@ async function network(db, req, res) {
   } = req.body;
   const master = [
     "mapPoint",
+    "geocode",
     "overview",
     "venue",
     "grant",
@@ -142,6 +143,12 @@ async function network(db, req, res) {
   if (master) {
     if (op === "mapPoint")
       return res.json(await require("./maps").point(req.body.link));
+    if (op === "geocode") {
+      await limit(db, req, "geocode:" + actor, 10);
+      return res.json({
+        results: await require("./geocode").geocode(req.body),
+      });
+    }
     if (op === "grant") check(uuid.test(club) && typeof enabled === "boolean");
     if (op === "settings")
       check(
