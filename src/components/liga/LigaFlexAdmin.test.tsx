@@ -931,4 +931,106 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     });
     expect(saveRoundSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("al quitar un titular en administración sube automáticamente al primer reserva en orden FIFO", async () => {
+    const fourteenPlayers = Array.from({ length: 14 }, (_, idx) => ({
+      id: `p${idx + 1}`,
+      nombre: idx === 12 ? "Luis Colombia" : idx === 13 ? "Fernando Bazán" : `Jugador ${idx + 1}`,
+      email: `j${idx + 1}@club.com`,
+      telefono: null,
+      genero: "M" as const,
+      nivel: null,
+      estado: "activo" as const,
+      organizador_id: "org-1",
+      created_at: "2026-11-01T00:00:00Z",
+      categoria: "5ta_fuerza" as const,
+      foto_url: null,
+      riviera_id: `RIV-${String(idx + 1).padStart(8, "0")}`,
+    }));
+    const confirmedIds = fourteenPlayers.slice(0, 12).map((p) => p.id);
+    const reserveIds = ["p13", "p14"];
+    const saveRoster = jest
+      .spyOn(ligaFlexService, "setFlexParticipantes")
+      .mockResolvedValue(undefined);
+    const removeReserve = jest
+      .spyOn(ligaFlexService, "removeFlexReserva")
+      .mockResolvedValue(undefined);
+
+    const upcomingDetalle: LigaDetalle = {
+      ...mockDetalle,
+      jornadas: [
+        {
+          id: "jor-4",
+          liga_id: "liga-flex-1",
+          numero: 4,
+          fecha: "2026-12-21",
+          estado: "upcoming",
+          parejas: [],
+          partidos: [],
+        } as unknown as LigaDetalle["jornadas"][number],
+      ],
+      jugadores: fourteenPlayers as unknown as LigaDetalle["jugadores"],
+    };
+
+    jest.spyOn(ligaFlexService, "loadFlexLeague").mockResolvedValue({
+      ...mockBundle,
+      config: { ...mockBundle.config, jugadoresMax: 12 },
+      jornadas: [
+        {
+          jornadaId: "jor-4",
+          ligaId: "liga-flex-1",
+          canchas: 3,
+          rondas: 5,
+          duracionRondaMin: 20,
+          descansoMin: 3,
+          horaInicio: "19:00",
+          horaFin: "21:00",
+          seed: null,
+          programacionEstado: "vacia",
+          advertencia: null,
+          esFinal: false,
+          calidad: null,
+        },
+      ],
+      participantes: { "jor-4": confirmedIds },
+      reservas: { "jor-4": reserveIds },
+    });
+
+    await act(async () => {
+      root.render(
+        <LigaFlexAdmin
+          detalle={upcomingDetalle}
+          pool={fourteenPlayers}
+          onReload={jest.fn()}
+        />
+      );
+    });
+
+    const convocatoriaSubtab = Array.from(
+      container.querySelectorAll(".liga-flex-subtab")
+    ).find((tab) =>
+      tab.textContent?.includes("Convocatoria")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      convocatoriaSubtab.click();
+    });
+
+    const quitarBtn = container.querySelector(
+      'button[aria-label="Quitar a Jugador 1"]'
+    ) as HTMLButtonElement | null;
+    expect(quitarBtn).not.toBeNull();
+
+    await act(async () => {
+      quitarBtn?.click();
+    });
+
+    expect(saveRoster).toHaveBeenCalledWith("jor-4", [
+      ...confirmedIds.slice(1),
+      "p13",
+    ]);
+    expect(removeReserve).toHaveBeenCalledWith("jor-4", "p13");
+    expect(container.textContent).toContain(
+      "Luis Colombia subió automáticamente de reserva a confirmado."
+    );
+  });
 });

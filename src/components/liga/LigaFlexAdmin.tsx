@@ -35,6 +35,7 @@ import {
   correctFlexMatch,
   loadFlexConfirmedRounds,
   loadFlexLeague,
+  computeAutoPromotedParticipantes,
   promoteFlexReserva,
   removeFlexReserva,
   reopenFlexLeague,
@@ -621,6 +622,36 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     const numero = jornada.numero;
     void run(async () => {
       await updateFlexConvocatoriaCupo(jornadaId, next);
+      if (
+        jornada.estado === "upcoming" &&
+        partidos.length === 0 &&
+        participantIds.length < next &&
+        reserveIds.length > 0
+      ) {
+        const { nextParticipantes, promotedIds } =
+          computeAutoPromotedParticipantes({
+            participantes: participantIds,
+            reservas: reserveIds,
+            cupoMax: next,
+          });
+        if (promotedIds.length > 0) {
+          await setFlexParticipantes(jornadaId, nextParticipantes);
+          for (const promotedId of promotedIds) {
+            await removeFlexReserva(jornadaId, promotedId);
+          }
+          const promotedNames = promotedIds
+            .map((id) => names.get(id) ?? "Jugador")
+            .join(", ");
+          setNotice(
+            `La convocatoria de la Jornada ${numero} queda en ${next} jugadores y ${promotedNames} ${
+              promotedIds.length === 1
+                ? "subió automáticamente de reserva a confirmado."
+                : "subieron automáticamente de reserva a confirmados."
+            }`
+          );
+          return;
+        }
+      }
       setNotice(`La convocatoria de la Jornada ${numero} queda en ${next} jugadores.`);
     });
   };
@@ -764,15 +795,91 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     });
   };
 
+  const autoPromoteKeyRef = useRef<string | null>(null);
+
   const toggleParticipant = (jugadorId: string, selected: boolean) => {
     if (!jornada) return;
-    const next = selected
-      ? participantIds.filter((id) => id !== jugadorId)
-      : participantIds.includes(jugadorId)
-        ? participantIds
-        : [...participantIds, jugadorId];
-    void run(() => setFlexParticipantes(jornada.id, next));
+    if (selected) {
+      const removedName = names.get(jugadorId) ?? "El jugador";
+      const withoutRemoved = participantIds.filter((id) => id !== jugadorId);
+      const { nextParticipantes, promotedIds } =
+        computeAutoPromotedParticipantes({
+          participantes: withoutRemoved,
+          reservas: reserveIds,
+          cupoMax,
+        });
+      void run(async () => {
+        await setFlexParticipantes(jornada.id, nextParticipantes);
+        for (const promotedId of promotedIds) {
+          await removeFlexReserva(jornada.id, promotedId);
+        }
+        if (promotedIds.length > 0) {
+          const promotedNames = promotedIds
+            .map((id) => names.get(id) ?? "Jugador")
+            .join(", ");
+          setNotice(
+            `${removedName} salió de la lista y ${promotedNames} ${
+              promotedIds.length === 1
+                ? "subió automáticamente de reserva a confirmado."
+                : "subieron automáticamente de reserva a confirmados."
+            }`
+          );
+        }
+      });
+      return;
+    }
+
+    const next = participantIds.includes(jugadorId)
+      ? participantIds
+      : [...participantIds, jugadorId];
+    void run(async () => {
+      await setFlexParticipantes(jornada.id, next);
+      if (reserveIds.includes(jugadorId)) {
+        await removeFlexReserva(jornada.id, jugadorId);
+      }
+    });
   };
+
+  useEffect(() => {
+    if (
+      !jornada ||
+      jornada.estado !== "upcoming" ||
+      partidos.length > 0 ||
+      busy ||
+      seasonClosed ||
+      participantIds.length >= cupoMax ||
+      reserveIds.length === 0
+    ) {
+      return;
+    }
+    const key = `${jornada.id}|${cupoMax}|${participantIds.join(",")}|${reserveIds.join(",")}`;
+    if (autoPromoteKeyRef.current === key) return;
+    autoPromoteKeyRef.current = key;
+    const { nextParticipantes, promotedIds } =
+      computeAutoPromotedParticipantes({
+        participantes: participantIds,
+        reservas: reserveIds,
+        cupoMax,
+      });
+    if (promotedIds.length === 0) return;
+    void run(async () => {
+      await setFlexParticipantes(jornada.id, nextParticipantes);
+      for (const promotedId of promotedIds) {
+        await removeFlexReserva(jornada.id, promotedId);
+      }
+      const promotedNames = promotedIds
+        .map((id) => names.get(id) ?? "Jugador")
+        .join(", ");
+      setNotice(
+        `${promotedNames} ${
+          promotedIds.length === 1
+            ? "subió automáticamente de reserva a confirmado."
+            : "subieron automáticamente de reserva a confirmados."
+        }`
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jornada?.id, jornada?.estado, partidos.length, busy, seasonClosed, cupoMax, participantIds, reserveIds]);
 
   const currentJornadaState = jornada
     ? resolveFlexJornadaVisualState(jornada, flex, participantIds.length)
