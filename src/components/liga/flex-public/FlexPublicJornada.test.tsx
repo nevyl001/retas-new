@@ -816,19 +816,23 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       expect(await screen.findByRole("button", { name: "Confirmar asistencia" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Confirmar asistencia" }));
 
+      const writeText = jest.fn<Promise<void>, [string]>(async () => undefined);
+      Object.assign(navigator, {
+        clipboard: { writeText },
+      });
+
       expect(await screen.findByText(/ya tiene lugar en esta jornada/i)).toBeInTheDocument();
       expect(screen.getByText("¡Ya estás apuntado!")).toBeInTheDocument();
-      const updatedMsg = (
-        screen.getByLabelText(
-          "Mensaje actualizado con lista completa y link de la convocatoria"
-        ) as HTMLTextAreaElement
-      ).value;
+      expect(screen.queryByRole("textbox")).toBeNull();
+      const copyBtn = screen.getByRole("button", {
+        name: "Copiar lista actualizada",
+      });
+      expect(copyBtn).toBeInTheDocument();
+      fireEvent.click(copyBtn);
+      const updatedMsg = writeText.mock.calls[0][0] as string;
       expect(updatedMsg).toContain("1. Oswaldo M");
-      expect(updatedMsg).toContain("En reserva:\nReserva 1.\nReserva 2.");
+      expect(updatedMsg).toContain("Reserva:\n1.-\n2.-");
       expect(updatedMsg).toContain("/public/liga/liga-flex-1/jornada/1?confirmados=1");
-      expect(
-        screen.getByRole("button", { name: "Copiar lista y link" })
-      ).toBeInTheDocument();
       expect(screen.getAllByText("1 jugador").length).toBeGreaterThan(0);
       expect(screen.queryByText(/disponibles|1 \/ 12/i)).toBeNull();
       expect(previewSpy).toHaveBeenCalledWith("j1", "RIV-00000630");

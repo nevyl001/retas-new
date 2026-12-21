@@ -69,7 +69,7 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("Confirma tu lugar:\n1. Ana López\n2. Luis Pérez\n3.\n");
     expect(message).toContain("\n12.\n");
     expect(message).not.toContain("\n13.");
-    expect(message).toContain("En reserva:\nReserva 1.\nReserva 2.");
+    expect(message).toContain("Reserva:\n1.-\n2.-");
     expect(message).toContain("Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4");
   });
 
@@ -85,7 +85,7 @@ describe("flex convocatoria message", () => {
     expect(message).toContain("Confirma tu lugar:\n1.\n2.\n");
     expect(message).toContain("\n16.");
     expect(message).not.toContain("\n17.");
-    expect(message).toContain("En reserva:\nReserva 1.\nReserva 2.");
+    expect(message).toContain("Reserva:\n1.-\n2.-");
   });
 
   it("precarga nombres de reserva cuando preloadConfirmed está activo", () => {
@@ -99,7 +99,7 @@ describe("flex convocatoria message", () => {
       })
     );
     expect(message).toContain(
-      "Confirma tu lugar:\n1. Ana López\n2.\n\nEn reserva:\nReserva 1. Yusuke\nReserva 2."
+      "Confirma tu lugar:\n1. Ana López\n2.\n\nReserva:\n1.- Yusuke\n2.-"
     );
   });
 

@@ -63,7 +63,7 @@ describe("FlexPublicConvocatoria", () => {
       },
     });
 
-    const writeText = jest.fn(async () => undefined);
+    const writeText = jest.fn<Promise<void>, [string]>(async () => undefined);
     Object.assign(navigator, {
       clipboard: { writeText },
     });
@@ -90,30 +90,31 @@ describe("FlexPublicConvocatoria", () => {
     expect(screen.getByText("¡Ya estás apuntado!")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu asistencia/i
+        /copia la lista actualizada y pégala en el grupo para confirmar tu asistencia/i
       )
     ).toBeInTheDocument();
-    const updatedMessageArea = screen.getByLabelText(
-      "Mensaje actualizado con lista completa y link de la convocatoria"
-    ) as HTMLTextAreaElement;
-    expect(updatedMessageArea.value).toContain(
-      "🎾 *RIVIERA LEAGUE FLEX · JORNADA 3*"
+    // Sin caja de texto crudo en pantalla: solo el botón limpio de copiar
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("1 confirmado")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copiar lista actualizada" })
     );
-    expect(updatedMessageArea.value).toContain("6ª alta / 5ª baja");
-    expect(updatedMessageArea.value).toContain("🗓️ 21 dic · 7:00 – 9:00 p.m.");
-    expect(updatedMessageArea.value).toContain("📍 Padelito Warehouse");
-    expect(updatedMessageArea.value).toContain("Confirma tu lugar:\n1. Oswaldo M\n2.");
-    expect(updatedMessageArea.value).toContain("\n12.");
-    expect(updatedMessageArea.value).toContain("En reserva:\nReserva 1.\nReserva 2.");
-    expect(updatedMessageArea.value).toContain(
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain("🎾 *RIVIERA LEAGUE FLEX · JORNADA 3*");
+    expect(copied).toContain("6ª alta / 5ª baja");
+    expect(copied).toContain("🗓️ 21 dic · 7:00 – 9:00 p.m.");
+    expect(copied).toContain("📍 Padelito Warehouse");
+    expect(copied).toContain("Confirma tu lugar:\n1. Oswaldo M\n2.");
+    expect(copied).toContain("\n12.");
+    expect(copied).toContain("Reserva:\n1.-\n2.-");
+    expect(copied).not.toContain("Reserva 1.");
+    expect(copied).toContain(
       "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/3?confirmados=1"
     );
-    expect(screen.getByText("1 confirmado")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Copiar lista y link" }));
-    expect(writeText).toHaveBeenCalledWith(updatedMessageArea.value);
     expect(
       await screen.findByRole("button", {
-        name: /lista y link copiados — pégalo en el grupo/i,
+        name: /lista copiada — pégala en el grupo/i,
       })
     ).toBeInTheDocument();
     expect(screen.getByText("Oswaldo M")).toBeInTheDocument();
@@ -156,6 +157,11 @@ describe("FlexPublicConvocatoria", () => {
       },
     });
 
+    const writeText = jest.fn<Promise<void>, [string]>(async () => undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText },
+    });
+
     render(
       <FlexPublicConvocatoria
         {...base}
@@ -173,15 +179,15 @@ describe("FlexPublicConvocatoria", () => {
     );
 
     expect(await screen.findByText("¡Ya estás apuntado!")).toBeInTheDocument();
-    const msg = (
-      screen.getByLabelText(
-        "Mensaje actualizado con lista completa y link de la convocatoria"
-      ) as HTMLTextAreaElement
-    ).value;
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copiar lista actualizada" })
+    );
+    const msg = writeText.mock.calls[0][0] as string;
     expect(msg).toContain("1. Jugador 1");
     expect(msg).toContain("11. Jugador 11");
     expect(msg).toContain("12. Jugador 12");
-    expect(msg).toContain("En reserva:\nReserva 1.\nReserva 2.");
+    expect(msg).toContain("Reserva:\n1.-\n2.-");
     expect(msg).toContain(
       "Convocatoria:\n\nhttps://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12"
     );
@@ -273,6 +279,11 @@ describe("FlexPublicConvocatoria", () => {
       },
     });
 
+    const writeText = jest.fn<Promise<void>, [string]>(async () => undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText },
+    });
+
     render(
       <FlexPublicConvocatoria
         {...base}
@@ -301,13 +312,12 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
 
     expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
-    const msgReserve1 = (
-      screen.getByLabelText(
-        "Mensaje actualizado con lista completa y link de la convocatoria"
-      ) as HTMLTextAreaElement
-    ).value;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copiar lista actualizada" })
+    );
+    const msgReserve1 = writeText.mock.calls[0][0] as string;
     expect(msgReserve1).toContain("12. Jugador 12");
-    expect(msgReserve1).toContain("En reserva:\nReserva 1. Reserva Uno\nReserva 2.");
+    expect(msgReserve1).toContain("Reserva:\n1.- Reserva Uno\n2.-");
     expect(msgReserve1).toContain(
       "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=1"
     );
@@ -327,15 +337,14 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
 
     expect(await screen.findByText("¡Quedaste en reserva!")).toBeInTheDocument();
-    const msgReserve2 = (
-      screen.getByLabelText(
-        "Mensaje actualizado con lista completa y link de la convocatoria"
-      ) as HTMLTextAreaElement
-    ).value;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copiar lista actualizada" })
+    );
+    const msgReserve2 = writeText.mock.calls[1][0] as string;
     expect(msgReserve2).toContain("1. Jugador 1");
     expect(msgReserve2).toContain("12. Jugador 12");
     expect(msgReserve2).toContain(
-      "En reserva:\nReserva 1. Reserva Uno\nReserva 2. Reserva Dos"
+      "Reserva:\n1.- Reserva Uno\n2.- Reserva Dos"
     );
     expect(msgReserve2).toContain(
       "https://appriviera.rivieraopen.com/public/liga/liga-1/jornada/4?confirmados=12&reservas=2"

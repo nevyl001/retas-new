@@ -569,7 +569,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
     const ok = await copyTextToClipboard(updatedShareMessage);
     if (!ok) {
       showError(
-        "No pudimos copiar automáticamente; selecciona el mensaje y cópialo manualmente.",
+        "No pudimos copiar automáticamente. Intenta tocar Copiar lista actualizada de nuevo.",
         "warn"
       );
       return;
@@ -1012,30 +1012,12 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                   </p>
                   <p className="flex-call__ok-hint">
                     {joinedConfirmation.slot === "reserve"
-                      ? "Copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu lugar en reserva."
-                      : "Copia este mensaje con la lista actualizada y el link en el grupo para confirmar tu asistencia."}
+                      ? "Copia la lista actualizada y pégala en el grupo para confirmar tu lugar en reserva."
+                      : "Copia la lista actualizada y pégala en el grupo para confirmar tu asistencia."}
                   </p>
-                </div>
-              </div>
-
-              <div className="flex-call__share-box">
-                <div className="flex-call__share-head">
-                  <label htmlFor="flex-call-updated-message">
-                    Mensaje y lista actualizada
-                  </label>
-                  <span className="flex-call__share-badge">
+                  <span className="flex-call__share-badge flex-call__share-badge--inline">
                     {shareBadgeLabel}
                   </span>
-                </div>
-                <div className="flex-call__share-msg-wrap">
-                  <textarea
-                    id="flex-call-updated-message"
-                    readOnly
-                    rows={7}
-                    value={updatedShareMessage}
-                    aria-label="Mensaje actualizado con lista completa y link de la convocatoria"
-                    onClick={(event) => event.currentTarget.select()}
-                  />
                 </div>
               </div>
 
@@ -1057,8 +1039,8 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
                 {linkCopied ? <CheckIcon /> : <CopyIcon />}
                 <span>
                   {linkCopied
-                    ? "Lista y link copiados — pégalo en el grupo"
-                    : "Copiar lista y link"}
+                    ? "Lista copiada — pégala en el grupo"
+                    : "Copiar lista actualizada"}
                 </span>
               </button>
 

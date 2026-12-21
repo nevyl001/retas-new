@@ -175,10 +175,10 @@ function numberedList(input: FlexConvocatoriaInput): string[] {
     reserveNames.length
   );
   lines.push("");
-  lines.push("En reserva:");
+  lines.push("Reserva:");
   for (let slot = 1; slot <= reserveTotal; slot += 1) {
     const name = reserveNames[slot - 1] ?? "";
-    lines.push(name ? `Reserva ${slot}. ${name}` : `Reserva ${slot}.`);
+    lines.push(name ? `${slot}.- ${name}` : `${slot}.-`);
   }
   return lines;
 }
@@ -317,10 +317,10 @@ export function buildFlexPublicShareMessage(
     reserveNames.length
   );
   listLines.push("");
-  listLines.push("En reserva:");
+  listLines.push("Reserva:");
   for (let slot = 1; slot <= totalReserveSlots; slot += 1) {
     const name = reserveNames[slot - 1] ?? "";
-    listLines.push(name ? `Reserva ${slot}. ${name}` : `Reserva ${slot}.`);
+    listLines.push(name ? `${slot}.- ${name}` : `${slot}.-`);
   }
 
   const blocks: string[][] = [headerLines, listLines];
