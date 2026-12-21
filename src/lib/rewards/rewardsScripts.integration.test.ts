@@ -219,10 +219,10 @@ maybeDescribe("Verificación de Scripts SQL de Riviera Rewards (01, 02, 03)", ()
         'organizador_id', '${CLUB_PADELITO}',
         'nombre', 'Octubre Loco',
         'estado', 'activa',
-        'acumula_desde', '2026-10-01T06:00:00Z',
-        'acumula_hasta', '2026-11-01T06:00:00Z',
-        'canje_desde', '2026-11-01T06:00:00Z',
-        'canje_hasta', '2026-12-01T06:00:00Z',
+        'acumula_desde', '${campaignStart}',
+        'acumula_hasta', '${redemptionStart}',
+        'canje_desde', '${redemptionStart}',
+        'canje_hasta', '${campaignEnd}',
         'puntos_por_participacion', 10,
         'modalidades', jsonb_build_array('americano')
       ));
@@ -250,7 +250,7 @@ maybeDescribe("Verificación de Scripts SQL de Riviera Rewards (01, 02, 03)", ()
           puntos_obtenidos, sets_favor, sets_contra, fecha, metadata
         ) VALUES (
           '${p.id}', '${p.jugador_id}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico', 'participación',
-          ${(i + 1) * 5}, 6, 2, '2026-10-12',
+          ${(i + 1) * 5}, 6, 2, '${gameDay}',
           jsonb_build_object(
             'organizador_id', '${CLUB_PADELITO}',
             'subtipo', 'americano_cierre',
@@ -479,3 +479,12 @@ maybeDescribe("Verificación de Scripts SQL de Riviera Rewards (01, 02, 03)", ()
   });
 });
 
+
+
+// Un solo instante por suite. El created_at de las filas usa el reloj de PostgreSQL.
+const anchor = Date.now();
+const day = (offset: number) => new Date(anchor + offset * 86400000).toISOString().slice(0, 10);
+const campaignStart = day(-11) + "T06:00:00.000Z";
+const gameDay = day(-1);
+const redemptionStart = day(20) + "T06:00:00.000Z";
+const campaignEnd = day(50) + "T06:00:00.000Z";

@@ -292,10 +292,10 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
         'organizador_id', '${CLUB_PADELITO}',
         'nombre', 'Octubre Loco',
         'estado', 'activa',
-        'acumula_desde', '2026-10-01T06:00:00Z',
-        'acumula_hasta', '2026-11-01T06:00:00Z',
-        'canje_desde', '2026-11-01T06:00:00Z',
-        'canje_hasta', '2026-12-01T06:00:00Z',
+        'acumula_desde', '${campaignStart}',
+        'acumula_hasta', '${redemptionStart}',
+        'canje_desde', '${redemptionStart}',
+        'canje_hasta', '${campaignEnd}',
         'puntos_por_participacion', 10,
         'modalidades', jsonb_build_array('americano', 'reta_equipos')
       ));
@@ -341,7 +341,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${jf.id}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        45, 12, 4, '2026-10-12',
+        45, 12, 4, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'club_name', 'Padelito Warehouse',
@@ -378,8 +378,8 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
     expect(lotRes.rows[0].puntos_restantes).toBe(10);
     expect(lotRes.rows[0].anulado).toBe(false);
     expect(lotRes.rows[0].expires_at).toBeDefined();
-    // Debe coincidir con el canje_hasta de la campaña (2026-12-01)
-    expect(new Date(lotRes.rows[0].expires_at).toISOString()).toBe("2026-12-01T06:00:00.000Z");
+    // Debe coincidir exactamente con el cierre de canje del escenario.
+    expect(new Date(lotRes.rows[0].expires_at).toISOString()).toBe(campaignEnd);
 
     // Verificar que rewards_accrual_queue quedó en 'acreditada' sin error
     const queueRes = await db.query<{ estado: string; last_error: string | null }>(`
@@ -407,7 +407,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${lalo.id}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        45, 10, 6, '2026-10-12',
+        45, 10, 6, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'club_name', 'Padelito Warehouse',
@@ -450,7 +450,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${dummyPlayer}', 'americano', '${AMERICANO_ID}', 'Inscripción Americano', 'participación',
-        0, 0, 0, '2026-10-12',
+        0, 0, 0, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'subtipo', 'inscripcion'
@@ -517,7 +517,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
           )
           VALUES (
             '${p.id}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'participación',
-            20, 8, 8, '2026-10-12',
+            20, 8, 8, '${gameDay}',
             jsonb_build_object(
               'organizador_id', '${CLUB_PADELITO}',
               'club_name', 'Padelito Warehouse',
@@ -576,7 +576,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${loserPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'participación',
-        0, 0, 18, '2026-10-12',
+        0, 0, 18, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'club_name', 'Padelito Warehouse',
@@ -640,7 +640,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${concurrentPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        30, 6, 2, '2026-10-12',
+        30, 6, 2, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'subtipo', 'americano_cierre'
@@ -688,7 +688,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${toCancelPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        30, 6, 2, '2026-10-12',
+        30, 6, 2, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'subtipo', 'americano_cierre'
@@ -761,7 +761,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
       )
       VALUES (
         '${failPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        35, 8, 4, '2026-10-12',
+        35, 8, 4, '${gameDay}',
         jsonb_build_object(
           'organizador_id', '${CLUB_PADELITO}',
           'subtipo', 'americano_cierre'
@@ -841,7 +841,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
         puntos_obtenidos, sets_favor, sets_contra, fecha, metadata
       ) VALUES (
         '${playerTarget}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        40, 10, 2, '2026-10-12', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
+        40, 10, 2, '${gameDay}', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
       ) RETURNING id;
     `);
     const partTargetId = partTargetRes.rows[0].id;
@@ -853,7 +853,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
         puntos_obtenidos, sets_favor, sets_contra, fecha, metadata
       ) VALUES (
         '${playerOther}', 'americano', '${OTHER_EVENT_ID}', 'Otro Torneo Distinto', 'victoria',
-        40, 10, 2, '2026-10-12', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
+        40, 10, 2, '${gameDay}', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
       ) RETURNING id;
     `);
     const partOtherId = partOtherRes.rows[0].id;
@@ -920,7 +920,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
         puntos_obtenidos, sets_favor, sets_contra, fecha, metadata
       ) VALUES (
         '${ghostPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', NULL,
-        0, 0, 0, '2026-10-12', jsonb_build_object('organizador_id', '${CLUB_PADELITO}')
+        0, 0, 0, '${gameDay}', jsonb_build_object('organizador_id', '${CLUB_PADELITO}')
       ) RETURNING id;
     `);
     const ghostId = ghostRes.rows[0].id;
@@ -954,7 +954,7 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
         puntos_obtenidos, sets_favor, sets_contra, fecha, metadata
       ) VALUES (
         '${rejectedPlayer}', 'americano', '${AMERICANO_ID}', 'Americano Dinámico - Sesión', 'victoria',
-        30, 6, 2, '2026-10-12', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
+        30, 6, 2, '${gameDay}', jsonb_build_object('organizador_id', '${CLUB_PADELITO}', 'subtipo', 'americano_cierre')
       ) RETURNING id;
     `);
     const rejId = rejRes.rows[0].id;
@@ -1079,3 +1079,12 @@ maybeDescribe("Riviera Rewards 0061 — Acreditación Automática, expires_at y 
     expect(Number(item.puntos_acumulados)).toBeGreaterThanOrEqual(10);
   });
 });
+
+
+// Un solo instante por suite. El created_at de las filas usa el reloj de PostgreSQL.
+const anchor = Date.now();
+const day = (offset: number) => new Date(anchor + offset * 86400000).toISOString().slice(0, 10);
+const campaignStart = day(-11) + "T06:00:00.000Z";
+const gameDay = day(-1);
+const redemptionStart = day(20) + "T06:00:00.000Z";
+const campaignEnd = day(50) + "T06:00:00.000Z";
