@@ -1,3 +1,4 @@
+require("./_wallet/configuration").checkConfiguration(process.env);
 const { admitted, portraitAllowed, publicCard } = require("./_wallet/pilot");
 const { parseCookies } = require("./rivieracam/_lib/cookies");
 const {

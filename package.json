@@ -26,7 +26,7 @@
   },
   "scripts": {
     "prestart": "node -e \"try{require('fs').rmSync('node_modules/.cache',{recursive:true,force:true})}catch(e){}\"",
-    "prebuild": "node -e \"try{require('fs').rmSync('node_modules/.cache',{recursive:true,force:true})}catch(e){}\"",
+    "prebuild": "node scripts/check-wallet-build.cjs && node -e \"try{require('fs').rmSync('node_modules/.cache',{recursive:true,force:true})}catch(e){}\"",
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
