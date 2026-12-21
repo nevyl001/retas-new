@@ -7,6 +7,7 @@ import {
   FLEX_MIN_SEASON_JORNADAS,
 } from "../../lib/liga/flex/constants";
 import { clampFlexSeasonJornadas } from "../../lib/liga/flex/season";
+import { resolveFlexJornadaCupo } from "../../lib/liga/flex/cupo";
 import {
   adjustFlexTarget,
   flexActiveRound,
@@ -594,14 +595,15 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
     return { key: "upcoming", label: "Publicada" };
   }, [detalle.estado, completedJornadasCount]);
 
-  const cupoMax = useMemo(() => {
-    const configured = bundle?.config.jugadoresMax;
-    if (configured != null && configured >= 4 && configured <= 16) return configured;
-    return Math.max(
-      12,
-      Math.min(16, (flex?.canchas ?? detalle.canchas_disponibles ?? 3) * 4)
-    );
-  }, [bundle?.config.jugadoresMax, flex?.canchas, detalle.canchas_disponibles]);
+  const cupoMax = useMemo(
+    () =>
+      resolveFlexJornadaCupo({
+        jornadaCupo: flex?.cupoMax,
+        ligaCupo: bundle?.config.jugadoresMax,
+        canchas: flex?.canchas ?? detalle.canchas_disponibles,
+      }),
+    [flex?.cupoMax, bundle?.config.jugadoresMax, flex?.canchas, detalle.canchas_disponibles]
+  );
 
   useEffect(() => {
     setCupoText(String(cupoMax));
@@ -614,10 +616,12 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
       setError("El cupo de la convocatoria debe ser un número entre 4 y 16.");
       return;
     }
-    if (next === cupoMax) return;
+    if (!jornada || next === cupoMax) return;
+    const jornadaId = jornada.id;
+    const numero = jornada.numero;
     void run(async () => {
-      await updateFlexConvocatoriaCupo(detalle.id, next);
-      setNotice(`La convocatoria queda en ${next} jugadores.`);
+      await updateFlexConvocatoriaCupo(jornadaId, next);
+      setNotice(`La convocatoria de la Jornada ${numero} queda en ${next} jugadores.`);
     });
   };
 
