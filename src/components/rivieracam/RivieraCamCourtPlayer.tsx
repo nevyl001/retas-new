@@ -23,6 +23,11 @@ import {
   validateUiClipMarks,
   type HistoricalPlaybackRate,
 } from "../../lib/rivieracam/clipPolicy";
+import {
+  isDocumentHidden,
+  nextCoveragePollDelayMs,
+  nextLiveCloudPollDelayMs,
+} from "../../lib/rivieracam/pollSchedule";
 import { civilDateAndMinutesToUtcIso } from "../../lib/rivieracam/civilTime";
 import type {
   CloudSlot,
@@ -638,9 +643,12 @@ export function RivieraCamCourtPlayer({
     const ac = new AbortController();
     let cancelled = false;
     let pollTimer: number | null = null;
-    const startedAt = Date.now();
+    let pollAttempt = 0;
+    let pausedWhileHidden = false;
+    let hiddenAt: number | null = null;
+    // El tiempo con la pestaña oculta no cuenta para el timeout terminal.
+    let startedAt = Date.now();
     const TERMINAL_MS = 90_000;
-    const POLL_MS = 2500;
 
     suggestedCloudDateRef.current = null;
     setCoverageStatus("searching");
@@ -680,9 +688,15 @@ export function RivieraCamCourtPlayer({
         }
         setCoverageStatus("searching");
         setCoverageMessage(null);
+        if (isDocumentHidden()) {
+          pausedWhileHidden = true;
+          return;
+        }
         pollTimer = window.setTimeout(() => {
+          pollTimer = null;
           void tick();
-        }, POLL_MS);
+        }, nextCoveragePollDelayMs(pollAttempt));
+        pollAttempt += 1;
         return;
       }
 
@@ -698,10 +712,31 @@ export function RivieraCamCourtPlayer({
       setCoverageMessage(detail.message || null);
     };
 
+    const onVisibility = () => {
+      if (cancelled) return;
+      if (isDocumentHidden()) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt != null) {
+        startedAt += Date.now() - hiddenAt;
+        hiddenAt = null;
+      }
+      if (!pausedWhileHidden) return;
+      pausedWhileHidden = false;
+      if (pollTimer != null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      void tick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     void tick();
     return () => {
       cancelled = true;
       ac.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
       if (pollTimer != null) window.clearTimeout(pollTimer);
     };
   }, [
@@ -725,9 +760,11 @@ export function RivieraCamCourtPlayer({
     ) {
       return;
     }
-    const LIVE_CLOUD_POLL_MS = 15_000;
     const ac = new AbortController();
     let cancelled = false;
+    let timer: number | null = null;
+    let unchangedStreak = 0;
+    let inFlight = false;
     const buildSig = (
       segs: CoverageSegment[],
       slots: CloudSlot[]
@@ -742,7 +779,19 @@ export function RivieraCamCourtPlayer({
     };
     let lastSig = buildSig(coverageRef.current, cloudSlotsRef.current);
 
+    const scheduleNext = () => {
+      if (cancelled || isDocumentHidden()) return;
+      if (timer != null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, nextLiveCloudPollDelayMs(unchangedStreak));
+    };
+
     const refresh = async () => {
+      if (cancelled || inFlight) return;
+      if (isDocumentHidden()) return;
+      inFlight = true;
       try {
         const detail = await loadCoverageDetail(
           court.id,
@@ -758,6 +807,7 @@ export function RivieraCamCourtPlayer({
         const sig = buildSig(nextSegs, nextSlots);
         if (sig !== lastSig) {
           lastSig = sig;
+          unchangedStreak = 0;
           setCoverage(nextSegs);
           setCloudSlots(nextSlots);
           if (detail.recordedDates !== undefined) {
@@ -766,21 +816,38 @@ export function RivieraCamCourtPlayer({
           if (detail.status === "ready" || detail.status === "gap") {
             setCoverageStatus(detail.status);
           }
+        } else {
+          unchangedStreak += 1;
         }
       } catch {
         /* polling silencioso sin interrumpir reproducción */
+      } finally {
+        inFlight = false;
       }
+      scheduleNext();
     };
 
-    const iv = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
+    const onVisibility = () => {
+      if (cancelled) return;
+      if (isDocumentHidden()) {
+        if (timer != null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
+        return;
+      }
+      unchangedStreak = 0;
       void refresh();
-    }, LIVE_CLOUD_POLL_MS);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    scheduleNext();
 
     return () => {
       cancelled = true;
       ac.abort();
-      window.clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (timer != null) window.clearTimeout(timer);
     };
   }, [replayStep, activeMode, assignmentId, camera?.offersDvr, selectedDate, today, court.id]);
 
@@ -1168,6 +1235,10 @@ export function RivieraCamCourtPlayer({
 
     const onVis = () => {
       if (typeof document !== "undefined" && !document.hidden && !cancelled) {
+        if (timer != null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
         void poll();
       }
     };
