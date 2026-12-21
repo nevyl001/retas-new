@@ -56,6 +56,11 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: "Riviera Cam",
     icon: "video",
   },
+  {
+    id: "sitio_oficial",
+    label: "Sitio oficial",
+    icon: "world",
+  },
 ];
 
 export const AdminControlLayout: React.FC<AdminControlLayoutProps> = ({
