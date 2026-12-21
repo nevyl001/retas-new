@@ -1,4 +1,4 @@
-const sharp = require("sharp");
+const sharp = (...args) => require("sharp")(...args);
 const { photoBytes } = require("./photo");
 const fs = require("node:fs");
 const path = require("node:path");

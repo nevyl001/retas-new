@@ -22,6 +22,8 @@ async function privileges(db, body, actor, session) {
     }
   }
   const {data,error}=await db.rpc("card_privileges",{p_actor:actor||null,p_session:session||null,p_rid:actor?null:rivieraId,p_op:op,p_input:input});
+  // P0002: sesión vencida/revocada (jugador) o código inexistente (admin).
+  if(error?.code==="P0002")check(false,actor?404:401,actor?"privilege_code":"session");
   check(!error,409,"privilege");
   return data;
 }
