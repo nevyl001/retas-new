@@ -10,6 +10,26 @@ function isValidClubDisplayName(name: string | null | undefined): name is string
   return clean.length > 0 && clean.toLowerCase() !== "club";
 }
 
+const DEFAULT_CLUB_TEST_ORGANIZADOR_ID = "cd45cea7-a8ac-4596-b0ee-24959b4cbb5d";
+
+/** Club Test es cuenta de pruebas y nunca debe aparecer en rankings de jugadores. */
+function isTestClubRankingAccount(
+  organizadorId: string,
+  clubName?: string | null
+): boolean {
+  const cleanId = organizadorId.trim().toLowerCase();
+  const envTestId = (process.env.REACT_APP_CLUB_TEST_ORGANIZADOR_ID ?? "")
+    .trim()
+    .toLowerCase();
+  if (
+    cleanId === DEFAULT_CLUB_TEST_ORGANIZADOR_ID ||
+    (envTestId.length > 0 && cleanId === envTestId)
+  ) {
+    return true;
+  }
+  return (clubName ?? "").trim().toLowerCase() === "club test";
+}
+
 export interface PlayerClubRankingEntry {
   organizadorId: string;
   clubName: string;
@@ -144,6 +164,9 @@ export function collectPlayerRankingAccounts(
       : isValidClubDisplayName(info.hint)
         ? info.hint
         : "Club";
+    if (isTestClubRankingAccount(organizadorId, clubName)) {
+      continue;
+    }
 
     entries.push({
       organizadorId,

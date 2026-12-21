@@ -168,6 +168,33 @@ describe("playerClubRankings", () => {
     });
   });
 
+  it("excluye Club Test (cuenta de prueba) del directorio de rankings del jugador", () => {
+    const CLUB_TEST_ID = "cd45cea7-a8ac-4596-b0ee-24959b4cbb5d";
+    rememberOrganizerDisplayName(CLUB_TEST_ID, "Club Test");
+    const j = makeJugador({
+      pointsBreakdown: {
+        currentClubPoints: 375,
+        careerTotalAllClubs: 375,
+        officialGlobalPoints: 375,
+        pointsByClub: [
+          { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 375 },
+          { organizador_id: CLUB_TEST_ID, club_name: "Club Test", points: 100 },
+          { organizador_id: "org-other-test", club_name: "Club Test", points: 50 },
+        ],
+      },
+    });
+
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-padelito",
+      registrationOrgId: "org-ro",
+    });
+
+    expect(accounts.map((a) => a.organizadorId)).toEqual([
+      "org-padelito",
+      "org-ro",
+    ]);
+  });
+
   it("usa linkedProfiles o canonicalJugadorId cuando el id visible pertenece a otro club", async () => {
     mockGetPos.mockImplementation(async (orgId: string, jugadorId: string) => {
       if (orgId === "org-hack" && jugadorId === "j-hack") {
