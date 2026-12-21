@@ -417,9 +417,11 @@ const web = handler(async (req, res, db) => {
       const native=require("./_wallet/native")
       if(action==="issue"){
         check(["apple","google"].includes(provider))
-        check(native.ready(provider),503,"not_configured")
         const current=await native.compact(db,credential.id)
-        check(current?.card.rid===rivieraId,403,"inactive")
+        check(current?.card.rid===rivieraId,403,credential.selected_at?"inactive":"pending_confirmation")
+        const access=native.walletAccess({state:current.state,credential,rid:rivieraId})
+        check(!["inactive","pending_confirmation"].includes(access.status),403,access.status)
+        check(native.ready(provider),503,"not_configured")
         const gate=native.canIssueNativeWallet({state:current.state,credential,rid:rivieraId})
         check(gate.ok,403,gate.reason)
         await limit(db,req,"native:"+credential.id,3)
@@ -429,8 +431,8 @@ const web = handler(async (req, res, db) => {
       if(!credential.selected_at)await membership.member(db,session,rivieraId,"view")
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
-      const providers=native.available(),eligible=native.canIssueNativeWallet({state:view.state,credential,rid:rivieraId}).ok
-      return res.json({native:eligible?providers:{apple:false,google:false},nativeExclusive:!eligible&&Object.values(providers).some(Boolean),state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
+      const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
+      return res.json({nativeWallet,native:nativeWallet.providers,nativeExclusive:nativeWallet.status==="black_required",state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);

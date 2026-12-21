@@ -302,3 +302,43 @@ describe("candado BLACK para Wallet nativa",()=>{
    expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
  })
 })
+describe("Wallet tras confirmar datos y titularidad",()=>{
+ const black={...state,plan:"BLACK"}
+ const none={google:false,apple:false}
+ const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
+ afterEach(()=>{
+   if(original)Object.defineProperty(window,"isSecureContext",original)
+   else Reflect.deleteProperty(window,"isSecureContext")
+ })
+ test("sin confirmar: no hay CTA de Wallet, solo aviso, y el check-in sigue visible",async()=>{
+   await openCard({...view,state:black,nativeWallet:{status:"pending_confirmation",providers:none},native:none})
+   expect(await screen.findByText(/Confirma tus datos/)).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+   expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
+ })
+ test("confirmado y elegible: habilita solo el emisor configurado",async()=>{
+   await openCard({...view,state:black,nativeWallet:{status:"ready",providers:{google:true,apple:false}},native:{google:true,apple:false}})
+   expect(await screen.findByRole("button",{name:"Añadir a Google Wallet"})).toBeEnabled()
+   expect(screen.queryByRole("button",{name:/Apple Wallet/})).toBeNull()
+   expect(screen.queryByText(/Confirma tus datos|no está disponible/)).toBeNull()
+ })
+ test("sin configuración: estado informativo, sin botones muertos",async()=>{
+   await openCard({...view,state:black,nativeWallet:{status:"not_configured",providers:none},native:none})
+   expect(await screen.findByText(/Wallet no está disponible por ahora/)).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+   expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument()
+ })
+ test("503 not_configured al emitir: mensaje claro, sin datos técnicos",async()=>{
+   const transport=window.fetch
+   try{
+     window.fetch=jest.fn().mockResolvedValue({ok:false,status:503})
+     await openCard({...view,state:black,nativeWallet:{status:"ready",providers:{google:true,apple:false}},native:{google:true,apple:false}})
+     fireEvent.click(await screen.findByRole("button",{name:"Añadir a Google Wallet"}))
+     const alert=await screen.findByRole("alert")
+     expect(alert).toHaveTextContent(/no está disponible por ahora/)
+     expect(alert.textContent).not.toMatch(/GOOGLE_|APPLE_|WALLET_|503/)
+   }finally{
+     window.fetch=transport
+   }
+ })
+})

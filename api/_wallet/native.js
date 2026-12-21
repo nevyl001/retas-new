@@ -53,6 +53,25 @@ function canIssueNativeWallet({ state, credential, rid } = {}) {
   if (!blackActive(state)) return { ok: false, reason: "black_required" };
   return { ok: true, reason: null };
 }
+const NONE = Object.freeze({ apple: false, google: false });
+// Estado único del CTA de Wallet tras confirmar datos y titularidad (wallet_otp
+// fija activated_at y selected_at en la misma transacción que la sesión).
+function walletAccess({ state, credential, rid } = {}) {
+  if (
+    !credential?.activated_at ||
+    credential.revoked_at ||
+    (rid && credential.riviera_id && credential.riviera_id !== rid)
+  )
+    return { status: "inactive", providers: NONE };
+  if (!credential.selected_at || !state?.selected)
+    return { status: "pending_confirmation", providers: NONE };
+  const providers = available();
+  if (!providers.apple && !providers.google)
+    return { status: "not_configured", providers: NONE };
+  const gate = canIssueNativeWallet({ state, credential, rid });
+  if (!gate.ok) return { status: gate.reason, providers: NONE };
+  return { status: "ready", providers };
+}
 // wallet_compact solo devuelve credenciales activas, seleccionadas y no revocadas.
 const COMPACT_CREDENTIAL = { activated_at: true, selected_at: true, revoked_at: null };
 async function compact(db, id, provider) {
@@ -137,7 +156,7 @@ async function compact(db, id, provider) {
           })
         : null,
     profileUrl: view.url,
-    url: origin() + "/mi-riviera-card/" + card.rid,
+    url: origin() + "/mi-riviera-card/" + card.rid + "#check-in",
     qr: "RON1." + mac("native-id", provider + ":" + id),
   };
 }
@@ -146,6 +165,7 @@ module.exports = {
   available,
   configuration,
   canIssueNativeWallet,
+  walletAccess,
   blackActive,
   compact,
 };

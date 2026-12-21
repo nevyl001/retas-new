@@ -39,6 +39,15 @@ export type Entitlement = {
 export type View = {
   native?: { apple: boolean; google: boolean };
   nativeExclusive?: boolean;
+  nativeWallet?: {
+    status:
+      | "ready"
+      | "pending_confirmation"
+      | "not_configured"
+      | "black_required"
+      | "inactive";
+    providers: { apple: boolean; google: boolean };
+  };
   card: WalletCard & {
     deadline: number;
     matches?: number;

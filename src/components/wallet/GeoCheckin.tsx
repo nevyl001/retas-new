@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { LocationFailure, request, walletError } from "./client";
 import "./geo.css";
 type Fix = { lat: number; lng: number; at: number; accuracy: number };
@@ -136,6 +136,11 @@ export function GeoCheckin({
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
     [done, setDone] = useState<{ name: string; remaining: number }>();
+  const anchor = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#check-in")
+      anchor.current?.scrollIntoView?.({ block: "center" });
+  }, []);
   useEffect(() => {
     if (!near) return;
     const timer = setTimeout(
@@ -222,7 +227,7 @@ export function GeoCheckin({
     }
   }
   return (
-    <section className="rm-box rn-geo">
+    <section id="check-in" ref={anchor} className="rm-box rn-geo">
       <div role="status">
         {diagnosis && !busy && !near && (
           <details>

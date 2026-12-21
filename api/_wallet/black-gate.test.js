@@ -181,6 +181,54 @@ test("canIssueNativeWallet: BLACK vigente, credencial activa y sesión del mismo
   assert.equal(ok(state("BLACK"), null).reason, "inactive");
 });
 
+test("walletAccess: estado único del CTA tras confirmar datos y titularidad", () => {
+  const access = (s, c = activeCredential, r = rid) =>
+    native.walletAccess({ state: s, credential: c, rid: r });
+  const none = { apple: false, google: false };
+  assert.deepEqual(access(state("BLACK"), null), { status: "inactive", providers: none });
+  assert.equal(access(state("BLACK"), { ...activeCredential, activated_at: null }).status, "inactive");
+  assert.equal(access(state("BLACK"), { ...activeCredential, revoked_at: "2026-12-20T00:00:00Z" }).status, "inactive");
+  assert.equal(access(state("BLACK"), activeCredential, "RIV-99999999").status, "inactive");
+  assert.deepEqual(access(state("BLACK"), { ...activeCredential, selected_at: null }), {
+    status: "pending_confirmation",
+    providers: none,
+  });
+  assert.equal(access(state("BLACK", { selected: false })).status, "pending_confirmation");
+  assert.deepEqual(access(state("ID")), { status: "black_required", providers: none });
+  assert.deepEqual(access(state("BLACK")), {
+    status: "ready",
+    providers: { apple: false, google: true },
+  });
+  const saved = process.env.GOOGLE_WALLET_PUBLISHED;
+  try {
+    delete process.env.GOOGLE_WALLET_PUBLISHED;
+    assert.deepEqual(access(state("BLACK")), { status: "not_configured", providers: none });
+    assert.equal(access(state("ID")).status, "not_configured");
+    assert.equal(access(state("BLACK"), { ...activeCredential, selected_at: null }).status, "pending_confirmation");
+  } finally {
+    process.env.GOOGLE_WALLET_PUBLISHED = saved;
+  }
+});
+
+test("emisión idempotente: mismo objeto, una sola alta y 409 si otra emisión tiene el turno", async () => {
+  const google = fakeGoogle();
+  const member = { state: state("BLACK") };
+  const db = fakeDb(member);
+  const first = await processPass(db, credentialId, "google", "sesion");
+  const second = await processPass(db, credentialId, "google", "sesion");
+  const objectId = (link) =>
+    JSON.parse(Buffer.from(link.split("/").pop().split(".")[1], "base64url")).payload
+      .genericObjects[0].id;
+  assert.equal(objectId(first.link), googleEnv.GOOGLE_WALLET_ISSUER_ID + ".ro_" + credentialId);
+  assert.equal(objectId(first.link), objectId(second.link));
+  assert.equal(google.calls.filter((c) => c.startsWith("POST genericObject")).length, 1);
+  const checkIn = google.object().linksModuleData.uris.find((u) => u.id === "profile");
+  assert.match(checkIn.uri, /\/mi-riviera-card\/RIV-00000011#check-in$/);
+  assert.equal(checkIn.description, "Realizar check-in");
+  const busy = { ...db, rpc: async (name, args) => (name === "wallet_claim" ? { data: [] } : db.rpc(name, args)) };
+  await assert.rejects(processPass(busy, credentialId, "google", "sesion"), (e) => e.status === 409);
+});
+
 test("humo Google: ESSENTIAL bloqueado, BLACK emite enlace firmado y el regreso a ESSENTIAL desactiva sin error", async () => {
   const google = fakeGoogle();
   const member = { state: state("ID") };
@@ -214,6 +262,9 @@ test("humo Google: ESSENTIAL bloqueado, BLACK emite enlace firmado y el regreso 
   const last = db.finished.at(-1);
   assert.equal(last.p_error, null);
   assert.equal(last.p_terminal, false);
+  const web = await native.compact(db, credentialId);
+  assert.equal(web.card.rid, rid);
+  assert.equal(web.state.plan, "ID");
 
   // Idempotente: una segunda pasada no vuelve a escribir en Google.
   const writes = google.calls.filter((c) => !c.startsWith("GET")).length;

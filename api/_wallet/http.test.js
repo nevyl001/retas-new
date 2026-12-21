@@ -81,11 +81,25 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
         photo: avatar,
       });
     if (path === "wallet_credentials") {
-      assert.equal(url.searchParams.get("session_hash"), "eq." + session);
+      if (url.searchParams.get("session_hash") !== "eq." + session)
+        return Response.json([]);
       return Response.json([
-        { id, wallet_devices: [{ count: 0 }], wallet_passes: [] },
+        {
+          id,
+          riviera_id: rivieraId,
+          activated_at: "2026-01-01T00:00:00Z",
+          selected_at: "2026-01-01T00:00:00Z",
+          revoked_at: null,
+          wallet_devices: [{ count: 0 }],
+          wallet_passes: [],
+        },
       ]);
     }
+    if (path === "wallet_compact")
+      return Response.json({
+        state: { plan: "ID", selected: true },
+        card: { rid: rivieraId, name: "Prueba" },
+      });
     if (path === "wallet_devices") {
       if (opts.method === "POST") device = payload;
       if (opts.method === "DELETE") device = null;
@@ -252,7 +266,20 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     { cookie },
   );
   assert.equal(unconfigured.code, 503);
-  assert.equal(unconfigured.body.error, "not_configured");
+  assert.deepEqual(unconfigured.body, { error: "not_configured" });
+  assert.equal(
+    (await send({ action: "issue", rivieraId, provider: "google" }, {})).code,
+    401,
+  );
+  assert.equal(
+    (
+      await send(
+        { action: "issue", rivieraId, provider: "google" },
+        { cookie: "__Host-riviera-wallet=sesion-vencida" },
+      )
+    ).code,
+    401,
+  );
   assert.equal((await send({ action: "worker" })).code, 404);
   assert.equal((await send({}, headers, route, "GET")).code, 404);
   assert.equal((await send({}, headers, rewritten, "GET")).code, 404);
