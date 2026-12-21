@@ -83,7 +83,7 @@ export const SitioOficialPanel: React.FC = () => {
       {pendiente ? (
         <p className="ro-sitio-oficial__notice" role="status">
           <TablerIcon name="info-circle" size={15} />
-          Falta aplicar la migración 0199 en la base de datos. Los selectores
+          Falta aplicar la migración 0203 en la base de datos. Los selectores
           permanecen apagados hasta entonces.
         </p>
       ) : null}

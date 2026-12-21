@@ -56,7 +56,7 @@ test("con la migración pendiente los selectores quedan bloqueados", async () =>
   render(<SitioOficialPanel />);
   const switches = await screen.findAllByRole("switch");
   switches.forEach((s) => expect((s as HTMLButtonElement).disabled).toBe(true));
-  expect(screen.getByRole("status").textContent).toContain("migración 0199");
+  expect(screen.getByRole("status").textContent).toContain("migración 0203");
 });
 
 test("si falla el guardado conserva el estado anterior", async () => {
