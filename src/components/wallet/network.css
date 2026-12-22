@@ -1,6 +1,6 @@
 .rid-network {
-  --rn-ink: hsl(from var(--ro-text-primary) h 0% l);
-  --rn-paper: var(--ro-chrome-text);
+  --rn-ink: var(--ro-text-primary);
+  --rn-paper: var(--ro-bg-card);
   --rid-ink: var(--rn-ink);
   --rid-paper: var(--rn-paper);
   --rid-line: color-mix(in srgb, var(--rn-ink) 17%, transparent);
@@ -12,6 +12,21 @@
 }
 section.rid-network {
   padding: 0.35rem 1.25rem;
+}
+.rid-wallet--player .rid-network {
+  --rn-ink: var(--rid-ink);
+  --rn-paper: var(--rid-paper);
+}
+.rid-network input,
+.rid-network select {
+  color: var(--rn-ink);
+  background: var(--rn-paper);
+}
+.rid-network input::placeholder {
+  color: color-mix(in srgb, var(--rn-ink) 45%, transparent);
+}
+.rid-pilot-screen .rid-network summary {
+  font-size: 0.95rem;
 }
 .rid-network details + details {
   border-top: 1px solid var(--rid-line);

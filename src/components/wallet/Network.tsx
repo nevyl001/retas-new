@@ -359,6 +359,7 @@ export default function ClubNetwork({
   useEffect(() => {
     let active = true;
     let pending = false;
+    let loaded = false;
     async function refresh() {
       if (!active || pending || document.hidden) return;
       pending = true;
@@ -369,11 +370,13 @@ export default function ClubNetwork({
           qr?: boolean;
         }>("club");
         if (!active) return;
+        loaded = true;
         setClub(current);
         if (current.qr !== false) return;
       } catch {
-        if (!active) return;
+        if (!active || loaded) return;
         setClub(undefined);
+        return;
       } finally {
         pending = false;
         if (active) done(true);
@@ -530,6 +533,7 @@ export default function ClubNetwork({
   return (
     <section className="rid-wallet rid-network">
       <details
+        open={standalone}
         onToggle={(e) => {
           if (!e.currentTarget.open) {
             show(false);
@@ -539,7 +543,9 @@ export default function ClubNetwork({
           }
         }}
       >
-        <summary>QR Check-in · Escáner de respaldo</summary>
+        <summary>
+          {standalone ? "QR Check-in" : "QR Check-in · Escáner de respaldo"}
+        </summary>
         <p>
           {club.name} · Intervalo mínimo de {club.minutes} min
         </p>
