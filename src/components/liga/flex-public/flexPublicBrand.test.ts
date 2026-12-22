@@ -45,8 +45,8 @@ describe("identidad pública de Flex", () => {
     expect(liga).toContain("var(--brand-accent");
     expect(liga).not.toContain("max-width: 1240px");
     expect(jornada).not.toMatch(/#d4ff00|212,\s*255,\s*0/i);
-    expect(jornada).not.toMatch(/\.flex-pub-matches-grid--4\s*\{[^}]*repeat\(4,/);
-    expect(live).not.toMatch(/\.flex-pub-live__courts--4\s*\{[^}]*repeat\(4,/);
+    expect(jornada).toMatch(/\.flex-pub-matches-grid--4\s*\{[^}]*repeat\(4,/);
+    expect(live).toMatch(/\.flex-pub-live__courts--4\s*\{[^}]*repeat\(4,/);
     expect(ui).toContain("/riviera-open-isotipo-white.png");
     expect(fs.existsSync(path.join(__dirname, "flex-public-neutral.css"))).toBe(
       false
