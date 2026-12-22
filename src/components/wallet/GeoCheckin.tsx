@@ -20,6 +20,8 @@ type Nearby = { clubs: Choice[]; remaining: number; visit: string; fix: Fix };
 export type Venue = {
   name: string;
   address: string;
+  max_accuracy?: number;
+  min_minutes?: number | null;
   radius: number;
   lat: number | null;
   lng: number | null;
@@ -27,7 +29,7 @@ export type Venue = {
   qr: boolean;
 };
 
-export function locationOnce(): Promise<Fix> {
+export function locationOnce(limit = 50): Promise<Fix> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation)
       return reject(
@@ -44,11 +46,13 @@ export function locationOnce(): Promise<Fix> {
             ),
           );
         const precision = "Precisión GPS: " + coords.accuracy + " m.";
-        if (coords.accuracy > 50)
+        if (coords.accuracy > limit)
           return reject(
             new LocationFailure(
               precision +
-                " Se requieren 50 m o menos. Inténtalo al aire libre.",
+                " Se requieren " +
+                limit +
+                " m o menos. Inténtalo al aire libre.",
             ),
           );
         if (
@@ -84,6 +88,32 @@ export function locationOnce(): Promise<Fix> {
     );
   });
 }
+async function bestFix(): Promise<Fix> {
+  let best: Fix | undefined;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const fix = await locationOnce(100);
+      if (!best || fix.accuracy < best.accuracy) best = fix;
+      if (best.accuracy <= 20) break;
+    } catch (error) {
+      if (
+        best &&
+        error instanceof LocationFailure &&
+        /timeout/.test(error.message)
+      )
+        break;
+      if (
+        !(error instanceof LocationFailure) ||
+        /denegado|navegador|timeout/.test(error.message)
+      )
+        throw error;
+      if (i === 2 && !best) throw error;
+    }
+  }
+  if (!best || Date.now() - best.at > 30000)
+    throw new LocationFailure("Lectura caducada.");
+  return best;
+}
 export function GeoCheckin({
   rid,
   remaining,
@@ -93,6 +123,13 @@ export function GeoCheckin({
   remaining: number;
   refresh: () => void;
 }) {
+  const mounted = React.useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [diagnosis, describeFix] = useState("");
   const [near, setNear] = useState<Nearby>(),
     [choice, choose] = useState(""),
@@ -115,13 +152,16 @@ export function GeoCheckin({
   async function submit() {
     if (busy) return;
     wait(true);
-    say("");
+    say("Buscando tu ubicación");
+    let sending = false;
     try {
-      if (!near) {
+      let selection = near;
+      let selected = choice;
+      if (!selection) {
         setDone(undefined);
-
         describeFix("");
-        const fix = await locationOnce();
+        const fix = await bestFix();
+        if (!mounted.current) return;
         describeFix("Precisión GPS: " + fix.accuracy + " m.");
         const result = await request<Nearby>({
           action: "geo",
@@ -129,40 +169,54 @@ export function GeoCheckin({
           rivieraId: rid,
           fix,
         });
+        if (!mounted.current) return;
         if (!result.clubs.length)
           throw new LocationFailure("No se encontró una sede autorizada.");
-        choose(result.clubs[0].id);
-        setNear({ ...result, fix });
-      } else {
-        const club = near.clubs.find((c) => c.id === choice);
-        if (!club) return;
-        if (club.distance != null && club.radius != null)
-          describeFix(
-            `${club.name} · Distancia: ${club.distance} m · Radio: ${club.radius} m · Precisión GPS: ${near.fix.accuracy} m.`,
-          );
-        setNear(undefined);
-        const result = await request<{ name: string; remaining: number }>({
-          action: "geo",
-          operation: "checkin",
-          rivieraId: rid,
-          visit: near.visit,
-          club: club.id,
-          proof: club.proof,
-          fix: near.fix,
-        });
-        describeFix("");
-        setDone(result);
-        window.dispatchEvent(new Event("riviera-visit"));
-        refresh();
+        selection = { ...result, fix };
+        selected = result.clubs[0].id;
+        if (result.clubs.length > 1) {
+          choose(selected);
+          setNear(selection);
+          return;
+        }
       }
+      const club = selection.clubs.find((c) => c.id === selected);
+      if (!club) return;
+      setNear(undefined);
+      say("Club detectado · " + club.name);
+      sending = true;
+      const result = await request<{ name: string; remaining: number }>({
+        action: "geo",
+        operation: "checkin",
+        rivieraId: rid,
+        visit: selection.visit,
+        club: club.id,
+        proof: club.proof,
+        fix: selection.fix,
+      });
+      describeFix("");
+      setDone(result);
+      window.dispatchEvent(new Event("riviera-visit"));
+      refresh();
     } catch (e) {
-      say(
-        walletError(e) +
-          (near ? " Consulta tu historial antes de repetir." : "") +
-          (e instanceof LocationFailure
-            ? " Si el club admite QR, muestra el QR temporal de arriba en recepción."
-            : ""),
-      );
+      if (e instanceof LocationFailure) {
+        const explanation = e.message;
+        describeFix((prev) => [prev, explanation].filter(Boolean).join(" "));
+        say(
+          (e.message.includes("denegado")
+            ? "Permiso de ubicación denegado."
+            : e.message.includes("fuera del perímetro")
+              ? "Acércate al club."
+              : "No pudimos verificar tu ubicación.") +
+            " Puedes registrar tu visita en recepción con el QR temporal.",
+        );
+      } else {
+        describeFix("");
+        say(
+          walletError(e) +
+            (sending ? " Consulta tu historial antes de repetir." : ""),
+        );
+      }
     } finally {
       wait(false);
     }
@@ -170,7 +224,12 @@ export function GeoCheckin({
   return (
     <section className="rm-box rn-geo">
       <div role="status">
-        {diagnosis && <small>{diagnosis}</small>}
+        {diagnosis && !busy && !near && (
+          <details>
+            <summary>Detalles de ubicación</summary>
+            <small>{diagnosis}</small>
+          </details>
+        )}
         {done ? (
           <>
             <h3>¡Bienvenido a {done.name}!</h3>
@@ -202,6 +261,8 @@ export function GeoCheckin({
             ))}
             <small>Confirma el club antes de registrar la visita.</small>
           </>
+        ) : remaining <= 0 ? (
+          <p>No tienes visitas disponibles.</p>
         ) : (
           msg && <p>{msg}</p>
         )}
@@ -261,6 +322,7 @@ export function VenueSettings({
     [address, setAddress] = useState(value?.address ?? ""),
     [clubName, setClubName] = useState(value?.name ?? name),
     [options, setOptions] = useState<GeoOption[]>([]);
+  const [tolerance, setTolerance] = useState(String(value?.max_accuracy ?? 50));
   const [reviewPoint, requireReview] = useState(false);
   const [confirmed, confirmPoint] = useState(false);
   useEffect(() => {
@@ -344,6 +406,40 @@ export function VenueSettings({
   useEffect(() => {
     if (!valid) setGps(false);
   }, [valid]);
+  async function diagnose() {
+    wait(true);
+    try {
+      const fix = await bestFix();
+      const radians = (angle: number) => (angle * Math.PI) / 180;
+      const arc =
+        Math.sin(radians(Number(lat) - fix.lat) / 2) ** 2 +
+        Math.cos(radians(fix.lat)) *
+          Math.cos(radians(Number(lat))) *
+          Math.sin(radians(Number(lng) - fix.lng) / 2) ** 2;
+      const meters = 12742000 * Math.asin(Math.sqrt(Math.min(1, arc)));
+      const ok =
+        fix.accuracy <= Number(tolerance) &&
+        meters + fix.accuracy <= Number(radius);
+      say(
+        clubName +
+          " · Distancia: " +
+          meters.toFixed(1) +
+          " m · Radio: " +
+          radius +
+          " m · Precisión GPS: " +
+          fix.accuracy.toFixed(1) +
+          " m · Máximo: " +
+          tolerance +
+          " m · " +
+          (ok ? "Dentro del margen" : "Fuera del margen") +
+          ". Sin registrar visita.",
+      );
+    } catch (e) {
+      say(walletError(e));
+    } finally {
+      wait(false);
+    }
+  }
   async function here() {
     wait(true);
     try {
@@ -395,6 +491,10 @@ export function VenueSettings({
               name: String(f.get("name")),
               address: String(f.get("address")),
               radius: Number(f.get("radius")),
+              max_accuracy: Number(f.get("max_accuracy")),
+              min_minutes: f.get("min_minutes")
+                ? Number(f.get("min_minutes"))
+                : null,
               lat: lat ? Number(lat) : null,
               lng: lng ? Number(lng) : null,
               gps,
@@ -511,6 +611,38 @@ export function VenueSettings({
             onChange={(e) => setRadius(e.target.value)}
           />
         </label>
+        <label>
+          Precisión máxima en metros
+          <input
+            type="number"
+            name="max_accuracy"
+            required
+            min={1}
+            max={Math.max(50, Math.min(100, Number(radius)))}
+            value={tolerance}
+            onChange={(e) => setTolerance(e.target.value)}
+          />
+          <small>
+            50 m por defecto. En interiores, el margen completo debe quedar
+            dentro del radio.
+          </small>
+        </label>
+        <label>
+          Intervalo mínimo en minutos
+          <input
+            type="number"
+            name="min_minutes"
+            min={1}
+            max={525600}
+            placeholder="Usar intervalo de la red"
+            defaultValue={value?.min_minutes ?? ""}
+          />
+        </label>
+        {valid && (
+          <button type="button" onClick={diagnose} disabled={busy}>
+            Comprobar perímetro sin registrar visita
+          </button>
+        )}
         {expanded && (
           <React.Suspense fallback={<small>Cargando mapa…</small>}>
             <VenueMap

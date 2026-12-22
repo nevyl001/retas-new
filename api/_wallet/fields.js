@@ -3,7 +3,7 @@ function sports(card) {
     {id:"ranking",header:card.category,body:card.ranking},
     {id:"count",header:"Visitas disponibles",body:String(card.visits)},
     {id:"category",header:"Membresía",body:card.plan},
-    {id:"level",header:"Check-in",body:"Abre tu tarjeta web para usar GPS o el QR temporal."},
+    {id:"level",header:"Check-in",body:"Presenta el QR en recepción o usa GPS en Riviera Card."},
     ...(card.validity?[{id:"expiry",header:"Vigencia",body:card.validity}]:[])
   ]
   const s = card.stats,

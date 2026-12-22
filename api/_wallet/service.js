@@ -45,9 +45,10 @@ async function processPass(db, id = null, provider = null, session = null) {
     const photoVersion = hash(card?.photo || "institutional");
     job.photoChanged = job.fingerprint?.split(":")[1] !== photoVersion;
     fingerprint = [
-      "v4",
+      modern && card ? "v5" : "v4",
       photoVersion,
       hash(JSON.stringify(card && { ...card, photo: undefined })),
+    ...(modern && card ? [hash(card.qr)] : []),
     ].join(":");
     job.changed = job.fingerprint !== fingerprint;
     result =

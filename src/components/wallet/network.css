@@ -165,3 +165,24 @@ section.rid-network {
   border: 0;
   text-decoration: underline;
 }
+
+.rid-pilot-screen.rn-reception {max-width:1440px}
+.rn-reception section.rid-network {padding:clamp(.8rem,2vw,2rem)}
+.rn-reception .rn-desk {display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); margin-block:1.4rem}
+.rn-reception .rn-desk > * {min-width:0; padding:clamp(.65rem,1.5vw,1.4rem);border:1px solid var(--rid-line);border-radius:var(--ro-radius-lg)}
+.rn-reception .rid-network dl {grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.rn-reception .rid-network :is(fieldset,input,select) {min-width:0;max-width:100%}
+.rn-reception .rn-main {margin-inline:0}
+.rn-reception .rid-network .rn-filter select {border-color:var(--rid-line)}
+.rn-reception .rid-network h2 {margin:.3rem 0;color:inherit}
+.rn-reception .rid-network .rn-row span {flex:1}
+.rid-network .rn-row img.rn-avatar {width:2.3rem;border-radius:50%;object-fit:cover}
+.rn-reception .rn-row {flex-wrap:wrap;gap:.6rem}
+.rn-reception .rn-row small {display:block}
+.rn-reception meter {accent-color:var(--rn-ink);max-width:100%}
+@media(min-width: 680px){
+ .rn-reception .rid-network dl {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(min-width: 960px){
+ .rn-reception .rn-desk {grid-template-columns:minmax(17rem,1fr) minmax(0,2fr);align-items:start}
+}

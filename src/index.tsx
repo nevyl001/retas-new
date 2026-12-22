@@ -34,11 +34,11 @@ const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement
 );
 
-const cardPath = window.location.pathname.match(/^\/mi-riviera-card\/(RIV-\d{8})$/);
+const cardPath = window.location.pathname.match(/^\/mi-riviera-card\/(RIV-\d{8})\/?$/);
 const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
   (process.env.REACT_APP_RIVIERA_WALLET === "true" || process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true") &&
   process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" &&
-  (cardPath || window.location.pathname === "/riviera-network-check-in");
+  (cardPath || /^\/riviera-network-check-in\/?$/.test(window.location.pathname));
 
 function renderApp(): void {
   if (pilotScreen) {

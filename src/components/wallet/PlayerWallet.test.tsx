@@ -117,12 +117,14 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument()
   expect(screen.getByLabelText("Credencial Riviera ESSENTIAL")).not.toHaveClass("rm-black");
   expect(screen.getByText("Check-ins: 8 / 10")).toBeInTheDocument();
-  expect(screen.getByText("Restan 2 este mes")).toBeInTheDocument();
+  expect(screen.getByText("2 de 10 disponibles")).toBeInTheDocument();
   expect(screen.getByText("#4")).toBeInTheDocument()
   expect(screen.queryByText("Ranking nacional")).toBeNull()
   expect(screen.queryByAltText("Foto del titular")).toBeNull()
   fireEvent.click(screen.getByText("Descubrir BLACK"));
   const wa=new URL(screen.getAllByText("Quiero formar parte")[0].getAttribute("href")!)
+  expect(screen.getByText("Pagar con Clip")).toHaveAttribute("href","https://linkdenegocio.mx/@rivieraopen");
+  expect(wa.searchParams.get("text")).toContain("BLACK CARD");
   expect(wa.searchParams.get("text")).toContain(view.card.name)
   expect(wa.searchParams.get("text")).toContain("$99 MXN mensuales")
   expect(api).not.toHaveBeenCalledWith({ action: "order", rivieraId });

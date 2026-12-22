@@ -50,6 +50,19 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
         "El envío de códigos no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
       );
     }
+    if(body.action==="network" && ["scan","confirm"].includes(String(body.operation))){
+      const code=(await response.json().catch(()=>null))?.error;
+      const reasons:Record<string,string>={
+        invalid_qr:"Código no válido. Pide al jugador que actualice Riviera Card.",
+        photo_required:"Se necesita una foto oficial. El jugador puede utilizar GPS.",
+        inactive:"Credencial o sesión inactiva. Vuelve a abrir Riviera Card.",
+        duplicate:"Ya hay una visita dentro del intervalo permitido.",
+        conflict:"Código utilizado. Revisa el historial.",
+        quota:"No hay visitas disponibles.",
+        review_required:"La confirmación venció. Vuelve a escanear.",
+      };
+      if(Object.prototype.hasOwnProperty.call(reasons,code))throw new Error(reasons[code]);
+    }
     if (body.action === "geo") {
       const payload = await response.json().catch(() => null);
       const code = payload?.error;

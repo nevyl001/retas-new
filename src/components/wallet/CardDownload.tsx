@@ -159,7 +159,7 @@ export async function saveCard(
   const black = state.plan === "BLACK";
   const [logoImg, photoImg] = await Promise.all([
     loadOptionalImage(OFFICIAL_ISOTIPO_SRC),
-    black && card.photo && /^(data:image\/|https:\/\/)/.test(card.photo)
+    card.photo && /^(data:image\/|https:\/\/)/.test(card.photo)
       ? loadOptionalImage(card.photo)
       : Promise.resolve(null),
   ]);
@@ -180,13 +180,13 @@ export async function saveCard(
   ctx.textAlign = "left";
   ctx.fillStyle = black ? white : ink;
   let x = 60;
-  if (black) {
+  if (photoImg) {
     const boxSize = 214;
     const boxY = 200;
     ctx.save();
     drawRoundedRect(ctx, x, boxY, boxSize, boxSize, 18);
     ctx.clip();
-    if (photoImg) {
+    {
       const pw = photoImg.naturalWidth || photoImg.width;
       const ph = photoImg.naturalHeight || photoImg.height;
       const d = Math.min(pw, ph);
@@ -202,26 +202,13 @@ export async function saveCard(
         boxSize,
         boxSize,
       );
-    } else {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-      ctx.fillRect(x, boxY, boxSize, boxSize);
-      if (logoImg) {
-        const markSize = 64;
-        ctx.drawImage(
-          logoImg,
-          x + (boxSize - markSize) / 2,
-          boxY + (boxSize - markSize) / 2,
-          markSize,
-          markSize,
-        );
-      }
     }
     ctx.restore();
     ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, x, boxY, boxSize, boxSize, 18);
     ctx.stroke();
-    ctx.fillStyle = white;
+    ctx.fillStyle = black ? white : ink;
     x += 254;
   }
   ctx.font = "bold 52px sans-serif";

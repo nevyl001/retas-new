@@ -5,15 +5,15 @@
     { "source": "/((?!static/).*)", "destination": "/index.html" }
   ],
   "headers": [
-    { "source": "/((?!riviera-network-check-in$|mi-riviera-card/[^/]+$|admin-dashboard$|admin-dashboard/usuario/[^/]+/?$|public/jugadores|ranking/).*)", "headers": [{
+    { "source": "/((?!riviera-network-check-in/?$|mi-riviera-card/[^/]+/?$|admin-dashboard/?$|admin-dashboard/usuario/[^/]+/?$|public/jugadores|ranking/).*)", "headers": [{
           "key": "Permissions-Policy",
           "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
         }] },
-    { "source": "/(mi-riviera-card/[^/]+|admin-dashboard|admin-dashboard/usuario/[^/]+/?|public/jugadores.*|ranking/.*)", "headers": [{
+    { "source": "/(mi-riviera-card/[^/]+/?|admin-dashboard/?|admin-dashboard/usuario/[^/]+/?|public/jugadores.*|ranking/.*)", "headers": [{
           "key": "Permissions-Policy",
           "value": "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()"
         }] },
-    { "source": "/riviera-network-check-in", "headers": [{
+    { "source": "/(riviera-network-check-in/?)", "headers": [{
           "key": "Permissions-Policy",
           "value": "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
         },{"key":"Cache-Control","value":"private, no-store"}] },

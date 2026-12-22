@@ -15,9 +15,11 @@ const { limit } = require("./http");
 const membership = require("./membership");
 
 function filter(raw = {}) {
-  const { start, end, player, offset = 0 } = raw;
+  const { start, end, player, plan, method, offset = 0 } = raw;
   check(
     [start, end].every((d) => !d || /^\d{4}-\d{2}-\d{2}$/.test(d)) &&
+      (!plan || ["ID", "BLACK"].includes(plan)) &&
+      (!method || ["wallet", "qr", "gps"].includes(method)) &&
       (!player || rid.test(player)) &&
       Number.isSafeInteger(offset) &&
       offset >= 0,
@@ -25,6 +27,8 @@ function filter(raw = {}) {
   return {
     start: start || null,
     end: end || null,
+    plan: plan || null,
+    method: method || null,
     player: player || null,
     offset,
   };
@@ -68,6 +72,8 @@ async function history(db, actor, scope, session, options) {
     for (const row of result.rows)
       row.name = byVisit.get(row.id) || "Sin nombre";
   }
+  for (const row of result.rows || [])
+    if (row.photo) row.photo = require("./photo").avatarUrl(row.photo);
   return result;
 }
 async function network(db, req, res) {
@@ -206,8 +212,50 @@ async function network(db, req, res) {
     return res.json(await rpc(op, { visit, reason }));
   }
   check(["camera", "manual"].includes(method));
-  await rpc("club");
-  const ticket = await membership.readToken(db, qr);
+  const desk = await rpc("club");
+  check(desk?.qr !== false, 403, "forbidden");
+  const native = typeof qr === "string" && qr.startsWith("RON1.");
+  const id = op === "scan" ? randomUUID() : visit;
+  let ticket;
+  if (native) {
+    check(
+      membership.enabled() &&
+        method === "camera" &&
+        /^RON1[.][a-zA-Z0-9_-]{43}$/.test(qr),
+      403,
+      "invalid_qr",
+    );
+    const pass = await data(
+      db.rpc("wallet_reception_pass", { p_digest: hash(qr) }),
+    );
+    check(
+      pass?.binding &&
+        require("./pilot").admitted(pass.rid) &&
+        equal(
+          qr,
+          "RON1." + mac("native-id", pass.provider + ":" + pass.credential),
+        ),
+      403,
+      "invalid_qr",
+    );
+    const deadline = op === "scan" ? Date.now() + 45000 : expires;
+    check(
+      uuid.test(id) &&
+        Number.isSafeInteger(deadline) &&
+        deadline > Date.now() &&
+        deadline <= Date.now() + 45000,
+      403,
+      "review_required",
+    );
+    // The printed identifier never authorizes admission. Bind one in-person review to one visit.
+    ticket = {
+      credential: pass.credential,
+      binding: pass.binding,
+      deadline,
+      native: true,
+      digest: hash(JSON.stringify([actor, qr, id, deadline, pass.binding])),
+    };
+  } else ticket = await membership.readToken(db, qr);
   const { credential } = ticket;
   const card = await profile(db, credential, true);
   check(card?.photo, 403, "photo_required");
@@ -228,8 +276,7 @@ async function network(db, req, res) {
     );
   if (op === "scan") {
     const prior = await rpc(op, ticket);
-    const id = randomUUID(),
-      end = ticket.deadline;
+    const end = ticket.deadline;
     return res.json({
       ...prior,
       name: card.name,

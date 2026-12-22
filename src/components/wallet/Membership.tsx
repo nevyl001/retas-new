@@ -1,3 +1,4 @@
+import { PadelVisitCounter } from "./PadelVisitCounter";
 import { Messages } from "./Messages";
 import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -218,29 +219,26 @@ export function Membership({
             className={"rm-pass rm-box " + (black ? "rm-black" : "")}
           >
             <div className="rm-head">
-              <img alt="Riviera Open" src="/riviera-open-isotipo-white.png" />
+              <img
+                alt="Isotipo oficial de Riviera Open"
+                src="/riviera-open-isotipo-white.png"
+              />
               <div>
                 <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
                 <span className="rm-cap">
-                  {black ? "BLACK MEMBER" : "Tu identidad deportiva"}
+                  {black ? "Miembro BLACK" : "Gratis"}
                 </span>
               </div>
             </div>
             <div className="rm-owner">
-              {black &&
-                (c.photo && !photoBroken ? (
-                  <img
-                    src={c.photo}
-                    alt="Foto del titular"
-                    onError={() => setPhotoBroken(true)}
-                  />
-                ) : (
-                  <img
-                    className="rm-owner__fallback"
-                    src="/riviera-open-isotipo-white.png"
-                    alt="Isotipo oficial de Riviera Open"
-                  />
-                ))}
+              {c.photo && !photoBroken && (
+                <img
+                  src={c.photo}
+                  alt="Foto del titular"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPhotoBroken(true)}
+                />
+              )}
               <div>
                 <strong>{c.name}</strong>
                 <code>{c.rid}</code>
@@ -249,22 +247,18 @@ export function Membership({
                 <small>✓ Identidad verificada</small>
               </div>
             </div>
-            <div className="rm-stats">
-              <div>
-                {black ? "Ranking nacional" : home?.name || "Club de registro"}
-                <b>
-                  {black
-                    ? c.ranking || "Sin ranking"
-                    : home?.position
-                      ? "#" + home.position
-                      : "Sin ranking"}
-                </b>
-              </div>
-              <div>
-                <b>Check-ins: {s.used} / {s.quota}</b>
-                <span>{s.remaining === 1 ? "Resta 1" : "Restan " + s.remaining} este mes</span>
-              </div>
-            </div>
+            <PadelVisitCounter balance={s} />
+            <a className="rv-profile" href={c.url}>
+              {black ? "Ranking nacional" : home?.name || "Club de registro"} ·{" "}
+              <span>
+                {black
+                  ? c.ranking || "Sin ranking"
+                  : home?.position
+                    ? "#" + home.position
+                    : "Sin ranking"}
+              </span>{" "}
+              · Ver perfil
+            </a>
             {left > 0 ? (
               <>
                 <QRCodeSVG
@@ -286,13 +280,13 @@ export function Membership({
               </small>
             )}
           </article>
-          <NativeSave view={base} />
           <GeoCheckin
             key={c.rid}
             rid={c.rid}
             remaining={s.remaining}
             refresh={() => run("view")}
           />
+          <NativeSave view={base} />
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))
@@ -316,7 +310,7 @@ export function Membership({
             <h3>RIVIERA BLACK</h3>
             <strong>${s.price} MXN / mes</strong>
             <ul>
-              <li>30 check-ins mensuales</li>
+              <li>{s.limits.BLACK} check-ins mensuales</li>
               <li>Credencial premium con fotografía</li>
               <li>Rankings completos y estadísticas avanzadas</li>
               <li>Descuentos en torneos y retas seleccionados</li>
@@ -356,10 +350,17 @@ export function Membership({
                 <React.Fragment key={text}>
                   <span>
                     {text} ·{" "}
-                    {i === 4 ? 10 : i === 5 ? "Básico" : i < 4 ? "Sí" : "No"}
+                    {i === 4
+                      ? s.limits.ID
+                      : i === 5
+                        ? "Básico"
+                        : i < 4 || i === 6
+                          ? "Sí"
+                          : "No"}
                   </span>
                   <span>
-                    {text} · {i === 4 ? 30 : i === 5 ? "Detallado" : "Sí"}
+                    {text} ·{" "}
+                    {i === 4 ? s.limits.BLACK : i === 5 ? "Detallado" : "Sí"}
                   </span>
                 </React.Fragment>
               ))}
@@ -414,27 +415,8 @@ export function Membership({
       {page === "Mi actividad" && detail && (
         <>
           <section className="rm-box">
-            <div className="rm-split">
-              <strong>Check-ins del mes</strong>
-              <b>
-                {s.used}/{s.quota}
-              </b>
-            </div>
-            <div
-              className="rm-track"
-              role="progressbar"
-              aria-label="Visitas del mes"
-              aria-valuemax={s.quota}
-              aria-valuenow={Math.min(s.used, s.quota)}
-            >
-              <div
-                style={{ width: Math.min(100, (100 * s.used) / s.quota) + "%" }}
-              />
-            </div>
-            <small>
-              {s.remaining} disponibles · Reinicio el{" "}
-              {date(s.reset + "T12:00:00Z")}
-            </small>
+            <PadelVisitCounter balance={s} />
+            <small>Reinicio el {date(s.reset + "T12:00:00Z")}</small>
           </section>
           <p>Partidos disputados · {c.matches ?? "Sin datos"}</p>
           {black && (

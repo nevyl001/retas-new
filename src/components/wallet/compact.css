@@ -32,7 +32,7 @@
 .rid-wallet--player .rc29 .rm-black {
   background: var(--night);
 }
-.rid-wallet--player .rc29 .rm-pass svg {
+.rid-wallet--player .rc29 .rm-pass > svg {
   width: min(164px, 42vw);
   height: auto;
 }
@@ -92,9 +92,7 @@
   }
 }
 
-.rid-wallet--player .rc29 .rm-owner img.rm-owner__fallback {
-  padding: 0.8rem;
-}
+
 .rid-wallet--player .rc29 .rm-owner {
   border-bottom: 0;
 }
@@ -114,18 +112,41 @@
   background: var(--snow);
   border-color: currentColor;
 }
-.rid-wallet--player .rc29 .rm-pass .rm-owner img.rm-owner__fallback {
-  width: 2.5rem;
+.rid-wallet--player .rc29 .rm-pass .rm-owner img {
+  width: clamp(3.6rem, 17vw, 5rem);
   min-width: 0;
-  height: 2.5rem;
-  padding: 0.4rem;
-  box-sizing: border-box;
+  aspect-ratio: 1;
+  border-radius: 50%;
 }
-.rid-wallet--player .rc29 .rm-pass .rm-stats {
-  align-items: center;
+.rid-wallet--player .rc29 .rm-pass .rm-head img { width: 2.6rem; padding:.2rem; box-sizing: border-box }
+.rid-wallet--player .rc29 .rm-pass .rm-owner { padding-block: .35rem }
+.rid-wallet--player .rc29 .rv-profile { font-size: .82rem; overflow-wrap:anywhere }
+.rid-wallet--player .rc29 .rv-counter {
+  --rv-face: var(--snow);
+  color:var(--night);
+  display:grid;
+  gap:.55rem;
+  padding-block:.6rem;
+  border-block:1px solid color-mix(in srgb, currentColor 18%, transparent);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
-.rid-wallet--player .rc29 .rm-pass .rm-stats b {
-  font-size: clamp(0.95rem, 4vw, 1.12rem);
+.rid-wallet--player .rc29 .rm-black .rv-counter {
+  --rv-face: var(--night);
+  color:var(--snow);
+}
+.rid-wallet--player .rc29 .rv-counter > div:first-child {
+  display:flex; flex-wrap:wrap; justify-content:space-between;
+  align-items:baseline; gap:.2rem; font-size:.84rem;
+}
+.rid-wallet--player .rc29 .rv-counter b {font-size:1rem}
+.rid-wallet--player .rc29 .rv-balls {
+  display:grid; grid-template-columns:repeat(10,minmax(0,1fr));
+  gap:.24rem; justify-items:center;
+}
+.rid-wallet--player .rc29 .rv-balls svg {
+  max-width:100%;border-radius:0; width: min(100%,1.35rem); height:auto; transition:opacity .24s ease;
+}
+.rid-wallet--player .rc29 .rv-spent { opacity:.22 }
+@media (prefers-reduced-motion:reduce) {
+  .rid-wallet--player .rc29 .rv-balls svg {transition:none}
 }

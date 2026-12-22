@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { watchActivity } from "./networkSync";
 import React, { useState, useEffect, useRef } from "react";
 import { VenueSettings, Venue } from "./GeoCheckin";
@@ -30,6 +31,8 @@ type Activity = {
     visited_at: string;
     voided_at: string | null;
     method: string;
+    plan?: string;
+    photo?: string;
   }[];
 };
 type Review = {
@@ -100,7 +103,9 @@ export function ActivityPanel({
   rid,
   clubs,
   account,
+  overview,
 }: {
+  overview?: HTMLDivElement | null;
   account?: string;
   scope: Scope;
   rid?: string;
@@ -110,6 +115,8 @@ export function ActivityPanel({
     [club, setClub] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
+    [plan, setPlan] = useState(""),
+    [method, setMethod] = useState(""),
     [player, setPlayer] = useState(""),
     [offset, page] = useState(0),
     [notice, say] = useState(""),
@@ -151,7 +158,14 @@ export function ActivityPanel({
             })
           : await call<Activity>(scope === "club" ? "insights" : "all", {
               club: account || club,
-              filter: { start, end, player, offset: n },
+              filter: {
+                start,
+                end,
+                player,
+                ...(plan ? { plan } : {}),
+                ...(method ? { method } : {}),
+                offset: n,
+              },
             });
       set(result);
       page(n);
@@ -167,6 +181,61 @@ export function ActivityPanel({
       }
     }
   }
+  const metrics = a ? (
+    <>
+      {" "}
+      <Metrics
+        items={{
+          "Visitas válidas": a.total,
+          Hoy: a.day,
+          Semana: a.week,
+          Mes: a.month,
+          Año: a.year,
+          ...(scope === "player"
+            ? { ...(a.clubs ? { Clubes: a.clubs.length } : {}) }
+            : {
+                "Jugadores únicos": a.unique,
+                Essential: a.essential,
+                BLACK: a.black,
+                Recurrentes: a.repeat,
+                Nuevos: a.first,
+                "Media por jugador": a.average,
+              }),
+        }}
+      />
+      {a.last && <p>Última visita · {when(a.last)}</p>}
+      {scope === "player" ? (
+        <>
+          {a.clubs?.length ? (
+            <strong>Más visitado · {a.clubs[0].name}</strong>
+          ) : null}
+          {a.clubs?.map((c, i) => (
+            <p key={i}>
+              {c.name} · {c.total} · {when(c.last)}
+            </p>
+          ))}
+        </>
+      ) : (
+        <>
+          <p>
+            Horas con más actividad ·{" "}
+            {a.hours
+              ?.slice(0, 3)
+              .map((h) => h.h + " h (" + h.n + ")")
+              .join(" · ") || "—"}
+          </p>
+          <details>
+            <summary>Evolución diaria</summary>
+            {a.days?.map((d) => (
+              <p key={d.d}>
+                {d.d} · {d.n} <meter min={0} max={a.total} value={d.n} />
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+    </>
+  ) : null;
   return (
     <details
       className="rid-network"
@@ -183,6 +252,24 @@ export function ActivityPanel({
             ? "Visitas del club"
             : "Actividad global de la red"}
       </summary>
+      {overview &&
+        createPortal(
+          <>
+            <h3>Actividad del club</h3>
+            <small role="status">
+              {busy
+                ? "Consultando…"
+                : notice ||
+                  (a
+                    ? a.total
+                      ? "Datos actualizados"
+                      : "Sin visitas para esta consulta."
+                    : "Esperando conexión…")}
+            </small>
+            {metrics}
+          </>,
+          overview,
+        )}
       {individual && (
         <p>Actualización automática · Hora del centro de México</p>
       )}
@@ -214,7 +301,9 @@ export function ActivityPanel({
                 <input
                   value={player}
                   placeholder="RIV-00000000"
-                  onChange={(e) => setPlayer(e.target.value.trim().toUpperCase())}
+                  onChange={(e) =>
+                    setPlayer(e.target.value.trim().toUpperCase())
+                  }
                 />
               </label>
             </>
@@ -239,6 +328,30 @@ export function ActivityPanel({
               </select>
             </label>
           )}
+          {scope !== "player" && (
+            <>
+              <label>
+                Membresía
+                <select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                  <option value="">Todas</option>
+                  <option value="ID">ESSENTIAL</option>
+                  <option value="BLACK">BLACK</option>
+                </select>
+              </label>
+              <label>
+                Método
+                <select
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                >
+                  <option value="">Todos</option>
+                  <option value="wallet">Wallet</option>
+                  <option value="gps">GPS</option>
+                  <option value="qr">QR</option>
+                </select>
+              </label>
+            </>
+          )}
           <button
             type="button"
             className="rn-filter__action"
@@ -250,66 +363,28 @@ export function ActivityPanel({
         <p role="status">{busy ? "Consultando…" : notice}</p>
         {a && (
           <>
-            <Metrics
-              items={{
-                "Visitas válidas": a.total,
-                Hoy: a.day,
-                Semana: a.week,
-                Mes: a.month,
-                Año: a.year,
-                ...(scope === "player"
-                  ? { ...(a.clubs ? { Clubes: a.clubs.length } : {}) }
-                  : {
-                      "Jugadores únicos": a.unique,
-                      Essential: a.essential,
-                      BLACK: a.black,
-                      Recurrentes: a.repeat,
-                      Nuevos: a.first,
-                      "Media por jugador": a.average,
-                    }),
-              }}
-            />
-            {a.last && <p>Última visita · {when(a.last)}</p>}
-            {scope === "player" ? (
-              <>
-                {a.clubs?.length ? (
-                  <strong>Más visitado · {a.clubs[0].name}</strong>
-                ) : null}
-                {a.clubs?.map((c, i) => (
-                  <p key={i}>
-                    {c.name} · {c.total} · {when(c.last)}
-                  </p>
-                ))}
-              </>
-            ) : (
-              <>
-                <p>
-                  Horas con más actividad ·{" "}
-                  {a.hours
-                    ?.slice(0, 3)
-                    .map((h) => h.h + " h (" + h.n + ")")
-                    .join(" · ") || "—"}
-                </p>
-                <details>
-                  <summary>Evolución diaria</summary>
-                  {a.days?.map((d) => (
-                    <p key={d.d}>
-                      {d.d} · {d.n} <meter min={0} max={a.total} value={d.n} />
-                    </p>
-                  ))}
-                </details>
-              </>
-            )}
+            {!overview && metrics}
             <h3>Historial · hora del centro de México</h3>
             {!a.rows?.length && <p>Sin visitas para esta consulta.</p>}
             {a.rows?.map((v) => (
               <div key={v.id} className="rn-row">
+                {v.photo && (
+                  <img
+                    alt=""
+                    className="rn-avatar"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    src={v.photo}
+                  />
+                )}
                 <span>
                   {scope === "player" ? v.name : v.riviera_id + " · " + v.name}
                   <small>
                     {when(v.visited_at)} ·{" "}
-                    {v.voided_at
-                      ? "Anulada"
+                    {v.plan === "ID" ? "ESSENTIAL" : v.plan || "—"} ·{" "}
+                    {v.voided_at ? "Anulada" : "Registrada"} ·{" "}
+                    {v.method === "wallet"
+                      ? "Wallet"
                       : v.method === "gps"
                         ? "GPS"
                         : v.method === "camera"
@@ -342,6 +417,7 @@ export default function ClubNetwork({
 }: {
   standalone?: boolean;
 }) {
+  const [overview, target] = useState<HTMLDivElement | null>(null);
   const [checked, done] = useState(false);
   const [club, setClub] = useState<{
       name: string;
@@ -373,8 +449,19 @@ export default function ClubNetwork({
         loaded = true;
         setClub(current);
         if (current.qr !== false) return;
-      } catch {
-        if (!active || loaded) return;
+      } catch (error) {
+        if (
+          !active ||
+          (loaded &&
+            !(
+              error instanceof Error &&
+              /Acceso denegado|Inicia sesión|nuevo código/.test(error.message)
+            ))
+        )
+          return;
+        show(false);
+        setReview(undefined);
+        setQr("");
         setClub(undefined);
         return;
       } finally {
@@ -403,17 +490,11 @@ export default function ClubNetwork({
     mark(false);
     setReview(undefined);
     try {
-      if(value.startsWith("RON1.")){
-        say("Identificación de Wallet. Pide al titular que abra Riviera Card y muestre el QR temporal o confirme por GPS.")
-        return
-      }
       const result = await call<Review>("scan", { qr: value, method });
       setReview({ ...result, method, qr: value });
       setQr("");
-    } catch {
-      say(
-        "No se pudo validar la credencial y su foto. Comprueba la vigencia y los permisos.",
-      );
+    } catch (error) {
+      say(walletError(error));
     } finally {
       wait(false);
     }
@@ -498,17 +579,13 @@ export default function ClubNetwork({
       say(
         result.repeated
           ? "La visita ya quedó registrada."
-          : "Visita registrada. La credencial se actualizará automáticamente.",
+          : "Visita registrada correctamente.",
       );
       setReview(undefined);
       mark(false);
       bump((x) => x + 1);
     } catch (e) {
-      say(
-        e instanceof Error && e.message.includes("actualización")
-          ? "Visita ya registrada dentro del intervalo."
-          : "No se confirmó la visita. Verifica el historial y vuelve a escanear.",
-      );
+      say(walletError(e) + " Verifica el historial antes de repetir.");
     } finally {
       wait(false);
     }
@@ -532,111 +609,127 @@ export default function ClubNetwork({
     );
   return (
     <section className="rid-wallet rid-network">
-      <details
-        open={standalone}
-        onToggle={(e) => {
-          if (!e.currentTarget.open) {
-            show(false);
-            setReview(undefined);
-            setQr("");
-            say("");
-          }
-        }}
-      >
-        <summary>
-          {standalone ? "QR Check-in" : "QR Check-in · Escáner de respaldo"}
-        </summary>
-        <p>
-          {club.name} · Intervalo mínimo de {club.minutes} min
-        </p>
-        {club.qr === false && <p>Escáner QR desactivado en este club.</p>}
-        <fieldset
-          hidden={club.qr === false}
-          disabled={busy || club.qr === false}
+      {standalone && (
+        <header>
+          <h2>{club.name}</h2>
+          <small>
+            {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
+            · Intervalo mínimo de {club.minutes} min
+          </small>
+        </header>
+      )}
+      <div className={standalone ? "rn-desk" : undefined}>
+        <details
+          open={standalone}
+          onToggle={(e) => {
+            if (!e.currentTarget.open) {
+              show(false);
+              setReview(undefined);
+              setQr("");
+              say("");
+            }
+          }}
         >
-          {!review ? (
-            <>
-              <button
-                className="rn-main"
-                type="button"
-                onClick={() => show(!camera)}
-              >
-                {camera ? "Detener cámara" : "Escanear QR"}
-              </button>
-              {camera ? (
-                <video ref={video} muted playsInline />
-              ) : (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void scan(qr.trim(), "manual");
+          <summary>
+            {standalone ? "QR Check-in" : "QR Check-in · Escáner de respaldo"}
+          </summary>
+          <p>
+            {!standalone && (
+              <>
+                {club.name} · Intervalo mínimo de {club.minutes} min
+              </>
+            )}
+          </p>
+          {club.qr === false && <p>Escáner QR desactivado en este club.</p>}
+          <fieldset
+            hidden={club.qr === false}
+            disabled={busy || club.qr === false}
+          >
+            {!review ? (
+              <>
+                <button
+                  className="rn-main"
+                  type="button"
+                  onClick={() => show(!camera)}
+                >
+                  {camera ? "Detener cámara" : "Escanear QR"}
+                </button>
+                {camera ? (
+                  <video ref={video} muted playsInline />
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void scan(qr.trim(), "manual");
+                    }}
+                  >
+                    <label>
+                      Contenido verificable del QR
+                      <input
+                        autoComplete="off"
+                        value={qr}
+                        onChange={(e) => setQr(e.target.value)}
+                        maxLength={512}
+                      />
+                    </label>
+                    <button disabled={!qr.trim()}>Verificar credencial</button>
+                  </form>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="rn-player">
+                  <img src={review.photo} alt="Titular de la credencial" />
+                  <div>
+                    <small>
+                      Vigente ·{" "}
+                      {review.plan === "ID" ? "ESSENTIAL" : review.plan} ·{" "}
+                      {review.available
+                        ? review.remaining == null
+                          ? "Con disponibilidad"
+                          : review.remaining + " check-ins disponibles"
+                        : "Sin check-ins disponibles"}
+                    </small>
+                    <h3>{review.name}</h3>
+                    {review.rid} · {review.category}
+                    <p>
+                      {review.previous} visitas anteriores · {when(review.last)}
+                    </p>
+                  </div>
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(e) => mark(e.target.checked)}
+                  />{" "}
+                  El jugador está presente y coincide con la fotografía.
+                </label>
+                <button
+                  type="button"
+                  className="rn-main"
+                  disabled={!confirmed || !review.available}
+                  onClick={() => void confirm()}
+                >
+                  Confirmar visita
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReview(undefined);
+                    say("");
                   }}
                 >
-                  <label>
-                    Contenido verificable del QR
-                    <input
-                      autoComplete="off"
-                      value={qr}
-                      onChange={(e) => setQr(e.target.value)}
-                      maxLength={512}
-                    />
-                  </label>
-                  <button disabled={!qr.trim()}>Verificar credencial</button>
-                </form>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="rn-player">
-                <img src={review.photo} alt="Titular de la credencial" />
-                <div>
-                  <small>
-                    Vigente · {review.plan === "ID" ? "ESSENTIAL" : review.plan}{" "}
-                    ·{" "}
-                    {review.available
-                      ? review.remaining == null
-                        ? "Con disponibilidad"
-                        : review.remaining + " check-ins disponibles"
-                      : "Sin check-ins disponibles"}
-                  </small>
-                  <h3>{review.name}</h3>
-                  {review.rid} · {review.category}
-                  <p>
-                    {review.previous} visitas anteriores · {when(review.last)}
-                  </p>
-                </div>
-              </div>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => mark(e.target.checked)}
-                />{" "}
-                El jugador está presente y coincide con la fotografía.
-              </label>
-              <button
-                type="button"
-                className="rn-main"
-                disabled={!confirmed || !review.available}
-                onClick={() => void confirm()}
-              >
-                Confirmar visita
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReview(undefined);
-                  say("");
-                }}
-              >
-                Siguiente jugador
-              </button>
-            </>
-          )}
-          <p role="status">{busy ? "Verificando…" : notice}</p>
-        </fieldset>
-      </details>
-      <ActivityPanel key={version} scope="club" />
+                  Siguiente jugador
+                </button>
+              </>
+            )}
+            <p role="status">{busy ? "Verificando…" : notice}</p>
+          </fieldset>
+        </details>
+        {standalone && <div className="rn-overview" ref={target} />}
+      </div>
+      <ActivityPanel key={version} scope="club" overview={overview} />
     </section>
   );
 }
@@ -882,6 +975,7 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
             className="rid-wallet rid-network"
           >
             <VenueSettings
+              key={id}
               expanded
               name={club.name || name}
               value={venue}
@@ -901,6 +995,8 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
                     stored.lat !== v.lat ||
                     stored.lng !== v.lng ||
                     stored.radius !== v.radius ||
+                    stored.max_accuracy !== v.max_accuracy ||
+                    stored.min_minutes !== v.min_minutes ||
                     stored.address !== v.address.trim() ||
                     stored.name !== v.name.trim()
                   )

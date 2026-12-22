@@ -123,16 +123,6 @@
   display: block;
   font-size: 1.12rem;
 }
-.rid-wallet .rm-track {
-  height: 6px;
-  background: var(--rid-line);
-  overflow: hidden;
-  border-radius: 1rem;
-}
-.rid-wallet .rm-track div {
-  height: 100%;
-  background: currentColor;
-}
 .rid-wallet .rm button,
 .rid-wallet .rm select {
   border: 1px solid var(--rid-line);

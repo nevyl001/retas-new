@@ -41,10 +41,10 @@ async function compact(db, id, provider) {
     "inactive",
   );
   const black = state.plan === "BLACK";
-  const photo =
-    black &&
-    (provider !== "google" ||
-      process.env.GOOGLE_WALLET_PRIVATE_PHOTOS === "true")
+  const photo = !provider
+    ? require("./photo").avatarUrl(card.photo)
+    : provider !== "google" ||
+        process.env.GOOGLE_WALLET_PRIVATE_PHOTOS === "true"
       ? await portrait(card.photo)
       : null;
   const ranking = black ? card.rank : card.registration?.position;
@@ -88,7 +88,8 @@ async function compact(db, id, provider) {
     photo,
     plan: black ? "BLACK" : "ESSENTIAL",
     visits: state.remaining,
-    ...(provider === "google" ? { used: state.used, quota: state.quota } : {}),
+    used: state.used,
+    quota: state.quota,
     ...(sports ? { sports } : {}),
     ranking: view.ranking,
     category: black
@@ -100,6 +101,7 @@ async function compact(db, id, provider) {
             timeZone: "America/Mexico_City",
           })
         : null,
+    profileUrl: view.url,
     url: origin() + "/mi-riviera-card/" + card.rid,
     qr: "RON1." + mac("native-id", provider + ":" + id),
   };

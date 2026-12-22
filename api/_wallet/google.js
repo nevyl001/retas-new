@@ -83,7 +83,7 @@ function membershipFields(card) {
     field(
       "level",
       sports?.level ? "Nivel" : "Check-in",
-      sports?.level || "GPS o QR temporal",
+      sports?.level || "Recepción o GPS",
     ),
     field(
       "stats",
@@ -119,7 +119,7 @@ function membershipFields(card) {
     field(
       "visit",
       "Registrar visita",
-      "Abre Riviera Card para usar GPS o el QR temporal.",
+      "Presenta tu QR en recepción o usa GPS en Riviera Card.",
     ),
   ];
 }
@@ -166,7 +166,7 @@ function buildObject(id, classId, card, privateImageId) {
       type: "QR_CODE",
       value: card.qr,
       ...(card.plan
-        ? { alternateText: "Identificación · Check-in en la web" }
+        ? { alternateText: "Identificación en recepción" }
         : {}),
     },
     textModulesData: card.plan
@@ -174,6 +174,7 @@ function buildObject(id, classId, card, privateImageId) {
       : require("./fields").sports(card),
     linksModuleData: {
       uris: [
+        ...(card.profileUrl?[{id:"ranking",uri:card.profileUrl,description:"Perfil oficial"}]:[]),
         {
           id: "profile",
           uri: card.url,

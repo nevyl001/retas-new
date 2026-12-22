@@ -30,7 +30,23 @@ function venue({ club, venue: v }) {
     (valid(lat, lng) && (lat !== 0 || lng !== 0)) ||
       (!gps && lat === null && lng === null),
   );
+  const { max_accuracy, min_minutes } = v;
+  check(
+    max_accuracy === undefined ||
+      (Number.isInteger(max_accuracy) &&
+        max_accuracy >= 1 &&
+        max_accuracy <= 100 &&
+        (max_accuracy <= 50 || max_accuracy <= radius)),
+  );
+  check(
+    min_minutes == null ||
+      (Number.isInteger(min_minutes) &&
+        min_minutes >= 1 &&
+        min_minutes <= 525600),
+  );
   return {
+    max_accuracy,
+    min_minutes,
     club,
     name: v.name.trim(),
     address: v.address.trim(),
@@ -51,7 +67,7 @@ async function locate(db, session, body) {
     valid(lat, lng) &&
       Number.isFinite(accuracy) &&
       accuracy > 0 &&
-      accuracy <= 50 &&
+      accuracy <= 100 &&
       Number.isSafeInteger(at) &&
       Date.now() - at <= 30000 &&
       at <= Date.now() + 3000,

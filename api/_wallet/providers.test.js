@@ -241,8 +241,10 @@ test("Apple: empaquetado y firma de laboratorio en memoria, sin certificado de A
   for(const [file,digest] of Object.entries(baseManifest))
     assert.equal(crypto.createHash("sha1").update(filesSigned.get(file)).digest("hex"),digest)
   for(const plan of ["ESSENTIAL","BLACK","ESSENTIAL"]){
-    const v=JSON.parse(entries(await apple.pass(id,{...card,plan,visits:plan==="BLACK"?30:10,qr:"RON1.test"})).get("pass.json"))
+    const v=JSON.parse(entries(await apple.pass(id,{...card,plan,quota:plan==="BLACK"?30:10,visits:plan==="BLACK"?30:10,qr:"RON1.test"})).get("pass.json"))
     assert.equal(v.serialNumber,id)
+    assert.equal(v.generic.headerFields[0].value,plan==="BLACK"?"30 / 30":"10 / 10")
+    assert.equal(v.backgroundColor==="rgb(255, 255, 255)",plan==="ESSENTIAL")
     assert.equal(v.logoText,"RIVIERA "+plan)
     assert.equal(v.barcodes[0].message,"RON1.test")
   }

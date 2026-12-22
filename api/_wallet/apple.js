@@ -50,13 +50,14 @@ async function pass(id, card) {
   const logo = fs.readFileSync(
     path.join(process.cwd(), "public/riviera-open-isotipo-white.png"),
   );
+  const light = card?.plan==="ESSENTIAL";
   const rgb = color
     .slice(1)
     .match(/../g)
     .map((c) => parseInt(c, 16))
     .join(", ");
-  const assets = { "icon.png": icon, "logo.png": logo };
-  if (card) {
+  const assets = { "icon.png": icon, "logo.png": light ? icon : logo };
+  if (card && (!card.plan || card.photo)) {
     const image = card.photo ? photoBytes(card) : logo;
     for (const scale of [1, 2, 3]) {
       const suffix = scale === 1 ? "" : "@" + scale + "x";
@@ -79,7 +80,9 @@ async function pass(id, card) {
     serialNumber: id,
     sharingProhibited: true,
     voided: !card,
-    backgroundColor: "rgb(" + rgb + ")",
+    foregroundColor:light?"rgb(0, 0, 0)":"rgb(255, 255, 255)",
+    labelColor:light?"rgb(40, 40, 40)":"rgb(220, 220, 220)",
+    backgroundColor: light?"rgb(255, 255, 255)":"rgb(" + rgb + ")",
     webServiceURL: origin() + "/api/wallet-pass",
     authenticationToken: authToken(id),
   });
@@ -93,7 +96,7 @@ async function pass(id, card) {
     p.headerFields.push({
       key: "visits",
       label: card.plan?"DISPONIBLES":"VISITAS",
-      value: String(card.visits || 0),
+      value: card.quota ? card.visits+" / "+card.quota : String(card.visits || 0),
     });
     p.secondaryFields.push(
       { key: "rid", label: "RIVIERA ID", value: card.rid },
@@ -119,6 +122,7 @@ async function pass(id, card) {
           value: field.body,
         });
     }
+    if(card.profileUrl)p.backFields.push({key:"rankingLink",label:"Perfil oficial",value:card.profileUrl});
     p.backFields.push({
       key: "profile",
       label: card.plan?"Realizar check-in":"Perfil oficial",
@@ -126,7 +130,7 @@ async function pass(id, card) {
     });
     p.setBarcodes({
       format: "PKBarcodeFormatQR",
-      message: card.qr, ...(card.plan?{altText:"Identificación · Check-in en la web"}:{}),
+      message: card.qr, ...(card.plan?{altText:"Identificación en recepción"}:{}),
       messageEncoding: "iso-8859-1",
     });
   }

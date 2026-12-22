@@ -1,7 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { render, fireEvent, screen } from "@testing-library/react";
-import { GeoCheckin } from "./GeoCheckin";
+import { GeoCheckin, VenueSettings } from "./GeoCheckin";
 
 jest.mock("../../lib/supabaseClient", () => ({ supabase: {} }));
 const original = Object.getOwnPropertyDescriptor(navigator, "geolocation");
@@ -45,15 +45,16 @@ test.each([
   async (code, message) => {
     gps.mockImplementation((_, fail) => fail({ code }));
     start();
-    expect(await screen.findByText(message)).toHaveTextContent("QR temporal");
+    await screen.findAllByText(message);
+    expect(screen.getByRole("status")).toHaveTextContent("QR temporal");
     expect(post).not.toHaveBeenCalled();
   },
 );
 test("precisión insuficiente no envía coordenadas", async () => {
-  position(78);
+  position(108);
   start();
-  expect(await screen.findByText(/Precisión GPS: 78 m/)).toHaveTextContent(
-    "50 m",
+  expect(await screen.findByText(/Precisión GPS: 108 m/)).toHaveTextContent(
+    "100 m",
   );
   expect(post).not.toHaveBeenCalled();
 });
@@ -88,6 +89,7 @@ test("muestra las medidas antes de confirmar y espera al jugador", async () => {
     headers: new Headers(),
     json: async () => ({
       clubs: [
+        { id: "2", name: "Sede C", proof: "second" },
         { id: "1", name: "Sede B", distance: 45, radius: 100, proof: "mock" },
       ],
     }),
@@ -111,4 +113,60 @@ test("un cupo agotado no invita a registrar otra visita por QR", async () => {
   start();
   expect(await screen.findByText(/Agotaste las visitas/)).toBeInTheDocument();
   expect(screen.getByRole("status")).not.toHaveTextContent("QR temporal");
+});
+test("una sola sede registra con la mejor lectura y refresca una vez", async () => {
+  const refresh = jest.fn();
+  position(9);
+  gps.mockImplementationOnce((ok) =>
+    ok({
+      coords: { latitude: 19, longitude: -99, accuracy: 79 },
+      timestamp: Date.now(),
+    }),
+  );
+  const response = (data: unknown) => ({
+    ok: true,
+    headers: new Headers(),
+    json: async () => data,
+  });
+  post
+    .mockResolvedValueOnce(
+      response({
+        clubs: [{ id: "1", name: "Sede A", proof: "p" }],
+        visit: "test",
+      }),
+    )
+    .mockResolvedValueOnce(response({ name: "Sede A", remaining: 0 }));
+  render(<GeoCheckin rid="RIV-00000001" remaining={1} refresh={refresh} />);
+  fireEvent.click(screen.getByText("Realizar check-in"));
+  await screen.findByText(/registrada correctamente/);
+  expect(gps).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(post.mock.calls[1][1].body).fix.accuracy).toBe(9);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+test("la cuenta madre diagnostica el perímetro sin visitas ni cambios", async () => {
+  position(7);
+  const save = jest.fn();
+  render(
+    <VenueSettings
+      name="Sede"
+      save={save}
+      value={{
+        name: "Sede",
+        address: "",
+        lat: 19,
+        lng: -99,
+        radius: 100,
+        qr: true,
+        gps: true,
+        max_accuracy: 80,
+        min_minutes: 90,
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByText(/Comprobar perímetro/));
+  expect(await screen.findByText(/Distancia: 0.0 m/)).toHaveTextContent(
+    "Máximo: 80 m",
+  );
+  expect(save).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
 });

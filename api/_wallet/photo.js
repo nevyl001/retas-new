@@ -46,7 +46,8 @@ async function sanitize(response) {
   }
 }
 
-async function portrait(raw, fetcher = fetch) {
+function avatarUrl(raw) {
+  if(!raw)return null;
   const origin = getSupabaseUrl();
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(origin)) return null;
   const base = origin + "/storage/v1/object/public/jugadores-avatars/";
@@ -56,6 +57,10 @@ async function portrait(raw, fetcher = fetch) {
     !avatar.test(raw.slice(base.length))
   )
     return null;
+  return raw;
+}
+async function portrait(raw, fetcher = fetch) {
+  if (!avatarUrl(raw)) return null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetcher(raw, {
@@ -79,4 +84,4 @@ function photoBytes(card) {
   return Buffer.from(card.photo.split(",")[1], "base64");
 }
 
-module.exports = { portrait, photoBytes };
+module.exports = { portrait, photoBytes, avatarUrl };

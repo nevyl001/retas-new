@@ -32,8 +32,20 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
   );
   await db.exec(`alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
     alter table jugador_stats add total_partidos int default 21,add racha_actual int;`);
-  for(const file of ["0197_memberships29","0202_wallet_compact","0205_wallet_geo_diagnostics"])
-    await db.exec(fs.readFileSync("supabase/migrations/"+file+".sql","utf8"));
+  for (const file of [
+    "0197_memberships29",
+    "0202_wallet_compact",
+    "0205_wallet_geo_diagnostics",
+    "0206_wallet_reception",
+  ]) {
+    const migration=fs.readFileSync("supabase/migrations/" + file + ".sql", "utf8");
+    if(file.startsWith("0205")||file.startsWith("0206")){
+      const fn=file.startsWith("0205")?"wallet_geo_nearby(text,text,jsonb)":"wallet_reception_pass(text)";
+      await db.exec(migration.replace(/commit;\s*$/i,"rollback;"));
+      assert.equal((await db.query("select to_regprocedure($1) as fn",[fn])).rows[0].fn,null);
+    }
+    await db.exec(migration);
+  }
   const sql = async (q, ...a) =>
     (await db.query("select " + q + " v", a)).rows[0].v;
   await db.exec(`update membership_pilot_control set enabled=true;
@@ -70,9 +82,12 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   process.env.WALLET_SECRET_BASE64 = randomBytes(32).toString("base64");
   const adapter = {
     rpc: async (n, a) => ({
-      data: await sql(n === "wallet_geo_nearby"
-        ? "wallet_geo_nearby($1,$2,$3)"
-        : "wallet_geo($1,$2,$3,$4,$5)", ...Object.values(a)),
+      data: await sql(
+        n === "wallet_geo_nearby"
+          ? "wallet_geo_nearby($1,$2,$3)"
+          : "wallet_geo($1,$2,$3,$4,$5)",
+        ...Object.values(a),
+      ),
     }),
   };
   const fix = { lat: 19, lng: -99, accuracy: 5, at: Date.now() };
@@ -94,14 +109,31 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
     await assert.rejects(near(f));
   await assert.rejects(near({}, "c".repeat(64)));
   await network(p, "venue", config(z, { name: "No autorizado", lat: 19.002 }));
-  await assert.rejects(near({lat: 19.002}), (e) => {
+  await assert.rejects(near({ lat: 19.002 }), (e) => {
     assert.equal(e.status, 403);
-    assert.deepEqual(e.nearest, {name: "Norte", distance: 222.4, radius: 100, reason: "distance"});
+    assert.deepEqual(e.nearest, {
+      name: "Norte",
+      distance: 222.4,
+      radius: 100,
+      reason: "distance",
+    });
     return true;
   });
-  await assert.rejects(near({lat: 19.00088}), e => e.nearest.reason === "precision");
-  await assert.rejects(near({lat: 19.002}, "c".repeat(64)), e => !e.nearest);
+  await assert.rejects(
+    near({ lat: 19.00088 }),
+    (e) => e.nearest.reason === "precision",
+  );
+  await assert.rejects(
+    near({ lat: 19.002 }, "c".repeat(64)),
+    (e) => !e.nearest,
+  );
   assert.equal(await sql("(select count(*)::int from wallet_visits)"), 0);
+  await network(p, "venue", config(x, { max_accuracy: 85, min_minutes: 45 }));
+  assert.equal((await network(x, "club")).minutes, 45);
+  assert.equal((await near({ accuracy: 80 })).clubs.length, 1);
+  await assert.rejects(near({ accuracy: 80, lat: 19.0004 }));
+  assert.throws(() => config(x, { max_accuracy: 101 }));
+  await network(p, "venue", config(x, { max_accuracy: 50, min_minutes: null }));
   const options = await near();
   assert.equal(options.clubs[0].distance, 0);
   assert.equal(options.clubs[0].radius, 100);
@@ -132,14 +164,77 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
       method: "camera",
       credential: id,
     });
-  await db.query("insert into wallet_passes(credential,provider,next_sync) values($1,'apple',null)",[id]);
+  await db.query(
+    "insert into wallet_passes(credential,provider,next_sync) values($1,'apple',null)",
+    [id],
+  );
+  const digest = "c".repeat(64);
+  await db.query("update wallet_passes set fingerprint=$1", [
+    "v5:photo:card:" + digest,
+  ]);
+  assert.equal(await sql("wallet_reception_pass($1)", digest), null);
+  await db.exec("update wallet_passes set issued_at=now()");
+  assert.equal((await sql("wallet_reception_pass($1)", digest)).credential, id);
+  assert.ok((await sql("wallet_compact($1)", id)).card.photo);
+  await db.exec("begin;update riviera_jugadores set foto_url=null");
+  assert.equal((await sql("wallet_compact($1)", id)).card.photo, null);
+  assert.equal((await qr()).error, "inactive");
+  assert.equal((await confirm()).remaining, 9);
+  await db.exec("rollback;begin");
+  const input = {
+    visit: randomUUID(),
+    digest,
+    binding: session,
+    deadline: Date.now() + 45000,
+    confirmed: true,
+    native: true,
+    method: "camera",
+    credential: id,
+  };
+  assert.equal((await network(x, "confirm", input)).id, input.visit);
+  assert.equal((await network(x, "confirm", input)).repeated, true);
+  assert.equal(
+    (
+      await network(y, "confirm", {
+        ...input,
+        visit: randomUUID(),
+        digest: "d".repeat(64),
+      })
+    ).error,
+    "duplicate",
+  );
+  assert.equal(
+    (await sql("wallet_activity($1,'club',null,$2)", x, { method: "wallet" }))
+      .rows[0].method,
+    "wallet",
+  );
+  await db.exec("update wallet_credentials set revoked_at=now()");
+  assert.equal(await sql("wallet_reception_pass($1)", digest), null);
+  await db.exec("rollback");
   const results = await Promise.allSettled([confirm(), confirm()]);
   assert(results.some((r) => r.value?.remaining === 9));
   assert.equal((await qr()).error, "duplicate");
-  assert.equal((await sql("wallet_compact($1)",id)).state.remaining,9);
-  assert.equal(await sql("(select next_sync is not null from wallet_passes)"),true);
+  assert.equal((await sql("wallet_compact($1)", id)).state.remaining, 9);
+  assert.equal(
+    await sql("(select next_sync is not null from wallet_passes)"),
+    true,
+  );
   const history = (actor) => sql("wallet_activity($1,'club',null,'{}')", actor);
   assert.equal((await history(x)).rows[0].method, "gps");
+  assert.equal(
+    (
+      await sql("wallet_activity($1,'club',null,$2)", x, {
+        plan: "ID",
+        method: "gps",
+      })
+    ).total,
+    1,
+  );
+  assert.equal(
+    (await sql("wallet_activity($1,'club',null,$2)", x, { method: "wallet" }))
+      .total,
+    0,
+  );
   assert.equal((await history(x)).hours[0].n, 1);
   assert.equal((await history(x)).days[0].n, 1);
   assert.equal(
@@ -202,9 +297,16 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   await fill(20);
   await assert.rejects(near(), /quota/);
   assert.equal((await history(x)).total, 30);
-  for (const role of ["authenticated","anon"]) {
+  for (const role of ["authenticated", "anon"]) {
     await db.exec("set role " + role);
-    await assert.rejects(sql("wallet_geo_nearby($1,$2,$3)",session,rid,fix), /permission denied/);
+    await assert.rejects(
+      sql("wallet_geo_nearby($1,$2,$3)", session, rid, fix),
+      /permission denied/,
+    );
+    await assert.rejects(
+      sql("wallet_reception_pass($1)", session),
+      /permission denied/,
+    );
     await db.exec("reset role");
   }
   await db.exec("set role authenticated");

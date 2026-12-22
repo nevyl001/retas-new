@@ -276,11 +276,11 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
         await screen.findByText("Imagen descargada en tu dispositivo."),
       ).toBeInTheDocument();
       expect(screen.queryByRole("alert")).toBeNull();
-      // Dibuja el isotipo en encabezado y en el cuadro de retrato fallback
+      // Dibuja el isotipo en encabezado sin duplicarlo cuando no hay retrato
       const isotipoDraws = env.drawCalls.filter(
         (c) => c.src === "/riviera-open-isotipo-white.png",
       );
-      expect(isotipoDraws.length).toBe(2);
+      expect(isotipoDraws.length).toBe(1);
     } finally {
       env.cleanup();
     }
@@ -341,7 +341,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
 
     expect(screen.getByLabelText("Credencial Riviera BLACK")).toHaveClass("rm-black");
     expect(screen.getByText("Check-ins: 5 / 30")).toBeInTheDocument();
-    expect(screen.getByText("Restan 25 este mes")).toBeInTheDocument();
+    expect(screen.getByText("25 de 30 disponibles")).toBeInTheDocument();
     const photo = screen.getByAltText("Foto del titular");
     fireEvent.error(photo);
     expect(screen.queryByAltText("Foto del titular")).toBeNull();

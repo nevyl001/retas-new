@@ -70,7 +70,7 @@ await assert.rejects(notices("create",{...campaign,id:randomUUID(),kind:"reviews
 assert.equal((await notices("preferences",{...consent,birthday:false})).messages,null)
 await assert.rejects(priv("request",b))
 const payment={verified:true,reference:"TEST-1234",mxn:99}
-await assert.rejects(admin("confirm",{...payment,mxn:1}))
+for (const mxn of [1,49,98,100]) await assert.rejects(admin("confirm",{...payment,mxn}))
 await admin("confirm",payment)
 const previous=(await read()).paidEnd
 assert.equal((await compact()).state.quota,30)

@@ -23,7 +23,8 @@ beforeEach(() => {
 
 test("pantalla dedicada: el escáner QR está abierto y listo para el check-in", async () => {
   render(<ClubNetwork standalone />);
-  expect(await screen.findByText(/Club Norte · Intervalo mínimo de 60 min/)).toBeVisible();
+  expect(await screen.findByRole("heading",{name:"Club Norte"})).toBeVisible();
+  expect(screen.getByText(/Recepción habilitada · Intervalo mínimo de 60 min/)).toBeVisible();
   expect(screen.getByText("QR Check-in")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Escanear QR" })).toBeVisible();
   expect(screen.getByLabelText("Contenido verificable del QR")).toBeVisible();
