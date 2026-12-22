@@ -477,15 +477,64 @@
 
 @media (min-width: 1024px) {
   .flex-pub-matches-grid--4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-card {
+    padding: 12px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court {
+    gap: 8px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__team {
+    max-width: none;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__divider {
+    min-width: 24px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-court__center-badge {
+    width: 28px;
+    height: 28px;
+    font-size: 9px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__footer {
+    padding: 7px 8px;
+    gap: 4px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__name {
+    font-size: 12px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__rating {
+    font-size: 10.5px;
+    padding: 2px 6px;
   }
 }
 
 @media (min-width: 1440px) {
   .flex-pub-matches-grid--4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-match-card {
+    padding: 14px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__name {
+    font-size: 13px;
+  }
+
+  .flex-pub-matches-grid--4 .flex-pub-portrait-card__rating {
+    font-size: 11px;
+    padding: 2px 7px;
   }
 }
 

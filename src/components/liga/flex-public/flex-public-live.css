@@ -1145,13 +1145,13 @@
 
 @media (min-width: 1024px) {
   .flex-pub-live__courts--4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
   }
 
   .flex-pub-live-match {
     min-height: 0;
-    padding: 14px 16px;
+    padding: 12px 14px;
   }
 
   .flex-pub-live__pts-val {
