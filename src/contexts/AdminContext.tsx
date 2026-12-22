@@ -17,8 +17,10 @@ import {
   fetchMasterAdminByAuthId,
   type MasterAdminUser,
 } from "../lib/admin/masterAdminAuth";
-
-const LEGACY_ADMIN_SESSION_KEY = "admin_session";
+import {
+  clearAllSessions,
+  LEGACY_ADMIN_SESSION_KEY,
+} from "../lib/auth/clearAllSessions";
 
 export type AdminUser = MasterAdminUser;
 
@@ -74,18 +76,6 @@ function authErrorMessage(message: string | undefined): string {
     return "Credenciales inválidas";
   }
   return message;
-}
-
-function clearSupabaseAuthStorage(): void {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("sb-") && key.includes("auth")) {
-        localStorage.removeItem(key);
-      }
-    }
-  } catch {
-    /* ignore */
-  }
 }
 
 export const AdminProvider: React.FC<AdminProviderProps> = ({ children }) => {
@@ -180,23 +170,9 @@ export const AdminProvider: React.FC<AdminProviderProps> = ({ children }) => {
     loggingOutRef.current = true;
     setAdminUser(null);
 
-    try {
-      await supabase.auth.signOut();
-    } catch {
-      /* ignore */
-    }
-
-    clearSupabaseAuthStorage();
-
-    try {
-      localStorage.removeItem(LEGACY_ADMIN_SESSION_KEY);
-    } catch {
-      /* ignore */
-    }
-
     beginBrandingTransition("session-logout");
     try {
-      clearTenantBranding();
+      await clearAllSessions();
     } finally {
       endBrandingTransition("session-logout");
     }

@@ -26,6 +26,7 @@ import {
   PATH_SYNC_EVENT,
 } from "../lib/appRouting";
 import { shouldSilentSameUserAuthRefresh } from "./sessionAuthRefresh";
+import { clearAllSessions } from "../lib/auth/clearAllSessions";
 
 interface UserProfile {
   id: string;
@@ -463,22 +464,19 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     // Sin guardas registradas resuelve de inmediato y el flujo es idéntico al anterior.
     if (!(await confirmSessionExit())) return;
 
+    setLoading(true);
+    beginBrandingTransition("session-logout");
     try {
-      setLoading(true);
-      beginBrandingTransition("session-logout");
-
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        endBrandingTransition("session-logout");
-        setLoading(false);
-        console.error("Error al cerrar sesión:", error);
-        throw error;
-      }
-
+      await clearAllSessions();
+    } finally {
+      applySessionGenerationRef.current += 1;
+      setSession(null);
+      setUser(null);
+      setUserProfile(null);
+      userIdRef.current = null;
       resetProtectedPathToAppHome();
-    } catch (error) {
-      console.error("Error al cerrar sesión:", error);
-      throw error;
+      endBrandingTransition("session-logout");
+      setLoading(false);
     }
   };
 
