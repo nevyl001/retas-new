@@ -32,7 +32,7 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
   );
   await db.exec(`alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;
     alter table jugador_stats add total_partidos int default 21,add racha_actual int;`);
-  for(const file of ["0197_memberships29","0202_wallet_compact"])
+  for(const file of ["0197_memberships29","0202_wallet_compact","0205_wallet_geo_diagnostics"])
     await db.exec(fs.readFileSync("supabase/migrations/"+file+".sql","utf8"));
   const sql = async (q, ...a) =>
     (await db.query("select " + q + " v", a)).rows[0].v;
@@ -70,7 +70,9 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   process.env.WALLET_SECRET_BASE64 = randomBytes(32).toString("base64");
   const adapter = {
     rpc: async (n, a) => ({
-      data: await sql("wallet_geo($1,$2,$3,$4,$5)", ...Object.values(a)),
+      data: await sql(n === "wallet_geo_nearby"
+        ? "wallet_geo_nearby($1,$2,$3)"
+        : "wallet_geo($1,$2,$3,$4,$5)", ...Object.values(a)),
     }),
   };
   const fix = { lat: 19, lng: -99, accuracy: 5, at: Date.now() };
@@ -91,7 +93,18 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   ])
     await assert.rejects(near(f));
   await assert.rejects(near({}, "c".repeat(64)));
+  await network(p, "venue", config(z, { name: "No autorizado", lat: 19.002 }));
+  await assert.rejects(near({lat: 19.002}), (e) => {
+    assert.equal(e.status, 403);
+    assert.deepEqual(e.nearest, {name: "Norte", distance: 222.4, radius: 100, reason: "distance"});
+    return true;
+  });
+  await assert.rejects(near({lat: 19.00088}), e => e.nearest.reason === "precision");
+  await assert.rejects(near({lat: 19.002}, "c".repeat(64)), e => !e.nearest);
+  assert.equal(await sql("(select count(*)::int from wallet_visits)"), 0);
   const options = await near();
+  assert.equal(options.clubs[0].distance, 0);
+  assert.equal(options.clubs[0].radius, 100);
   assert.equal(options.clubs.length, 2);
   assert(!JSON.stringify(options).includes("lat"));
   const confirm = (club = x, mods = {}) =>
@@ -189,6 +202,11 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   await fill(20);
   await assert.rejects(near(), /quota/);
   assert.equal((await history(x)).total, 30);
+  for (const role of ["authenticated","anon"]) {
+    await db.exec("set role " + role);
+    await assert.rejects(sql("wallet_geo_nearby($1,$2,$3)",session,rid,fix), /permission denied/);
+    await db.exec("reset role");
+  }
   await db.exec("set role authenticated");
   await assert.rejects(
     db.query("select * from wallet_venues"),

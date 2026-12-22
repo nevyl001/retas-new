@@ -1,8 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { request, walletError } from "./client";
+import { LocationFailure, request, walletError } from "./client";
 import "./geo.css";
 type Fix = { lat: number; lng: number; at: number; accuracy: number };
-type Choice = { id: string; name: string; address: string; proof: string };
+type Choice = {
+  id: string;
+  name: string;
+  address: string;
+  proof: string;
+  distance?: number;
+  radius?: number;
+};
 type GeoOption = {
   lat: number;
   lng: number;
@@ -24,18 +31,34 @@ export function locationOnce(): Promise<Fix> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation)
       return reject(
-        new Error("Este navegador no permite consultar la ubicación."),
+        new LocationFailure(
+          "Este navegador no permite consultar la ubicación.",
+        ),
       );
     navigator.geolocation.getCurrentPosition(
       ({ coords, timestamp }) => {
+        if (!Number.isFinite(coords.accuracy) || coords.accuracy <= 0)
+          return reject(
+            new LocationFailure(
+              "El dispositivo no informó una precisión GPS válida.",
+            ),
+          );
+        const precision = "Precisión GPS: " + coords.accuracy + " m.";
+        if (coords.accuracy > 50)
+          return reject(
+            new LocationFailure(
+              precision +
+                " Se requieren 50 m o menos. Inténtalo al aire libre.",
+            ),
+          );
         if (
-          coords.accuracy > 50 ||
-          coords.accuracy <= 0 ||
-          Date.now() - timestamp > 30000
+          !Number.isFinite(timestamp) ||
+          Date.now() - timestamp > 30000 ||
+          timestamp > Date.now() + 3000
         )
           return reject(
-            new Error(
-              "La ubicación es antigua o imprecisa. Inténtalo al aire libre.",
+            new LocationFailure(
+              precision + " La lectura ha caducado o su hora no es válida.",
             ),
           );
         resolve({
@@ -47,10 +70,14 @@ export function locationOnce(): Promise<Fix> {
       },
       (e) =>
         reject(
-          new Error(
+          new LocationFailure(
             e.code === 1
               ? "Permiso de ubicación denegado. Revisa los ajustes del navegador."
-              : "No pudimos localizarte. Activa el GPS y vuelve a intentarlo.",
+              : e.code === 3
+                ? "Tiempo de espera agotado (timeout). No se obtuvo ubicación en 12 segundos."
+                : e.code === 2
+                  ? "Ubicación no disponible (position_unavailable). Comprueba la señal GPS."
+                  : "El dispositivo no pudo determinar tu ubicación.",
           ),
         ),
       { maximumAge: 0, timeout: 12000, enableHighAccuracy: true },
@@ -66,6 +93,7 @@ export function GeoCheckin({
   remaining: number;
   refresh: () => void;
 }) {
+  const [diagnosis, describeFix] = useState("");
   const [near, setNear] = useState<Nearby>(),
     [choice, choose] = useState(""),
     [msg, say] = useState(""),
@@ -76,7 +104,9 @@ export function GeoCheckin({
     const timer = setTimeout(
       () => {
         setNear(undefined);
-        say("La ubicación caducó. Vuelve a comprobarla.");
+        say(
+          "La ubicación caducó. Vuelve a comprobarla o muestra el QR temporal en recepción si el club lo admite.",
+        );
       },
       Math.max(0, near.fix.at + 30000 - Date.now()),
     );
@@ -90,18 +120,26 @@ export function GeoCheckin({
       if (!near) {
         setDone(undefined);
 
+        describeFix("");
         const fix = await locationOnce();
+        describeFix("Precisión GPS: " + fix.accuracy + " m.");
         const result = await request<Nearby>({
           action: "geo",
           operation: "nearby",
           rivieraId: rid,
           fix,
         });
+        if (!result.clubs.length)
+          throw new LocationFailure("No se encontró una sede autorizada.");
         choose(result.clubs[0].id);
         setNear({ ...result, fix });
       } else {
         const club = near.clubs.find((c) => c.id === choice);
         if (!club) return;
+        if (club.distance != null && club.radius != null)
+          describeFix(
+            `${club.name} · Distancia: ${club.distance} m · Radio: ${club.radius} m · Precisión GPS: ${near.fix.accuracy} m.`,
+          );
         setNear(undefined);
         const result = await request<{ name: string; remaining: number }>({
           action: "geo",
@@ -112,6 +150,7 @@ export function GeoCheckin({
           proof: club.proof,
           fix: near.fix,
         });
+        describeFix("");
         setDone(result);
         window.dispatchEvent(new Event("riviera-visit"));
         refresh();
@@ -119,7 +158,10 @@ export function GeoCheckin({
     } catch (e) {
       say(
         walletError(e) +
-          (near ? " Consulta tu historial antes de repetir." : ""),
+          (near ? " Consulta tu historial antes de repetir." : "") +
+          (e instanceof LocationFailure
+            ? " Si el club admite QR, muestra el QR temporal de arriba en recepción."
+            : ""),
       );
     } finally {
       wait(false);
@@ -127,8 +169,8 @@ export function GeoCheckin({
   }
   return (
     <section className="rm-box rn-geo">
-
       <div role="status">
+        {diagnosis && <small>{diagnosis}</small>}
         {done ? (
           <>
             <h3>¡Bienvenido a {done.name}!</h3>
@@ -150,13 +192,18 @@ export function GeoCheckin({
                 <span>
                   <b>{c.name}</b>
                   <small>{c.address}</small>
+                  {c.distance != null && c.radius != null && (
+                    <small>
+                      Distancia: {c.distance} m · Radio: {c.radius} m
+                    </small>
+                  )}
                 </span>
               </label>
             ))}
             <small>Confirma el club antes de registrar la visita.</small>
           </>
         ) : (
-          msg&&<p>{msg}</p>
+          msg && <p>{msg}</p>
         )}
       </div>
 
@@ -166,20 +213,28 @@ export function GeoCheckin({
           disabled={busy || remaining <= 0}
           onClick={submit}
         >
-          {busy ? "Comprobando…" : near?"Confirmar visita":"Realizar check-in"}
+          {busy
+            ? "Comprobando…"
+            : near
+              ? "Confirmar visita"
+              : "Realizar check-in"}
         </button>
       )}
       {near ? (
-        <button type="button" onClick={() => setNear(undefined)}>
+        <button
+          type="button"
+          onClick={() => {
+            setNear(undefined);
+            describeFix("");
+          }}
+        >
           Cancelar
         </button>
       ) : done ? (
         <button type="button" onClick={() => setDone(undefined)}>
           Listo
         </button>
-      ) : (
-        null
-      )}
+      ) : null}
     </section>
   );
 }

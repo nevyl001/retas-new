@@ -108,3 +108,24 @@
   .rid-wallet--player dialog .rid-wallet__body:has(.rc29) {padding:.65rem}
   .rid-wallet--player .rc29 .rm-pass .rm-cap {display:none}
 }
+
+.rid-wallet--player .rc29 .rm-pass:not(.rm-black) {
+  color: var(--night);
+  background: var(--snow);
+  border-color: currentColor;
+}
+.rid-wallet--player .rc29 .rm-pass .rm-owner img.rm-owner__fallback {
+  width: 2.5rem;
+  min-width: 0;
+  height: 2.5rem;
+  padding: 0.4rem;
+  box-sizing: border-box;
+}
+.rid-wallet--player .rc29 .rm-pass .rm-stats {
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rc29 .rm-pass .rm-stats b {
+  font-size: clamp(0.95rem, 4vw, 1.12rem);
+}

@@ -206,7 +206,7 @@ export async function saveCard(
       ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
       ctx.fillRect(x, boxY, boxSize, boxSize);
       if (logoImg) {
-        const markSize = 112;
+        const markSize = 64;
         ctx.drawImage(
           logoImg,
           x + (boxSize - markSize) / 2,
@@ -256,7 +256,12 @@ export async function saveCard(
     505,
     965,
   );
-  ctx.fillRect(60, 550, 960, 2);
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText(
+    `Check-ins: ${state.used} / ${state.quota} · Disponibles al descargar: ${state.remaining}`,
+    60, 550, 965,
+  );
+  ctx.fillRect(60, 572, 960, 2);
   ctx.font = "26px sans-serif";
   ctx.fillText(
     "Copia identificativa · " +

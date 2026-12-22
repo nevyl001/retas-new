@@ -1,5 +1,6 @@
 import { supabase } from "../../lib/supabaseClient";
 
+export class LocationFailure extends Error {}
 export class IdentityMismatch extends Error {}
 export class AccessRestricted extends Error {}
 export class SessionRequired extends Error {}
@@ -50,10 +51,19 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       );
     }
     if (body.action === "geo") {
-      const code = await response
-        .json()
-        .then((x) => x.error)
-        .catch(() => null);
+      const payload = await response.json().catch(() => null);
+      const code = payload?.error;
+      if (code === "outside" && payload.nearest === null)
+        throw new LocationFailure("No hay sedes autorizadas con GPS activo.");
+      if (code === "outside" && payload.nearest) {
+        const { name, distance, radius, reason } = payload.nearest;
+        const why = reason === "distance"
+          ? "Estás fuera del perímetro."
+          : "La distancia más el margen de precisión supera el radio.";
+        throw new LocationFailure(
+          `Sede autorizada más cercana: ${name}. Distancia: ${distance} m · Radio: ${radius} m. ${why}`,
+        );
+      }
       const errors: Record<string, string> = {
         duplicate:
           "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.",
@@ -65,6 +75,7 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
         inactive: "Vuelve a abrir tu credencial para continuar.",
         disabled: "La red está desactivada.",
       };
+      if (code === "outside" || code === "location") throw new LocationFailure(errors[code]);
       if (errors[code]) throw new Error(errors[code]);
     }
     if (

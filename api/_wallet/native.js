@@ -88,6 +88,7 @@ async function compact(db, id, provider) {
     photo,
     plan: black ? "BLACK" : "ESSENTIAL",
     visits: state.remaining,
+    ...(provider === "google" ? { used: state.used, quota: state.quota } : {}),
     ...(sports ? { sports } : {}),
     ranking: view.ranking,
     category: black

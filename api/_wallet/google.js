@@ -43,24 +43,31 @@ const item = (id) => ({
 const classTemplateInfo = {
   cardTemplateOverride: {
     cardRowTemplateInfos: [
-      ["ranking", "portrait"],
+      ["count", "ranking"],
       ["category", "level"],
-      ["stats", "count"],
+      ["stats", "portrait"],
     ].map(([a, b]) => ({
       twoItems: { startItem: item(a), endItem: item(b) },
     })),
   },
 };
+function visitSummary(card) {
+  const quota = card.quota ?? (card.plan === "BLACK" ? 30 : 10);
+  const used = card.used ?? Math.max(0, quota - card.visits);
+  return (
+    used +
+    " / " +
+    quota +
+    " · " +
+    (card.visits === 1 ? "Resta 1" : "Restan " + card.visits)
+  );
+}
 function membershipFields(card) {
   const sports = card.sports;
   const stats = sports?.stats;
   const field = (id, header, body) => ({ id, header, body });
   return [
-    field(
-      "count",
-      "Visitas disponibles",
-      card.visits + " de " + (card.plan === "BLACK" ? 30 : 10),
-    ),
+    field("count", "Check-ins del mes", visitSummary(card)),
     field(
       "ranking",
       card.plan === "BLACK" ? "Ranking nacional" : card.category,
@@ -122,14 +129,20 @@ function buildObject(id, classId, card, privateImageId) {
     contentDescription: localized(brand),
   };
   check(!card?.photo || privateImageId, 502, "google_image");
-  const imageModulesData = [
-    {
-      id: "portrait",
-      mainImage: card?.photo
-        ? { privateImageId, contentDescription: localized("Foto del titular") }
-        : logo,
-    },
-  ];
+  const imageModulesData =
+    card?.plan && !card.photo
+      ? []
+      : [
+          {
+            id: "portrait",
+            mainImage: card?.photo
+              ? {
+                  privateImageId,
+                  contentDescription: localized("Foto del titular"),
+                }
+              : logo,
+          },
+        ];
   if (!card)
     return {
       state: "INACTIVE",
@@ -141,10 +154,12 @@ function buildObject(id, classId, card, privateImageId) {
     id,
     classId,
     state: "ACTIVE",
-    hexBackgroundColor: color,
+    hexBackgroundColor: card.plan === "ESSENTIAL" ? "#FFFFFF" : color,
     cardTitle: localized("RIVIERA " + (card.plan || "ID")),
     header: localized(card.name),
-    subheader: localized(card.rid),
+    subheader: localized(
+      card.plan ? card.rid + " · Check-ins: " + visitSummary(card) : card.rid,
+    ),
     logo: { ...logo, sourceUri: { uri: origin() + "/icon-512x512.png" } },
     imageModulesData,
     barcode: {
@@ -238,9 +253,10 @@ async function sync(job, card, issue, fetcher = fetch) {
         });
       } else if (
         !demo &&
-        !JSON.stringify(cls.classTemplateInfo || {}).includes(
-          "object.textModulesData['count']",
-        )
+        !JSON.stringify(
+          cls.classTemplateInfo?.cardTemplateOverride
+            ?.cardRowTemplateInfos?.[0] || {},
+        ).includes("object.textModulesData['count']")
       ) {
         cls = await request(classPath, "PATCH", { classTemplateInfo });
       }

@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { check, uuid, mac, equal, data } = require("./core");
+const { check, uuid, mac, equal, data, WalletError } = require("./core");
 function valid(lat, lng) {
   return (
     Number.isFinite(lat) &&
@@ -73,15 +73,36 @@ async function locate(db, session, body) {
       403,
       "location",
     );
-  const result = await data(
-    db.rpc("wallet_geo", {
-      p_session: session,
-      p_rid: rivieraId,
-      p_fix: { lat, lng, accuracy, at },
-      p_club: confirm ? club : null,
-      p_visit: confirm ? id : null,
-    }),
-  );
+  const args = {
+    p_session: session,
+    p_rid: rivieraId,
+    p_fix: { lat, lng, accuracy, at },
+  };
+  const nearby = !confirm && (await db.rpc("wallet_geo_nearby", args));
+  // Allow rolling deployment against the previous schema.
+  const result =
+    nearby && nearby.error?.code !== "PGRST202"
+      ? await data(nearby)
+      : await data(
+          db.rpc("wallet_geo", {
+            ...args,
+            p_club: confirm ? club : null,
+            p_visit: confirm ? id : null,
+          }),
+        );
+  if (!confirm && result?.error === "outside" && "nearest" in result) {
+    const error = new WalletError(403, "outside");
+    const n = result.nearest;
+    error.nearest = n
+      ? {
+          name: n.name,
+          radius: n.radius,
+          distance: n.distance,
+          reason: n.reason,
+        }
+      : null;
+    throw error;
+  }
   check(
     result && !result.error,
     result?.error === "duplicate" ? 409 : 403,

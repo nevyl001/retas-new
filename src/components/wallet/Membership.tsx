@@ -214,7 +214,7 @@ export function Membership({
             </p>
           )}
           <article
-            aria-label={"Credencial Riviera " + s.plan}
+            aria-label={"Credencial Riviera " + (black ? "BLACK" : "ESSENTIAL")}
             className={"rm-pass rm-box " + (black ? "rm-black" : "")}
           >
             <div className="rm-head">
@@ -261,10 +261,8 @@ export function Membership({
                 </b>
               </div>
               <div>
-                Visitas disponibles
-                <b>
-                  {s.remaining} / {s.quota}
-                </b>
+                <b>Check-ins: {s.used} / {s.quota}</b>
+                <span>{s.remaining === 1 ? "Resta 1" : "Restan " + s.remaining} este mes</span>
               </div>
             </div>
             {left > 0 ? (

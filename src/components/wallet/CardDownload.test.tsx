@@ -339,6 +339,9 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
     const view = makeView();
     render(<Membership view={view} run={jest.fn()} busy={false} />);
 
+    expect(screen.getByLabelText("Credencial Riviera BLACK")).toHaveClass("rm-black");
+    expect(screen.getByText("Check-ins: 5 / 30")).toBeInTheDocument();
+    expect(screen.getByText("Restan 25 este mes")).toBeInTheDocument();
     const photo = screen.getByAltText("Foto del titular");
     fireEvent.error(photo);
     expect(screen.queryByAltText("Foto del titular")).toBeNull();

@@ -114,7 +114,11 @@ function handler(run,passkit=false) {
       const known = error instanceof WalletError;
       return res
         .status(known ? error.status : 503)
-        .json({ error: known ? error.message : "unavailable" });
+        .json({
+          error: known ? error.message : "unavailable",
+          ...(known && error.message === "outside" && req.body?.action === "geo"
+            ? { nearest: error.nearest } : {}),
+        });
     }
   };
 }

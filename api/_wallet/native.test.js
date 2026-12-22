@@ -40,7 +40,7 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
                 registration: { name: "Club", position: 4 },
                 rank: 7,
               },
-              state: { plan, selected: true, remaining: 9 },
+              state: { plan, selected: true, remaining: 9, used: plan === "BLACK" ? 21 : 1, quota: plan === "BLACK" ? 30 : 10 },
             },
           },
   };
@@ -48,14 +48,20 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
   assert.equal(before.ranking, "#4");
   assert(!before.qr.includes(id) && !before.qr.includes(rid));
   await assert.rejects(readToken(db, before.qr), /invalid_qr/);
+  const essential = require("./google").buildObject("test", "class", before);
+  assert.equal(essential.hexBackgroundColor, "#FFFFFF");
+  assert.deepEqual(essential.imageModulesData, []);
+  assert.equal(essential.subheader.defaultValue.value, rid + " · Check-ins: 1 / 10 · Restan 9");
   plan = "BLACK";
   const after = await compact(db, id, "google");
   assert.equal(after.ranking, "#7");
   const pass = require("./google").buildObject("test", "class", after);
+  assert.notEqual(pass.hexBackgroundColor, essential.hexBackgroundColor);
+  assert.deepEqual(pass.imageModulesData, []);
   assert.match(pass.logo.sourceUri.uri, /icon-512x512.png$/);
   assert.equal(
     pass.textModulesData.find((x) => x.id === "count").body,
-    "9 de 30",
+    "21 / 30 · Restan 9",
   );
   assert.equal(
     pass.textModulesData.find((x) => x.id === "clubs").body,
