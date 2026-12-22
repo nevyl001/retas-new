@@ -50,6 +50,22 @@ async function readToken(db, qr) {
 async function commercial(db, actor, body) {
   const { operation, input = {} } = body;
   check(enabled() && process.env.RIVIERA_MASTER === "true", 403);
+  if (operation === "segment") {
+    const rids = input.rids;
+    check(
+      Array.isArray(rids) &&
+        rids.length <= 1000 &&
+        rids.every((x) => typeof x === "string" && rid.test(x)),
+    );
+    if (!rids.length) return { members: {} };
+    const members = await data(
+      db.rpc("membership_segment", {
+        p_actor: actor,
+        p_rids: [...new Set(rids)],
+      }),
+    );
+    return { members: members || {} };
+  }
   check(
     [
       "dashboard",

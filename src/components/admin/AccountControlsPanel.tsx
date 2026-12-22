@@ -41,7 +41,18 @@ import {
   type RetiroLoteResumen,
   type RetiroSeleccionItem,
 } from "../../lib/admin/publicacionOficial";
+import {
+  fetchMembershipTiers,
+  matchesMembershipFilter,
+  membershipSegmentCsv,
+  MEMBERSHIP_FILTERS,
+  MEMBERSHIP_TIER_LABELS,
+  type MembershipFilter,
+  type MembershipTier,
+} from "../../lib/admin/membershipSegment";
 import "./AccountControlsPanel.css";
+
+const PlayerMembershipModal = React.lazy(() => import("./PlayerMembershipModal"));
 
 interface AccountControlsPanelProps {
   organizadorId: string;
@@ -112,14 +123,91 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
     null
   );
 
+  const [membershipTiers, setMembershipTiers] =
+    useState<Record<string, MembershipTier> | null>(null);
+  const [membershipFilter, setMembershipFilter] =
+    useState<MembershipFilter>("all");
+  const [membershipJugador, setMembershipJugador] =
+    useState<AdminJugadorRow | null>(null);
+  const rivieraIdsKey = useMemo(
+    () =>
+      jugadores
+        .map((j) => j.publicacion?.rivieraId)
+        .filter(Boolean)
+        .sort()
+        .join(","),
+    [jugadores]
+  );
+  const loadMembershipTiers = useCallback(async () => {
+    if (!rivieraIdsKey) {
+      setMembershipTiers(null);
+      return;
+    }
+    try {
+      setMembershipTiers(await fetchMembershipTiers(rivieraIdsKey.split(",")));
+    } catch {
+      setMembershipTiers(null);
+    }
+  }, [rivieraIdsKey]);
+  useEffect(() => {
+    if (sectionFilter !== "all" && sectionFilter !== "jugadores") return;
+    void loadMembershipTiers();
+  }, [loadMembershipTiers, sectionFilter]);
+  const tierOfJugador = useCallback(
+    (j: AdminJugadorRow): MembershipTier =>
+      (j.publicacion?.rivieraId && membershipTiers?.[j.publicacion.rivieraId]) ||
+      "NONE",
+    [membershipTiers]
+  );
+
   const jugadoresFiltrados = useMemo(() => {
     const q = playerSearch.trim().toLowerCase();
-    if (!q) return jugadores;
     return jugadores.filter((j) => {
+      if (
+        membershipTiers &&
+        !matchesMembershipFilter(tierOfJugador(j), membershipFilter)
+      )
+        return false;
+      if (!q) return true;
       const blob = `${j.nombre ?? ""} ${j.publicacion?.rivieraId ?? ""}`.toLowerCase();
       return blob.includes(q);
     });
-  }, [jugadores, playerSearch]);
+  }, [jugadores, playerSearch, membershipTiers, membershipFilter, tierOfJugador]);
+
+  const segmentRows = useMemo(
+    () =>
+      jugadoresFiltrados
+        .filter((j) => j.publicacion?.rivieraId)
+        .map((j) => ({
+          rivieraId: j.publicacion.rivieraId as string,
+          tier: tierOfJugador(j),
+        })),
+    [jugadoresFiltrados, tierOfJugador]
+  );
+
+  const copySegmentRivieraIds = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        segmentRows.map((r) => r.rivieraId).join("\n")
+      );
+      setNotice(`${segmentRows.length} Riviera ID copiados`);
+    } catch {
+      setError("No se pudo copiar al portapapeles");
+    }
+  };
+
+  const exportSegmentCsv = () => {
+    const url = URL.createObjectURL(
+      new Blob([membershipSegmentCsv(segmentRows)], { type: "text/csv" })
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `riviera-ids-${membershipFilter.toLowerCase()}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
 
   const jugadoresEditables = useMemo(
     () => jugadoresFiltrados.filter((j) => j.estado !== "archivado"),
@@ -734,6 +822,51 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                 </>
               ) : null}
             </p>
+            {membershipTiers ? (
+              <div className="account-controls__membership-bar">
+                <div
+                  className="account-controls__mode-switch"
+                  role="group"
+                  aria-label="Filtrar por membresía"
+                >
+                  {MEMBERSHIP_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`account-controls__mode-btn${
+                        membershipFilter === f.id
+                          ? " account-controls__mode-btn--active"
+                          : ""
+                      }`}
+                      aria-pressed={membershipFilter === f.id}
+                      onClick={() => setMembershipFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="account-controls__btn account-controls__btn--ghost"
+                  disabled={segmentRows.length === 0}
+                  onClick={() => void copySegmentRivieraIds()}
+                >
+                  Copiar Riviera ID ({segmentRows.length})
+                </button>
+                <button
+                  type="button"
+                  className="account-controls__btn account-controls__btn--ghost"
+                  disabled={segmentRows.length === 0}
+                  onClick={exportSegmentCsv}
+                >
+                  Exportar CSV
+                </button>
+                <p className="account-controls__bulk-meta">
+                  Sin correos ni teléfonos: aún no existe consentimiento de
+                  promociones.
+                </p>
+              </div>
+            ) : null}
             <div className="account-controls__bulk-actions">
               <label
                 className="account-controls__bulk-toggle"
@@ -963,6 +1096,15 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                   <div className="account-controls__player-text">
                     <div className="account-controls__player-name-row">
                       <span className="account-controls__player-name">{j.nombre}</span>
+                      {membershipTiers ? (
+                        <span
+                          className={`account-controls__status-pill account-controls__status-pill--tier-${tierOfJugador(
+                            j
+                          ).toLowerCase()}`}
+                        >
+                          {MEMBERSHIP_TIER_LABELS[tierOfJugador(j)]}
+                        </span>
+                      ) : null}
                       {isPublishMode && j.publicacion.publicadoGlobal ? (
                         <span className="account-controls__status-pill account-controls__status-pill--published">
                           Ya publicado
@@ -1039,6 +1181,16 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
                   >
                     Ver accesos
                   </button>
+                  {membershipTiers && j.publicacion.rivieraId ? (
+                    <button
+                      type="button"
+                      className="account-controls__btn account-controls__btn--ghost"
+                      disabled={busy}
+                      onClick={() => setMembershipJugador(j)}
+                    >
+                      Membresía
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="account-controls__btn account-controls__btn--ghost"
@@ -1258,6 +1410,16 @@ export const AccountControlsPanel: React.FC<AccountControlsPanelProps> = ({
         onNotice={(message) => setNotice(message)}
         onError={(message) => setError(message)}
       />
+      {membershipJugador?.publicacion.rivieraId ? (
+        <React.Suspense fallback={null}>
+          <PlayerMembershipModal
+            rivieraId={membershipJugador.publicacion.rivieraId}
+            jugadorNombre={membershipJugador.nombre}
+            onClose={() => setMembershipJugador(null)}
+            onChanged={() => void loadMembershipTiers()}
+          />
+        </React.Suspense>
+      ) : null}
     </>
   );
 };
