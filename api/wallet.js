@@ -10,7 +10,6 @@ const {
   random,
   profile,
   verifyQr,
-  equal,
 } = require("./_wallet/core");
 const { handler, browser, limit, sendPass } = require("./_wallet/http");
 const {
@@ -246,16 +245,10 @@ async function admin(db, req, res) {
   return res.json({ ok: true });
 }
 
-module.exports = handler(async (req, res, db) => {
+const web = handler(async (req, res, db) => {
   if (req.method === "POST" && req.body?.action === "worker") {
     check(membership.legacy() || Object.values(require("./_wallet/native").available()).some(Boolean), 404);
-    const secret = process.env.WALLET_WORKER_SECRET;
-    check(
-      secret?.length >= 32 &&
-        equal(req.headers.authorization, "Bearer " + secret),
-      401,
-      "unauthorized",
-    );
+    await require("./_wallet/worker").authorizeWorker(db, req.headers.authorization);
     // Acotar cada invocación. Las instancias pueden trabajar en paralelo.
     const jobs = await Promise.allSettled(
       Array.from({ length: 4 }, () => processPass(db)),
@@ -452,6 +445,7 @@ module.exports = handler(async (req, res, db) => {
       card={...card,...full,matches:full.stats?.matches??card.matches,clubs:full.clubs.filter(c=>c.position!=null)};
     }
     return res.json({
+      native: require("./_wallet/native").available(),
       state,
       card: {
         ...card,
@@ -487,3 +481,17 @@ module.exports = handler(async (req, res, db) => {
     ? sendPass(res, result.buffer)
     : res.json({ link: result.link });
 });
+
+// Vercel can expose the original path or the rewritten query. Both go through
+// the PassKit handler, with its own authorization, never the player session.
+module.exports = function wallet(req, res) {
+  const url = new URL(req.url || "/api/wallet", "https://localhost");
+  if (
+    url.pathname.startsWith("/api/wallet-pass/v1/") ||
+    req.query?.walletPath !== undefined ||
+    url.searchParams.has("walletPath")
+  ) {
+    return require("./_wallet/passkit")(req, res);
+  }
+  return web(req, res);
+};

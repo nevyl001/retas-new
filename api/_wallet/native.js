@@ -61,6 +61,21 @@ async function compact(db, id, provider) {
     url: origin() + "/ranking/jugador/" + card.rid,
   };
   if (!provider) return { state, card: view };
+  let sports;
+  if (black && provider === "google") {
+    const full = await require("./core").profile(db, id, false, true);
+    check(full && full.rid === card.rid, 409, "superseded");
+    sports = {
+      category: full.category,
+      level: full.level,
+      points: full.points,
+      stats: full.stats,
+      clubs: full.clubs
+        .filter((club) => club.position != null)
+        .slice(0, 6)
+        .map(({ name, position }) => ({ name, position })),
+    };
+  }
   const end =
     state.gift && !state.giftEnd
       ? null
@@ -73,6 +88,7 @@ async function compact(db, id, provider) {
     photo,
     plan: black ? "BLACK" : "ESSENTIAL",
     visits: state.remaining,
+    ...(sports ? { sports } : {}),
     ranking: view.ranking,
     category: black
       ? "Nacional"

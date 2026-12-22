@@ -51,6 +51,71 @@ const classTemplateInfo = {
     })),
   },
 };
+function membershipFields(card) {
+  const sports = card.sports;
+  const stats = sports?.stats;
+  const field = (id, header, body) => ({ id, header, body });
+  return [
+    field(
+      "count",
+      "Visitas disponibles",
+      card.visits + " de " + (card.plan === "BLACK" ? 30 : 10),
+    ),
+    field(
+      "ranking",
+      card.plan === "BLACK" ? "Ranking nacional" : card.category,
+      [card.ranking, sports?.points != null && sports.points + " pts"]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    field(
+      "category",
+      sports ? "Categoría" : "Membresía",
+      sports?.category || card.plan,
+    ),
+    field(
+      "level",
+      sports?.level ? "Nivel" : "Check-in",
+      sports?.level || "GPS o QR temporal",
+    ),
+    field(
+      "stats",
+      stats ? "Partidos" : "Acceso",
+      stats
+        ? stats.matches + " · " + stats.wins + " victorias"
+        : "Riviera Card web",
+    ),
+    ...(sports?.clubs.length
+      ? [
+          field(
+            "clubs",
+            "Ranking por club",
+            sports.clubs.map((c) => c.name + " · #" + c.position).join("\n"),
+          ),
+        ]
+      : []),
+    ...(stats
+      ? [
+          field(
+            "results",
+            "Resultados",
+            stats.wins +
+              " victorias · " +
+              stats.losses +
+              " derrotas · " +
+              (stats.matches - stats.wins - stats.losses) +
+              " empates",
+          ),
+        ]
+      : []),
+    ...(card.validity ? [field("expiry", "Vigencia", card.validity)] : []),
+    field(
+      "visit",
+      "Registrar visita",
+      "Abre Riviera Card para usar GPS o el QR temporal.",
+    ),
+  ];
+}
 function buildObject(id, classId, card, privateImageId) {
   const logo = {
     sourceUri: { uri: origin() + "/riviera-open-isotipo-white.png" },
@@ -77,15 +142,29 @@ function buildObject(id, classId, card, privateImageId) {
     classId,
     state: "ACTIVE",
     hexBackgroundColor: color,
-    cardTitle: localized("RIVIERA "+(card.plan||"ID")),
+    cardTitle: localized("RIVIERA " + (card.plan || "ID")),
     header: localized(card.name),
     subheader: localized(card.rid),
-    logo,
+    logo: { ...logo, sourceUri: { uri: origin() + "/icon-512x512.png" } },
     imageModulesData,
-    barcode: { type: "QR_CODE", value: card.qr, ...(card.plan?{alternateText:"Identificación · Check-in en la web"}:{}) },
-    textModulesData: require("./fields").sports(card),
+    barcode: {
+      type: "QR_CODE",
+      value: card.qr,
+      ...(card.plan
+        ? { alternateText: "Identificación · Check-in en la web" }
+        : {}),
+    },
+    textModulesData: card.plan
+      ? membershipFields(card)
+      : require("./fields").sports(card),
     linksModuleData: {
-      uris: [{ id: "profile", uri: card.url, description: card.plan?"Realizar check-in":"Perfil oficial" }],
+      uris: [
+        {
+          id: "profile",
+          uri: card.url,
+          description: card.plan ? "Realizar check-in" : "Perfil oficial",
+        },
+      ],
     },
   };
 }
@@ -95,8 +174,12 @@ async function sync(job, card, issue, fetcher = fetch) {
     Buffer.from(process.env.GOOGLE_WALLET_ACCOUNT_BASE64, "base64").toString(),
   );
   const issuer = process.env.GOOGLE_WALLET_ISSUER_ID;
-  const demo=process.env.NODE_ENV==="test"&&!process.env.VERCEL&&/^riviera_demo_[a-f0-9]+$/.test(process.env.WALLET_DEMO_CLASS||"");
-  const classId = issuer + (demo ? "."+process.env.WALLET_DEMO_CLASS : ".riviera_id_v1"),
+  const demo =
+    process.env.NODE_ENV === "test" &&
+    !process.env.VERCEL &&
+    /^riviera_demo_[a-f0-9]+$/.test(process.env.WALLET_DEMO_CLASS || "");
+  const classId =
+      issuer + (demo ? "." + process.env.WALLET_DEMO_CLASS : ".riviera_id_v1"),
     id = issuer + ".ro_" + job.credential;
   const iat = Math.floor(Date.now() / 1000);
   const assertion = jwt(
@@ -154,7 +237,8 @@ async function sync(job, card, issue, fetcher = fetch) {
           classTemplateInfo,
         });
       } else if (
-        !demo && !JSON.stringify(cls.classTemplateInfo || {}).includes(
+        !demo &&
+        !JSON.stringify(cls.classTemplateInfo || {}).includes(
           "object.textModulesData['count']",
         )
       ) {
@@ -204,7 +288,8 @@ async function sync(job, card, issue, fetcher = fetch) {
         iss: account.client_email,
         aud: "google",
         typ: "savetowallet",
-        iat, exp:iat+300,
+        iat,
+        exp: iat + 300,
         origins: [new URL(origin()).host],
         payload: { genericObjects: [{ id }] },
       },

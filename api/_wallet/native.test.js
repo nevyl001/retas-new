@@ -16,17 +16,33 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
     rid = "RIV-00000011";
   let plan = "ID";
   const db = {
-    rpc: async () => ({
-      data: {
-        card: {
-          name: "Prueba",
-          rid,
-          registration: { name: "Club", position: 4 },
-          rank: 7,
-        },
-        state: { plan, selected: true, remaining: 9 },
-      },
-    }),
+    rpc: async (name) =>
+      name === "wallet_network_profile"
+        ? {
+            data: {
+              rid,
+              name: "Prueba",
+              rank: 7,
+              category: "open",
+              level: "avanzado",
+              points: 920,
+              wins: 14,
+              losses: 6,
+              draws: 1,
+              clubs: [{ name: "Club", position: 3, clubId: "private" }],
+            },
+          }
+        : {
+            data: {
+              card: {
+                name: "Prueba",
+                rid,
+                registration: { name: "Club", position: 4 },
+                rank: 7,
+              },
+              state: { plan, selected: true, remaining: 9 },
+            },
+          },
   };
   const before = await compact(db, id, "google");
   assert.equal(before.ranking, "#4");
@@ -35,10 +51,53 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
   plan = "BLACK";
   const after = await compact(db, id, "google");
   assert.equal(after.ranking, "#7");
+  const pass = require("./google").buildObject("test", "class", after);
+  assert.match(pass.logo.sourceUri.uri, /icon-512x512.png$/);
+  assert.equal(
+    pass.textModulesData.find((x) => x.id === "count").body,
+    "9 de 30",
+  );
+  assert.equal(
+    pass.textModulesData.find((x) => x.id === "clubs").body,
+    "Club · #3",
+  );
+  assert(!JSON.stringify(pass).includes("private"));
+  assert(!before.sports);
   assert.equal(before.qr, after.qr);
   assert.notEqual(after.qr, (await compact(db, id, "apple")).qr);
   assert.equal(
     await compact({ rpc: async () => ({ data: null }) }, id, "apple"),
     null,
   );
+});
+
+test("Sincronización firmada, caducidad y rechazo de duplicados", async () => {
+  const { authorizeWorker } = require("./worker");
+  const secret = (process.env.WALLET_WORKER_SECRET =
+    randomBytes(32).toString("hex"));
+  const now = Date.now(),
+    ts = Math.floor(now / 1000);
+  const header =
+    "Wallet " +
+    ts +
+    "." +
+    require("node:crypto")
+      .createHmac("sha256", secret)
+      .update("riviera:worker:v1:" + ts)
+      .digest("hex");
+  const buckets = new Set();
+  const db = {
+    rpc: async (_, args) => {
+      const allowed = !buckets.has(args.p_bucket_key);
+      buckets.add(args.p_bucket_key);
+      return { data: { allowed } };
+    },
+  };
+  await assert.rejects(
+    authorizeWorker(db, header, now + 46000),
+    /unauthorized/,
+  );
+  await assert.rejects(authorizeWorker(db, header + "x", now), /unauthorized/);
+  await authorizeWorker(db, header, now);
+  await assert.rejects(authorizeWorker(db, header, now), /rate_limit/);
 });

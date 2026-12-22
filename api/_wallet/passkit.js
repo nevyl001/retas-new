@@ -6,16 +6,16 @@ const {
   mac,
   profile,
   encrypt,
-} = require("./_wallet/core");
-const { handler, limit, sendPass } = require("./_wallet/http");
+} = require("./core");
+const { handler, limit, sendPass } = require("./http");
 
 module.exports = handler(async (req, res, db) => {
-  check(require("./_wallet/membership").legacy()||require("./_wallet/native").ready("apple"), 404);
-  const apple = require("./_wallet/apple");
+  check(require("./membership").legacy()||require("./native").ready("apple"), 404);
+  const apple = require("./apple");
   await limit(db, req, "passkit", 180);
   check(apple.configured(), 503, "apple_configuration");
   const url = new URL(req.url, "https://localhost");
-  const route = req.query?.walletPath || url.searchParams.get("walletPath");
+  const route = req.query?.walletPath ?? url.searchParams.get("walletPath");
   const parts = url.pathname.startsWith("/api/wallet-pass/v1/")
     ? url.pathname.split("/").slice(3).map(decodeURIComponent)
     : ["v1", ...String(route || "").split("/")];
@@ -42,7 +42,7 @@ module.exports = handler(async (req, res, db) => {
     auth(action);
     const job = await data(passes().eq("credential", action).maybeSingle());
     check(job, 404);
-    const card = require("./_wallet/membership").enabled()?await require("./_wallet/native").compact(db,action,"apple"):await profile(db, action, true);
+    const card = require("./membership").enabled()?await require("./native").compact(db,action,"apple"):await profile(db, action, true);
     res.setHeader("Last-Modified", new Date(job.changed_at).toUTCString());
     return sendPass(res, await apple.pass(action, card));
   }
@@ -66,7 +66,8 @@ module.exports = handler(async (req, res, db) => {
         links.map((d) => d.credential),
       ),
     );
-    const since = Number(url.searchParams.get("passesUpdatedSince") || 0);
+    const since = Number(req.query?.passesUpdatedSince ?? url.searchParams.get("passesUpdatedSince") ?? 0);
+    check(Number.isSafeInteger(since) && since >= 0, 400);
     // El aviso APNs puede llegar antes de confirmar el trabajo en PostgreSQL.
     const changed = rows.filter(
       (row) => row.lease || Date.parse(row.changed_at) > since,

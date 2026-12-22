@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const { randomBytes, randomUUID } = require("node:crypto");
 const sharp = require("sharp");
 const wallet = require("../wallet");
-const passkit = require("../wallet-pass");
 const apple = require("./apple");
 const { hash, decrypt } = require("./core");
 
@@ -128,7 +127,7 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
         return this;
       },
     };
-    await (url === "/api/wallet" ? wallet : passkit)(req, res);
+    await wallet(req, res);
     return res;
   }
   process.env.REACT_APP_RIVIERA_WALLET_PILOT = "false";
@@ -217,8 +216,13 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   assert.equal((await send(token, headers, route + "/" + id)).code, 201);
   assert.equal(decrypt(device.encrypted_push), token.pushToken);
   assert.equal((await send(token, headers, route + "/" + id)).code, 200);
+  const rewritten = "/api/wallet?walletPath=" + encodeURIComponent(route.split("/v1/")[1]);
+  assert.equal((await send(token, {}, rewritten + "%2F" + id)).code, 401);
+  assert.equal((await send(token, headers, rewritten + "%2F" + id)).code, 200);
   const updates = await send({}, {}, route, "GET");
   assert.deepEqual(updates.body.serialNumbers, [id]);
+  assert.deepEqual((await send({}, {}, rewritten, "GET")).body, updates.body);
+  assert.equal((await send({}, {}, rewritten + "&passesUpdatedSince=" + updates.body.lastUpdated, "GET")).code, 204);
   assert.equal(
     (
       await send(
@@ -250,6 +254,7 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   );
   assert.equal((await send({ action: "worker" })).code, 404);
   assert.equal((await send({}, headers, route, "GET")).code, 404);
+  assert.equal((await send({}, headers, rewritten, "GET")).code, 404);
   assert.equal(
     (
       await send(

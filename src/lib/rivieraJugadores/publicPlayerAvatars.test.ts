@@ -23,6 +23,16 @@ jest.mock("../supabaseClient", () => ({
   anonRestGet: jest.fn(),
 }));
 
+const mockOr = jest.fn();
+function filteredResult(result: unknown) {
+  return jest.fn().mockReturnValue(Object.assign(Promise.resolve(result), {
+    or: (filter: string) => {
+      mockOr(filter);
+      return Promise.resolve(result);
+    },
+  }));
+}
+
 function mockRivieraJugadoresQuery(
   client: jest.Mock,
   data: unknown,
@@ -31,13 +41,13 @@ function mockRivieraJugadoresQuery(
   client.mockReturnValue({
     select: jest.fn().mockReturnValue({
       eq: jest.fn().mockReturnValue({
-        eq: jest.fn().mockResolvedValue({ data, error }),
+        eq: filteredResult({ data, error }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data, error }),
+          eq: filteredResult({ data, error }),
         }),
       }),
       in: jest.fn().mockReturnValue({
-        eq: jest.fn().mockResolvedValue({ data, error }),
+        eq: filteredResult({ data, error }),
       }),
     }),
   });
@@ -58,6 +68,15 @@ describe("resolvePlayerPublicProfiles", () => {
     });
   });
 
+  it("acota ambos identificadores a los participantes y elimina repetidos", async () => {
+    const id = "4624bac2-2b9f-4a55-a032-146f482121b4";
+    mockRivieraJugadoresQuery(supabase.from as jest.Mock, [
+      { id, nombre: "Demo", rating: 4, foto_url: "avatar.jpg" },
+    ]);
+    await resolvePlayerPublicProfiles("club", Array(2).fill({ id, name: "Demo" }));
+    expect(mockOr).toHaveBeenCalledWith(`legacy_player_id.in.(${id}),id.in.(${id})`);
+  });
+
   it("en publicOnly usa rating del perfil origen por legacy_player_id sin depender del RPC", async () => {
     const legacyId = "4624bac2-2b9f-4a55-a032-146f482121b4";
     const hackOrg = "e724de97-3552-4a01-a269-f621e6f1ed26";
@@ -68,7 +87,7 @@ describe("resolvePlayerPublicProfiles", () => {
         eq: jest.fn().mockImplementation((col: string, val: unknown) => {
           if (col === "organizador_id") {
             return {
-              eq: jest.fn().mockResolvedValue({
+              eq: filteredResult({
                 data: [
                   {
                     id: "clone-local",
@@ -104,11 +123,11 @@ describe("resolvePlayerPublicProfiles", () => {
             });
           }
           return {
-            eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+            eq: filteredResult({ data: [], error: null }),
           };
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 legacy_player_id: legacyId,
@@ -159,7 +178,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "said-local-clone",
@@ -173,7 +192,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+          eq: filteredResult({ data: [], error: null }),
         }),
       }),
     }));
@@ -216,7 +235,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "clone-seb",
@@ -230,7 +249,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 legacy_player_id: legacyId,
@@ -275,7 +294,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "rj-david-r",
@@ -296,7 +315,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+          eq: filteredResult({ data: [], error: null }),
         }),
       }),
     }));
@@ -333,7 +352,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "rj-david-r",
@@ -354,7 +373,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+          eq: filteredResult({ data: [], error: null }),
         }),
       }),
     }));
@@ -384,7 +403,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "hack-david-riviera",
@@ -405,7 +424,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockImplementation((_col: string, ids: string[]) => ({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: (ids as string[]).flatMap((legacyId) => {
               if (legacyId === hackDavidId) {
                 return [
@@ -471,7 +490,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "hack-david-riviera",
@@ -487,7 +506,7 @@ describe("resolvePlayerPublicProfiles", () => {
         in: jest.fn().mockImplementation(() => {
           canonicalQueryCount += 1;
           return {
-            eq: jest.fn().mockResolvedValue({
+            eq: filteredResult({
               data: [
                 {
                   legacy_player_id: hackDavidId,
@@ -521,7 +540,7 @@ describe("resolvePlayerPublicProfiles", () => {
     (supabasePublicRead.from as jest.Mock).mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
+          eq: filteredResult({
             data: [
               {
                 id: "rj-poncho",
@@ -535,7 +554,7 @@ describe("resolvePlayerPublicProfiles", () => {
           }),
         }),
         in: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+          eq: filteredResult({ data: [], error: null }),
         }),
       }),
     }));
@@ -741,7 +760,7 @@ describe("fetchRivieraJugadorProfilesByIds", () => {
             });
           }
           return {
-            eq: jest.fn().mockResolvedValue({ data: [], error: null }),
+            eq: filteredResult({ data: [], error: null }),
           };
         }),
       }),

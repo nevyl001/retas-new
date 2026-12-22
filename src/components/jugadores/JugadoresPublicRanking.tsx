@@ -399,8 +399,8 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
   loadRef.current = load;
 
   useEffect(() => {
-    void loadRef.current();
-  }, [load]);
+    if (view === "ranking") void loadRef.current();
+  }, [load, view]);
 
   useEffect(() => {
     if (!orgId || view !== "ranking") return;
@@ -414,10 +414,10 @@ export const JugadoresPublicRanking: React.FC<JugadoresPublicRankingProps> = ({
   useVisiblePolling({
     callback: () => {
       invalidatePublicRankingCache(orgId);
-      void loadRef.current({ silent: true, bypassCache: true });
+      return loadRef.current({ silent: true, bypassCache: true });
     },
     intervalMs: RIVIERA_RANKING_PUBLIC_POLL_INTERVAL_MS,
-    enabled: Boolean(orgId),
+    enabled: Boolean(orgId) && view === "ranking",
     runImmediately: false,
   });
 

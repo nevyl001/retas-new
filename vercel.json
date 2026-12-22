@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/wallet-pass/v1/:walletPath*", "destination": "/api/wallet-pass?walletPath=:walletPath*" },
+    { "source": "/api/wallet-pass/v1/:walletPath*", "destination": "/api/wallet?walletPath=:walletPath*" },
     { "source": "/s/:slug", "destination": "/api/share-og?slug=:slug" },
     { "source": "/((?!static/).*)", "destination": "/index.html" }
   ],

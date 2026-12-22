@@ -758,6 +758,7 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
   const [data, setData] = useState<Dashboard>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [savedAccess, setSavedAccess] = useState(false);
   const [retry, reload] = useState(0);
   useEffect(() => {
     let live = true;
@@ -800,6 +801,7 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
       )
     )
       return;
+    setSavedAccess(false);
     setBusy(true);
     setError("");
     try {
@@ -811,6 +813,7 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
       if (next.clubs?.find((c) => c.id === id)?.enabled !== !enabled)
         throw new Error("Afiliación sin confirmar.");
       setData(next);
+      setSavedAccess(true);
     } catch (e) {
       setError(walletError(e));
     } finally {
@@ -829,15 +832,28 @@ export function AccountNetwork({ id, name }: { id: string; name: string }) {
               {enabled ? "Club afiliado" : "Sin afiliación"}
             </h3>
           </div>
-          <button
-            className="admin-cc__btn admin-cc__btn--sm"
-            type="button"
-            onClick={grant}
-            disabled={busy || !data.allowed}
-          >
-            {enabled ? "Retirar afiliación" : "Autorizar afiliación"}
-          </button>
         </header>
+        <div className="admin-club-detail__dl-row rid-network">
+          <label>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={grant}
+              disabled={busy || !data.allowed}
+              aria-describedby="network-access-help"
+            />{" "}
+            Habilitar Riviera Network para este club o comunidad
+          </label>
+          <span role="status">
+            {savedAccess && "Guardado · "}
+            {enabled && active ? "Acceso habilitado" : "Acceso inactivo"}
+          </span>
+        </div>
+        <p id="network-access-help">
+          {enabled
+            ? "El permiso se guarda al confirmar. Desmarcarlo retira el acceso sin borrar la ubicación ni el historial."
+            : "Marca la casilla y confirma para mostrar Riviera Network en Administración del club. Guardar la ubicación por sí solo no habilita el acceso."}
+        </p>
         <div className="admin-club-detail__dl-row" role="status">
           <span>{active ? "Red activa" : "Red pausada"}</span>
           <span>

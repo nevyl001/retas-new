@@ -562,35 +562,33 @@ export async function resolvePlayerPublicProfiles(
   let error: { message?: string } | null = null;
 
   if (!data) {
-    let q = client
-      .from("riviera_jugadores")
-      .select("id, legacy_player_id, nombre, foto_url, rating, updated_at")
-      .eq("organizador_id", organizadorId)
-      .eq("estado", "activo");
-
-    if (applyVisiblePublicoFilter) {
-      q = q.eq("visible_publico", true);
-    }
-
-    const first = await q;
-    data = (first.data as OrganizadorRivieraRow[] | null) ?? null;
-    error = first.error;
-    if (
-      error &&
-      isMissingColumnError(error, "riviera_jugadores", "rating")
-    ) {
-      let qBase = client
-        .from("riviera_jugadores")
-        .select("id, legacy_player_id, nombre, foto_url")
-        .eq("organizador_id", organizadorId)
-        .eq("estado", "activo");
-      if (applyVisiblePublicoFilter) {
-        qBase = qBase.eq("visible_publico", true);
+    // Match both identity columns, just like rowsLinkedToEntryId. Keep
+    // legacy non-UUID event keys out of PostgREST filter expressions.
+    const ids = Array.from(new Set(entries.map(e => e.id.trim()).filter(
+      id => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+    )));
+    const rows = new Map<string, OrganizadorRivieraRow>();
+    for (let start = 0; start < ids.length; start += 60) {
+      const list = ids.slice(start, start + 60).join(",");
+      const query = (columns: string) => {
+        let q = client.from("riviera_jugadores").select(columns)
+          .eq("organizador_id", organizadorId).eq("estado", "activo");
+        if (applyVisiblePublicoFilter) q = q.eq("visible_publico", true);
+        return q.or(`legacy_player_id.in.(${list}),id.in.(${list})`);
+      };
+      let response = await query("id, legacy_player_id, nombre, foto_url, rating, updated_at");
+      if (response.error && isMissingColumnError(response.error, "riviera_jugadores", "rating")) {
+        response = await query("id, legacy_player_id, nombre, foto_url");
       }
-      const retry = await qBase;
-      data = retry.data as OrganizadorRivieraRow[] | null;
-      error = retry.error;
+      if (response.error) {
+        error = response.error;
+        break;
+      }
+      for (const row of (response.data ?? []) as unknown as OrganizadorRivieraRow[]) {
+        rows.set(String(row.id), row);
+      }
     }
+    data = Array.from(rows.values());
   }
 
   const legacyKeyByEntryId = new Map<string, string>();
