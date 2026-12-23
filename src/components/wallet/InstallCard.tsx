@@ -33,18 +33,39 @@ export function InstallCard({ rid }: { rid: string }) {
   if (hidden || !window.isSecureContext) return null;
   const path = "/mi-riviera-card/" + rid;
   if (window.location.pathname.replace(/\/$/, "") !== path)
-    return <a href={path}>Instalar mi Riviera Card</a>;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent + navigator.platform) ||
+    return (
+      <a className="rc29-install-link" href={path}>
+        Instalar mi Riviera Card
+      </a>
+    );
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent + navigator.platform) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return <>
-    <button type="button" onClick={async () => {
-      const event = deferred;
-      if (!event) return show(!guide);
-      deferred = undefined;
-      try { await event.prompt(); } catch { show(true); }
-    }}>Instalar mi Riviera Card</button>
-    {guide && <small role="status">{ios ?
-      "Safari → Compartir ↑ → Agregar a inicio → Agregar" :
-      "Menú ⋮ → Instalar aplicación o Agregar a pantalla de inicio"}</small>}
-  </>;
+  return (
+    <div className="rc29-install">
+      <button
+        type="button"
+        className="rc29-install-btn"
+        onClick={async () => {
+          const event = deferred;
+          if (!event) return show(!guide);
+          deferred = undefined;
+          try {
+            await event.prompt();
+          } catch {
+            show(true);
+          }
+        }}
+      >
+        Instalar mi Riviera Card
+      </button>
+      {guide && (
+        <small role="status" className="rc29-install-hint">
+          {ios
+            ? "Safari → Compartir ↑ → Agregar a inicio"
+            : "Menú ⋮ → Instalar aplicación"}
+        </small>
+      )}
+    </div>
+  );
 }

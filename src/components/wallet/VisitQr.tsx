@@ -51,9 +51,28 @@ export function VisitQr({ rid, refresh }: { rid: string; refresh: () => void }) 
       if (generation.current === current) wait(false);
     }
   }
-  return <div className="rc-ticket">
-    {ticket && <QRCodeSVG title="QR temporal de check-in" value={ticket.qr} marginSize={4} size={196}/>}
-    {error && <small role="alert">{error}</small>}
-    <button type="button" disabled={busy} onClick={toggle}>{ticket ? "Ocultar QR" : busy ? "Generando…" : "Mostrar mi QR"}</button>
-  </div>;
+  return (
+    <div className="rc-ticket">
+      {ticket && (
+        <div className="rc-ticket__frame">
+          <QRCodeSVG
+            title="QR temporal de check-in"
+            value={ticket.qr}
+            marginSize={4}
+            size={196}
+          />
+          <small className="rc-ticket__caption">QR temporal · 90 s</small>
+        </div>
+      )}
+      {error && <small role="alert">{error}</small>}
+      <button
+        type="button"
+        className="rc-ticket__btn"
+        disabled={busy}
+        onClick={toggle}
+      >
+        {ticket ? "Ocultar QR" : busy ? "Generando…" : "Mostrar mi QR"}
+      </button>
+    </div>
+  );
 }

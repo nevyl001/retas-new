@@ -199,21 +199,45 @@ export function Membership({
   const home = c.registration;
   if (!s.selected)
     return (
-      <div className="rm">
-        <p>{s.pending}</p>
-        <button disabled={busy} onClick={() => run("select")}>
-          Obtener mi Essential
-        </button>
-        <BlackPayment view={view} />
+      <div className="rm rc29">
+        <section className="rm-box rc29-onboard">
+          <span className="rm-cap">Riviera Card</span>
+          <h3>Activa tu credencial</h3>
+          {s.pending && <p className="rc29-pending">{s.pending}</p>}
+          <button
+            type="button"
+            className="rc29-primary-btn"
+            disabled={busy}
+            onClick={() => run("select")}
+          >
+            Obtener mi Essential
+          </button>
+          <BlackPayment view={view} />
+        </section>
       </div>
     );
   if (s.plan === "BLACK" && !black)
-    return <button onClick={() => run("view")}>Actualizar mi membresía</button>;
+    return (
+      <div className="rm rc29">
+        <button
+          type="button"
+          className="rc29-primary-btn"
+          onClick={() => run("view")}
+        >
+          Actualizar mi membresía
+        </button>
+      </div>
+    );
   return (
     <div className="rm rc29">
       <nav aria-label="Riviera Card">
         {["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"].map((x) => (
-          <button key={x} aria-pressed={page === x} onClick={() => navigate(x)}>
+          <button
+            key={x}
+            type="button"
+            aria-pressed={page === x}
+            onClick={() => navigate(x)}
+          >
             {x}
           </button>
         ))}
@@ -221,54 +245,83 @@ export function Membership({
       {page === "Mi tarjeta" && (
         <>
           {welcome && (
-            <p role="status">
+            <p className="rc29-welcome" role="status">
               ¡Bienvenido, {c.name.split(" ")[0]}! Tu Riviera Card está lista.
             </p>
           )}
           <article
             aria-label={"Credencial Riviera " + (black ? "BLACK" : "ESSENTIAL")}
-            className={"rm-pass rm-box " + (black ? "rm-black" : "")}
+            className={
+              "rm-pass rm-box " + (black ? "rm-black" : "rm-essential")
+            }
           >
             <div className="rm-head">
-              <img
-                alt="Isotipo oficial de Riviera Open"
-                src="/riviera-open-isotipo-white.png"
-              />
-              <div>
-                <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
-                <span className="rm-cap">
-                  {black ? "Miembro BLACK" : "Gratis"}
+              <span className="rm-head__brand">
+                <img
+                  alt="Isotipo oficial de Riviera Open"
+                  src="/riviera-open-isotipo-white.png"
+                />
+                <span>
+                  <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
+                  <span className="rm-cap">Riviera Open</span>
                 </span>
-              </div>
+              </span>
+              <span className="rm-tier-pill">
+                {black ? "Miembro BLACK" : "Gratis"}
+              </span>
             </div>
             <div className="rm-owner">
-              {c.photo && !photoBroken && (
-                <img
-                  src={c.photo}
-                  alt="Foto del titular"
-                  referrerPolicy="no-referrer"
-                  onError={() => setPhotoBroken(true)}
-                />
-              )}
-              <div>
+              <div
+                className={
+                  "rm-owner__frame" +
+                  (c.photo && !photoBroken ? "" : " rm-owner__frame--fallback")
+                }
+              >
+                {c.photo && !photoBroken ? (
+                  <img
+                    src={c.photo}
+                    alt="Foto del titular"
+                    referrerPolicy="no-referrer"
+                    onError={() => setPhotoBroken(true)}
+                  />
+                ) : (
+                  <img
+                    src="/riviera-open-isotipo-white.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="rm-owner__fallback"
+                  />
+                )}
+              </div>
+              <div className="rm-owner__meta">
                 <strong>{c.name}</strong>
                 <code>{c.rid}</code>
                 {black &&
-                  [c.category, c.branch, c.level].filter(Boolean).join(" · ")}
-                <small>✓ Identidad verificada</small>
+                  [c.category, c.branch, c.level].filter(Boolean).length >
+                    0 && (
+                    <span className="rm-owner__tags">
+                      {[c.category, c.branch, c.level]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                <small className="rm-verified">✓ Identidad verificada</small>
               </div>
             </div>
             <PadelVisitCounter balance={s} />
             <a className="rv-profile" href={c.url}>
-              {black ? "Ranking nacional" : home?.name || "Club de registro"} ·{" "}
               <span>
-                {black
-                  ? c.ranking || "Sin ranking"
-                  : home?.position
-                    ? "#" + home.position
-                    : "Sin ranking"}
-              </span>{" "}
-              · Ver perfil
+                {black ? "Ranking nacional" : home?.name || "Club de registro"}{" "}
+                ·{" "}
+                <strong>
+                  {black
+                    ? c.ranking || "Sin ranking"
+                    : home?.position
+                      ? "#" + home.position
+                      : "Sin ranking"}
+                </strong>
+              </span>
+              <span className="rv-profile__cta">Ver perfil →</span>
             </a>
             {s.remaining > 0 && (
               <VisitQr
@@ -278,7 +331,7 @@ export function Membership({
               />
             )}
             {black && (
-              <small>
+              <small className="rm-expiry">
                 {expiry
                   ? "Vigente hasta el " + date(expiry)
                   : "Sin vencimiento"}
@@ -297,44 +350,64 @@ export function Membership({
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))
               .map((m) => (
-                <p key={m} role="status">
+                <p key={m} className="rc29-notice" role="status">
                   {m}
                 </p>
               ))}
           {!black && (
-            <button className="rc-offer" onClick={() => navigate("BLACK")}>
-              <b>RIVIERA BLACK · ${s.price} MXN / mes</b>
-              <small>Pertenecer tiene sus privilegios</small>
-              <span>Descubrir BLACK</span>
+            <button
+              type="button"
+              className="rc-offer"
+              onClick={() => navigate("BLACK")}
+            >
+              <div className="rc-offer__copy">
+                <span className="rm-cap">Membresía superior</span>
+                <b>RIVIERA BLACK · ${s.price} MXN / mes</b>
+                <small>
+                  Pertenecer tiene sus privilegios · {s.limits.BLACK} visitas
+                  mensuales
+                </small>
+              </div>
+              <span className="rc-offer__cta">
+                <span>Descubrir BLACK</span>
+                <span aria-hidden="true"> →</span>
+              </span>
             </button>
           )}
         </>
       )}
       {page === "BLACK" && (
         <>
+          <button
+            type="button"
+            className="rc29-back"
+            onClick={() => navigate("Mi tarjeta")}
+          >
+            ← Volver a Mi tarjeta
+          </button>
           <section className="rm-box rm-black rc29-offer">
-            <h3>RIVIERA BLACK</h3>
-            <strong>${s.price} MXN / mes</strong>
+            <span className="rm-cap">Pertenecer tiene sus privilegios</span>
+            <div className="rc29-offer__head">
+              <h3>RIVIERA BLACK</h3>
+              <strong>${s.price} MXN / mes</strong>
+            </div>
             <ul>
               <li>{s.limits.BLACK} check-ins mensuales</li>
-              <li>Credencial premium con fotografía</li>
+              <li>Elegibilidad para Apple Wallet y Google Wallet</li>
+              <li>Credencial premium con retrato</li>
               <li>Rankings completos y estadísticas avanzadas</li>
-              <li>Descuentos en torneos y retas seleccionados</li>
               <li>
                 Riviera Card Privileges y promociones de patrocinadores según
                 disponibilidad
               </li>
             </ul>
-            <BlackPayment view={view} renew={black || !!s.paidEnd} />
-            <small>WhatsApp · Renovación manual</small>
+            <BlackPayment view={view} renew={black || !!s.paidEnd} compact />
+            <small className="rc29-muted">
+              Activación y gestión directa por WhatsApp con el club
+            </small>
           </section>
-          <details className="rm-box">
+          <details className="rm-box rc29-details">
             <summary>Comparar membresías</summary>
-            <h3>Tu identidad deportiva</h3>
-            <p>
-              Forma parte de Riviera Open y lleva contigo tu identidad
-              deportiva.
-            </p>
             <div className="rc29-compare">
               <strong>ESSENTIAL · GRATIS</strong>
               <strong>BLACK · ${s.price} MXN / mes</strong>
@@ -345,13 +418,13 @@ export function Membership({
                 "Partidos y estadísticas básicas",
                 "Check-ins mensuales",
                 "Historial de visitas",
-                "Foto del jugador",
+                "Retrato del jugador",
+                "Apple Wallet y Google Wallet",
                 "Ranking nacional y multiclub",
                 "Análisis y evolución deportiva",
                 "Riviera Card Privileges",
                 "Descuentos con patrocinadores",
                 "Torneos y retas seleccionados",
-                "Acceso anticipado y experiencias",
               ].map((text, i) => (
                 <React.Fragment key={text}>
                   <span>
@@ -380,73 +453,145 @@ export function Membership({
           No pudimos obtener los detalles. Actualiza tu tarjeta.
         </p>
       )}
-      {full && !detail && !failed && <p role="status">Cargando detalles…</p>}
+      {full && !detail && !failed && (
+        <p className="rc29-loading" role="status">
+          Cargando detalles…
+        </p>
+      )}
       {page === "Mi cuenta" && (
         <>
-          <a href={path}>Ver mi Riviera Card</a>
+          <section className="rm-box rm-account-summary">
+            <div className="rm-split">
+              <div>
+                <span className="rm-cap">Estado actual</span>
+                <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
+                <code>{c.rid}</code>
+              </div>
+              <div className="rm-account-quota">
+                <b>
+                  {s.used} / {s.quota}
+                </b>
+                <small>check-ins</small>
+              </div>
+            </div>
+            {black && (
+              <small className="rc29-muted">
+                {expiry
+                  ? "Vigente hasta el " + date(expiry)
+                  : "Vigencia sin fecha límite"}
+              </small>
+            )}
+          </section>
+
+          <section className="rm-box rm-account-group">
+            <span className="rm-cap">Acceso y copia identificativa</span>
+            <InstallCard rid={c.rid} />
+            <a className="rc29-action-link" href={path}>
+              Ver mi Riviera Card
+            </a>
+            {!navigator.maxTouchPoints && (
+              <details className="rc29-details rc29-details--inline">
+                <summary>Continuar en el celular</summary>
+                <div className="rc-ticket__frame rc-ticket__frame--compact">
+                  <QRCodeSVG
+                    title="Enlace a la tarjeta web"
+                    size={160}
+                    marginSize={4}
+                    value={window.location.origin + path}
+                  />
+                </div>
+                <small className="rc29-muted">
+                  Abre el enlace y verifica tu identidad.
+                </small>
+              </details>
+            )}
+            {detail && <CardDownload view={view} />}
+          </section>
+
+          <section className="rm-box rm-black rm-account-black">
+            <div className="rm-split">
+              <div>
+                <span className="rm-cap">Pertenecer tiene sus privilegios</span>
+                <h3>RIVIERA BLACK · ${s.price ?? 99} MXN / mes</h3>
+              </div>
+              <span className="rm-tier-pill">{s.limits.BLACK} visitas</span>
+            </div>
+            <BlackPayment view={view} renew={black || !!s.paidEnd} compact />
+            <button
+              type="button"
+              className="rc29-ghost-btn"
+              onClick={() => navigate("BLACK")}
+            >
+              {black ? "Renovar mi BLACK" : "Descubrir BLACK"}
+            </button>
+          </section>
+
           {s.notifications &&
             process.env.REACT_APP_CARD_MESSAGES === "true" && (
               <Messages rid={rid} />
             )}
-          <details>
-            <summary>Guardar acceso web</summary>
-            <p>iPhone · Safari → Compartir → Agregar a inicio.</p>
-            <p>Android · Chrome → Menú → Agregar a la pantalla principal.</p>
-          </details>
-          {!navigator.maxTouchPoints && (
-            <details>
-              <summary>Continuar en el celular</summary>
-              <QRCodeSVG
-                title="Enlace a la tarjeta web"
-                size={160}
-                marginSize={4}
-                value={window.location.origin + path}
-              />
-              <small>Abre el enlace y verifica tu identidad.</small>
-            </details>
-          )}
-          {detail && <CardDownload view={view} />}
-          <button onClick={() => navigate("BLACK")}>
-            {black ? "Renovar mi BLACK" : "Descubrir BLACK"}
-          </button>
-          <button disabled={busy} onClick={() => run("view")}>
-            Actualizar estado
-          </button>
-          <button disabled={busy} onClick={() => run("logout")}>
-            Cerrar acceso
-          </button>
-          <a href={c.url}>Ver ficha pública</a>
+
+          <section className="rm-box rm-account-group">
+            <span className="rm-cap">Sesión</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => run("view")}
+            >
+              Actualizar estado
+            </button>
+            <a className="rc29-action-link" href={c.url}>
+              Ver ficha pública
+            </a>
+            <button
+              type="button"
+              className="rc29-danger-btn"
+              disabled={busy}
+              onClick={() => run("logout")}
+            >
+              Cerrar acceso
+            </button>
+          </section>
         </>
       )}
       {page === "Mi actividad" && detail && (
         <>
           <section className="rm-box">
             <PadelVisitCounter balance={s} />
-            <small>Reinicio el {date(s.reset + "T12:00:00Z")}</small>
+            <small className="rc29-muted">
+              Reinicio el {date(s.reset + "T12:00:00Z")}
+            </small>
           </section>
-          <p>Partidos disputados · {c.matches ?? "Sin datos"}</p>
-          {black && (
-            <p>
-              {home?.name} ·{" "}
-              {home?.position ? "#" + home.position : "Sin ranking"} · Puntos
-              nacionales {c.points ?? "—"}
-            </p>
-          )}
+          <section className="rm-box rm-activity-meta">
+            <div className="rm-split">
+              <span>Partidos disputados</span>
+              <strong>{c.matches ?? "Sin datos"}</strong>
+            </div>
+            {black && (
+              <p className="rc29-muted">
+                {home?.name} ·{" "}
+                {home?.position ? "#" + home.position : "Sin ranking"} · Puntos
+                nacionales {c.points ?? "—"}
+              </p>
+            )}
+          </section>
           {s.notifications && (
-            <details>
+            <details className="rm-box rc29-details">
               <summary>Mis notificaciones</summary>
               {s.notices?.map((n, i) => (
-                <p key={i}>
+                <p key={i} className="rc29-notice-row">
                   {date(n.at)} · {operations[n.op] || n.op}
                 </p>
               ))}
-              {!s.notices?.length && "Sin avisos recientes."}
+              {!s.notices?.length && (
+                <small className="rc29-muted">Sin avisos recientes.</small>
+              )}
             </details>
           )}
           {black && (
-            <>
-              {" "}
-              <h3>Trayectoria deportiva</h3>
+            <section className="rm-box">
+              <span className="rm-cap">Trayectoria deportiva</span>
+              <h3>Rendimiento acumulado</h3>
               {c.stats ? (
                 <div className="rm-stats">
                   {Object.entries({
@@ -461,23 +606,23 @@ export function Membership({
                     ([k, v]) =>
                       v != null && (
                         <div key={k}>
-                          {k}
+                          <span>{k}</span>
                           <b>{v}</b>
                         </div>
                       ),
                   )}
                 </div>
               ) : (
-                <p>Sin partidos registrados.</p>
+                <p className="rc29-muted">Sin partidos registrados.</p>
               )}
               {c.clubs?.map((club, i) => (
-                <p key={i}>
+                <p key={i} className="rc29-club-line">
                   <b>{club.name}</b> ·{" "}
                   {club.position ? "#" + club.position : "Sin clasificación"} ·{" "}
                   {club.points ?? "—"} pts.
                 </p>
               ))}
-              <details>
+              <details className="rc29-details rc29-details--inline">
                 <summary>Evolución del nivel y formatos</summary>
                 {c.formats && (
                   <p>
@@ -486,30 +631,40 @@ export function Membership({
                     {c.formats.tournaments}
                   </p>
                 )}
-                {s.trend?.length
-                  ? s.trend.map((r, i) => (
-                      <p key={i}>
-                        {date(r.fecha)} · {r.rating_antes} → {r.rating_despues}
-                      </p>
-                    ))
-                  : "Sin cambios de nivel registrados."}
+                {s.trend?.length ? (
+                  s.trend.map((r, i) => (
+                    <p key={i}>
+                      {date(r.fecha)} · {r.rating_antes} → {r.rating_despues}
+                    </p>
+                  ))
+                ) : (
+                  <small className="rc29-muted">
+                    Sin cambios de nivel registrados.
+                  </small>
+                )}
               </details>
-              <p>Racha deportiva · {c.streak ?? "Información insuficiente"}</p>
+              <p className="rc29-muted">
+                Racha deportiva · {c.streak ?? "Información insuficiente"}
+              </p>
               {["Compañeros", "Rivalidades"].map((kind) => (
-                <details key={kind}>
+                <details key={kind} className="rc29-details rc29-details--inline">
                   <summary>{kind}</summary>
-                  {c.duos?.some((x) => x.kind === kind)
-                    ? c.duos
-                        .filter((x) => x.kind === kind)
-                        .map((x, i) => (
-                          <p key={i}>
-                            {x.name} · {x.games} partidos · {x.wins} victorias
-                          </p>
-                        ))
-                    : "Información insuficiente"}
+                  {c.duos?.some((x) => x.kind === kind) ? (
+                    c.duos
+                      .filter((x) => x.kind === kind)
+                      .map((x, i) => (
+                        <p key={i}>
+                          {x.name} · {x.games} partidos · {x.wins} victorias
+                        </p>
+                      ))
+                  ) : (
+                    <small className="rc29-muted">
+                      Información insuficiente
+                    </small>
+                  )}
                 </details>
               ))}
-            </>
+            </section>
           )}
           <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
         </>

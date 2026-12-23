@@ -121,13 +121,47 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   expect(screen.getByText("#4")).toBeInTheDocument()
   expect(screen.queryByText("Ranking nacional")).toBeNull()
   expect(screen.queryByAltText("Foto del titular")).toBeNull()
+  expect(screen.queryByText(/Clip/i)).toBeNull();
   fireEvent.click(screen.getByText("Descubrir BLACK"));
-  const wa=new URL(screen.getAllByText("Quiero formar parte")[0].getAttribute("href")!)
-  expect(screen.getByText("Pagar con Clip")).toHaveAttribute("href","https://linkdenegocio.mx/@rivieraopen");
-  expect(wa.searchParams.get("text")).toContain("BLACK CARD");
-  expect(wa.searchParams.get("text")).toContain(view.card.name)
-  expect(wa.searchParams.get("text")).toContain("$99 MXN mensuales")
+  expect(screen.queryByText(/Clip/i)).toBeNull();
+  const wa = new URL(
+    screen
+      .getByRole("link", { name: "Activar BLACK por WhatsApp" })
+      .getAttribute("href")!,
+  );
+  expect(wa.origin + wa.pathname).toBe("https://wa.me/525514745677");
+  expect(wa.searchParams.get("text")).toContain("RIVIERA BLACK");
+  expect(wa.searchParams.get("text")).toContain(view.card.name);
+  expect(wa.searchParams.get("text")).toContain(view.card.rid);
+  expect(wa.searchParams.get("text")).toContain("Plan actual: ESSENTIAL");
+  expect(wa.searchParams.get("text")).toContain("$99 MXN / mes");
+  expect(wa.searchParams.get("text")).not.toMatch(/clip/i);
   expect(api).not.toHaveBeenCalledWith({ action: "order", rivieraId });
+
+  fireEvent.click(screen.getByText("Privileges"));
+  expect(
+    await screen.findByText(/Estamos preparando nuevas experiencias/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Clip/i)).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Activar BLACK por WhatsApp" }),
+  ).toHaveAttribute("href", wa.toString());
+
+  api.mockResolvedValueOnce({
+    ...view,
+    card: {
+      ...view.card,
+      registration: { name: "Hack Pádel", position: 4 },
+      matches: 21,
+    },
+  });
+  fireEvent.click(screen.getByText("Mi cuenta"));
+  expect(await screen.findByText("Descargar copia identificativa")).toBeEnabled();
+  expect(screen.queryByText(/Clip/i)).toBeNull();
+  expect(screen.queryByText("Guardar acceso web")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Activar BLACK por WhatsApp" }),
+  ).toHaveAttribute("href", wa.toString());
 });
 test("actualiza la fotografía y el QR web", async () => {
   const photo = "data:image/jpeg;base64,dGVzdA==";
@@ -216,8 +250,10 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
   expect(await screen.findByText("SOL-ABC")).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
   expect(screen.queryByRole("button", { name: "Mostrar mi QR" })).toBeNull();
-  expect(screen.queryByText("Pagar con Clip")).toBeNull();
-  expect(screen.getByText("Quiero formar parte")).toBeDisabled();
+  expect(screen.queryByText(/Clip/i)).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Activar BLACK por WhatsApp" }),
+  ).toBeDisabled();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
 test("en piloto sin cobros no se muestran enlaces de pago", async () => {
@@ -227,8 +263,10 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
-  expect(await screen.findByText("Quiero formar parte")).toBeDisabled();
-  expect(screen.queryByText("Pagar con Clip")).toBeNull();
+  expect(
+    await screen.findByRole("button", { name: "Activar BLACK por WhatsApp" }),
+  ).toBeDisabled();
+  expect(screen.queryByText(/Clip/i)).toBeNull();
   expect(screen.getByText("Obtener mi Essential")).toBeEnabled();
 });
 
@@ -396,5 +434,42 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
 
     expect(await screen.findByText(view.card.name)).toBeInTheDocument();
     expect(api).toHaveBeenCalledWith({ action: "compact", rivieraId });
+  });
+
+  test("BLACK conserva 30 visitas y genera enlace de gestión WhatsApp con Plan actual: BLACK y cero Clip", async () => {
+    const blackView = {
+      ...view,
+      state: {
+        ...state,
+        plan: "BLACK" as const,
+        quota: 30,
+        used: 4,
+        remaining: 26,
+        paidEnd: "2030-06-01T00:00:00Z",
+      },
+    };
+    api
+      .mockReset()
+      .mockResolvedValueOnce({ active: true, hasSession: true })
+      .mockResolvedValueOnce(blackView)
+      .mockResolvedValueOnce(blackView);
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }),
+    );
+    expect(await screen.findByText("Check-ins: 4 / 30")).toBeInTheDocument();
+    expect(screen.getByText("26 de 30 disponibles")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Mi cuenta"));
+    const waLink = await screen.findByRole("link", {
+      name: "Gestionar BLACK por WhatsApp",
+    });
+    const wa = new URL(waLink.getAttribute("href")!);
+    expect(wa.origin + wa.pathname).toBe("https://wa.me/525514745677");
+    expect(wa.searchParams.get("text")).toContain(rivieraId);
+    expect(wa.searchParams.get("text")).toContain(view.card.name);
+    expect(wa.searchParams.get("text")).toContain("Plan actual: BLACK");
+    expect(screen.queryByText(/Clip/i)).toBeNull();
   });
 });

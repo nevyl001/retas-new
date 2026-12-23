@@ -164,65 +164,145 @@ export async function saveCard(
       : Promise.resolve(null),
   ]);
 
-  ctx.fillStyle = black ? ink : white;
-  ctx.fillRect(0, 0, 1080, 680);
+  // Superficie editorial obsidiana con acentos metálicos sobrios para ambos planes
   ctx.fillStyle = ink;
-  ctx.fillRect(0, 0, 1080, 146);
+  ctx.fillRect(0, 0, 1080, 680);
+  if (typeof ctx.createLinearGradient === "function") {
+    const bgGrad = ctx.createLinearGradient(0, 0, 1080, 680);
+    if (black) {
+      bgGrad.addColorStop(0, "#141418");
+      bgGrad.addColorStop(0.55, "#09090b");
+      bgGrad.addColorStop(1, "#050507");
+    } else {
+      bgGrad.addColorStop(0, "#1c1c22");
+      bgGrad.addColorStop(0.55, "#111115");
+      bgGrad.addColorStop(1, "#0b0b0e");
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 1080, 680);
+  }
+
+  // Banda superior sobria confinada dentro del marco arquitectónico
+  ctx.save();
+  drawRoundedRect(ctx, 18, 18, 1044, 644, 24);
+  ctx.clip();
+  ctx.fillStyle = black ? "#070709" : "#0d0d11";
+  ctx.fillRect(18, 18, 1044, 120);
+  ctx.fillStyle = black
+    ? "rgba(255, 255, 255, 0.16)"
+    : "rgba(255, 255, 255, 0.10)";
+  ctx.fillRect(18, 137, 1044, 1);
+  ctx.restore();
+
+  // Marco arquitectónico perimetral
+  ctx.strokeStyle = black
+    ? "rgba(255, 255, 255, 0.22)"
+    : "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 2;
+  drawRoundedRect(ctx, 18, 18, 1044, 644, 24);
+  ctx.stroke();
+
   if (logoImg) {
-    ctx.drawImage(logoImg, 48, 25, 96, 96);
+    ctx.drawImage(logoImg, 54, 30, 76, 76);
   }
   ctx.fillStyle = white;
-  ctx.font = "bold 44px sans-serif";
-  ctx.fillText("RIVIERA OPEN", 174, 90);
-  ctx.textAlign = "right";
-  ctx.font = "bold 30px sans-serif";
-  ctx.fillText(black ? "BLACK" : "ESSENTIAL", 1020, 85);
+  ctx.font = "bold 36px sans-serif";
+  ctx.fillText("RIVIERA OPEN", 150, 74);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
+  ctx.font = "600 18px sans-serif";
+  ctx.fillText("RIVIERA CARD · IDENTIDAD DEPORTIVA", 150, 104);
+
+  // Píldora metálica del nivel
+  const pillW = black ? 156 : 196;
+  const pillX = 1020 - pillW;
+  ctx.fillStyle = black
+    ? "rgba(255, 255, 255, 0.14)"
+    : "rgba(255, 255, 255, 0.08)";
+  drawRoundedRect(ctx, pillX, 46, pillW, 46, 23);
+  if (typeof ctx.fill === "function") ctx.fill();
+  ctx.strokeStyle = black
+    ? "rgba(255, 255, 255, 0.32)"
+    : "rgba(255, 255, 255, 0.18)";
+  ctx.lineWidth = 1.5;
+  drawRoundedRect(ctx, pillX, 46, pillW, 46, 23);
+  ctx.stroke();
+  ctx.fillStyle = white;
+  ctx.textAlign = "center";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText(black ? "BLACK" : "ESSENTIAL", pillX + pillW / 2, 76);
   ctx.textAlign = "left";
-  ctx.fillStyle = black ? white : ink;
-  let x = 60;
+
+  // Retrato 4:5 (object-cover object-top) con fallback oficial de Riviera Open
+  const boxX = 60;
+  const boxY = 176;
+  const boxW = 196;
+  const boxH = 245;
+  const boxR = 20;
+  ctx.save();
+  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, boxR);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+  if (typeof ctx.fill === "function") ctx.fill();
+  ctx.clip();
   if (photoImg) {
-    const boxSize = 214;
-    const boxY = 200;
-    ctx.save();
-    drawRoundedRect(ctx, x, boxY, boxSize, boxSize, 18);
-    ctx.clip();
-    {
-      const pw = photoImg.naturalWidth || photoImg.width;
-      const ph = photoImg.naturalHeight || photoImg.height;
-      const d = Math.min(pw, ph);
-      // Encuadre superior centrado (top center) para no cortar rostros.
-      ctx.drawImage(
-        photoImg,
-        Math.max(0, (pw - d) / 2),
-        0,
-        d,
-        d,
-        x,
-        boxY,
-        boxSize,
-        boxSize,
-      );
+    const pw = photoImg.naturalWidth || photoImg.width;
+    const ph = photoImg.naturalHeight || photoImg.height;
+    const targetRatio = boxW / boxH;
+    const srcRatio = pw / ph;
+    let sx = 0;
+    let sw = pw;
+    let sh = ph;
+    if (srcRatio > targetRatio) {
+      sw = Math.round(ph * targetRatio);
+      sx = Math.max(0, Math.round((pw - sw) / 2));
+    } else {
+      sh = Math.round(pw / targetRatio);
     }
-    ctx.restore();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.lineWidth = 2;
-    drawRoundedRect(ctx, x, boxY, boxSize, boxSize, 18);
-    ctx.stroke();
-    ctx.fillStyle = black ? white : ink;
-    x += 254;
+    // Encuadre superior centrado (top center) para no cortar rostros.
+    ctx.drawImage(photoImg, sx, 0, sw, sh, boxX, boxY, boxW, boxH);
+  } else if (logoImg) {
+    const iconSize = 92;
+    ctx.drawImage(
+      logoImg,
+      boxX + (boxW - iconSize) / 2,
+      boxY + (boxH - iconSize) / 2,
+      iconSize,
+      iconSize,
+    );
   }
-  ctx.font = "bold 52px sans-serif";
-  ctx.fillText(card.name || "Jugador Riviera Open", x, 258, 1010 - x);
-  ctx.font = "36px monospace";
-  ctx.fillText(card.rid, x, 323);
-  ctx.font = "32px sans-serif";
-  ctx.fillText(
-    [card.category, card.branch, card.level].filter(Boolean).join(" · "),
-    x,
-    390,
-    1010 - x,
-  );
-  ctx.font = "bold 32px sans-serif";
+  ctx.restore();
+  ctx.strokeStyle = black
+    ? "rgba(255, 255, 255, 0.24)"
+    : "rgba(255, 255, 255, 0.16)";
+  ctx.lineWidth = 2;
+  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, boxR);
+  ctx.stroke();
+
+  const textX = boxX + boxW + 44;
+  const maxTextW = 1018 - textX;
+  ctx.fillStyle = white;
+  ctx.font = "bold 48px sans-serif";
+  ctx.fillText(card.name || "Jugador Riviera Open", textX, 238, maxTextW);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
+  ctx.font = "600 32px monospace";
+  ctx.fillText(card.rid, textX, 294);
+  const metaLine = [card.category, card.branch, card.level]
+    .filter(Boolean)
+    .join(" · ");
+  if (metaLine) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.64)";
+    ctx.font = "500 26px sans-serif";
+    ctx.fillText(metaLine, textX, 344, maxTextW);
+  }
+  ctx.fillStyle = "rgba(52, 211, 153, 0.96)";
+  ctx.font = "600 22px sans-serif";
+  ctx.fillText("✓ Identidad verificada", textX, metaLine ? 392 : 348);
+
+  // Separador y resumen deportivo
+  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.fillRect(60, 456, 960, 1);
+
+  ctx.fillStyle = white;
+  ctx.font = "bold 30px sans-serif";
   const rankingLabel = card.ranking || "Sin ranking";
   ctx.fillText(
     black
@@ -240,22 +320,27 @@ export async function saveCard(
           (card.matches ?? "—") +
           " partidos",
     60,
-    505,
-    965,
+    508,
+    960,
   );
-  ctx.font = "bold 28px sans-serif";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.80)";
+  ctx.font = "600 26px sans-serif";
   ctx.fillText(
     `Check-ins: ${state.used} / ${state.quota} · Disponibles al descargar: ${state.remaining}`,
-    60, 550, 965,
+    60,
+    552,
+    960,
   );
-  ctx.fillRect(60, 572, 960, 2);
-  ctx.font = "26px sans-serif";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.fillRect(60, 580, 960, 1);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+  ctx.font = "22px sans-serif";
   ctx.fillText(
     "Copia identificativa · " +
       new Date().toLocaleDateString("es-MX") +
       " · No acredita vigencia ni permite check-in.",
     60,
-    620,
+    622,
     960,
   );
 

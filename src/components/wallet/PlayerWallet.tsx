@@ -371,11 +371,20 @@ export default function PlayerWallet({
         >
           <div className="rid-wallet__body" aria-busy={busy}>
             <header>
-              <strong id="rid-title">
-                {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
-              </strong>
+              <span className="rid-dialog-title">
+                <img
+                  src="/riviera-open-isotipo-white.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="rid-dialog-mark"
+                />
+                <strong id="rid-title">
+                  {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
+                </strong>
+              </span>
               <button
                 type="button"
+                className="rid-dialog-close"
                 disabled={busy}
                 aria-label="Cerrar"
                 onClick={() => dialog.current?.close()}

@@ -105,6 +105,7 @@ function mockCanvasEnvironment(options?: {
     quadraticCurveTo: jest.fn(),
     closePath: jest.fn(),
     clip: jest.fn(),
+    fill: jest.fn(),
     stroke: jest.fn(),
     fillRect: jest.fn(),
     fillText: jest.fn((text: string) => {
@@ -243,12 +244,12 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
         },
       ]);
 
-      // Encuadre superior centrado (sy = 0) para retrato vertical 600x900
+      // Encuadre retrato 4:5 superior centrado (sy = 0) para foto vertical 600x900
       const photoDraw = env.drawCalls.find((c) =>
         c.src.startsWith("data:image/jpeg"),
       );
       expect(photoDraw).toBeDefined();
-      expect(photoDraw?.args.slice(0, 4)).toEqual([0, 0, 600, 600]);
+      expect(photoDraw?.args.slice(0, 4)).toEqual([0, 0, 600, 750]);
 
       // Nunca dibuja "null" en el ranking y usa colores fallback válidos
       expect(env.textCalls.some((t) => t.includes("null"))).toBe(false);
@@ -276,11 +277,11 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
         await screen.findByText("Imagen descargada en tu dispositivo."),
       ).toBeInTheDocument();
       expect(screen.queryByRole("alert")).toBeNull();
-      // Dibuja el isotipo en encabezado sin duplicarlo cuando no hay retrato
+      // Dibuja el isotipo en encabezado y como fallback oficial dentro del marco de retrato
       const isotipoDraws = env.drawCalls.filter(
         (c) => c.src === "/riviera-open-isotipo-white.png",
       );
-      expect(isotipoDraws.length).toBe(1);
+      expect(isotipoDraws.length).toBe(2);
     } finally {
       env.cleanup();
     }

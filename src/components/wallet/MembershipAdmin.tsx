@@ -71,7 +71,7 @@ function Player({
             (duration === "date" ? end + " inclusive" : durations[duration])
           : op === "remove"
             ? "Retirar la cortesía y conservar los periodos pagados"
-            : op==="origin"?"Confirmar el club original según los registros de alta":op==="downgrade"?"Cancelar BLACK y volver a ESSENTIAL sin borrar el historial":"Confirmo que verifiqué en Clip el ingreso de $"+s.price+" MXN · Transacción "+reference;
+            : op==="origin"?"Confirmar el club original según los registros de alta":op==="downgrade"?"Cancelar BLACK y volver a ESSENTIAL sin borrar el historial":"Confirmo que verifiqué el ingreso de $"+s.price+" MXN · Referencia "+reference;
     if (op !== "timeline" && !window.confirm(name + " · " + rid + "\n" + label))
       return;
     wait(true);
@@ -210,13 +210,13 @@ function Player({
           <code>{s.pending}</code>
           {s.pendingAt && <p>Solicitada el {date(s.pendingAt)}</p>}
           <p>
-            Comprueba el importe y la identidad del titular
-            directamente en Clip. Una captura no es suficiente.
+            Comprueba el importe y la identidad del titular antes de confirmar.
+            Una captura sin validar no es suficiente.
           </p>
           {paid && (
             <>
               <label>
-                Identificador de la transacción verificada en Clip
+                Referencia verificada del pago
                 <input
                   value={reference}
                   onChange={(e) => setRef(e.target.value)}
