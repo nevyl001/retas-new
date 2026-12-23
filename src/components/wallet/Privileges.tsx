@@ -238,25 +238,46 @@ export function Privileges({ view }: { view: View }) {
           )}
         </div>
       )}
-      {!black && (
-        <div className="rc29-priv-upgrade">
-          <div className="rm-split">
-            <div className="rc29-priv-upgrade__copy">
-              <span className="rm-cap">Membresía exclusiva</span>
-              <strong>
-                RIVIERA BLACK · ${view.state.price ?? 99} MXN / mes
-              </strong>
-            </div>
-            <span className="rm-tier-pill">
-              {view.state.limits.BLACK} visitas
+      <div className="rc29-priv-upgrade">
+        <div className="rm-split">
+          <div className="rc29-priv-upgrade__copy">
+            <span className="rm-cap">
+              {black ? "Tu membresía" : "Membresía exclusiva"}
             </span>
+            <strong>
+              RIVIERA BLACK · ${view.state.price ?? 99} MXN / mes
+            </strong>
           </div>
-          <p className="rc29-wa-note">
-            Activación directa por WhatsApp con el club.
-          </p>
-          <BlackPayment view={view} compact />
+          <span className="rm-tier-pill">
+            {view.state.limits.BLACK} visitas
+          </span>
         </div>
-      )}
+        <ul className="rc29-priv-benefits">
+          <li>{view.state.limits.BLACK} check-ins mensuales</li>
+          <li>Elegibilidad para Apple Wallet y Google Wallet</li>
+          <li>Rankings completos y estadísticas avanzadas</li>
+          <li>Promociones y beneficios de Riviera Card Privileges</li>
+        </ul>
+        <p className="rc29-wa-note">
+          Activación y gestión directa por WhatsApp con el club.
+        </p>
+        <BlackPayment view={view} renew={black || !!view.state.paidEnd} compact />
+        <details className="rc29-details rc29-details--inline">
+          <summary>Comparar ESSENTIAL y BLACK</summary>
+          <div className="rc29-compare">
+            <strong>ESSENTIAL · GRATIS</strong>
+            <strong>BLACK · ${view.state.price ?? 99} MXN / mes</strong>
+            <span>Check-ins mensuales · {view.state.limits.ID}</span>
+            <span>Check-ins mensuales · {view.state.limits.BLACK}</span>
+            <span>Tarjeta web, QR y Geo Check-in · Sí</span>
+            <span>Tarjeta web, QR y Geo Check-in · Sí</span>
+            <span>Apple Wallet y Google Wallet · No</span>
+            <span>Apple Wallet y Google Wallet · Sí</span>
+            <span>Riviera Card Privileges · No</span>
+            <span>Riviera Card Privileges · Sí</span>
+          </div>
+        </details>
+      </div>
     </section>
   );
 }

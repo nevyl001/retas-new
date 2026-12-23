@@ -274,7 +274,7 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     expect(within(media).queryByLabelText(/Ranking/i)).not.toBeInTheDocument();
   });
 
-  it("muestra rankings individuales por cuenta cuando juega en múltiples clubes y enlaza a cada club", async () => {
+  it("muestra el club de registro primero con badge 'Club de registro' y luego los demás clubes con enlace directo", async () => {
     rememberOrganizerDisplayName("org-padelito", "Padelito Warehouse");
     rememberOrganizerDisplayName("org-ro", "Riviera Open");
     rememberOrganizerDisplayName("org-hack", "Hack Pádel");
@@ -284,6 +284,7 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
         jugador: jugador({
           id: "j-multi",
           nombre: "Yusuke",
+          organizador_id: "org-padelito",
           riviera_id: "RIV-00000046",
           pointsBreakdown: {
             currentClubPoints: 375,
@@ -296,6 +297,7 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
             ],
           },
         }),
+        identity: { homeOrganizadorId: "org-ro" } as never,
         viewingOrgId: "org-padelito",
         hasOrgContext: true,
         localRankingPos: 7,
@@ -310,17 +312,60 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
 
     const dir = screen.getByRole("region", { name: "Rankings del jugador por club" });
     expect(within(dir).getByText("3 clubes")).toBeInTheDocument();
-    expect(within(dir).getByText("Ranking Padelito Warehouse")).toBeInTheDocument();
-    expect(within(dir).getByText("Ranking Riviera Open")).toBeInTheDocument();
-    expect(within(dir).getByText("Ranking Hack Pádel")).toBeInTheDocument();
-    expect(within(dir).getByText("375 pts")).toBeInTheDocument();
-    expect(within(dir).getByText("240 pts")).toBeInTheDocument();
-    expect(within(dir).getByText("150 pts")).toBeInTheDocument();
 
-    await userEvent.click(
-      within(dir).getByRole("button", { name: /Ranking Hack Pádel/i })
-    );
+    const clubButtons = within(dir).getAllByRole("button");
+    expect(within(clubButtons[0]).getByText("Ranking Riviera Open")).toBeInTheDocument();
+    expect(within(clubButtons[0]).getByText("Club de registro")).toBeInTheDocument();
+    expect(within(clubButtons[1]).getByText("Ranking Padelito Warehouse")).toBeInTheDocument();
+    expect(within(clubButtons[2]).getByText("Ranking Hack Pádel")).toBeInTheDocument();
+
+    await userEvent.click(clubButtons[2]);
     expect(window.location.pathname).toBe("/ranking/o/org-hack/varonil");
+  });
+
+  it("al ingresar por Riviera ID mantiene al jugador en su perfil sin redirecciones forzadas", async () => {
+    window.history.pushState({}, "", "/ranking/jugador/RIV-00000011");
+    rememberOrganizerDisplayName("org-ro", "Riviera Open");
+    rememberOrganizerDisplayName("org-padelito", "Padelito Warehouse");
+
+    mockGetProfile.mockResolvedValueOnce(
+      profileFixture({
+        jugador: jugador({
+          id: "j-nevyl",
+          nombre: "Nevyl",
+          organizador_id: "org-ro",
+          riviera_id: "RIV-00000011",
+          pointsBreakdown: {
+            currentClubPoints: -570,
+            careerTotalAllClubs: 315,
+            officialGlobalPoints: 885,
+            pointsByClub: [
+              { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 885 },
+              { organizador_id: "org-ro", club_name: "Riviera Open", points: -570 },
+            ],
+          },
+        }),
+        identity: { homeOrganizadorId: "org-ro", rivieraId: "RIV-00000011" } as never,
+        viewingOrgId: undefined as unknown as string,
+        hasOrgContext: false,
+        localRankingPos: 136,
+      })
+    );
+
+    render(<JugadorPublicFicha rivieraId="RIV-00000011" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Nevyl")).toBeInTheDocument();
+    });
+
+    // Cero redirecciones forzadas: permanece en su ficha por Riviera ID
+    expect(window.location.pathname).toBe("/ranking/jugador/RIV-00000011");
+
+    const dir = screen.getByRole("region", { name: "Rankings del jugador por club" });
+    const clubButtons = within(dir).getAllByRole("button");
+    expect(within(clubButtons[0]).getByText("Ranking Riviera Open")).toBeInTheDocument();
+    expect(within(clubButtons[0]).getByText("Club de registro")).toBeInTheDocument();
+    expect(within(clubButtons[1]).getByText("Ranking Padelito Warehouse")).toBeInTheDocument();
   });
 
   it("muestra estado limpio 'Sin clasificación activa aún' cuando no tiene puntos en ningún club", async () => {

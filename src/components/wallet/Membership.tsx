@@ -125,11 +125,15 @@ export function Membership({
   welcome,
   run,
   busy,
+  embedded = false,
+  onClose,
 }: {
   view: View;
   welcome?: boolean;
   run: (action: string) => void;
   busy: boolean;
+  embedded?: boolean;
+  onClose?: () => void;
 }) {
   const [page, go] = useState("Mi tarjeta");
   const [detail, load] = useState<View>();
@@ -179,6 +183,17 @@ export function Membership({
     if (!["Mi cuenta", "Mi actividad"].includes(next)) load(undefined);
   };
   const path = "/mi-riviera-card/" + rid;
+  const handleStayOnProfile = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!embedded || !onClose) return;
+    if (
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/mi-riviera-card/")
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onClose();
+  };
 
   const [now, tick] = useState(Date.now);
   const [photoBroken, setPhotoBroken] = useState(false);
@@ -309,7 +324,11 @@ export function Membership({
               </div>
             </div>
             <PadelVisitCounter balance={s} />
-            <a className="rv-profile" href={c.url}>
+            <a
+              className="rv-profile"
+              href={c.url}
+              onClick={handleStayOnProfile}
+            >
               <span>
                 {black ? "Ranking nacional" : home?.name || "Club de registro"}{" "}
                 ·{" "}
@@ -345,7 +364,6 @@ export function Membership({
             refresh={() => run("view")}
           />
           <NativeSave view={base} black={black} />
-          <InstallCard rid={c.rid} />
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))
@@ -354,97 +372,6 @@ export function Membership({
                   {m}
                 </p>
               ))}
-          {!black && (
-            <button
-              type="button"
-              className="rc-offer"
-              onClick={() => navigate("BLACK")}
-            >
-              <div className="rc-offer__copy">
-                <span className="rm-cap">Membresía superior</span>
-                <b>RIVIERA BLACK · ${s.price} MXN / mes</b>
-                <small>
-                  Pertenecer tiene sus privilegios · {s.limits.BLACK} visitas
-                  mensuales
-                </small>
-              </div>
-              <span className="rc-offer__cta">
-                <span>Descubrir BLACK</span>
-                <span aria-hidden="true"> →</span>
-              </span>
-            </button>
-          )}
-        </>
-      )}
-      {page === "BLACK" && (
-        <>
-          <button
-            type="button"
-            className="rc29-back"
-            onClick={() => navigate("Mi tarjeta")}
-          >
-            ← Volver a Mi tarjeta
-          </button>
-          <section className="rm-box rm-black rc29-offer">
-            <span className="rm-cap">Pertenecer tiene sus privilegios</span>
-            <div className="rc29-offer__head">
-              <h3>RIVIERA BLACK</h3>
-              <strong>${s.price} MXN / mes</strong>
-            </div>
-            <ul>
-              <li>{s.limits.BLACK} check-ins mensuales</li>
-              <li>Elegibilidad para Apple Wallet y Google Wallet</li>
-              <li>Credencial premium con retrato</li>
-              <li>Rankings completos y estadísticas avanzadas</li>
-              <li>
-                Riviera Card Privileges y promociones de patrocinadores según
-                disponibilidad
-              </li>
-            </ul>
-            <BlackPayment view={view} renew={black || !!s.paidEnd} compact />
-            <small className="rc29-muted">
-              Activación y gestión directa por WhatsApp con el club
-            </small>
-          </section>
-          <details className="rm-box rc29-details">
-            <summary>Comparar membresías</summary>
-            <div className="rc29-compare">
-              <strong>ESSENTIAL · GRATIS</strong>
-              <strong>BLACK · ${s.price} MXN / mes</strong>
-              {[
-                "Riviera ID y tarjeta digital",
-                "Geo Check-in y QR",
-                "Ranking de registro",
-                "Partidos y estadísticas básicas",
-                "Check-ins mensuales",
-                "Historial de visitas",
-                "Retrato del jugador",
-                "Apple Wallet y Google Wallet",
-                "Ranking nacional y multiclub",
-                "Análisis y evolución deportiva",
-                "Riviera Card Privileges",
-                "Descuentos con patrocinadores",
-                "Torneos y retas seleccionados",
-              ].map((text, i) => (
-                <React.Fragment key={text}>
-                  <span>
-                    {text} ·{" "}
-                    {i === 4
-                      ? s.limits.ID
-                      : i === 5
-                        ? "Básico"
-                        : i < 4 || i === 6
-                          ? "Sí"
-                          : "No"}
-                  </span>
-                  <span>
-                    {text} ·{" "}
-                    {i === 4 ? s.limits.BLACK : i === 5 ? "Detallado" : "Sí"}
-                  </span>
-                </React.Fragment>
-              ))}
-            </div>
-          </details>
         </>
       )}
       {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
@@ -481,6 +408,15 @@ export function Membership({
                   : "Vigencia sin fecha límite"}
               </small>
             )}
+            <button
+              type="button"
+              className="rc29-inline-link"
+              onClick={() => navigate("Privileges")}
+            >
+              {black
+                ? "Gestionar BLACK en Privileges →"
+                : "Conocer Riviera BLACK en Privileges →"}
+            </button>
           </section>
 
           <section className="rm-box rm-account-group">
@@ -508,24 +444,6 @@ export function Membership({
             {detail && <CardDownload view={view} />}
           </section>
 
-          <section className="rm-box rm-black rm-account-black">
-            <div className="rm-split">
-              <div>
-                <span className="rm-cap">Pertenecer tiene sus privilegios</span>
-                <h3>RIVIERA BLACK · ${s.price ?? 99} MXN / mes</h3>
-              </div>
-              <span className="rm-tier-pill">{s.limits.BLACK} visitas</span>
-            </div>
-            <BlackPayment view={view} renew={black || !!s.paidEnd} compact />
-            <button
-              type="button"
-              className="rc29-ghost-btn"
-              onClick={() => navigate("BLACK")}
-            >
-              {black ? "Renovar mi BLACK" : "Descubrir BLACK"}
-            </button>
-          </section>
-
           {s.notifications &&
             process.env.REACT_APP_CARD_MESSAGES === "true" && (
               <Messages rid={rid} />
@@ -540,7 +458,11 @@ export function Membership({
             >
               Actualizar estado
             </button>
-            <a className="rc29-action-link" href={c.url}>
+            <a
+              className="rc29-action-link"
+              href={c.url}
+              onClick={handleStayOnProfile}
+            >
               Ver ficha pública
             </a>
             <button

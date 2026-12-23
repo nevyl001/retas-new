@@ -60,6 +60,7 @@ import { JugadorClubRankingsDirectory } from "./JugadorClubRankingsDirectory";
 import {
   collectPlayerRankingAccounts,
   fetchPositionsForPlayerClubs,
+  sortPlayerClubRankingAccounts,
   type PlayerClubRankingEntry,
 } from "../../lib/rivieraJugadores/playerClubRankings";
 import "./riviera-jugadores-public-ficha.css";
@@ -500,7 +501,8 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   );
 
   const registrationOrgIdForRankings = jugador
-    ? jugador.grantedAccess?.ownerOrganizadorId?.trim() ??
+    ? jugador.grantedAccess?.ownerOrganizadorId?.trim() ||
+      identity?.homeOrganizadorId?.trim() ||
       resolveRegistrationOrganizadorIdForPublicFicha(jugador)
     : null;
 
@@ -583,18 +585,20 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   ]);
 
   const clubRankings = useMemo<PlayerClubRankingEntry[]>(() => {
-    return baseClubAccounts.map((acc) => {
-      const fetched = clubPositionsByOrg[acc.organizadorId];
-      const fallbackPos =
-        acc.isContextClub && rankingPos != null ? rankingPos : null;
-      return {
-        ...acc,
-        posicion: fetched?.posicion ?? fallbackPos,
-        posicionLoading: positionsLoading && !fetched && fallbackPos == null,
-        // El ranking del anfitrión prevalece incluso con cero o penalizaciones.
-        points: fetched?.puntos ?? acc.points,
-      };
-    });
+    return sortPlayerClubRankingAccounts(
+      baseClubAccounts.map((acc) => {
+        const fetched = clubPositionsByOrg[acc.organizadorId];
+        const fallbackPos =
+          acc.isContextClub && rankingPos != null ? rankingPos : null;
+        return {
+          ...acc,
+          posicion: fetched?.posicion ?? fallbackPos,
+          posicionLoading: positionsLoading && !fetched && fallbackPos == null,
+          // El ranking del anfitrión prevalece incluso con cero o penalizaciones.
+          points: fetched?.puntos ?? acc.points,
+        };
+      })
+    );
   }, [baseClubAccounts, clubPositionsByOrg, positionsLoading, rankingPos]);
 
   const profileStats = useMemo(() => {
@@ -713,7 +717,8 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   }
 
   const registrationOrgId =
-    jugador.grantedAccess?.ownerOrganizadorId?.trim() ??
+    jugador.grantedAccess?.ownerOrganizadorId?.trim() ||
+    identity?.homeOrganizadorId?.trim() ||
     resolveRegistrationOrganizadorIdForPublicFicha(jugador);
   const registrationClubName = registrationOrgId
     ? getOrganizerDisplayNameSync(registrationOrgId)

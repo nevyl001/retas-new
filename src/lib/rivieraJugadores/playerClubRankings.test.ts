@@ -109,7 +109,7 @@ describe("playerClubRankings", () => {
     });
   });
 
-  it("jugador multiclub agrupa todos los clubes con sus puntos independientes y rutas por cuenta", () => {
+  it("jugador multiclub coloca siempre primero el club de registro y luego el resto con rutas por cuenta", () => {
     const j = makeJugador({
       pointsBreakdown: {
         currentClubPoints: 375,
@@ -128,10 +128,38 @@ describe("playerClubRankings", () => {
       registrationOrgId: "org-ro",
     });
 
-    expect(accounts.map((a) => [a.clubName, a.points, a.rankingUrl])).toEqual([
-      ["Padelito Warehouse", 375, "/ranking/o/org-padelito/varonil"],
-      ["Riviera Open", 240, "/ranking/o/org-ro/varonil"],
-      ["Hack Pádel", 150, "/ranking/o/org-hack/varonil"],
+    expect(
+      accounts.map((a) => [a.clubName, a.points, a.rankingUrl, a.isRegistrationClub])
+    ).toEqual([
+      ["Riviera Open", 240, "/ranking/o/org-ro/varonil", true],
+      ["Padelito Warehouse", 375, "/ranking/o/org-padelito/varonil", false],
+      ["Hack Pádel", 150, "/ranking/o/org-hack/varonil", false],
+    ]);
+  });
+
+  it("el club de registro aparece primero aunque tenga menos puntos o puntaje negativo (ej. RIV-00000011)", () => {
+    const j = makeJugador({
+      pointsBreakdown: {
+        currentClubPoints: 885,
+        careerTotalAllClubs: 1030,
+        officialGlobalPoints: 1600,
+        pointsByClub: [
+          { organizador_id: "org-padelito", club_name: "Padelito Warehouse", points: 885 },
+          { organizador_id: "org-hack", club_name: "Hack Pádel", points: 715 },
+          { organizador_id: "org-ro", club_name: "Riviera Open", points: -570 },
+        ],
+      },
+    });
+
+    const accounts = collectPlayerRankingAccounts(j, {
+      viewingOrgId: "org-padelito",
+      registrationOrgId: "org-ro",
+    });
+
+    expect(accounts.map((a) => [a.clubName, a.points, a.isRegistrationClub])).toEqual([
+      ["Riviera Open", -570, true],
+      ["Padelito Warehouse", 885, false],
+      ["Hack Pádel", 715, false],
     ]);
   });
 
@@ -190,8 +218,8 @@ describe("playerClubRankings", () => {
     });
 
     expect(accounts.map((a) => a.organizadorId)).toEqual([
-      "org-padelito",
       "org-ro",
+      "org-padelito",
     ]);
   });
 

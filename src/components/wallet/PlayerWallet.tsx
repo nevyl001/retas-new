@@ -361,6 +361,9 @@ export default function PlayerWallet({
         <dialog
           ref={dialog}
           aria-labelledby="rid-title"
+          onClick={(e) => {
+            if (e.target === dialog.current && !busy) dialog.current?.close();
+          }}
           onCancel={(e) => {
             if (busy) e.preventDefault();
           }}
@@ -539,6 +542,8 @@ export default function PlayerWallet({
                     view={view}
                     busy={busy}
                     run={run}
+                    embedded={!shortcut}
+                    onClose={() => dialog.current?.close()}
                   />
                 )}
                 {stale && (

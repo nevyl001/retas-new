@@ -1,5 +1,8 @@
 import React from "react";
-import type { PlayerClubRankingEntry } from "../../lib/rivieraJugadores/playerClubRankings";
+import {
+  sortPlayerClubRankingAccounts,
+  type PlayerClubRankingEntry,
+} from "../../lib/rivieraJugadores/playerClubRankings";
 import { TablerIcon } from "../ui/TablerIcon";
 
 export interface JugadorClubRankingsDirectoryProps {
@@ -21,8 +24,17 @@ function clubMonogram(name: string): string {
 export const JugadorClubRankingsDirectory: React.FC<
   JugadorClubRankingsDirectoryProps
 > = ({ accounts, loading = false, onSelectClub }) => {
-  const activeAccounts = accounts.filter(
-    (a) => a.points !== 0 || a.posicion != null || a.isContextClub
+  const hasAnyRankedActivity = accounts.some(
+    (a) => a.points !== 0 || a.posicion != null
+  );
+  const activeAccounts = sortPlayerClubRankingAccounts(
+    accounts.filter(
+      (a) =>
+        a.points !== 0 ||
+        a.posicion != null ||
+        a.isContextClub ||
+        (a.isRegistrationClub && hasAnyRankedActivity)
+    )
   );
 
   return (
@@ -73,10 +85,12 @@ export const JugadorClubRankingsDirectory: React.FC<
                 key={acc.organizadorId}
                 type="button"
                 className={`rjp-club-ranks__card${
-                  acc.isContextClub ? " is-active" : ""
-                }`}
+                  acc.isRegistrationClub ? " is-origin" : ""
+                }${acc.isContextClub ? " is-active" : ""}`}
                 onClick={() => onSelectClub(acc)}
-                aria-label={`${title}, posición ${posText}, ${acc.points.toLocaleString(
+                aria-label={`${title}${
+                  acc.isRegistrationClub ? " (Club de registro)" : ""
+                }, posición ${posText}, ${acc.points.toLocaleString(
                   "es-MX"
                 )} pts — Ver ranking`}
               >
@@ -85,7 +99,14 @@ export const JugadorClubRankingsDirectory: React.FC<
                     {clubMonogram(acc.clubName)}
                   </span>
                   <div className="rjp-club-ranks__meta">
-                    <span className="rjp-club-ranks__club-title">{title}</span>
+                    <span className="rjp-club-ranks__club-row">
+                      <span className="rjp-club-ranks__club-title">{title}</span>
+                      {acc.isRegistrationClub ? (
+                        <span className="rjp-club-ranks__origin-badge">
+                          Club de registro
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="rjp-club-ranks__action">
                       Ver ranking
                       <TablerIcon name="arrow-up-right" size={13} />

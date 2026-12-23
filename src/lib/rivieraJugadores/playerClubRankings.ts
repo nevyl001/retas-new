@@ -140,10 +140,10 @@ export function collectPlayerRankingAccounts(
 
   // 4) Club de registro / acceso origen / contexto actual si ya tiene actividad o puntaje
   const fallbackPts = jugador.stats?.puntos_totales ?? 0;
-  if (regOrg && (byOrg.has(regOrg) || fallbackPts !== 0 || byOrg.size === 0)) {
+  if (regOrg && (byOrg.has(regOrg) || fallbackPts !== 0 || byOrg.size > 0)) {
     addPointsEntry(byOrg, regOrg, {
       points: byOrg.get(regOrg)?.points ?? (jugador.organizador_id === regOrg ? fallbackPts : 0),
-      hasActivity: Boolean(byOrg.get(regOrg)?.hasActivity || fallbackPts !== 0),
+      hasActivity: Boolean(byOrg.get(regOrg)?.hasActivity || fallbackPts !== 0 || byOrg.size > 0),
     });
   }
   if (viewOrg && (byOrg.has(viewOrg) || fallbackPts !== 0)) {
@@ -155,7 +155,12 @@ export function collectPlayerRankingAccounts(
 
   const entries: PlayerClubRankingEntry[] = [];
   for (const [organizadorId, info] of Array.from(byOrg.entries())) {
-    if (!info.hasActivity && !info.points && organizadorId !== viewOrg) {
+    if (
+      !info.hasActivity &&
+      !info.points &&
+      organizadorId !== viewOrg &&
+      organizadorId !== regOrg
+    ) {
       continue;
     }
     const cachedName = getOrganizerDisplayNameSync(organizadorId);
@@ -180,16 +185,29 @@ export function collectPlayerRankingAccounts(
     });
   }
 
-  entries.sort((a, b) => {
-    if (a.isContextClub !== b.isContextClub) return a.isContextClub ? -1 : 1;
-    if (b.points !== a.points) return b.points - a.points;
+  return sortPlayerClubRankingAccounts(entries);
+}
+
+/**
+ * Orden obligatorio de rankings del jugador:
+ * 1. Primer lugar: club de registro (origen del jugador).
+ * 2. Después: resto de clubes donde ha jugado, por puntos descendentes.
+ */
+export function sortPlayerClubRankingAccounts(
+  entries: PlayerClubRankingEntry[]
+): PlayerClubRankingEntry[] {
+  const hasRegistration = entries.some((e) => e.isRegistrationClub);
+  return [...entries].sort((a, b) => {
     if (a.isRegistrationClub !== b.isRegistrationClub) {
       return a.isRegistrationClub ? -1 : 1;
     }
+    if (!hasRegistration && a.isContextClub !== b.isContextClub) {
+      return a.isContextClub ? -1 : 1;
+    }
+    if (b.points !== a.points) return b.points - a.points;
+    if (a.isContextClub !== b.isContextClub) return a.isContextClub ? -1 : 1;
     return a.clubName.localeCompare(b.clubName, "es");
   });
-
-  return entries;
 }
 
 /**

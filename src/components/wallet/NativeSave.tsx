@@ -107,19 +107,17 @@ export function NativeSave({ view, black }: { view: View; black: boolean }) {
       {error && <p role="alert">{error}</p>}
       {exclusive && (
         <small className="rc-web" role="note">
-          Añadir a Wallet es un beneficio exclusivo de Riviera BLACK. Tu
-          tarjeta web y el check-in siguen activos.
+          Wallet nativo es beneficio exclusivo de Riviera BLACK.
         </small>
       )}
       {status === "pending_confirmation" && (
         <small className="rc-web" role="note">
-          Confirma tus datos con el código de tu correo para habilitar Wallet.
+          Confirma tus datos por correo para habilitar Wallet.
         </small>
       )}
       {status === "not_configured" && (
         <small className="rc-web" role="note">
-          Wallet no está disponible por ahora. Tu tarjeta web y el check-in
-          siguen activos.
+          Wallet no está disponible por ahora.
         </small>
       )}
       {status === "ready" && black && !providers.length && (
