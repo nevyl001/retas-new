@@ -194,12 +194,25 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     expect(prefetchOrganizerDisplayNames).toHaveBeenCalledTimes(1);
   });
 
-  it("el botón Ranking abre el ranking del club de origen del jugador", async () => {
+  it("no muestra botón superior redundante de Ranking y abre el ranking del club desde Rankings del jugador", async () => {
+    rememberOrganizerDisplayName("padelito-org", "Padelito Warehouse");
     mockGetProfile.mockResolvedValueOnce(
       profileFixture({
         jugador: jugador({
           organizador_id: "padelito-org",
           genero: "M",
+          pointsBreakdown: {
+            currentClubPoints: 320,
+            careerTotalAllClubs: 320,
+            officialGlobalPoints: 320,
+            pointsByClub: [
+              {
+                organizador_id: "padelito-org",
+                club_name: "Padelito Warehouse",
+                points: 320,
+              },
+            ],
+          },
         }),
         identity: { homeOrganizadorId: "padelito-org" } as never,
         viewingOrgId: undefined as unknown as string,
@@ -213,7 +226,13 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
       expect(screen.getByText("Luis Miguel")).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /Ranking/ }));
+    // No debe existir barra superior "← Ranking ..." encima de la ficha
+    expect(screen.queryByRole("navigation", { name: "Navegación del perfil" })).toBeNull();
+
+    const dir = screen.getByRole("region", { name: "Rankings del jugador por club" });
+    await userEvent.click(
+      within(dir).getByRole("button", { name: /Ranking Padelito Warehouse/i })
+    );
 
     expect(window.location.pathname).toBe("/ranking/o/padelito-org/varonil");
   });

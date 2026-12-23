@@ -1973,15 +1973,15 @@
 
 .rjp-club-ranks__card {
   width: 100%;
-  min-height: 54px;
+  min-height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: #141418;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   color: inherit;
   font-family: inherit;
   text-align: left;
@@ -1991,47 +1991,49 @@
 }
 
 .rjp-club-ranks__card:hover {
-  background: #19191f;
+  background: rgba(255, 255, 255, 0.065);
   border-color: rgba(255, 255, 255, 0.22);
   transform: translateY(-1px);
 }
 
 .rjp-club-ranks__card.is-active {
-  border-color: var(--rjp-ficha-accent-border, rgba(212, 255, 0, 0.34));
-  background: rgba(212, 255, 0, 0.035);
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .rjp-club-ranks__card:focus-visible {
-  outline: 2px solid var(--rjp-ficha-accent, #d4ff00);
+  outline: 2px solid rgba(255, 255, 255, 0.85);
   outline-offset: 2px;
 }
 
 .rjp-club-ranks__card-left {
   min-width: 0;
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
 }
 
 .rjp-club-ranks__monogram {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--rjp-ficha-font-display);
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  color: #e4e4e7;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.88);
   flex-shrink: 0;
 }
 
 .rjp-club-ranks__meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2039,19 +2041,18 @@
 
 .rjp-club-ranks__club-row {
   min-width: 0;
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 7px;
 }
 
 .rjp-club-ranks__club-title {
   font-size: 13.5px;
-  font-weight: 600;
-  color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 650;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.96);
+  overflow-wrap: break-word;
 }
 
 .rjp-club-ranks__origin-badge {
@@ -2063,7 +2064,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.2;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.84);
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
   white-space: nowrap;
@@ -2071,6 +2072,11 @@
 }
 
 .rjp-club-ranks__card.is-origin {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
   border-color: rgba(255, 255, 255, 0.22);
 }
 

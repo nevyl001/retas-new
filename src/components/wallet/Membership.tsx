@@ -8,7 +8,6 @@ import type { WalletCard } from "./WalletPreview";
 import { GeoCheckin } from "./GeoCheckin";
 import { ActivityPanel } from "./Network";
 import { BlackPayment } from "./BlackPayment";
-import { CardDownload } from "./CardDownload";
 import { Privileges } from "./Privileges";
 import { request } from "./client";
 import { NativeSave } from "./NativeSave";
@@ -419,12 +418,17 @@ export function Membership({
             </button>
           </section>
 
-          <section className="rm-box rm-account-group">
-            <span className="rm-cap">Acceso y copia identificativa</span>
+          <section className="rm-box rc29-list-group">
+            <span className="rm-cap">Acceso en tu dispositivo</span>
             <InstallCard rid={c.rid} />
-            <a className="rc29-action-link" href={path}>
-              Ver mi Riviera Card
-            </a>
+            <div className="rc29-list">
+              <a className="rc29-list-row" href={path}>
+                <span>Ver mi Riviera Card</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  →
+                </span>
+              </a>
+            </div>
             {!navigator.maxTouchPoints && (
               <details className="rc29-details rc29-details--inline">
                 <summary>Continuar en el celular</summary>
@@ -441,7 +445,6 @@ export function Membership({
                 </small>
               </details>
             )}
-            {detail && <CardDownload view={view} />}
           </section>
 
           {s.notifications &&
@@ -449,30 +452,42 @@ export function Membership({
               <Messages rid={rid} />
             )}
 
-          <section className="rm-box rm-account-group">
-            <span className="rm-cap">Sesión</span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run("view")}
-            >
-              Actualizar estado
-            </button>
-            <a
-              className="rc29-action-link"
-              href={c.url}
-              onClick={handleStayOnProfile}
-            >
-              Ver ficha pública
-            </a>
-            <button
-              type="button"
-              className="rc29-danger-btn"
-              disabled={busy}
-              onClick={() => run("logout")}
-            >
-              Cerrar acceso
-            </button>
+          <section className="rm-box rc29-list-group">
+            <span className="rm-cap">Sesión y perfil</span>
+            <div className="rc29-list">
+              <button
+                type="button"
+                className="rc29-list-row"
+                disabled={busy}
+                onClick={() => run("view")}
+              >
+                <span>Actualizar estado</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  ↻
+                </span>
+              </button>
+              <a
+                className="rc29-list-row"
+                href={c.url}
+                onClick={handleStayOnProfile}
+              >
+                <span>Ver ficha pública</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  →
+                </span>
+              </a>
+              <button
+                type="button"
+                className="rc29-list-row rc29-list-row--danger"
+                disabled={busy}
+                onClick={() => run("logout")}
+              >
+                <span>Cerrar acceso</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            </div>
           </section>
         </>
       )}

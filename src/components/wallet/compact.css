@@ -620,34 +620,229 @@
   flex-shrink: 0;
 }
 
-/* Privileges */
-.rid-wallet--player .rc29 .rc29-priv-head {
+/* Privileges — RIVIERA BLACK Luxury Showcase */
+.rid-wallet--player .rc29 .rc29-priv-layout {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.85rem;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase {
+  gap: 1rem;
+  padding: clamp(1.1rem, 4.2vw, 1.4rem);
+  border-radius: 20px;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__brand img {
+  width: 2.35rem;
+  height: 2.35rem;
+  padding: 0.38rem;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__brand strong {
+  display: block;
+  font-size: 0.92rem;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.96);
+  margin-top: 0.15rem;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__hero h3 {
+  font-size: 1.38rem;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  max-width: 14ch;
+  color: rgba(255, 255, 255, 0.98);
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__price b {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.99);
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__price span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--rc-muted);
+}
+.rid-wallet--player .rc29 .rc29-benefit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.rid-wallet--player .rc29 .rc29-benefit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rid-wallet--player .rc29 .rc29-benefit-item__num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.rid-wallet--player .rc29 .rc29-benefit-item__body {
+  display: grid;
+  gap: 0.14rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rc29-benefit-item__body strong {
+  font-size: 0.88rem;
+  font-weight: 680;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.96);
+}
+.rid-wallet--player .rc29 .rc29-benefit-item__body small {
+  font-size: 0.77rem;
+  line-height: 1.38;
+  color: rgba(255, 255, 255, 0.62);
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__cta {
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.25rem;
+}
+.rid-wallet--player .rc29 .rc29-black-showcase__cta .rc29-wa-note {
+  text-align: center;
+  font-size: 0.76rem;
+}
+.rid-wallet--player .rc29 .rc29-compare-table {
+  display: grid;
+  gap: 0;
+  margin-top: 0.55rem;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+}
+.rid-wallet--player .rc29 .rc29-compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.85fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.52rem 0.7rem;
+  font-size: 0.76rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.82);
+}
+.rid-wallet--player .rc29 .rc29-compare-row--head {
+  border-top: 0;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+.rid-wallet--player .rc29 .rc29-compare-val {
+  text-align: right;
+  color: rgba(255, 255, 255, 0.56);
+}
+.rid-wallet--player .rc29 .rc29-compare-val--black {
+  color: rgba(255, 255, 255, 0.96);
+  font-weight: 680;
+}
+.rid-wallet--player .rc29 .rc29-priv-catalog {
+  gap: 0.55rem;
 }
 .rid-wallet--player .rc29 .rc29-priv-empty {
   color: var(--rc-muted);
-  font-size: 0.9rem;
+  font-size: 0.84rem;
+  margin: 0;
+}
+.rid-wallet--player .rc29 .rc29-redeem {
+  display: grid;
+  gap: 0.4rem;
   padding: 0.85rem;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.rid-wallet--player .rc29 .rc29-priv-upgrade {
+
+/* Mi cuenta — filas limpias estilo editorial (sin cajas repetidas) */
+.rid-wallet--player .rc29 .rc29-list-group {
+  gap: 0.65rem;
+}
+.rid-wallet--player .rc29 .rc29-list {
   display: grid;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+}
+.rid-wallet--player .rc29 .rc29-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.75rem;
-  margin-top: 0.25rem;
-  padding-top: 0.95rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  width: 100%;
+  min-height: 46px;
+  padding: 0.7rem 0.95rem;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  background: transparent;
+  color: var(--rc-ink);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
-.rid-wallet--player .rc29 .rc29-priv-benefits {
-  margin: 0;
-  padding-left: 1.15rem;
-  display: grid;
-  gap: 0.28rem;
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: rgba(255, 255, 255, 0.8);
+.rid-wallet--player .rc29 .rc29-list-row:first-child {
+  border-top: 0;
+}
+.rid-wallet--player .rc29 .rc29-list-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.rid-wallet--player .rc29 .rc29-list-row__chev {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-list-row--danger {
+  color: rgba(255, 255, 255, 0.62);
 }
 .rid-wallet--player .rc29 .rc29-inline-link {
   justify-self: start;
@@ -666,14 +861,6 @@
   color: var(--rc-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
-}
-.rid-wallet--player .rc29 .rc29-redeem {
-  display: grid;
-  gap: 0.4rem;
-  padding: 0.85rem;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 /* Mi cuenta y Mi actividad */
@@ -742,21 +929,95 @@
   --rn-ink: var(--rc-ink);
   --rn-paper: var(--rc-surface);
   --rid-line: var(--rc-border);
-  padding: 0.85rem 1rem;
+  padding: 0.95rem 1.05rem;
   border: 1px solid var(--rc-border);
   border-radius: 18px;
   background: var(--rc-surface);
 }
+.rid-wallet--player .rc29 .rid-network summary {
+  padding: 0.25rem 0;
+  font-size: 0.9rem;
+  letter-spacing: -0.01em;
+}
+.rid-wallet--player .rc29 .rid-network h3 {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  margin: 0.9rem 0 0.5rem;
+}
+.rid-wallet--player .rc29 .rid-network .rn-filter.rn-filter--player {
+  margin: 0.4rem 0 0.75rem;
+}
+.rid-wallet--player .rc29 .rid-network .rn-filter.rn-filter--player .rn-filter__action {
+  min-height: 36px;
+  padding: 0.38rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.rid-wallet--player .rc29 .rid-network dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.85rem;
+}
 .rid-wallet--player .rc29 .rid-network dl div {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.68rem 0.72rem;
   border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 0.22rem;
 }
 .rid-wallet--player .rc29 .rid-network dt {
-  color: var(--rc-muted);
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.54);
 }
 .rid-wallet--player .rc29 .rid-network dd {
-  color: var(--rc-ink);
+  font-size: 1.32rem;
+  font-weight: 750;
+  line-height: 1.1;
+  color: rgba(255, 255, 255, 0.96);
+}
+.rid-wallet--player .rc29 .rid-network p {
+  font-size: 0.8rem;
+  color: var(--rc-muted);
+  margin: 0.25rem 0 0.55rem;
+}
+.rid-wallet--player .rc29 .rid-network strong {
+  display: block;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 0.2rem;
+}
+.rid-wallet--player .rc29 .rid-network .rn-row {
+  padding: 0.72rem 0.8rem;
+  margin-bottom: 0.45rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+}
+.rid-wallet--player .rc29 .rid-network .rn-row span {
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.95);
+}
+.rid-wallet--player .rc29 .rid-network .rn-row small {
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  font-weight: 450;
+  color: rgba(255, 255, 255, 0.56);
+}
+@media (max-width: 23rem) {
+  .rid-wallet--player .rc29 .rid-network dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .rid-wallet--player .rc29 .rc29-compare span {
   border-top: 1px solid rgba(255, 255, 255, 0.09);

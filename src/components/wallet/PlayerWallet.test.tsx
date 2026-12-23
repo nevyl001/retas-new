@@ -84,10 +84,10 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
   api.mockResolvedValueOnce(view);
   fireEvent.click(screen.getByText("Mi cuenta"));
-  expect(await screen.findByText("Descargar copia identificativa")).toBeEnabled();
   expect(
-    screen.getByRole("link", { name: "Ver mi Riviera Card" }),
+    await screen.findByRole("link", { name: /Ver mi Riviera Card/ }),
   ).toHaveAttribute("href", "/mi-riviera-card/" + rivieraId);
+  expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
 });
 
 test("descarta una respuesta de otra identidad", async () => {
@@ -127,13 +127,20 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 
-  // Privileges es el ÚNICO lugar de RIVIERA BLACK · $99 MXN / mes y Activar BLACK por WhatsApp
+  // Privileges es el ÚNICO lugar de RIVIERA BLACK · $99 MXN / mes, beneficios ampliados y WhatsApp
   fireEvent.click(screen.getByText("Privileges"));
   expect(
     await screen.findByText(/Estamos preparando nuevas experiencias/),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Clip/i)).toBeNull();
   expect(screen.getByText(/RIVIERA BLACK · \$99 MXN \/ mes/)).toBeInTheDocument();
+  expect(screen.getAllByText("Descuentos en retas y torneos").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Beneficios con patrocinadores").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Acceso prioritario a eventos").length).toBeGreaterThan(0);
+  expect(screen.getByText("Apple Wallet y Google Wallet")).toBeInTheDocument();
+  expect(
+    screen.getByText(/cuando los emisores oficiales estén activos/i),
+  ).toBeInTheDocument();
   const wa = new URL(
     screen
       .getByRole("link", { name: "Activar BLACK por WhatsApp" })
@@ -148,7 +155,7 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   expect(wa.searchParams.get("text")).not.toMatch(/clip/i);
   expect(api).not.toHaveBeenCalledWith({ action: "order", rivieraId });
 
-  // Mi cuenta es el ÚNICO lugar de Instalar / Ver / Descargar copia y NO repite tarjeta BLACK
+  // Mi cuenta NO muestra Descargar copia identificativa ni tarjeta duplicada de BLACK
   api.mockResolvedValueOnce({
     ...view,
     card: {
@@ -158,7 +165,10 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
     },
   });
   fireEvent.click(screen.getByText("Mi cuenta"));
-  expect(await screen.findByText("Descargar copia identificativa")).toBeEnabled();
+  expect(
+    await screen.findByRole("link", { name: /Ver mi Riviera Card/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
   expect(screen.queryByText(/Clip/i)).toBeNull();
   expect(screen.queryByText("Guardar acceso web")).toBeNull();
   expect(screen.queryByText(/RIVIERA BLACK · \$99 MXN \/ mes/)).toBeNull();

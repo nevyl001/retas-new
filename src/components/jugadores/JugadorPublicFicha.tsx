@@ -680,7 +680,6 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
         <JugadoresPublicShell variant="ficha">
           <PublicModeShell className="rjp-ficha-shell">
             <div className="rjp-ficha">
-              <FichaTopbar rankingUrl={rankingUrl} />
               <FichaSkeleton />
             </div>
           </PublicModeShell>
@@ -780,17 +779,6 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
 
   const primaryClubAccount =
     clubRankings.find((c) => c.isContextClub) ?? clubRankings[0] ?? null;
-  const topbarLabel =
-    hasOrgContext && viewingClubName
-      ? `Ranking ${viewingClubName}`
-      : primaryClubAccount &&
-          primaryClubAccount.clubName.toLowerCase() !== "club"
-        ? `Ranking ${primaryClubAccount.clubName}`
-        : "Ranking";
-  const topbarUrl =
-    hasOrgContext && viewingOrgId
-      ? buildPublicRankingUrl(viewingOrgId, rankingGenero)
-      : primaryClubAccount?.rankingUrl ?? rankingUrl;
 
   const cardTopbarClubLabel =
     primaryClubAccount && primaryClubAccount.clubName.toLowerCase() !== "club"
@@ -808,7 +796,6 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     <JugadoresPublicShell variant="ficha">
       <PublicModeShell className="rjp-ficha-shell">
       <div className="rjp-ficha">
-        <FichaTopbar rankingUrl={topbarUrl} label={topbarLabel} />
 
         <div className="rjp-ficha__layout">
           {/* Columna izquierda: identidad del jugador */}
