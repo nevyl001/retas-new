@@ -18,13 +18,15 @@ function bearerToken(req) {
  * Resuelve el conector activo a partir del Bearer token.
  * Retorna { connector } o null.
  */
-async function loadConnectorFromRequest(admin, req) {
+async function loadConnectorFromRequest(admin, req, op) {
   const token = bearerToken(req);
   if (!token || token.length < 16) return null;
   const tokenHash = hashConnectorToken(token);
   const { data, error } = await admin
     .from("rivieracam_connectors")
-    .select("id, club_id, name, meta, last_seen_at, revoked_at")
+    .select(op === "jobs"
+      ? "id,club_id,capabilities:meta->capabilities,fast_poll_until:meta->fastPollUntil"
+      : "id,club_id")
     .eq("token_hash", tokenHash)
     .is("revoked_at", null)
     .maybeSingle();
@@ -32,9 +34,7 @@ async function loadConnectorFromRequest(admin, req) {
   return {
     id: data.id,
     clubId: data.club_id,
-    name: data.name,
-    meta: data.meta || {},
-    lastSeenAt: data.last_seen_at,
+    meta: { capabilities: data.capabilities, fastPollUntil: data.fast_poll_until },
   };
 }
 

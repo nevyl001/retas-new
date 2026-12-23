@@ -1,3 +1,4 @@
+import { publicIdBatch } from "./publicIdBatch";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase, supabasePublicRead } from "../supabaseClient";
 import type { RivieraJugadorWithStats } from "./types";
@@ -148,26 +149,36 @@ async function fetchPublicRivieraIdsViaRpc(ids: string[]): Promise<Map<string, s
 
   const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
 
+  let missingRpc = false;
   for (const client of [supabasePublicRead, supabase]) {
     try {
-      const { data, error } = await client.rpc(
-        "get_public_riviera_ids_for_jugadores",
-        { p_jugador_ids: uniqueIds }
-      );
-      if (!error && data?.length) {
+      const { data, error } = client === supabasePublicRead
+        ? await publicIdBatch(uniqueIds)
+        : await client.rpc("get_public_riviera_ids_for_jugadores", {
+            p_jugador_ids: uniqueIds,
+          });
+      if (error) {
+        missingRpc = error.code === "PGRST202" || error.code === "42883";
+        continue;
+      }
+      if (Array.isArray(data)) {
         for (const row of data as { jugador_id?: string; riviera_id?: string }[]) {
           const jugadorId = String(row.jugador_id ?? "").trim();
           if (jugadorId && isValidRivieraId(row.riviera_id)) {
             map.set(jugadorId, row.riviera_id!);
           }
         }
-        if (map.size > 0) return map;
+        // Un lote vacío también es una respuesta válida.
+        return map;
       }
+      missingRpc = false;
     } catch {
-      /* RPC no desplegado */
+      missingRpc = false;
     }
   }
 
+  // No multiplicar un fallo de red o de cuota por el número de jugadores.
+  if (!missingRpc) return map;
   await Promise.all(
     uniqueIds.map(async (id) => {
       if (map.has(id)) return;

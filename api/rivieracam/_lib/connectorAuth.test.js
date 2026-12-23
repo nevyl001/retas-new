@@ -53,3 +53,26 @@ describe("connectorAuth", () => {
     assert.notEqual(k1, k3);
   });
 });
+
+it("proyecta los campos de jobs y conserva la validación por token y baja", async () => {
+  const { loadConnectorFromRequest } = require("./connectorAuth");
+  const req = { headers: { authorization: "Bearer token-alpha-12345678" } };
+  const calls = [];
+  const db = {
+    from(table) { assert.equal(table, "rivieracam_connectors"); return this; },
+    select(fields) { calls.push(fields); return this; },
+    eq(field, hash) {
+      assert.equal(field, "token_hash");
+      assert.equal(hash, hashConnectorToken("token-alpha-12345678"));
+      return this;
+    },
+    is(field, val) { assert.equal(field, "revoked_at"); assert.equal(val, null); return this; },
+    maybeSingle() { return { data: { id: "a", club_id: "b", capabilities: ["pv2"], fast_poll_until: "ts" } }; },
+  };
+  const result = await loadConnectorFromRequest(db, req, "jobs");
+  assert.deepEqual(result.meta, { capabilities: ["pv2"], fastPollUntil: "ts" });
+  assert.equal(result.clubId, "b");
+  db.maybeSingle = () => ({ data: null });
+  assert.equal(await loadConnectorFromRequest(db, req, "heartbeat"), null);
+  assert.deepEqual(calls, ["id,club_id,capabilities:meta->capabilities,fast_poll_until:meta->fastPollUntil", "id,club_id"]);
+});

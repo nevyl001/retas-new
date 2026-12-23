@@ -1,3 +1,4 @@
+import { publicIdBatch } from "./publicIdBatch";
 import type { Pair } from "../db/types";
 import { supabasePublicRead } from "../supabaseClient";
 import { debugLog } from "../debug/debugLog";
@@ -274,10 +275,7 @@ async function fetchPublicRivieraIdsByJugadorIds(
   if (ids.length === 0) return map;
 
   try {
-    const { data, error } = await supabasePublicRead.rpc(
-      "get_public_riviera_ids_for_jugadores",
-      { p_jugador_ids: ids }
-    );
+    const { data, error } = await publicIdBatch(ids);
     if (!error && data?.length) {
       for (const row of data as { jugador_id?: string; riviera_id?: string }[]) {
         const jugadorId = String(row.jugador_id ?? "").trim();

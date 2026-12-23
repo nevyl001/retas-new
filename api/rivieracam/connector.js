@@ -153,21 +153,17 @@ async function handleHeartbeat(admin, connector, req, res) {
         updated_at: nowIso,
       })
       .eq("id", connector.id)
-      .select("meta")
+      .select("coverage:meta->vodCoverageRequests,fast_poll_until:meta->fastPollUntil")
       .maybeSingle();
-    if (touchErr) {
-      safeLogError("connector/heartbeat_presence", touchErr);
+    if (touchErr || !freshPresence) {
+      if (touchErr) safeLogError("connector/heartbeat_presence", touchErr);
       json(res, 503, { ok: false, error: "service_unavailable" });
       return;
     }
-    const existingMeta =
-      (freshPresence &&
-        freshPresence.meta &&
-        typeof freshPresence.meta === "object"
-        ? freshPresence.meta
-        : connector.meta && typeof connector.meta === "object"
-          ? connector.meta
-          : {}) || {};
+    const existingMeta = {
+      vodCoverageRequests: freshPresence.coverage,
+      fastPollUntil: freshPresence.fast_poll_until,
+    };
     json(res, 200, {
       ok: true,
       connectorId: connector.id,
@@ -184,15 +180,18 @@ async function handleHeartbeat(admin, connector, req, res) {
   const incoming = body.meta;
   // Releer meta: la API puede haber encolado vodCoverageRequests desde el
   // load inicial del Bearer.
-  const { data: freshRow } = await admin
+  const { data: freshRow, error: readError } = await admin
     .from("rivieracam_connectors")
     .select("meta")
     .eq("id", connector.id)
     .maybeSingle();
-  const meta = mergeConnectorMeta(
-    (freshRow && freshRow.meta) || connector.meta || {},
-    incoming
-  );
+  // Nunca sobrescribir los metadatos si la lectura completa falló.
+  if (readError || !freshRow) {
+    if (readError) safeLogError("connector/heartbeat_read", readError);
+    json(res, 503, { ok: false, error: "service_unavailable" });
+    return;
+  }
+  const meta = mergeConnectorMeta(freshRow.meta || {}, incoming);
   const { error } = await admin
     .from("rivieracam_connectors")
     .update({
@@ -647,7 +646,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const connector = await loadConnectorFromRequest(admin, req);
+    const connector = await loadConnectorFromRequest(admin, req, op);
     if (!connector) {
       json(res, 401, { ok: false, error: "unauthorized" });
       return;

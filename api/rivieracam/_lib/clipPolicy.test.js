@@ -379,7 +379,8 @@ describe("handleClipsRequest — dedupe ready, rate limit 3, no servir sin marca
     rivieracam_courts: { name: "Cancha 1", time_zone: "America/Mexico_City" },
   };
 
-  it("reutiliza job ready con pv2|wm2 sin resetear a queued y firma solo con download=1", async () => {
+  it("reutiliza job ready con pv2|wm2 sin resetear a queued y firma solo con download=1", async (t) => {
+    t.mock.method(Date, "now", () => fixedNow.getTime());
     const dk = policy.buildClipDedupeKey(
       "asg-1",
       "2026-12-03T15:45:00.000Z",
