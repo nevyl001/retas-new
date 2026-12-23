@@ -357,3 +357,44 @@ describe("Wallet tras confirmar datos y titularidad",()=>{
    }
  })
 })
+
+describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
+  test("variant='editorial' aplica diseño oscuro y abre OTP al instante sin pedir compact cuando hasSession es false", async () => {
+    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: false });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+
+    const region = screen.getByRole("region", { name: "Riviera ID Digital" });
+    expect(region).toHaveClass("rid-wallet--editorial");
+    expect(screen.getByText("RIVIERA CARD")).toBeInTheDocument();
+
+    const cta = await screen.findByRole("button", {
+      name: /Acceder a mi Riviera Card/,
+    });
+    expect(screen.getByText("Activa")).toBeInTheDocument();
+
+    fireEvent.click(cta);
+
+    // Abre el formulario OTP de inmediato sin disparar action: "compact" (cero 401).
+    expect(
+      await screen.findByLabelText("Correo electrónico registrado"),
+    ).toBeInTheDocument();
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith({ action: "status", rivieraId });
+  });
+
+  test("cuando hasSession es true carga la tarjeta directamente al abrir", async () => {
+    api
+      .mockReset()
+      .mockResolvedValueOnce({ active: true, hasSession: true })
+      .mockResolvedValueOnce(view);
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+
+    const cta = await screen.findByRole("button", {
+      name: /Acceder a mi Riviera Card/,
+    });
+    fireEvent.click(cta);
+
+    expect(await screen.findByText(view.card.name)).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith({ action: "compact", rivieraId });
+  });
+});

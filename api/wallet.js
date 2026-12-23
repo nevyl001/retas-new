@@ -293,20 +293,40 @@ const web = handler(async (req, res, db) => {
   }
   if (action !== "logout") check(admitted(rivieraId), 403, "not_invited");
   if (action === "status") {
+    let active = false;
     if (publicCard()) {
-      const active = await data(db.rpc("card_status", { p_rid: rivieraId }));
-      return res.json({ active: active === true });
+      active = (await data(db.rpc("card_status", { p_rid: rivieraId }))) === true;
+    } else {
+      check(membership.enabled(), 404);
+      const row = await data(
+        db
+          .from("wallet_credentials")
+          .select("activated_at,selected_at")
+          .eq("riviera_id", rivieraId)
+          .is("revoked_at", null)
+          .maybeSingle(),
+      );
+      active = !!(row?.activated_at && row.selected_at);
     }
-    check(membership.enabled(), 404);
-    const row = await data(
-      db
-        .from("wallet_credentials")
-        .select("activated_at,selected_at")
-        .eq("riviera_id", rivieraId)
-        .is("revoked_at", null)
-        .maybeSingle(),
-    );
-    return res.json({ active: !!(row?.activated_at && row.selected_at) });
+    if (req.headers.origin !== require("./_wallet/core").origin()) {
+      return res.json({ active });
+    }
+    const statusToken = parseCookies(req)[cookie];
+    let hasSession = false;
+    if (statusToken) {
+      const sessRow = await data(
+        db
+          .from("wallet_credentials")
+          .select("id")
+          .eq("riviera_id", rivieraId)
+          .eq("session_hash", hash(statusToken))
+          .gt("session_until", new Date().toISOString())
+          .is("revoked_at", null)
+          .maybeSingle(),
+      );
+      hasSession = !!sessRow;
+    }
+    return res.json({ active, hasSession });
   }
   const pairing = "__Host-wallet-pair";
   if (action === "activate") {

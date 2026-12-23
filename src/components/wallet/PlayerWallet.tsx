@@ -12,12 +12,17 @@ import "./membership.css";
 export default function PlayerWallet({
   rivieraId,
   shortcut = false,
+  variant = "default",
 }: {
   rivieraId: string;
   shortcut?: boolean;
+  variant?: "default" | "editorial";
 }) {
+  const editorial = variant === "editorial";
   const restricted = process.env.REACT_APP_RIVIERA_RESTRICTED === "true";
   const [invited, allow] = useState<boolean | null>(restricted ? null : true);
+  const [statusPending, setStatusPending] = useState(true);
+  const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const launched = useRef(false);
@@ -32,6 +37,7 @@ export default function PlayerWallet({
   const [view, setView] = useState<View | null>(null);
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const generation = useRef(0);
   const [code, setCode] = useState("");
@@ -49,6 +55,8 @@ export default function PlayerWallet({
     greet(false);
     setView(null);
     setActive(false);
+    setHasSession(null);
+    setStatusPending(true);
     setStale(false);
     setUnavailable(false);
     setRetryView(false);
@@ -59,17 +67,25 @@ export default function PlayerWallet({
     setStep("contact");
     setCooldown(0);
     allow(restricted ? null : true);
-    request<{ active: boolean }>({ action: "status", rivieraId })
+    request<{ active: boolean; hasSession?: boolean }>({
+      action: "status",
+      rivieraId,
+    })
       .then((v) => {
         if (live) {
           setActive(v.active);
+          if (typeof v.hasSession === "boolean") setHasSession(v.hasSession);
           allow(true);
+          setStatusPending(false);
         }
       })
       .catch((e) => {
-        if (live && restricted) {
-          allow(false);
-          setUnavailable(!(e instanceof AccessRestricted));
+        if (live) {
+          if (restricted) {
+            allow(false);
+            setUnavailable(!(e instanceof AccessRestricted));
+          }
+          setStatusPending(false);
         }
       });
     return () => {
@@ -150,12 +166,14 @@ export default function PlayerWallet({
     if (busy) return;
     const reqGen = ++generation.current;
     setBusy(true);
+    setPendingAction(action);
     setRetryView(false);
     let verified = false;
     setMessage("");
     try {
       if (action === "logout") {
         reset();
+        setHasSession(false);
         await request({ action, rivieraId });
         return;
       }
@@ -169,6 +187,7 @@ export default function PlayerWallet({
         setCode("");
         setPhone("");
         setEmail("");
+        setHasSession(true);
         verified = true;
         greet(true);
         setStep("contact");
@@ -198,6 +217,7 @@ export default function PlayerWallet({
       if (reqGen !== generation.current) return;
       if (action !== "confirmOtp") greet(false);
       setActive(current.state.selected);
+      setHasSession(true);
       if (current.card.rid !== rivieraId)
         throw new Error("La credencial no corresponde a este perfil.");
       setStale(false);
@@ -223,14 +243,48 @@ export default function PlayerWallet({
         );
         return;
       }
-      if (err instanceof SessionRequired) setView(null);
-      else if (view) setStale(true);
+      if (err instanceof SessionRequired) {
+        setView(null);
+        setHasSession(false);
+      } else if (view) {
+        setStale(true);
+      }
       if (action !== "view" || view || !(err instanceof SessionRequired))
         setMessage(walletError(err));
     } finally {
       setBusy(false);
+      setPendingAction(null);
     }
   }
+
+  function openAccess() {
+    reset();
+    setOpen(true);
+    // Si el servidor ya confirmó que no hay cookie de sesión activa, abre directo
+    // el acceso OTP sin disparar un 401 ruidoso ni esperar otra ida a la red.
+    if (hasSession === false) return;
+    void run("view");
+  }
+
+  const editorialStatusText =
+    invited === false
+      ? unavailable
+        ? "No disponible"
+        : "En pausa"
+      : statusPending && invited === null
+        ? "Verificando"
+        : active
+          ? "Activa"
+          : "Disponible";
+
+  const toggleLabel =
+    invited === null
+      ? editorial
+        ? "Verificando acceso…"
+        : "Consultando credencial…"
+      : active
+        ? "Acceder a mi Riviera Card"
+        : "Obtener mi Riviera Card";
 
   if (!invited && shortcut)
     return (
@@ -242,42 +296,60 @@ export default function PlayerWallet({
     );
   return (
     <section
-      className="rid-wallet rid-wallet--player"
+      className={`rid-wallet rid-wallet--player${editorial ? " rid-wallet--editorial" : ""}`}
       aria-label="Riviera ID Digital"
     >
       <div className="rid-entry">
-        <img src="/riviera-open-isotipo-white.png" alt="Riviera Open" />
-        <div>
-          <strong>Riviera Card</strong>
+        <span className="rid-entry__mark">
+          <img src="/riviera-open-isotipo-white.png" alt="Riviera Open" />
+        </span>
+        <div className="rid-entry__copy">
+          <div className="rid-entry__title-row">
+            <strong>{editorial ? "RIVIERA CARD" : "Riviera Card"}</strong>
+            {editorial && (
+              <span
+                className={`rid-entry__pill${
+                  statusPending && invited === null
+                    ? " rid-entry__pill--loading"
+                    : active
+                      ? " rid-entry__pill--active"
+                      : ""
+                }`}
+              >
+                {editorialStatusText}
+              </span>
+            )}
+          </div>
           <small>Tu identidad deportiva digital.</small>
         </div>
       </div>
       <button
         type="button"
         ref={opener}
-        className="rid-wallet__toggle"
+        className={`rid-wallet__toggle${
+          invited === null ? " rid-wallet__toggle--loading" : ""
+        }`}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-busy={busy || invited === null}
         disabled={busy || !invited}
-        onClick={() => {
-          reset();
-          setOpen(true);
-          void run("view");
-        }}
+        onClick={openAccess}
       >
-        {invited === null
-          ? "Consultando credencial…"
-          : active
-            ? "Acceder a mi Riviera Card"
-            : "Obtener mi Riviera Card"}
+        <span>{toggleLabel}</span>
+        {editorial && invited !== null && (
+          <span className="rid-wallet__toggle-arrow" aria-hidden="true">
+            →
+          </span>
+        )}
       </button>
       {invited === false ? (
-        <small role="status">
+        <small role="status" className="rid-wallet__footnote">
           {unavailable
             ? "Servicio no disponible. Vuelve a intentarlo más tarde."
             : "El servicio está en pausa. Inténtalo más tarde."}
         </small>
       ) : (
+        !editorial &&
         active && (
           <small>
             Recupera el acceso desde cualquier dispositivo verificando tu
@@ -311,7 +383,17 @@ export default function PlayerWallet({
                 ×
               </button>
             </header>
-            {busy && <p role="status">Procesando…</p>}
+            {busy && (
+              <p role="status">
+                {pendingAction === "sendOtp"
+                  ? "Enviando código…"
+                  : pendingAction === "confirmOtp"
+                    ? "Verificando código…"
+                    : pendingAction === "view"
+                      ? "Cargando Riviera Card…"
+                      : "Procesando…"}
+              </p>
+            )}
             {message && <p role="status">{message}</p>}
             {!view && !busy && retryView && (
               <button type="button" onClick={() => void run("view")}>

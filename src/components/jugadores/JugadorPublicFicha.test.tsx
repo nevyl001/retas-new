@@ -62,6 +62,20 @@ jest.mock("./JugadorPublicFichaAside", () => ({
 jest.mock("./JugadorRedesPublicas", () => ({
   JugadorRedesPublicas: () => null,
 }));
+jest.mock("../wallet/PlayerWallet", () => ({
+  __esModule: true,
+  default: ({
+    rivieraId,
+    variant,
+  }: {
+    rivieraId: string;
+    variant?: string;
+  }) => (
+    <div data-testid="player-wallet-editorial" data-variant={variant}>
+      {rivieraId}
+    </div>
+  ),
+}));
 
 const mockGetProfile = getPublicPlayerProfileData as jest.Mock;
 
@@ -346,5 +360,70 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     await waitFor(() => {
       expect(screen.getByText("Sin clasificación activa aún")).toBeInTheDocument();
     });
+  });
+
+  it("monta Riviera Card de inmediato en variante editorial al tener hero sin esperar detailLoading", async () => {
+    const prevM = process.env.REACT_APP_RIVIERA_MEMBERSHIPS;
+    const prevW = process.env.REACT_APP_RIVIERA_WALLET;
+    process.env.REACT_APP_RIVIERA_MEMBERSHIPS = "true";
+    process.env.REACT_APP_RIVIERA_WALLET = "true";
+    try {
+      mockGetProfile.mockImplementationOnce(
+        ({ onHeroReady }: { onHeroReady?: (j: RivieraJugadorWithStats) => void }) => {
+          onHeroReady?.(
+            jugador({
+              id: "j-instant",
+              nombre: "Nevyl",
+              riviera_id: "RIV-00000002",
+            })
+          );
+          // Simula que el historial/carrera sigue en vuelo (detailLoading = true).
+          return new Promise(() => {});
+        }
+      );
+
+      render(<JugadorPublicFicha rivieraId="RIV-00000002" />);
+
+      const wallet = await screen.findByTestId("player-wallet-editorial");
+      expect(wallet).toHaveTextContent("RIV-00000002");
+      expect(wallet).toHaveAttribute("data-variant", "editorial");
+    } finally {
+      if (prevM === undefined) delete process.env.REACT_APP_RIVIERA_MEMBERSHIPS;
+      else process.env.REACT_APP_RIVIERA_MEMBERSHIPS = prevM;
+      if (prevW === undefined) delete process.env.REACT_APP_RIVIERA_WALLET;
+      else process.env.REACT_APP_RIVIERA_WALLET = prevW;
+    }
+  });
+
+  it("reserva el skeleton dark editorial mientras detailLoading resuelve el riviera_id (sin CLS)", async () => {
+    const prevM = process.env.REACT_APP_RIVIERA_MEMBERSHIPS;
+    const prevW = process.env.REACT_APP_RIVIERA_WALLET;
+    process.env.REACT_APP_RIVIERA_MEMBERSHIPS = "true";
+    process.env.REACT_APP_RIVIERA_WALLET = "true";
+    try {
+      mockGetProfile.mockImplementationOnce(
+        ({ onHeroReady }: { onHeroReady?: (j: RivieraJugadorWithStats) => void }) => {
+          onHeroReady?.(
+            jugador({
+              id: "j-slug-only",
+              nombre: "Jugador Slug",
+              riviera_id: undefined,
+            })
+          );
+          return new Promise(() => {});
+        }
+      );
+
+      render(<JugadorPublicFicha slug="jugador-slug" />);
+
+      expect(
+        await screen.findByTestId("riviera-card-skeleton")
+      ).toBeInTheDocument();
+    } finally {
+      if (prevM === undefined) delete process.env.REACT_APP_RIVIERA_MEMBERSHIPS;
+      else process.env.REACT_APP_RIVIERA_MEMBERSHIPS = prevM;
+      if (prevW === undefined) delete process.env.REACT_APP_RIVIERA_WALLET;
+      else process.env.REACT_APP_RIVIERA_WALLET = prevW;
+    }
   });
 });

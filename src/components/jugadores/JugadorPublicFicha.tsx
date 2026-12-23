@@ -64,7 +64,51 @@ import {
 } from "../../lib/rivieraJugadores/playerClubRankings";
 import "./riviera-jugadores-public-ficha.css";
 
-const PlayerWallet = React.lazy(() => import("../wallet/PlayerWallet"));
+const loadPlayerWallet = () => import("../wallet/PlayerWallet");
+const PlayerWallet = React.lazy(loadPlayerWallet);
+
+function isWalletFeatureEnabled(): boolean {
+  return (
+    process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" &&
+    (process.env.REACT_APP_RIVIERA_WALLET === "true" ||
+      (process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true" &&
+        (process.env.REACT_APP_RIVIERA_RESTRICTED === "true" ||
+          (typeof window !== "undefined" &&
+            window.location.hash === "#wallet-pilot"))))
+  );
+}
+
+function RivieraCardSlotSkeleton() {
+  return (
+    <section
+      className="rjp-wallet-skel"
+      aria-busy="true"
+      aria-label="Preparando acceso a Riviera Card"
+      data-testid="riviera-card-skeleton"
+    >
+      <div className="rjp-wallet-skel__head">
+        <span className="rjp-wallet-skel__mark" aria-hidden="true">
+          <img
+            src="/riviera-open-isotipo-white.png"
+            alt=""
+            width={22}
+            height={22}
+          />
+        </span>
+        <div className="rjp-wallet-skel__copy">
+          <div className="rjp-wallet-skel__title-row">
+            <span className="rjp-wallet-skel__eyebrow">RIVIERA CARD</span>
+            <span className="rjp-wallet-skel__pill" aria-hidden="true" />
+          </div>
+          <span className="rjp-wallet-skel__sub">
+            Tu identidad deportiva digital.
+          </span>
+        </div>
+      </div>
+      <div className="rjp-wallet-skel__cta" aria-hidden="true" />
+    </section>
+  );
+}
 
 interface JugadorPublicFichaProps {
   slug?: string;
@@ -213,6 +257,13 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
   } | null>(null);
   const nextLoadToken = useLatestGuard();
   const heroPhoto = useRetryableImage(jugador?.foto_url);
+  const walletEnabled = isWalletFeatureEnabled();
+
+  useEffect(() => {
+    if (walletEnabled) {
+      void loadPlayerWallet();
+    }
+  }, [walletEnabled]);
 
   const load = useCallback(async () => {
     const isCurrent = nextLoadToken();
@@ -671,8 +722,12 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
     ? getOrganizerDisplayNameSync(viewingOrgId)
     : null;
   const redes = getRedesPublicas(jugador);
-  // El perfil de un club puede tener otro UUID. La tarjeta pertenece a la identidad oficial.
-  const cardRid = identity?.rivieraId ?? (detailLoading ? null : jugador.riviera_id);
+  // Resuelve el Riviera ID de inmediato desde identidad, ficha base o URL para evitar
+  // demoras y saltos de layout (CLS); PlayerWallet valida titularidad en el servidor.
+  const cardRid =
+    (isValidRivieraId(identity?.rivieraId) ? identity?.rivieraId : null) ??
+    (isValidRivieraId(jugador.riviera_id) ? jugador.riviera_id : null) ??
+    (isValidRivieraId(rivieraId) ? rivieraId.trim() : null);
   const showRivieraId = isValidRivieraId(jugador.riviera_id);
   const hasPhoto = Boolean(heroPhoto.src);
 
@@ -929,11 +984,20 @@ export const JugadorPublicFicha: React.FC<JugadorPublicFichaProps> = ({
                 </div>
               </div>
             </section>
-            {process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" && (process.env.REACT_APP_RIVIERA_WALLET === "true" ||
-            (process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true" && (process.env.REACT_APP_RIVIERA_RESTRICTED==="true" || window.location.hash === "#wallet-pilot"))) && isValidRivieraId(cardRid) && (
-              <React.Suspense fallback={null}>
-                <PlayerWallet key={cardRid} rivieraId={cardRid} />
-              </React.Suspense>
+            {walletEnabled && (cardRid || detailLoading) && (
+              <div className="rjp-wallet-slot">
+                {cardRid ? (
+                  <React.Suspense fallback={<RivieraCardSlotSkeleton />}>
+                    <PlayerWallet
+                      key={cardRid}
+                      rivieraId={cardRid}
+                      variant="editorial"
+                    />
+                  </React.Suspense>
+                ) : (
+                  <RivieraCardSlotSkeleton />
+                )}
+              </div>
             )}
           </aside>
 

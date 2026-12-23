@@ -27,14 +27,17 @@
   width: 100%;
   max-width: none;
   margin: 0 auto;
-  padding: 6px 16px calc(44px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 16px calc(104px + env(safe-area-inset-bottom, 0px));
   min-height: 100dvh;
   box-sizing: border-box;
 }
 
 @media (max-width: 767px) {
   .has-mobile-app-navigation .rjp-public--ficha .rjp-public__inner {
-    padding-bottom: var(--mobile-app-navigation-offset);
+    padding-bottom: max(
+      var(--mobile-app-navigation-offset, 0px),
+      calc(104px + env(safe-area-inset-bottom, 0px))
+    );
   }
 }
 
@@ -1778,15 +1781,137 @@
   }
 }
 
+/* ——— Slot reservado y skeleton dark editorial para Riviera Card (CLS = 0) ——— */
+.rjp-wallet-slot {
+  margin-top: 14px;
+  min-height: 132px;
+}
+
+.rjp-wallet-skel {
+  min-height: 132px;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(16, 16, 20, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 28px -16px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.rjp-wallet-skel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rjp-wallet-skel__mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rjp-wallet-skel__mark img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  opacity: 0.82;
+  filter: grayscale(100%) brightness(1.05);
+}
+
+.rjp-wallet-skel__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rjp-wallet-skel__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rjp-wallet-skel__eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.rjp-wallet-skel__sub {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rjp-wallet-skel__pill {
+  width: 68px;
+  height: 22px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  background-size: 200% 100%;
+  animation: rjp-ficha-skel-shine 1.4s ease-in-out infinite;
+}
+
+.rjp-wallet-skel__cta {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: rjp-ficha-skel-shine 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rjp-wallet-skel__pill,
+  .rjp-wallet-skel__cta {
+    animation: none;
+  }
+}
+
 /* ——— Rankings del jugador por cuenta / club ——— */
 .rjp-club-ranks {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  background: #0e0e12;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px) * 0.25);
+  background: rgba(14, 14, 18, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
+  scroll-margin-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
 }
 
 .rjp-club-ranks__head {
@@ -1861,6 +1986,7 @@
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  scroll-margin-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
 }
 

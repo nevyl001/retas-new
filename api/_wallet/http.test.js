@@ -253,6 +253,15 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   assert.equal(downloads, 1);
   process.env.RIVIERA_MEMBERSHIPS = "true";
   process.env.RIVIERA_PAYMENTS = "false";
+  const statusNoCookie = await send({ action: "status", rivieraId });
+  assert.equal(statusNoCookie.code, 200);
+  assert.equal(statusNoCookie.body.hasSession, false);
+  const statusWithCookie = await send(
+    { action: "status", rivieraId },
+    { cookie },
+  );
+  assert.equal(statusWithCookie.code, 200);
+  assert.equal(statusWithCookie.body.hasSession, true);
   const web = await send({ action: "view", rivieraId }, { cookie });
   assert.equal(web.code, 200);
   assert.equal(web.body.card.qr, undefined);
