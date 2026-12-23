@@ -1,3 +1,5 @@
+import { InstallCard } from "./InstallCard";
+import { VisitQr } from "./VisitQr";
 import { PadelVisitCounter } from "./PadelVisitCounter";
 import { Messages } from "./Messages";
 import React, { useEffect, useState } from "react";
@@ -49,7 +51,7 @@ export type View = {
     providers: { apple: boolean; google: boolean };
   };
   card: WalletCard & {
-    deadline: number;
+    deadline?: number;
     matches?: number;
     registration?: { name: string; position: number | null } | null;
     streak?: number;
@@ -194,7 +196,6 @@ export function Membership({
           .filter((x): x is string => !!x)
           .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const black = s.plan === "BLACK" && (!expiry || Date.parse(expiry) > now);
-  const left = Math.min(90, Math.max(0, Math.ceil((c.deadline - now) / 1000)));
   const home = c.registration;
   if (!s.selected)
     return (
@@ -269,18 +270,12 @@ export function Membership({
               </span>{" "}
               · Ver perfil
             </a>
-            {left > 0 ? (
-              <>
-                <QRCodeSVG
-                  title="QR temporal de check-in"
-                  value={c.qr}
-                  marginSize={4}
-                  size={164}
-                />
-                <small>QR personal · Vence en {left} s</small>
-              </>
-            ) : (
-              <button onClick={() => run("view")}>Actualizar QR</button>
+            {s.remaining > 0 && (
+              <VisitQr
+                key={c.rid + ":" + s.used + ":" + s.reset}
+                rid={c.rid}
+                refresh={() => run("view")}
+              />
             )}
             {black && (
               <small>
@@ -297,6 +292,7 @@ export function Membership({
             refresh={() => run("view")}
           />
           <NativeSave view={base} black={black} />
+          <InstallCard rid={c.rid} />
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))

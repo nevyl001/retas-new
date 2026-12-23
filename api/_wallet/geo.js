@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { check, uuid, mac, equal, data, WalletError } = require("./core");
+const { check, uuid, mac, equal, data, WalletError, duplicate } = require("./core");
 function valid(lat, lng) {
   return (
     Number.isFinite(lat) &&
@@ -44,9 +44,17 @@ function venue({ club, venue: v }) {
         min_minutes >= 1 &&
         min_minutes <= 525600),
   );
+  const { time_zone } = v;
+  check(
+    time_zone === undefined ||
+      (typeof time_zone === "string" &&
+        /^[A-Za-z_]+(\/[A-Za-z_-]+){1,2}$/.test(time_zone) &&
+        time_zone.length <= 64),
+  );
   return {
     max_accuracy,
     min_minutes,
+    ...(time_zone === undefined ? {} : { time_zone }),
     club,
     name: v.name.trim(),
     address: v.address.trim(),
@@ -119,6 +127,7 @@ async function locate(db, session, body) {
       : null;
     throw error;
   }
+  if (result?.error === "duplicate") throw duplicate(result);
   check(
     result && !result.error,
     result?.error === "duplicate" ? 409 : 403,

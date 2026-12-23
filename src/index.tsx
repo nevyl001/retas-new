@@ -1,3 +1,4 @@
+import { prepareCard } from "./components/wallet/InstallCard";
 import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -42,6 +43,7 @@ const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
 
 function renderApp(): void {
   if (pilotScreen) {
+    if (cardPath) prepareCard(cardPath[1]);
     const Screen = React.lazy(() => import("./components/wallet/PilotScreen"));
     document.title = cardPath ? "Mi Riviera Card" : "Riviera Network";
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content",document.title);

@@ -255,7 +255,8 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   process.env.RIVIERA_PAYMENTS = "false";
   const web = await send({ action: "view", rivieraId }, { cookie });
   assert.equal(web.code, 200);
-  assert.match(web.body.card.qr, /^RO2\./);
+  assert.equal(web.body.card.qr, undefined);
+  assert.match((await send({action:"refreshQr",rivieraId},{cookie})).body.qr,/^RO2\./);
   assert.equal(web.body.available, undefined);
   assert.equal(
     (await send({ action: "order", rivieraId }, { cookie })).code,

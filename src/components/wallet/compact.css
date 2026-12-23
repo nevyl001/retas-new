@@ -150,3 +150,13 @@
 @media (prefers-reduced-motion:reduce) {
   .rid-wallet--player .rc29 .rv-balls svg {transition:none}
 }
+
+.rid-wallet--player .rc29 .rc-ticket {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+}
+.rid-wallet--player .rc29 .rc-ticket svg {
+  width: min(100%, 12.25rem);
+  height: auto;
+}

@@ -23,6 +23,28 @@ export function providerStatus(p: Pass) {
   return "Emitida · instalación sin confirmar";
 }
 
+type Retry = { nextAt?: string; serverAt?: string; zone?: string; scope?: string };
+export function nextVisit(payload: Retry | null, reception = false) {
+  const next = Date.parse(payload?.nextAt || "");
+  const server = Date.parse(payload?.serverAt || "");
+  const network = payload?.scope === "network";
+  if (!Number.isFinite(next) || !Number.isFinite(server))
+    return reception
+      ? "Ya hay una visita dentro del intervalo permitido."
+      : "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.";
+  const timeZone = payload?.zone || "America/Mexico_City";
+  const date = new Intl.DateTimeFormat("es-MX", { timeZone, day: "numeric", month: "long", year: "numeric" });
+  const day = date.format(next) === date.format(server) ? "hoy"
+    : date.format(next) === date.format(server + 86400000) ? "mañana" : "el " + date.format(next);
+  const time = new Intl.DateTimeFormat("es-MX", { timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(next);
+  const when = "Disponible nuevamente " + day + " a las " + time + ".";
+  if (network)
+    return (reception ? "El jugador acaba de registrar una visita en otro club. " : "Acabas de registrar una visita en otro club. ") + when;
+  return reception
+    ? "El jugador ya registró una visita en este club. " + when + " Puede visitar otro club de la red."
+    : "Ya registraste una visita en este club. " + when + " Puedes visitar otro club de la red.";
+}
+
 export async function request<T>(body: Record<string, unknown>): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -51,12 +73,13 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       );
     }
     if(body.action==="network" && ["scan","confirm"].includes(String(body.operation))){
-      const code=(await response.json().catch(()=>null))?.error;
+      const payload=await response.json().catch(()=>null);
+      const code=payload?.error;
+      if(code==="duplicate")throw new Error(nextVisit(payload,true));
       const reasons:Record<string,string>={
         invalid_qr:"Código no válido. Pide al jugador que actualice Riviera Card.",
         photo_required:"Se necesita una foto oficial. El jugador puede utilizar GPS.",
         inactive:"Credencial o sesión inactiva. Vuelve a abrir Riviera Card.",
-        duplicate:"Ya hay una visita dentro del intervalo permitido.",
         conflict:"Código utilizado. Revisa el historial.",
         quota:"No hay visitas disponibles.",
         review_required:"La confirmación venció. Vuelve a escanear.",
@@ -66,6 +89,7 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
     if (body.action === "geo") {
       const payload = await response.json().catch(() => null);
       const code = payload?.error;
+      if (code === "duplicate") throw new Error(nextVisit(payload));
       if (code === "outside" && payload.nearest === null)
         throw new LocationFailure("No hay sedes autorizadas con GPS activo.");
       if (code === "outside" && payload.nearest) {
@@ -78,8 +102,6 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
         );
       }
       const errors: Record<string, string> = {
-        duplicate:
-          "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.",
         outside:
           "No se detectó un club autorizado dentro del perímetro. Acércate a la recepción.",
         quota: "Agotaste las visitas de este mes.",

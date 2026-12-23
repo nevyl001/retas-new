@@ -25,6 +25,13 @@ class WalletError extends Error {
 function check(ok, status = 400, code = "invalid_request") {
   if (!ok) throw new WalletError(status, code);
 }
+function duplicate(result) {
+  const error = new WalletError(409, "duplicate");
+  error.retry = {};
+  for (const key of ["nextAt", "serverAt", "zone", "scope"])
+    if (typeof result?.[key] === "string") error.retry[key] = result[key];
+  return error;
+}
 function origin() {
   const url = process.env.WALLET_ORIGIN;
   check(
@@ -173,6 +180,7 @@ module.exports = {
   rid,
   WalletError,
   check,
+  duplicate,
   origin,
   random,
   hash,

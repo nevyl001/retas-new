@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { notices, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
@@ -151,11 +151,25 @@ test("actualiza la fotografía y el QR web", async () => {
   );
   expect(screen.getByText(/#7/)).toBeInTheDocument();
   expect(screen.getByText(/Femenil/)).toBeInTheDocument();
-  expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeInTheDocument();
   fireEvent.click(screen.getByText("Mi cuenta"));
   fireEvent.click(screen.getByText("Actualizar estado"));
   expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();expect(screen.queryByText("Sin foto oficial")).toBeNull();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
+});
+test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", async () => {
+  api.mockResolvedValueOnce({ ...view, card: { ...view.card, qr: undefined, deadline: undefined } });
+  render(<PlayerWallet rivieraId={rivieraId} />);
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  expect(await screen.findByText(view.card.name)).toBeInTheDocument();
+  expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
+  api.mockResolvedValueOnce({ qr: "RO2.prueba", deadline: Date.now() + 90000 });
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar mi QR" }));
+  expect(await screen.findByTitle("QR temporal de check-in")).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith({ action: "refreshQr", rivieraId });
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
+  expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeEnabled();
 });
 test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
   api
@@ -201,6 +215,7 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
   expect(await screen.findByText("SOL-ABC")).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mostrar mi QR" })).toBeNull();
   expect(screen.queryByText("Pagar con Clip")).toBeNull();
   expect(screen.getByText("Quiero formar parte")).toBeDisabled();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
@@ -294,7 +309,7 @@ describe("candado BLACK para Wallet nativa",()=>{
    expect(await screen.findByText(/beneficio exclusivo de Riviera BLACK/)).toBeInTheDocument()
    expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
    expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
-   expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument()
+   expect(screen.getByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
  })
  test("BLACK vencido no muestra Wallet aunque el servidor ofrezca Google",async()=>{
    await openCard({...view,state:{...state,plan:"BLACK",paidEnd:"2020-01-01T00:00:00Z"},native:{google:true,apple:false}})
@@ -326,7 +341,7 @@ describe("Wallet tras confirmar datos y titularidad",()=>{
    await openCard({...view,state:black,nativeWallet:{status:"not_configured",providers:none},native:none})
    expect(await screen.findByText(/Wallet no está disponible por ahora/)).toBeInTheDocument()
    expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
-   expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument()
+   expect(screen.getByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
  })
  test("503 not_configured al emitir: mensaje claro, sin datos técnicos",async()=>{
    const transport=window.fetch

@@ -432,7 +432,7 @@ const web = handler(async (req, res, db) => {
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
-      return res.json({nativeWallet,native:nativeWallet.providers,nativeExclusive:nativeWallet.status==="black_required",state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,...membership.token(credential.id,session)}})
+      return res.json({nativeWallet,native:nativeWallet.providers,nativeExclusive:nativeWallet.status==="black_required",state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);
@@ -457,8 +457,7 @@ const web = handler(async (req, res, db) => {
       state,
       card: {
         ...card,
-        qr: "",
-        ...(state.selected ? membership.token(credential.id, session) : {}),
+        qr: undefined,
       },
     });
   }
@@ -500,6 +499,17 @@ module.exports = function wallet(req, res) {
     url.searchParams.has("walletPath")
   ) {
     return require("./_wallet/passkit")(req, res);
+  }
+  const card = url.searchParams.get("manifest");
+  if (req.method === "GET" && /^RIV-\d{8}$/.test(card || "")) {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.end(JSON.stringify({
+      name: "Riviera Card", short_name: "Riviera Card", lang: "es-MX",
+      id: "/mi-riviera-card/" + card, start_url: "/mi-riviera-card/" + card,
+      scope: "/mi-riviera-card/", display: "standalone",
+      icons: [192, 512].map(n => ({ src: "/icon-" + n + "x" + n + ".png", sizes: n + "x" + n, type: "image/png" })),
+    }));
   }
   return web(req, res);
 };

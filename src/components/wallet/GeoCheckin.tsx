@@ -17,11 +17,14 @@ type GeoOption = {
   approximate: boolean;
 };
 type Nearby = { clubs: Choice[]; remaining: number; visit: string; fix: Fix };
+const zones = ["Mexico_City", "Cancun", "Merida", "Monterrey", "Matamoros", "Chihuahua",
+  "Ojinaga", "Hermosillo", "Mazatlan", "Bahia_Banderas", "Tijuana"].map((city) => "America/" + city);
 export type Venue = {
   name: string;
   address: string;
   max_accuracy?: number;
   min_minutes?: number | null;
+  time_zone?: string | null;
   radius: number;
   lat: number | null;
   lng: number | null;
@@ -500,6 +503,7 @@ export function VenueSettings({
               min_minutes: f.get("min_minutes")
                 ? Number(f.get("min_minutes"))
                 : null,
+              time_zone: String(f.get("time_zone") || zones[0]),
               lat: lat ? Number(lat) : null,
               lng: lng ? Number(lng) : null,
               gps,
@@ -642,6 +646,16 @@ export function VenueSettings({
             placeholder="Usar intervalo de la red"
             defaultValue={value?.min_minutes ?? ""}
           />
+        </label>
+        <label>
+          Zona horaria del club
+          <select name="time_zone" defaultValue={value?.time_zone || zones[0]}>
+            {zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.slice(8).replace(/_/g, " ")}
+              </option>
+            ))}
+          </select>
         </label>
         {valid && (
           <button type="button" onClick={diagnose} disabled={busy}>

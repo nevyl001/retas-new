@@ -115,6 +115,7 @@ function handler(run,passkit=false) {
       return res
         .status(known ? error.status : 503)
         .json({
+          ...(known && error.message === "duplicate" ? error.retry : {}),
           error: known ? error.message : "unavailable",
           ...(known && error.message === "outside" && req.body?.action === "geo"
             ? { nearest: error.nearest } : {}),

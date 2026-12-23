@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const {
   check,
+  duplicate,
 
   uuid,
   data,
@@ -130,6 +131,7 @@ async function network(db, req, res) {
         p_input: input,
       }),
     );
+    if (result?.error === "duplicate") throw duplicate(result);
     if (result?.error)
       check(
         false,
