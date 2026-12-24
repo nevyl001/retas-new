@@ -47,6 +47,7 @@ import {
   FlexPublicWinnersClose,
   type FlexWinnersPodiumPlayer,
 } from "./FlexPublicWinnersClose";
+import { FlexPublicGeneralStandings } from "./FlexPublicGeneralStandings";
 import "../liga-public-pantalla.css";
 import "../liga-public-premium-2026.css";
 import "./flex-public-jornada.css";
@@ -90,6 +91,37 @@ export type FlexRoundNavItem = {
   estado: FlexRoundVisualState;
   hasPartidos: boolean;
 };
+
+type FlexPublicViewTab = "jornada" | "general";
+
+function readInitialFlexPublicTab(): FlexPublicViewTab {
+  if (typeof window === "undefined") return "jornada";
+  try {
+    const param = new URLSearchParams(window.location.search).get("tab");
+    return param === "general" ? "general" : "jornada";
+  } catch {
+    return "jornada";
+  }
+}
+
+function syncFlexPublicTabQuery(nextTab: FlexPublicViewTab): void {
+  if (typeof window === "undefined" || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (nextTab === "general") {
+      url.searchParams.set("tab", "general");
+    } else {
+      url.searchParams.delete("tab");
+    }
+    const nextRelative = `${url.pathname}${url.search}${url.hash}`;
+    const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextRelative !== currentRelative) {
+      window.history.replaceState(window.history.state, "", nextRelative);
+    }
+  } catch {
+    // Entornos sin History API modificable mantienen el estado local sin error.
+  }
+}
 
 function roundVisualStateLabel(estado: FlexRoundVisualState): string {
   if (estado === "confirmada") return "Confirmada";
@@ -176,6 +208,28 @@ const FlexPublicJornadaBody: React.FC<{
   const [ratingGeneration, setRatingGeneration] = useState(0);
   const [round, setRound] = useState<{ ronda: number; focus: number | null } | null>(null);
   const [dataStale, setDataStale] = useState(false);
+  const [activeTab, setActiveTab] = useState<FlexPublicViewTab>(readInitialFlexPublicTab);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
+
+  const handleSelectTab = React.useCallback((nextTab: FlexPublicViewTab) => {
+    setActiveTab(nextTab);
+    syncFlexPublicTabQuery(nextTab);
+  }, []);
+
+  const handleTabsKeyDown = React.useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const nextTab: FlexPublicViewTab =
+          activeTab === "jornada" ? "general" : "jornada";
+        handleSelectTab(nextTab);
+        const nextId =
+          nextTab === "jornada" ? "flex-pub-tab-jornada" : "flex-pub-tab-general";
+        document.getElementById(nextId)?.focus();
+      }
+    },
+    [activeTab, handleSelectTab]
+  );
 
   useFlexPublicTitle(
     jornada
@@ -388,6 +442,10 @@ const FlexPublicJornadaBody: React.FC<{
 
   const seasonRows = seasonView.rows;
   const seasonPoints = seasonView.points;
+  const closedJornadasCount = useMemo(
+    () => detalle.jornadas.filter((item) => item.estado === "completed").length,
+    [detalle.jornadas]
+  );
 
   const closeRows = useMemo(() => {
     if (!official) return [];
@@ -757,7 +815,60 @@ const FlexPublicJornadaBody: React.FC<{
             </div>
           </div>
 
-          <div className="flex-pub-sections">
+          <div className="flex-pub-tabs-bar">
+            <div
+              className="flex-pub-tabs"
+              role="tablist"
+              aria-label="Vistas de la jornada"
+              onKeyDown={handleTabsKeyDown}
+            >
+              <button
+                id="flex-pub-tab-jornada"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "jornada"}
+                aria-controls="flex-pub-panel-jornada"
+                tabIndex={activeTab === "jornada" ? 0 : -1}
+                className={`flex-pub-tabs__btn${
+                  activeTab === "jornada" ? " is-active" : ""
+                }`}
+                onClick={() => handleSelectTab("jornada")}
+              >
+                <span className="flex-pub-tabs__label">Jornada</span>
+              </button>
+
+              <button
+                id="flex-pub-tab-general"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "general"}
+                aria-controls="flex-pub-panel-general"
+                tabIndex={activeTab === "general" ? 0 : -1}
+                className={`flex-pub-tabs__btn${
+                  activeTab === "general" ? " is-active" : ""
+                }`}
+                onClick={() => handleSelectTab("general")}
+              >
+                <span className="flex-pub-tabs__label">
+                  Clasificación General
+                </span>
+                {seasonRows.length > 0 ? (
+                  <span className="flex-pub-tabs__count">
+                    {seasonRows.length}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+
+          {activeTab === "jornada" ? (
+          <div
+            key="jornada"
+            id="flex-pub-panel-jornada"
+            role="tabpanel"
+            aria-labelledby="flex-pub-tab-jornada"
+            className="flex-pub-sections flex-pub-tabpanel"
+          >
             {/* 3. RONDA ACTUAL Y PARTIDOS (PROTAGONISTAS) */}
             <section
               className="flex-pub-matches-section"
@@ -858,132 +969,10 @@ const FlexPublicJornadaBody: React.FC<{
               )}
             </section>
 
-            {/* 4. PARTICIPANTES Y PUNTOS INDIVIDUALES (TARJETAS HORIZONTALES COMPACTAS) */}
-            {!pantalla ? (
-              <section
-                className="flex-pub-participants-section"
-                aria-label="Participantes"
-              >
-                <header className="flex-pub-section-head">
-                  <div className="flex-pub-section-head__titles">
-                    <h2 className="flex-pub-section-head__title">
-                      {convocatoriaAbierta ? "Confirmados" : "Participantes"}
-                    </h2>
-                    <p className="flex-pub-section-head__subtitle">
-                      {convocatoriaAbierta
-                        ? "La lista crece conforme se cierra cada lugar"
-                        : "Jugadores convocados y puntos individuales de la jornada"}
-                    </p>
-                  </div>
-                  <span className="flex-pub-section-head__count">
-                    {convocados.length}{" "}
-                    {convocados.length === 1 ? "Jugador" : "Jugadores"}
-                  </span>
-                </header>
-
-                {convocados.length === 0 ? (
-                  <div className="flex-pub-empty-card">
-                    {convocatoriaAbierta
-                      ? "Todavía no hay lugares confirmados."
-                      : "Todavía no hay jugadores convocados."}
-                  </div>
-                ) : (
-                  <div className="flex-pub-participants-grid">
-                    {orderedConvocados.map((id) => {
-                      const name = names.get(id) ?? "Jugador";
-                      const profile = profiles[id];
-                      const standing = standingByPlayer.get(id);
-                      const hasResult =
-                        standing != null && standing.partidos > 0;
-                      const rivieraId = profile?.rivieraId?.trim() || null;
-                      const leaguePoints = seasonPoints.get(id) ?? 0;
-
-                      return (
-                        <article
-                          key={id}
-                          className={`flex-pub-participant-card${
-                            standing?.posicion === 1 ? " is-leader" : ""
-                          }`}
-                        >
-                          <FlexNeutralAvatar
-                            name={name}
-                            fotoUrl={profile?.fotoUrl}
-                            variant="participant"
-                          />
-
-                          <div className="flex-pub-participant-card__center">
-                            <p className="flex-pub-participant-card__name">
-                              {name}
-                            </p>
-                            <p className="flex-pub-participant-card__id">
-                              {rivieraId ? (
-                                <a
-                                  href={buildPublicJugadorByRivieraIdPath(
-                                    rivieraId
-                                  )}
-                                >
-                                  {rivieraId}
-                                </a>
-                              ) : (
-                                "Sin Riviera ID"
-                              )}
-                            </p>
-                            {hasResult ? (
-                              <p
-                                className="flex-pub-participant-card__record"
-                                title="Partidos jugados, partidos ganados, games a favor y games en contra. La posición sigue los games a favor y, si empatan, la diferencia."
-                              >
-                                {standing.partidos} PJ · {standing.ganados} PG ·{" "}
-                                {standing.gamesFavor}–{standing.gamesContra}
-                              </p>
-                            ) : null}
-                          </div>
-
-                          <div className="flex-pub-participant-card__right">
-                            <span
-                              className={`flex-pub-participant-card__pts-value${
-                                hasResult
-                                  ? ""
-                                  : " flex-pub-participant-card__pts-value--pending"
-                              }`}
-                            >
-                              {hasResult ? standing.puntos : "—"}
-                            </span>
-                            <span className="flex-pub-participant-card__pts-label">
-                              PTS JORNADA
-                            </span>
-                            <span
-                              className={`flex-pub-participant-card__pts-status${
-                                hasResult
-                                  ? " flex-pub-participant-card__pts-status--scored"
-                                  : ""
-                              }`}
-                            >
-                              {hasResult
-                                ? `${standing.posicion}º · ${
-                                    official ? "Oficial" : "Provisional"
-                                  }`
-                                : "Pendiente"}
-                            </span>
-                            <span className="flex-pub-participant-card__league">
-                              {leaguePoints}
-                              <small>PTS LIGA</small>
-                            </span>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            ) : null}
-
-            {/* 5. CLASIFICACIÓN DE LA JORNADA Y GENERAL, EN LA MISMA FILA */}
-            {!pantalla ? (
-            <div className="flex-pub-standings-pair">
+            {/* 4. CLASIFICACIÓN DE LA JORNADA (ANCHO COMPLETO CENTRADO) */}
             {standingRows.length > 0 ? (
               <section
-                className="flex-pub-standings-section"
+                className="flex-pub-standings-section flex-pub-standings-section--jornada"
                 aria-label="Clasificación de la jornada"
               >
                 <header className="flex-pub-section-head">
@@ -1021,7 +1010,7 @@ const FlexPublicJornadaBody: React.FC<{
                       <thead>
                         <tr>
                           <th className="is-pos">Pos</th>
-                          <th>Jugador</th>
+                          <th className="is-player">Jugador</th>
                           <th className="is-num" title="Partidos jugados">PJ</th>
                           <th className="is-num" title="Partidos ganados">PG</th>
                           <th className="is-num" title="Games a favor">GF</th>
@@ -1035,30 +1024,36 @@ const FlexPublicJornadaBody: React.FC<{
                           const name = names.get(row.jugadorId) ?? "Jugador";
                           const profile = profiles[row.jugadorId];
                           const rivieraId = profile?.rivieraId?.trim() || null;
+                          const profileHref = rivieraId
+                            ? buildPublicJugadorByRivieraIdPath(rivieraId)
+                            : null;
+                          const rowClass =
+                            row.posicion === 1
+                              ? "is-leader"
+                              : row.posicion === 2
+                                ? "is-podium is-silver"
+                                : row.posicion === 3
+                                  ? "is-podium is-bronze"
+                                  : undefined;
 
                           return (
-                            <tr
-                              key={row.jugadorId}
-                              className={
-                                row.posicion === 1
-                                  ? "is-leader"
-                                  : row.posicion <= 3
-                                    ? "is-podium"
-                                    : undefined
-                              }
-                            >
+                            <tr key={row.jugadorId} className={rowClass}>
                               <td className="is-pos">
                                 <span
                                   className={`flex-pub-standings-pos${
-                                    row.posicion <= 3
-                                      ? " flex-pub-standings-pos--top"
-                                      : ""
+                                    row.posicion === 1
+                                      ? " flex-pub-standings-pos--gold"
+                                      : row.posicion === 2
+                                        ? " flex-pub-standings-pos--silver"
+                                        : row.posicion === 3
+                                          ? " flex-pub-standings-pos--bronze"
+                                          : ""
                                   }`}
                                 >
                                   #{row.posicion}
                                 </span>
                               </td>
-                              <td>
+                              <td className="is-player">
                                 <div className="flex-pub-standings-player">
                                   <FlexNeutralAvatar
                                     name={name}
@@ -1067,17 +1062,20 @@ const FlexPublicJornadaBody: React.FC<{
                                   />
                                   <div className="flex-pub-standings-player__info">
                                     <span className="flex-pub-standings-player__name">
-                                      {name}
+                                      {profileHref ? (
+                                        <a
+                                          className="flex-pub-standings-player__link"
+                                          href={profileHref}
+                                        >
+                                          {name}
+                                        </a>
+                                      ) : (
+                                        name
+                                      )}
                                     </span>
                                     {rivieraId ? (
                                       <span className="flex-pub-standings-player__id">
-                                        <a
-                                          href={buildPublicJugadorByRivieraIdPath(
-                                            rivieraId
-                                          )}
-                                        >
-                                          {rivieraId}
-                                        </a>
+                                        <a href={profileHref!}>{rivieraId}</a>
                                       </span>
                                     ) : null}
                                   </div>
@@ -1123,102 +1121,133 @@ const FlexPublicJornadaBody: React.FC<{
               </section>
             ) : null}
 
-              <section
-                className="flex-pub-standings-section"
-                aria-label="Clasificación general"
+            {/* 5. PARTICIPANTES — ACORDEÓN DISCRETO COLAPSADO POR DEFECTO */}
+            <section
+              className="flex-pub-participants-section flex-pub-participants-section--accordion"
+              aria-label="Participantes"
+            >
+              <button
+                type="button"
+                className={`flex-pub-participants-toggle${
+                  participantsOpen ? " is-open" : ""
+                }`}
+                aria-expanded={participantsOpen}
+                aria-controls="flex-pub-participants-panel"
+                onClick={() => setParticipantsOpen((open) => !open)}
               >
-                <header className="flex-pub-section-head">
-                  <div className="flex-pub-section-head__titles">
-                    <h2 className="flex-pub-section-head__title">
-                      CLASIFICACIÓN GENERAL
-                    </h2>
-                    <p className="flex-pub-section-head__subtitle">
-                      Puntos oficiales de las jornadas cerradas
-                    </p>
-                  </div>
-                </header>
-                {seasonRows.length === 0 ? (
-                  <div className="flex-pub-empty-card">
-                    {seasonView.ok
-                      ? "Todavía no hay jornadas cerradas con puntos oficiales."
-                      : "Todavía no hay jornadas cerradas con puntos oficiales."}
-                  </div>
-                ) : (
-                  <div className="flex-pub-standings-card">
-                    <div className="flex-pub-standings-table-wrap">
-                      <table className="flex-pub-standings-table">
-                        <thead>
-                          <tr>
-                            <th className="is-pos">Pos</th>
-                            <th>Jugador</th>
-                            <th className="is-num">Jornadas</th>
-                            <th className="is-num">Puntos de liga</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {seasonRows.map((row) => {
-                            const name = names.get(row.jugadorId) ?? "Jugador";
-                            const profile = profiles[row.jugadorId];
-                            const rivieraId = profile?.rivieraId?.trim() || null;
-                            return (
-                              <tr
-                                key={row.jugadorId}
-                                className={
-                                  row.posicion === 1 ? "is-leader" : undefined
-                                }
-                              >
-                                <td className="is-pos">
-                                  <span
-                                    className={`flex-pub-standings-pos${
-                                      row.posicion <= 3
-                                        ? " flex-pub-standings-pos--top"
-                                        : ""
-                                    }`}
-                                  >
-                                    #{row.posicion}
-                                  </span>
-                                </td>
-                                <td>
-                                  <div className="flex-pub-standings-player">
-                                    <FlexNeutralAvatar
-                                      name={name}
-                                      fotoUrl={profile?.fotoUrl}
-                                      variant="table"
-                                    />
-                                    <div className="flex-pub-standings-player__info">
-                                      <span className="flex-pub-standings-player__name">
-                                        {name}
-                                      </span>
-                                      {rivieraId ? (
-                                        <span className="flex-pub-standings-player__id">
-                                          {rivieraId}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="is-num">
-                                  <span className="flex-pub-standings-pj">
-                                    {row.jornadasJugadas}
-                                  </span>
-                                </td>
-                                <td className="is-num">
-                                  <span className="flex-pub-standings-pts flex-pub-standings-pts--league">
-                                    {row.puntos}
-                                    <small>PTS</small>
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                <span className="flex-pub-participants-toggle__label">
+                  {participantsOpen
+                    ? `Ocultar participantes de la jornada (${convocados.length})`
+                    : `Ver participantes de la jornada (${convocados.length})`}
+                </span>
+                <span
+                  className="flex-pub-participants-toggle__chevron"
+                  aria-hidden
+                />
+              </button>
+
+              {participantsOpen ? (
+                <div
+                  id="flex-pub-participants-panel"
+                  className="flex-pub-participants-panel"
+                >
+                  {convocados.length === 0 ? (
+                    <div className="flex-pub-empty-card">
+                      {convocatoriaAbierta
+                        ? "Todavía no hay lugares confirmados."
+                        : "Todavía no hay jugadores convocados."}
                     </div>
-                  </div>
-                )}
-              </section>
-            </div>
-            ) : null}
+                  ) : (
+                    <div className="flex-pub-participants-grid">
+                      {orderedConvocados.map((id) => {
+                        const name = names.get(id) ?? "Jugador";
+                        const profile = profiles[id];
+                        const standing = standingByPlayer.get(id);
+                        const hasResult =
+                          standing != null && standing.partidos > 0;
+                        const rivieraId = profile?.rivieraId?.trim() || null;
+                        const leaguePoints = seasonPoints.get(id) ?? 0;
+
+                        return (
+                          <article
+                            key={id}
+                            className={`flex-pub-participant-card${
+                              standing?.posicion === 1 ? " is-leader" : ""
+                            }`}
+                          >
+                            <FlexNeutralAvatar
+                              name={name}
+                              fotoUrl={profile?.fotoUrl}
+                              variant="participant"
+                            />
+
+                            <div className="flex-pub-participant-card__center">
+                              <p className="flex-pub-participant-card__name">
+                                {name}
+                              </p>
+                              <p className="flex-pub-participant-card__id">
+                                {rivieraId ? (
+                                  <a
+                                    href={buildPublicJugadorByRivieraIdPath(
+                                      rivieraId
+                                    )}
+                                  >
+                                    {rivieraId}
+                                  </a>
+                                ) : (
+                                  "Sin Riviera ID"
+                                )}
+                              </p>
+                              {hasResult ? (
+                                <p
+                                  className="flex-pub-participant-card__record"
+                                  title="Partidos jugados, partidos ganados, games a favor y games en contra. La posición sigue los games a favor y, si empatan, la diferencia."
+                                >
+                                  {standing.partidos} PJ · {standing.ganados} PG ·{" "}
+                                  {standing.gamesFavor}–{standing.gamesContra}
+                                </p>
+                              ) : null}
+                            </div>
+
+                            <div className="flex-pub-participant-card__right">
+                              <span
+                                className={`flex-pub-participant-card__pts-value${
+                                  hasResult
+                                    ? ""
+                                    : " flex-pub-participant-card__pts-value--pending"
+                                }`}
+                              >
+                                {hasResult ? standing.puntos : "—"}
+                              </span>
+                              <span className="flex-pub-participant-card__pts-label">
+                                PTS JORNADA
+                              </span>
+                              <span
+                                className={`flex-pub-participant-card__pts-status${
+                                  hasResult
+                                    ? " flex-pub-participant-card__pts-status--scored"
+                                    : ""
+                                }`}
+                              >
+                                {hasResult
+                                  ? `${standing.posicion}º · ${
+                                      official ? "Oficial" : "Provisional"
+                                    }`
+                                  : "Pendiente"}
+                              </span>
+                              <span className="flex-pub-participant-card__league">
+                                {leaguePoints}
+                                <small>PTS LIGA</small>
+                              </span>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </section>
 
             {podiumPlayers.length > 0 ? (
               <FlexPublicWinnersClose
@@ -1244,6 +1273,22 @@ const FlexPublicJornadaBody: React.FC<{
               />
             ) : null}
           </div>
+          ) : (
+            <div
+              key="general"
+              id="flex-pub-panel-general"
+              role="tabpanel"
+              aria-labelledby="flex-pub-tab-general"
+              className="flex-pub-sections flex-pub-tabpanel"
+            >
+              <FlexPublicGeneralStandings
+                rows={seasonRows}
+                names={names}
+                profiles={profiles}
+                closedJornadasCount={closedJornadasCount}
+              />
+            </div>
+          )}
         </PublicModeShell>
       </div>
     </PublicScopedBrandGate>
