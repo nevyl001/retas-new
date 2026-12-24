@@ -27,6 +27,8 @@ test("pantalla dedicada: el escáner QR está abierto y listo para el check-in",
   expect(screen.getByText(/Recepción habilitada · Una visita cada 24 h por club/)).toBeVisible();
   expect(screen.getByText("QR Check-in")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Escanear QR" })).toBeVisible();
+  expect(screen.getByLabelText("Contenido verificable del QR")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Ingresar código manualmente"));
   expect(screen.getByLabelText("Contenido verificable del QR")).toBeVisible();
 });
 

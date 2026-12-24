@@ -278,7 +278,9 @@ export function ActivityPanel({
                     : "Esperando conexión…")}
             </small>
             {a && <div className="rn-today">
-              <strong>{a.day} hoy</strong><span>{a.week} esta semana</span><span>{a.month} este mes</span>
+              <span>Hoy<strong>{a.day}</strong></span>
+              <span>Esta semana<strong>{a.week}</strong></span>
+              <span>Este mes<strong>{a.month}</strong></span>
             </div>}
             <details><summary>Ver estadísticas</summary>{metrics}</details>
           </>,
@@ -634,7 +636,7 @@ export default function ClubNetwork({
           </small>
         </header>
       )}
-      {standalone && <div ref={mountDesk} />}
+      {standalone && <div className="rn-queue" ref={mountDesk} />}
       <div className={standalone ? "rn-desk" : undefined}>
         <details
           open={standalone}
@@ -650,13 +652,11 @@ export default function ClubNetwork({
           <summary>
             {standalone ? "QR Check-in" : "QR Check-in · Escáner de respaldo"}
           </summary>
-          <p>
-            {!standalone && (
-              <>
-                {club.name} · Una visita cada 24 h por club
-              </>
-            )}
-          </p>
+          {!standalone && (
+            <p>
+              {club.name} · Una visita cada 24 h por club
+            </p>
+          )}
           {club.qr === false && <p>Escáner QR desactivado en este club.</p>}
           <fieldset
             hidden={club.qr === false}
@@ -674,6 +674,8 @@ export default function ClubNetwork({
                 {camera ? (
                   <video ref={video} muted playsInline />
                 ) : (
+                  <details className="rn-manual" open={!standalone}>
+                    <summary hidden={!standalone}>Ingresar código manualmente</summary>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -691,6 +693,7 @@ export default function ClubNetwork({
                     </label>
                     <button disabled={!qr.trim()}>Verificar credencial</button>
                   </form>
+                  </details>
                 )}
               </>
             ) : (

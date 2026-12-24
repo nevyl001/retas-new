@@ -35,9 +35,15 @@ export function ArrivalDesk({ rows, serverAt, refresh }: {
     }
   }
   return <section className="rn-arrivals" aria-label="Validación de check-ins">
+    <div className="rn-kicker">Recepción · GPS</div>
     <h3>Por validar <span>{serverAt ? open.length : "—"}</span></h3>
-    <p>Confirma que el jugador está presente. Tienes 30 minutos desde su solicitud.</p>
-    {!serverAt ? <p>Consultando solicitudes…</p> : !open.length && <p>Sin solicitudes pendientes</p>}
+    <p>Verifica la presencia del jugador antes de validar. Cada solicitud vence en 30 minutos.</p>
+    {!serverAt ? <p>Consultando solicitudes…</p> : !open.length && <div className="rn-clear">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="16" cy="16" r="14" /><path d="m9 16 5 5 9-10" />
+      </svg>
+      <div><strong>Sin solicitudes pendientes</strong><small>Las nuevas llegadas aparecerán aquí.</small></div>
+    </div>}
     {open.map(row => {
       const seconds = Math.ceil((Date.parse(row.expires)-now)/1000);
       return <div className="rn-arrival" key={row.id}>
