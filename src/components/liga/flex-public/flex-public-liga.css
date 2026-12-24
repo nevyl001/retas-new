@@ -1,7 +1,7 @@
 /* =============================================================================
    RIVIERA FLEX LEAGUE — VISTA PÚBLICA EDITORIAL DE TEMPORADA (OBSIDIAN 2026)
    Scope exclusivo: .flex-pub-liga
-   Riel centrado (max-width: 1160px), superficies glass obsidian translúcidas
+   Ancho completo con márgenes laterales fluidos, superficies glass obsidian translúcidas
    sobre el fondo/marca de agua RIVIERA OPEN y paleta metálica editorial sobria.
    ============================================================================= */
 
@@ -44,11 +44,11 @@
   --flex-liga-brand-trace: #c8b07a;
 }
 
-/* Riel centrado estricto (1160px) para eliminar abismos horizontales en ultrawide */
+/* Ocupa todo el ancho disponible; solo el padding lateral fluido separa del borde */
 .flex-pub-liga .liga-pantalla__inner.flex-liga-shell {
   width: 100%;
-  max-width: 1160px;
-  margin-inline: auto;
+  max-width: none;
+  margin-inline: 0;
   padding: 20px 16px 56px;
   box-sizing: border-box;
   display: flex;
@@ -65,7 +65,7 @@
 
 @media (min-width: 1024px) {
   .flex-pub-liga .liga-pantalla__inner.flex-liga-shell {
-    padding: 36px 32px 72px;
+    padding: 36px clamp(32px, 3.5vw, 64px) 72px;
     gap: 28px;
   }
 }
