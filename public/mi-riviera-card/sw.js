@@ -15,18 +15,19 @@ globalThis.addEventListener("fetch", event => {
 });
 
 globalThis.addEventListener("push", event => {
-  const rid = event.data?.json()?.rid;
+  const { rid, id } = event.data?.json() || {};
   if (!/^RIV-\d{8}$/.test(rid)) return;
   event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
-    body: "Tienes una invitación nueva en Riviera Card.",
-    tag: "riviera-clubs",
-    data: { rid }
+    body: "Recibiste una invitación. Toca para verla en Riviera Card.",
+    tag: "riviera-clubs-" + (id || rid),
+    data: { rid, id }
   }));
 });
 
 globalThis.addEventListener("notificationclick", event => {
   event.notification.close();
-  const rid = event.notification.data?.rid;
+  const { rid, id } = event.notification.data || {};
+  const suffix = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ? "/" + id : "";
   if (/^RIV-\d{8}$/.test(rid))
-    event.waitUntil(globalThis.clients.openWindow("/mi-riviera-card/" + rid + "#mensajes"));
+    event.waitUntil(globalThis.clients.openWindow("/mi-riviera-card/" + rid + "#mensajes" + suffix));
 });

@@ -560,6 +560,13 @@ export default function PlayerWallet({
                       Usa tu correo y teléfono registrados para recibir un
                       código de acceso.
                     </p>
+                    {!active && (
+                      <small>
+                        Al activar tu Riviera Card aceptas los{" "}
+                        <a href="/privacidad-terminos" target="_blank" rel="noopener noreferrer">términos y el aviso de privacidad</a>{" "}
+                        y recibir avisos de servicio en tu tarjeta. Configura invitaciones y alertas opcionales en Mi actividad.
+                      </small>
+                    )}
                     {inApp && (
                       <p className="rid-wallet__inapp" role="note">
                         Estás dentro del navegador de otra app. Para conservar

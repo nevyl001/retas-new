@@ -154,6 +154,10 @@ test("Alertas · el aviso es privado y abre solamente la tarjeta local", async (
     });
   }
   assert.deepEqual(opened, ["/mi-riviera-card/RIV-12345678#mensajes"]);
+  const id = "11111111-2222-4444-aaaa-123456789abc";
+  listeners.push({...event,data:{json:()=>({id,rid:"RIV-12345678"})}});
+  listeners.notificationclick({...event,notification:{close:()=>{},data:alerts[1].options.data}});
+  assert.equal(opened[1],"/mi-riviera-card/RIV-12345678#mensajes/"+id);
 });
 test("Push · una falla del proveedor no invalida la entrega interna", async (t) => {
   const original = { ...process.env };

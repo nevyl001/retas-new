@@ -18,16 +18,15 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
   render(<ClubInvitations />);
   expect(api).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
-  fireEvent.change(await screen.findByRole("combobox"), {
-    target: { value: "RIV-00000002" },
-  });
+  fireEvent.click(await screen.findByRole("checkbox"));
   fireEvent.change(screen.getByLabelText("Invitación para Alex"), {
     target: { value: "Nos vemos en la cancha" },
   });
-  fireEvent.click(
-    screen.getByRole("button", { name: "Enviar a Riviera Card" }),
-  );
-  expect(await screen.findByText("Entregada en Riviera Card.")).toBeVisible();
+  fireEvent.click(screen.getByText("Revisar invitación"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  expect(
+    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+  ).toBeVisible();
   expect(api).toHaveBeenLastCalledWith({
     action: "network",
     operation: "inbox",
@@ -69,4 +68,73 @@ test("El jugador acepta invitaciones sin compartir correo ni teléfono", async (
     email: false,
     phone: false,
   });
+});
+
+test("Conserva la selección al buscar y separa el resultado de cada entrega", async () => {
+  api
+    .mockResolvedValueOnce({
+      minimum: 1,
+      players: [{ rid: "RIV-00000001", name: "Ana", visits: 1 }],
+    })
+    .mockResolvedValueOnce({
+      minimum: 1,
+      players: [{ rid: "RIV-00000002", name: "Eva", visits: 2 }],
+    })
+    .mockResolvedValueOnce({ ok: true, push: "failed" })
+    .mockResolvedValueOnce({ limited: true });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.change(screen.getByLabelText("Riviera ID"), {
+    target: { value: "RIV-00000002" },
+  });
+  fireEvent.click(screen.getByText("Buscar"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Eva/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: /Invitación para/ }), {
+    target: { value: "Hola {nombre}" },
+  });
+  fireEvent.click(screen.getByText("Revisar invitación"));
+  expect(api).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
+  expect(
+    await screen.findByText(/RIV-00000002 · Límite semanal/),
+  ).toBeVisible();
+  expect(
+    screen.getByText(/RIV-00000001 · En Riviera Card · Falló/),
+  ).toBeVisible();
+  expect(api.mock.calls.slice(2).map(([x]) => [x.rid, x.body])).toEqual([
+    ["RIV-00000001", "Hola Ana"],
+    ["RIV-00000002", "Hola Eva"],
+  ]);
+});
+
+test("La alerta abre solo la invitación indicada en la bandeja verificada", async () => {
+  const id = "11111111-2222-4444-aaaa-123456789abc";
+  window.history.replaceState(null, "", "#mensajes/" + id);
+  const inbox = {
+    clubs: [],
+    messages: [
+      {
+        id,
+        name: "Club",
+        body: "Oferta privada",
+        sent_at: new Date().toISOString(),
+      },
+    ],
+  };
+  api
+    .mockResolvedValueOnce(inbox)
+    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({
+      ...inbox,
+      messages: [{ ...inbox.messages[0], read_at: "now" }],
+    });
+  render(<PlayerInbox rid="RIV-00000002" />);
+  await waitFor(() => expect(screen.getByText("Oferta privada")).toBeVisible());
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "read", id }),
+    ),
+  );
+  window.history.replaceState(null, "", "/");
 });

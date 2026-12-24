@@ -86,8 +86,7 @@ export const PrivacidadTerminosPage: React.FC = () => {
             <li>Llevar historial deportivo y estadísticas.</li>
             <li>Organizar torneos, retas, ligas y eventos.</li>
             <li>
-              Contactar al jugador respecto de torneos, invitaciones, promociones o
-              noticias relacionadas únicamente con Riviera Open.
+              Enviar avisos operativos de la cuenta y de los check-ins. Las invitaciones de clubes son opcionales.
             </li>
             <li>Mejorar nuestros servicios y funcionalidades.</li>
             <li>Brindar soporte técnico y atención al usuario.</li>
@@ -108,15 +107,16 @@ export const PrivacidadTerminosPage: React.FC = () => {
           </p>
           <p>Los datos personales serán tratados de manera confidencial.</p>
           <p>
-            Riviera Open <strong>no vende, renta, comercializa, distribuye ni comparte
-            datos personales con empresas, particulares, anunciantes, patrocinadores o
-            cualquier tercero para fines comerciales, publicitarios o ajenos a la
-            operación de Riviera Open.</strong>
+            Riviera Open no vende ni renta datos personales. Cada club puede ver
+            el nombre, Riviera ID y visitas válidas en su sede de quienes autoricen
+            invitaciones y cumplan su mínimo. Cada destinatario recibe una copia privada.
           </p>
           <p>
-            Los datos únicamente podrán ser compartidos cuando exista obligación legal
-            o requerimiento emitido por autoridad competente conforme a la legislación
-            mexicana.
+            Compartir correo o teléfono requiere permisos separados por club.
+            El club solo podrá consultarlos en esta función después de que leas
+            su última invitación vigente. Puedes retirar el permiso para futuras
+            consultas. Los datos también podrán compartirse por obligación legal
+            o requerimiento de autoridad competente.
           </p>
         </section>
 
@@ -157,6 +157,19 @@ export const PrivacidadTerminosPage: React.FC = () => {
             aceptado el presente Aviso de Privacidad y Términos y Condiciones,
             otorgando su consentimiento para el tratamiento de sus datos personales
             conforme a las finalidades aquí descritas.
+          </p>
+          <p>
+            Cada Riviera ID incluye una bandeja de avisos de servicio en Riviera Card.
+            Para recibir promociones de un club visitado, activa su permiso en
+            Mi actividad → Mensajes de clubes → Preferencias de invitaciones.
+            Puedes cambiarlo en cualquier momento sin perder tu tarjeta. La bandeja
+            muestra las diez invitaciones más recientes de los últimos 30 días.
+          </p>
+          <p>
+            Las alertas móviles requieren tu permiso en el dispositivo. Guardamos
+            la suscripción y usamos el servicio de notificaciones de tu navegador
+            para avisarte sin mostrar el contenido de la invitación en el aviso.
+            Puedes desactivarlas en la misma sección o en los ajustes del dispositivo.
           </p>
           <p>
             En caso de no estar de acuerdo con el presente documento, el usuario deberá

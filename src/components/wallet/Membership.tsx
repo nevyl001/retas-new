@@ -136,7 +136,18 @@ export function Membership({
   onClose?: () => void;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
-  const [page, go] = useState<Tab>(() => window.location.hash === "#mensajes" ? "Mi actividad" : "Mi tarjeta");
+  const [page, go] = useState<Tab>(() => /^#mensajes(?:\/|$)/.test(window.location.hash) ? "Mi actividad" : "Mi tarjeta");
+  const [invitation, setInvitation] = useState(window.location.hash);
+  useEffect(() => {
+    function openInvitation() {
+      if (/^#mensajes(?:\/|$)/.test(window.location.hash)) {
+        setInvitation(window.location.hash);
+        go("Mi actividad");
+      }
+    }
+    window.addEventListener("hashchange", openInvitation);
+    return () => window.removeEventListener("hashchange", openInvitation);
+  }, []);
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
   const full = page === "Mi actividad";
@@ -349,7 +360,7 @@ export function Membership({
         </>
       )}
       {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
-      {full && <PlayerInbox key={rid} rid={rid} />}
+      {full && <PlayerInbox key={rid + invitation} rid={rid} />}
       {full && failed && (
         <p role="alert">
           No pudimos obtener los detalles. Actualiza tu tarjeta.

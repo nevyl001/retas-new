@@ -49,7 +49,20 @@ function Composer() {
   const [audience, set] = useState<Audience>();
   const [minimum, edit] = useState("");
   const [search, filter] = useState("");
-  const [player, select] = useState<Player>();
+  const [selected, select] = useState<Player[]>([]);
+  const player = selected.length === 1 ? selected[0] : undefined;
+  const [report, reportResults] = useState<string[]>([]);
+  const [review, confirm] = useState(false);
+  function choose(next: Player[]) {
+    select(next);
+    show(undefined);
+    confirm(false);
+    say("");
+    reportResults([]);
+  }
+  function personalize(text: string, p: Player) {
+    return text.trim().replace(/\{nombre\}/g, () => p.name);
+  }
   const [body, write] = useState("");
   const [contact, show] = useState<Contact>();
   const [busy, wait] = useState(false);
@@ -89,14 +102,15 @@ function Composer() {
     };
   }, []);
   async function query(save: boolean) {
-    select(undefined);
+    if (save) choose([]);
+    confirm(false);
     show(undefined);
-    write("");
     if (save) await clubCall("rule", { minimum: Number(minimum) });
     const data = await clubCall<Audience>("audience", {
       search: save ? "" : search.trim().toUpperCase(),
     });
     if (save) filter("");
+    if (data.minimum !== audience?.minimum) choose([]);
     set(data);
     edit(String(data.minimum || ""));
     if (save) say("Mínimo guardado para este club.");
@@ -151,74 +165,194 @@ function Composer() {
                 </label>
                 <button>Buscar</button>
               </form>
-              {audience.players.length ? (
-                <label>
-                  Elegir jugador · Últimos 20 elegibles
-                  <select
-                    value={player?.rid || ""}
-                    onChange={(e) => {
-                      select(
-                        audience.players.find((p) => p.rid === e.target.value),
-                      );
-                      write("");
-                      show(undefined);
-                      say("");
-                    }}
-                  >
-                    <option value="">Seleccionar</option>
-                    {audience.players.map((p) => (
-                      <option value={p.rid} key={p.rid}>
-                        {p.name} · {p.rid} · {p.visits} visitas
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p>Aún no hay jugadores disponibles para esta consulta.</p>
+              <small>
+                Últimos 20 elegibles · Busca por ID para agregar a otros
+                jugadores.
+              </small>
+              <div className="ci-players">
+                {audience.players.map((p) => {
+                  const checked = selected.some((x) => x.rid === p.rid);
+                  return (
+                    <label key={p.rid}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!checked && selected.length >= 20}
+                        onChange={() =>
+                          choose(
+                            checked
+                              ? selected.filter((x) => x.rid !== p.rid)
+                              : [...selected, p],
+                          )
+                        }
+                      />
+                      <span>
+                        <strong>{p.name}</strong>
+                        <small>
+                          {p.rid} · {p.visits}{" "}
+                          {p.visits === 1 ? "visita" : "visitas"}
+                        </small>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              {!audience.players.length && (
+                <p>
+                  Sin coincidencias elegibles. Revisa el ID, las visitas y el
+                  permiso del jugador.
+                </p>
               )}
-              {player && (
+              {selected.length > 0 && (
                 <>
+                  <div className="ci-selection">
+                    <strong>{selected.length} de 20 seleccionados</strong>
+                    {selected.map((p) => (
+                      <button
+                        type="button"
+                        key={p.rid}
+                        aria-label={"Quitar " + p.rid}
+                        onClick={() =>
+                          choose(selected.filter((x) => x.rid !== p.rid))
+                        }
+                      >
+                        {p.name} · {p.rid} ×
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => choose([])}>
+                      Limpiar selección
+                    </button>
+                  </div>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
+                      if (
+                        !selected.length ||
+                        selected.some(
+                          (p) =>
+                            !personalize(body, p) ||
+                            personalize(body, p).length > 360,
+                        )
+                      )
+                        return;
+                      if (!review) {
+                        confirm(true);
+                        return;
+                      }
                       void run(async () => {
-                        const result = await clubCall<{
-                          limited?: boolean;
-                          push?: string;
-                        }>("send", { rid: player.rid, body });
-                        if (result.limited) {
-                          say(
-                            "El jugador alcanzó el límite semanal. No se envió otra invitación.",
-                          );
-                          return;
-                        }
-                        write("");
+                        const pending: Player[] = [];
+                        const rows: string[] = [];
+                        const queue = selected.slice();
                         show(undefined);
+                        reportResults([]);
+                        async function deliver() {
+                          while (queue.length) {
+                            const p = queue.shift();
+                            if (!p) return;
+                            let outcome = "";
+                            try {
+                              const result = await clubCall<{
+                                ok?: boolean;
+                                limited?: boolean;
+                                push?: string;
+                              }>("send", {
+                                rid: p.rid,
+                                body: personalize(body, p),
+                              });
+                              if (result.limited)
+                                outcome = "Límite semanal · Sin envío";
+                              else if (result.ok)
+                                outcome =
+                                  "En Riviera Card" +
+                                  (result.push === "accepted"
+                                    ? " · Alerta aceptada por el servicio"
+                                    : result.push === "failed"
+                                      ? " · Falló la alerta móvil"
+                                      : " · Sin alerta móvil");
+                              else throw Error();
+                            } catch {
+                              pending.push(p);
+                              outcome =
+                                "Sin confirmar · Revisa antes de reintentar";
+                            }
+                            rows.push(p.rid + " · " + outcome);
+                            reportResults([...rows]);
+                          }
+                        }
+                        await Promise.all(
+                          Array.from(
+                            { length: Math.min(3, selected.length) },
+                            deliver,
+                          ),
+                        );
+                        confirm(false);
+                        if (!pending.length) write("");
+                        if (!player || pending.length) select(pending);
                         say(
-                          "Entregada en Riviera Card." +
-                            (result.push === "failed"
-                              ? " La alerta móvil no se pudo enviar."
-                              : ""),
+                          "Proceso terminado. Consulta el resultado por Riviera ID.",
                         );
                       });
                     }}
                   >
                     <label>
-                      Invitación para {player.name}
+                      Invitación para{" "}
+                      {player ? player.name : selected.length + " jugadores"}
                       <textarea
                         rows={3}
                         maxLength={360}
                         required
-                        placeholder="Te esperamos en la cancha. Este viernes disfruta un 10% de descuento y una bebida."
+                        placeholder="Hola {nombre}, este viernes disfruta un 10 % de descuento y una bebida."
                         value={body}
-                        onChange={(e) => write(e.target.value)}
+                        onChange={(e) => {
+                          write(e.target.value);
+                          confirm(false);
+                          reportResults([]);
+                          say("");
+                        }}
                       />
                     </label>
-                    <small>{body.length} / 360 · Primero en Riviera Card</small>
-                    <button className="rn-main" disabled={!body.trim()}>
-                      Enviar a Riviera Card
+                    <small>
+                      Usa {"{nombre}"} para personalizar cada mensaje. Hasta 360
+                      caracteres por invitación.
+                    </small>
+                    {selected.some(
+                      (p) => personalize(body, p).length > 360,
+                    ) && (
+                      <p role="alert">
+                        Acorta el mensaje para que quepan todos los nombres.
+                      </p>
+                    )}
+                    {review && (
+                      <div className="ci-preview">
+                        <strong>
+                          Vista previa · Cada jugador recibe solo su invitación
+                        </strong>
+                        {selected.map((p) => (
+                          <p key={p.rid}>
+                            <strong>{p.rid}</strong>
+                            <br />
+                            {personalize(body, p)}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      className="rn-main"
+                      disabled={selected.some(
+                        (p) =>
+                          !personalize(body, p) ||
+                          personalize(body, p).length > 360,
+                      )}
+                    >
+                      {review
+                        ? "Enviar a Riviera Card · " + selected.length
+                        : "Revisar invitación"}
                     </button>
                   </form>
+                </>
+              )}
+              {player && (
+                <>
                   <button
                     type="button"
                     onClick={() =>
@@ -295,12 +429,21 @@ function Composer() {
         !status && <p>Consultando jugadores…</p>
       )}
       <div role="status">{busy ? "Procesando…" : status}</div>
+      {report.length > 0 && (
+        <ul>
+          {report.map((row) => (
+            <li key={row}>{row}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
 export function PlayerInbox({ rid }: { rid: string }) {
-  const [open, toggle] = useState(() => window.location.hash === "#mensajes");
+  const [open, toggle] = useState(() =>
+    /^#mensajes(?:\/|$)/.test(window.location.hash),
+  );
   return (
     <details
       className="rm-box ci-player"
@@ -315,6 +458,17 @@ export function PlayerInbox({ rid }: { rid: string }) {
 
 function InboxContent({ rid }: { rid: string }) {
   const [data, set] = useState<Inbox>();
+  const target = window.location.hash.split("/")[1];
+  const focused = React.useRef(false);
+  useEffect(() => {
+    if (!data || !target || focused.current) return;
+    focused.current = true;
+    const item = document.getElementById("invitation-" + target);
+    if (item instanceof HTMLDetailsElement) {
+      item.open = true;
+      item.scrollIntoView?.({ block: "center" });
+    } else say("Esta invitación ya no está disponible.");
+  }, [data, target]);
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
   const call = <T,>(operation: string, args = {}) =>
@@ -389,6 +543,7 @@ function InboxContent({ rid }: { rid: string }) {
             data.messages.map((m) => (
               <details
                 key={m.id}
+                id={"invitation-" + m.id}
                 onToggle={(e) => {
                   if (e.currentTarget.open && !m.read_at)
                     void change("read", { id: m.id });

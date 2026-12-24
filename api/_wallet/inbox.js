@@ -23,12 +23,12 @@ function subscription(input) {
   );
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
-async function push(sub, player) {
+async function push(sub, player, id) {
   if (!sub || !pushKey()) return "off";
   try {
     await require("web-push").sendNotification(
       subscription(sub),
-      JSON.stringify({ rid: player }),
+      JSON.stringify({ rid: player, id }),
       {
         TTL: 3600,
         timeout: 4500,
@@ -102,7 +102,7 @@ async function inbox(db, body, actor, session) {
   check(result, 403, "forbidden");
   if (op === "send") {
     if (result.limited) return { limited: true };
-    return { ok: true, push: await push(result.subscription, x.rid) };
+    return { ok: true, push: await push(result.subscription, x.rid, result.id) };
   }
   if (op === "email") {
     if (result.locked) return { locked: true };
