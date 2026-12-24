@@ -1499,15 +1499,7 @@ function FlexMatchCard({
 
         <div className="flex-pub-match-court__divider" aria-hidden>
           <span className="flex-pub-match-court__divider-line" />
-          {hasScore ? (
-            <span className="flex-pub-match-court__center-badge is-score">
-              <span className={p1Wins ? "is-win" : ""}>{s1}</span>
-              <span className="flex-pub-match-court__score-sep">–</span>
-              <span className={p2Wins ? "is-win" : ""}>{s2}</span>
-            </span>
-          ) : (
-            <span className="flex-pub-match-court__center-badge">VS</span>
-          )}
+          <span className="flex-pub-match-court__center-badge">VS</span>
         </div>
 
         <FlexMatchTeamColumn
@@ -1520,18 +1512,42 @@ function FlexMatchCard({
       </div>
 
       <footer className="flex-pub-match-card__foot">
-        <p
-          className={`flex-pub-match-score${hasScore ? "" : " is-pending"}`}
-          aria-label={hasScore ? `Resultado ${s1} a ${s2}` : "Partido por jugar"}
-        >
-          {hasScore
-            ? tie
-              ? "Empate · Finalizado"
-              : p1Wins
-                ? "Victoria Pareja 1"
-                : "Victoria Pareja 2"
-            : "Por jugar"}
-        </p>
+        {hasScore ? (
+          <div
+            className="flex-pub-match-score"
+            aria-label={`Resultado ${s1} a ${s2}`}
+          >
+            <div className="flex-pub-match-score__board">
+              <span
+                className={`flex-pub-match-score__num${p1Wins ? " is-win" : ""}`}
+              >
+                {s1}
+              </span>
+              <span className="flex-pub-match-score__sep" aria-hidden>
+                –
+              </span>
+              <span
+                className={`flex-pub-match-score__num${p2Wins ? " is-win" : ""}`}
+              >
+                {s2}
+              </span>
+            </div>
+            <span className="flex-pub-match-score__result">
+              {tie
+                ? "Empate · Finalizado"
+                : p1Wins
+                  ? "Victoria Pareja 1"
+                  : "Victoria Pareja 2"}
+            </span>
+          </div>
+        ) : (
+          <p
+            className="flex-pub-match-score is-pending"
+            aria-label="Partido por jugar"
+          >
+            Por jugar
+          </p>
+        )}
       </footer>
     </article>
   );

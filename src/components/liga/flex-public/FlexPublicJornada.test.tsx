@@ -735,11 +735,14 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     expect(gridScope.queryByTestId("flex-portrait-photo")).toBeNull();
     expect(portraitCards[1]).toHaveClass("is-fallback");
 
-    // 3 canchas pendientes muestran VS y POR JUGAR; Cancha 04 finalizada muestra 6 – 3
-    expect(gridScope.getAllByText("VS")).toHaveLength(3);
+    // Todas las canchas mantienen VS en el divisor; 3 pendientes muestran Por jugar y Cancha 04 muestra marcador 6 – 3
+    expect(gridScope.getAllByText("VS")).toHaveLength(4);
     expect(gridScope.getAllByText("Por jugar")).toHaveLength(3);
     expect(gridScope.getByText("Victoria Pareja 1")).toBeInTheDocument();
-    expect(gridScope.getByLabelText("Resultado 6 a 3")).toBeInTheDocument();
+    const scoreBox = gridScope.getByLabelText("Resultado 6 a 3");
+    expect(scoreBox).toBeInTheDocument();
+    expect(scoreBox).toHaveTextContent("6");
+    expect(scoreBox).toHaveTextContent("3");
     expect(gridScope.getAllByText("3.51").length).toBeGreaterThanOrEqual(1);
     expect(
       gridScope.getAllByLabelText(/Partido por jugar|Resultado \d+ a \d+/)
