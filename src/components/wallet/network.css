@@ -168,11 +168,56 @@ section.rid-network {
 
 /* Recepción independiente. La tarjeta y el panel maestro comparten .rid-network. */
 .rid-pilot-screen.rn-reception {
-  max-width: 1240px;
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0 clamp(1rem, 3.5vw, 4rem) 2rem;
+  color: var(--brand-text, var(--ro-text-primary));
+  background-color: var(--brand-surface, var(--ro-bg-card));
+  background-image: var(--club-dashboard-background-image, none);
+  background-size: cover;
+  --rn-highlight: var(--ro-text-primary);
+  --rn-edge: var(--ro-border, var(--border-default));
   font-family: var(--brand-font-body, var(--ro-font-body, system-ui)), sans-serif;
   line-height: 1.45;
 }
-.rn-reception > .rn-home {
+/* Only the existing upgraded account can opt into its custom accent. */
+.rn-reception[data-custom="true"] {
+  --rn-highlight: var(--brand-accent, var(--ro-text-primary));
+  --rn-edge: color-mix(in srgb, var(--brand-border) 45%, var(--brand-surface-alt));
+}
+.rn-reception .rn-masthead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--rn-edge);
+  background: var(--brand-surface, var(--ro-bg-card));
+}
+.rn-reception .rn-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  min-width: 0;
+}
+.rn-reception .rn-identity img {
+  height: 3rem;
+  max-width: min(8rem, 39vw);
+  object-fit: contain;
+}
+.rn-reception .rn-identity strong {
+  font-size: clamp(.85rem, 1.2vw, 1.15rem);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.rn-reception .rn-home {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -180,7 +225,7 @@ section.rid-network {
   font-size: 1rem;
   text-decoration: none;
 }
-.rn-reception > .rn-home:hover { text-decoration: underline; }
+.rn-reception .rn-home:hover { text-decoration: underline; }
 .rn-reception > h1 {
   font: 650 .88rem/1.4 var(--brand-font-body, system-ui), sans-serif;
   letter-spacing: .14em;
@@ -188,7 +233,9 @@ section.rid-network {
   margin: 1.35rem 0 .4rem;
 }
 .rn-reception section.rid-network {
-  --rn-paper: var(--brand-surface, var(--ro-bg-card));
+  --rn-ink: var(--brand-text, var(--ro-text-primary));
+  --rn-paper: var(--brand-surface-alt, var(--ro-bg-card));
+  --rid-line: var(--rn-edge);
   --rn-muted: color-mix(in srgb, var(--rn-ink) 76%, var(--rn-paper));
   --rn-space: clamp(1.1rem, 2vw, 1.8rem);
   display: grid;
@@ -223,10 +270,12 @@ section.rid-network {
   background: var(--rn-paper);
 }
 .rn-reception .rn-queue {
-  background: var(--rn-ink);
-  color: var(--rn-paper);
+  background: color-mix(in srgb, var(--rn-highlight) 10%, var(--rn-paper));
+  border-color: color-mix(in srgb, var(--rn-highlight) 55%, var(--rn-edge));
+  color: var(--rn-ink);
 }
 .rn-reception .rn-kicker {
+  color: var(--rn-highlight);
   text-transform: uppercase;
   letter-spacing: .13em;
   font-size: .82rem;
@@ -274,6 +323,15 @@ section.rid-network {
 .rn-reception .rid-network summary { font-size: 1.12rem; letter-spacing: 0; cursor: pointer; }
 .rn-reception .rid-network button { font: inherit; font-weight: 650; min-height: 44px; }
 .rn-reception .rid-network button:not(:disabled):hover { opacity: .85; }
+.rn-reception .rid-network :is(button.rn-main, .rn-arrival button):not(:disabled) {
+  color: var(--rn-ink);
+  background: var(--rn-paper);
+  border: 1px solid var(--rn-highlight);
+}
+.rn-reception .rid-network :is(button.rn-main, .rn-arrival button):not(:disabled):hover {
+  color: var(--rn-ink);
+  background: color-mix(in srgb, var(--rn-highlight) 15%, var(--rn-paper));
+}
 .rn-reception .rid-network button.rn-main { margin: 1.25rem 0 .75rem; min-height: 52px; }
 .rn-reception .rid-network .rn-manual summary,
 .rn-reception .rn-overview summary { font-size: 1rem; font-weight: 550; }
