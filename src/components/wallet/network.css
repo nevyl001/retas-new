@@ -172,7 +172,7 @@ section.rid-network {
   max-width: none;
   min-height: 100dvh;
   margin: 0;
-  padding: 0 clamp(1rem, 3.5vw, 4rem) 2rem;
+  padding: 1rem clamp(1rem, 3.5vw, 4rem) 2rem;
   color: var(--brand-text, var(--ro-text-primary));
   background-color: var(--brand-surface, var(--ro-bg-card));
   background-image: var(--club-dashboard-background-image, none);
@@ -187,51 +187,25 @@ section.rid-network {
   --rn-highlight: var(--brand-accent, var(--ro-text-primary));
   --rn-edge: color-mix(in srgb, var(--brand-border) 45%, var(--brand-surface-alt));
 }
-.rn-reception .rn-masthead {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .6rem;
-  padding-block: .75rem;
-  border-bottom: 1px solid var(--rn-edge);
-  background: var(--brand-surface, var(--ro-bg-card));
+@media (min-width: 769px) {
+  .rn-masthead .user-header-main { min-height: 46px; }
 }
-.rn-reception .rn-identity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .4rem 1rem;
-  min-width: 0;
-}
-.rn-reception .rn-identity img {
-  height: 3rem;
-  max-width: min(8rem, 39vw);
-  object-fit: contain;
-}
-.rn-reception .rn-identity strong {
-  font-size: clamp(.85rem, 1.2vw, 1.15rem);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.rn-reception .rn-home {
+.rn-masthead .rn-home {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: inherit;
+  color: var(--text-primary, var(--ro-text-primary));
   font-size: 1rem;
   text-decoration: none;
 }
-.rn-reception .rn-home:hover { text-decoration: underline; }
-.rn-reception > h1 {
-  font: 650 .88rem/1.4 var(--brand-font-body, system-ui), sans-serif;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  margin: 1.35rem 0 .4rem;
+.rn-masthead .rn-home:hover { text-decoration: underline; }
+@media (max-width: 420px) {
+  .rn-masthead .user-header-content { padding-inline: 1rem; }
+  .rn-masthead .user-header-main { gap: .5rem; }
+  .rn-masthead .rn-home { font-size: .875rem; }
 }
+.rn-reception .ops-head h1 { margin: 0 0 .5rem; }
 .rn-reception section.rid-network {
   --rn-ink: var(--brand-text, var(--ro-text-primary));
   --rn-paper: var(--brand-surface-alt, var(--ro-bg-card));
@@ -252,7 +226,7 @@ section.rid-network {
 }
 .rn-reception .rid-network header h2 {
   color: inherit;
-  font: 700 clamp(2rem, 4vw, 3.25rem)/1.12 var(--brand-font-heading, var(--brand-font-body, system-ui)), sans-serif;
+  font: 600 1.15rem/1.4 var(--brand-font-body, system-ui), sans-serif;
   letter-spacing: -.035em;
   margin: 0 0 .6rem;
 }

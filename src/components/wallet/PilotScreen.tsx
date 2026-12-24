@@ -1,6 +1,9 @@
 import React, { useSyncExternalStore } from "react";
 import { getAppliedBranding, subscribeBranding } from "../../branding/BrandingService";
-import { RIVIERA_CO_BRAND_ATTRIBUTION, RIVIERA_PRODUCT_NAME } from "../../club-experience/motherBrand";
+import { ClubIdentityView } from "../../club-experience/components/ClubIdentity";
+import { RIVIERA_DEFAULT_MANIFEST } from "../../club-experience/manifests/riviera-default";
+import "../UserHeader.css";
+import "../home/dashboard/dashboard.css";
 import PlayerWallet from "./PlayerWallet";
 import ClubNetwork from "./Network";
 
@@ -8,19 +11,27 @@ function Reception() {
   const brand = useSyncExternalStore(subscribeBranding, getAppliedBranding);
   const custom = brand?.isClubBranded === true;
   return (
-    <main className="rid-pilot-screen rn-reception" data-custom={custom}>
-      <header className="rn-masthead">
-        <div className="rn-identity">
-          {custom && brand.logoUrl && (
-            <img src={brand.logoUrl} alt={brand.manifest.displayName} />
-          )}
-          <strong>{custom ? RIVIERA_CO_BRAND_ATTRIBUTION : RIVIERA_PRODUCT_NAME}</strong>
+    <>
+      <header className="user-header ro-surface-dark rn-masthead">
+        <div className="user-header-content">
+          <div className="user-header-main">
+            <div className="user-header-logo">
+              <ClubIdentityView
+                variant="header"
+                showTagline={false}
+                manifest={custom ? brand.manifest : RIVIERA_DEFAULT_MANIFEST}
+                isClubBranded={custom}
+              />
+            </div>
+            <a className="rn-home" href="/">← Volver al inicio</a>
+          </div>
         </div>
-        <a className="rn-home" href="/">← Volver al inicio</a>
       </header>
-      <h1>Riviera Network</h1>
-      <ClubNetwork standalone />
-    </main>
+      <main className="rid-pilot-screen rn-reception" data-custom={custom}>
+        <div className="ops-head"><h1>Riviera Network</h1></div>
+        <ClubNetwork standalone />
+      </main>
+    </>
   );
 }
 

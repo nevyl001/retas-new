@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import type { BrandManifest } from "../types";
 import { useClubExperience } from "../ClubExperienceContext";
 import { useOrganizerDisplayName } from "../useOrganizerDisplayName";
 import { RIVIERA_PRODUCT_NAME } from "../motherBrand";
@@ -45,7 +46,22 @@ interface ClubIdentityProps {
  * Identidad en UI: siempre Riviera Open + nombre del organizador.
  * Upgrade premium → solo cambia logo y estilos (clase `club-identity--premium`).
  */
-export const ClubIdentity: React.FC<ClubIdentityProps> = ({
+export const ClubIdentity: React.FC<ClubIdentityProps> = (props) => {
+  const { manifest, isClubBranded, organizadorId } = useClubExperience();
+  const organizerDisplayName = useOrganizerDisplayName(organizadorId);
+  return <ClubIdentityView {...props} manifest={manifest} isClubBranded={isClubBranded}
+    organizerDisplayName={organizerDisplayName} />;
+};
+
+/** También se usa en la recepción independiente, fuera de UserProvider. */
+export const ClubIdentityView: React.FC<ClubIdentityProps & {
+  manifest: BrandManifest;
+  isClubBranded: boolean;
+  organizerDisplayName?: string;
+}> = ({
+  manifest,
+  isClubBranded,
+  organizerDisplayName,
   variant = "header",
   showTagline = true,
   logoSurface = "auto",
@@ -55,8 +71,6 @@ export const ClubIdentity: React.FC<ClubIdentityProps> = ({
   hideOrganizerName = false,
   className = "",
 }) => {
-  const { manifest, isClubBranded, organizadorId } = useClubExperience();
-  const organizerDisplayName = useOrganizerDisplayName(organizadorId);
   const [logoFailed, setLogoFailed] = useState(false);
 
   const motherAttribution = (

@@ -63,3 +63,10 @@ test("recepción valida una solicitud sin enviar la identidad del club", async (
   expect(api).toHaveBeenCalledWith({action:"network",operation:"approve",visit:"a"});
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+test("recepción conserva la marca madre únicamente en el banner", async () => {
+  api.mockResolvedValueOnce({ ...club, name: "Riviera Open" });
+  render(<ClubNetwork standalone />);
+  expect(await screen.findByText(/Recepción habilitada/)).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Riviera Open" })).toBeNull();
+});

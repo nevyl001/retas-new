@@ -1,3 +1,4 @@
+import { isRivieraOwnAccountName } from "../../club-experience/motherBrand";
 import { Arrival, ArrivalDesk } from "./ArrivalDesk";
 import { createPortal } from "react-dom";
 import { watchActivity } from "./networkSync";
@@ -629,7 +630,7 @@ export default function ClubNetwork({
     <section className="rid-wallet rid-network">
       {standalone && (
         <header>
-          <h2>{club.name}</h2>
+          {!isRivieraOwnAccountName(club.name) && <h2>{club.name}</h2>}
           <small>
             {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
             · Una visita cada 24 h por club
