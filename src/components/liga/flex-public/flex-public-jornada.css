@@ -524,13 +524,13 @@
 }
 
 .flex-pub-round-status-badge--actual {
-  color: #fafafa;
-  border-color: rgba(52, 211, 153, 0.36);
-  background: rgba(52, 211, 153, 0.1);
+  color: var(--flex-pub-text);
+  border-color: var(--flex-pub-accent-border-subtle);
+  background: var(--flex-pub-accent-dim);
 }
 
 .flex-pub-round-status-badge--actual .flex-pub-round-status-badge__dot {
-  background: #34d399;
+  background: var(--flex-pub-accent);
 }
 
 .flex-pub-round-status-badge--confirmada {
@@ -617,8 +617,8 @@
 }
 
 .flex-pub-round-nav__btn.is-actual:not(.is-selected) {
-  border-color: rgba(52, 211, 153, 0.36);
-  color: #fafafa;
+  border-color: var(--flex-pub-accent-border-subtle);
+  color: var(--flex-pub-text);
 }
 
 /* Grid inteligente y simétrico según cantidad de canchas (gap 20px) */
@@ -768,7 +768,7 @@
 }
 
 .flex-pub-match-card--live {
-  border-color: rgba(52, 211, 153, 0.34);
+  border-color: var(--flex-pub-accent-border-subtle);
 }
 
 .flex-pub-match-card__head {
@@ -813,23 +813,23 @@
 }
 
 .flex-pub-match-card__status--live {
-  color: #fafafa;
-  border-color: rgba(52, 211, 153, 0.36);
-  background: rgba(52, 211, 153, 0.1);
+  color: var(--flex-pub-text);
+  border-color: var(--flex-pub-accent-border-subtle);
+  background: var(--flex-pub-accent-dim);
 }
 
 .flex-pub-match-card__status--live .flex-pub-match-card__status-dot {
-  background: #34d399;
+  background: var(--flex-pub-accent);
 }
 
 .flex-pub-match-card__status--done {
-  color: #fafafa;
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--flex-pub-text);
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .flex-pub-match-card__status--done .flex-pub-match-card__status-dot {
-  background: #34d399;
+  background: var(--flex-pub-accent);
 }
 
 /* Enfrentamiento 2 columnas de parejas en retrato vertical | VS / Marcador */
@@ -862,7 +862,11 @@
 }
 
 .flex-pub-match-court__team.is-loss {
-  opacity: 0.68;
+  opacity: 0.56;
+}
+
+.flex-pub-match-court__team.is-loss .flex-pub-portrait-card__ring {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 /* Tarjeta vertical en retrato (compacta y adaptable al viewport) */
@@ -1032,8 +1036,14 @@
   pointer-events: none;
 }
 
+.flex-pub-match-court__team.is-win .flex-pub-portrait-card {
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.85);
+}
+
 .flex-pub-match-court__team.is-win .flex-pub-portrait-card__ring {
-  box-shadow: inset 0 0 0 1.5px rgba(52, 211, 153, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .flex-pub-match-court__divider {
@@ -1127,45 +1137,120 @@
   color: #d4d4d8;
 }
 
+@keyframes flex-pub-score-sheen {
+  0%,
+  58% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(140%);
+  }
+}
+
 .flex-pub-match-score__board {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  gap: 12px;
-  padding: 6px 18px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 14px;
+  padding: 8px 24px;
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      ellipse 85% 65% at 50% 0%,
+      color-mix(in srgb, var(--flex-pub-accent) 18%, rgba(255, 255, 255, 0.09)) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(26, 26, 28, 0.92) 0%,
+      rgba(11, 11, 13, 0.96) 100%
+    );
+  border: 1px solid
+    color-mix(in srgb, var(--flex-pub-accent) 36%, rgba(255, 255, 255, 0.16));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 12px 28px -10px color-mix(in srgb, var(--flex-pub-accent) 32%, rgba(0, 0, 0, 0.85)),
+    0 0 24px -10px color-mix(in srgb, var(--flex-pub-accent) 28%, transparent);
+}
+
+.flex-pub-match-score__board::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 22%,
+    rgba(255, 255, 255, 0.08) 44%,
+    color-mix(in srgb, var(--flex-pub-accent) 22%, rgba(255, 255, 255, 0.22)) 50%,
+    rgba(255, 255, 255, 0.06) 56%,
+    transparent 78%
+  );
+  transform: translateX(-140%);
+  animation: flex-pub-score-sheen 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+.flex-pub-match-score__board::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 68%;
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--flex-pub-accent) 65%, rgba(255, 255, 255, 0.85)) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flex-pub-match-score__board::before {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .flex-pub-match-score__num {
+  position: relative;
+  z-index: 1;
   font-family: var(--font-display);
   font-size: 32px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
-  color: #71717a;
+  color: rgba(255, 255, 255, 0.42);
 }
 
 .flex-pub-match-score__num.is-win {
-  color: #fafafa;
+  color: var(--flex-pub-text);
+  text-shadow: 0 0 18px
+    color-mix(in srgb, var(--flex-pub-accent) 44%, rgba(255, 255, 255, 0.32));
 }
 
 .flex-pub-match-score__sep {
+  position: relative;
+  z-index: 1;
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 600;
   line-height: 1;
-  color: #52525b;
+  color: rgba(255, 255, 255, 0.28);
 }
 
 .flex-pub-match-score__result {
-  color: #a1a1aa;
+  color: var(--flex-pub-text-secondary);
 }
 
 .flex-pub-match-score.is-pending {
-  color: #8e8e93;
+  color: var(--flex-pub-text-muted);
 }
 
 /* ── 4. PARTICIPANTES — ACORDEÓN COLAPSADO POR DEFECTO ── */
