@@ -44,7 +44,7 @@ describe("Public root vs /login routing, session restore, and disabled self-regi
     window.history.replaceState({}, "", "/");
   });
 
-  it("renders PublicRivieraIdLanding at / when unauthenticated (no login or signup)", () => {
+  it("renders PublicRivieraIdLanding at / when unauthenticated (no login or signup)", async () => {
     window.history.replaceState({}, "", "/");
     render(
       <ProtectedRoute>
@@ -53,7 +53,7 @@ describe("Public root vs /login routing, session restore, and disabled self-regi
     );
 
     expect(
-      screen.getByRole("heading", { name: "Riviera Open" })
+      await screen.findByRole("heading", { name: "Riviera Open" })
     ).toBeInTheDocument();
     expect(screen.queryByText(/Bienvenido de vuelta/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Crear cuenta/i)).not.toBeInTheDocument();

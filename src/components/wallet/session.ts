@@ -1,13 +1,17 @@
 import { request } from "./client";
 
 const RID = /^RIV-\d{8}$/;
-const LAST_RID_KEY = "riviera:last-rid";
+const LAST_RID_KEY = "riviera_last_id";
+const SWITCH_KEY = "riviera_switch_account";
 
 export const isRivieraId = (value: unknown): value is string =>
   typeof value === "string" && RID.test(value);
 
 export const cardPath = (rid: string) =>
   "/mi-riviera-card/" + encodeURIComponent(rid);
+
+export const profilePath = (rid: string) =>
+  "/ranking/jugador/" + encodeURIComponent(rid);
 
 export function openPath(path: string, replace = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
@@ -30,6 +34,39 @@ export function lastRid(): string | null {
     return isRivieraId(value) ? value : null;
   } catch {
     return null;
+  }
+}
+
+export function forgetRid(rid?: string) {
+  try {
+    if (!rid || window.localStorage.getItem(LAST_RID_KEY) === rid)
+      window.localStorage.removeItem(LAST_RID_KEY);
+  } catch {
+    /* almacenamiento no disponible */
+  }
+}
+
+export function markAccountSwitch() {
+  try {
+    window.sessionStorage.setItem(SWITCH_KEY, "1");
+  } catch {
+    /* almacenamiento no disponible */
+  }
+}
+
+export function accountSwitchPending() {
+  try {
+    return window.sessionStorage.getItem(SWITCH_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function clearAccountSwitch() {
+  try {
+    window.sessionStorage.removeItem(SWITCH_KEY);
+  } catch {
+    /* almacenamiento no disponible */
   }
 }
 

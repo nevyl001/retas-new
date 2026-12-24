@@ -10,7 +10,11 @@ import {
 import {
   cardPath,
   currentSession,
+  forgetRid,
   isInAppBrowser,
+  lastRid,
+  markAccountSwitch,
+  openPath,
   rememberRid,
 } from "./session";
 import "./wallet.css";
@@ -199,6 +203,7 @@ export default function PlayerWallet({
       if (action === "logout") {
         reset();
         setHasSession(false);
+        forgetRid(rivieraId);
         await request({ action, rivieraId });
         return;
       }
@@ -282,6 +287,17 @@ export default function PlayerWallet({
       setBusy(false);
       setPendingAction(null);
     }
+  }
+
+  async function switchAccount() {
+    if (busy) return;
+    setBusy(true);
+    generation.current++;
+    if (hasSession !== false)
+      await request({ action: "logout", rivieraId }).catch(() => undefined);
+    forgetRid();
+    markAccountSwitch();
+    openPath("/");
   }
 
   function openAccess() {
@@ -383,6 +399,16 @@ export default function PlayerWallet({
             identidad.
           </small>
         )
+      )}
+      {invited && lastRid() === rivieraId && !open && (
+        <button
+          type="button"
+          className="rid-wallet__switch"
+          disabled={busy}
+          onClick={() => void switchAccount()}
+        >
+          Usar otro Riviera ID
+        </button>
       )}
       {statusFailed && (
         <div className="rid-wallet__session-note" role="status">
@@ -597,7 +623,9 @@ export default function PlayerWallet({
                     welcome={welcome}
                     view={view}
                     busy={busy}
-                    run={run}
+                    run={(action) =>
+                      action === "switch" ? void switchAccount() : run(action)
+                    }
                     embedded={!shortcut}
                     onClose={() => dialog.current?.close()}
                   />

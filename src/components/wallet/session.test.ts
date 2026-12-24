@@ -13,10 +13,10 @@ beforeEach(() => {
 test("solo guarda en localStorage un Riviera ID válido y nada más", () => {
   rememberRid("RIV-12345678");
   expect(lastRid()).toBe("RIV-12345678");
-  expect(Object.keys(window.localStorage)).toEqual(["riviera:last-rid"]);
+  expect(Object.keys(window.localStorage)).toEqual(["riviera_last_id"]);
   rememberRid("https://evil.example/RIV-12345678");
   expect(lastRid()).toBe("RIV-12345678");
-  window.localStorage.setItem("riviera:last-rid", "//evil.example");
+  window.localStorage.setItem("riviera_last_id", "//evil.example");
   expect(lastRid()).toBeNull();
 });
 

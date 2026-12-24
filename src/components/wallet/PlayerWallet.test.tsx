@@ -4,11 +4,16 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { notices, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
+import { openPath } from "./session";
 
 jest.mock("../../lib/supabaseClient", () => ({ supabase: {} }));
 jest.mock("./client", () => ({
   ...jest.requireActual("./client"),
   request: jest.fn(),
+}));
+jest.mock("./session", () => ({
+  ...jest.requireActual("./session"),
+  openPath: jest.fn(),
 }));
 const api = request as jest.Mock;
 const rivieraId = "RIV-11223344";
@@ -452,7 +457,58 @@ describe("arranque inteligente y sesión", () => {
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
     expect(await screen.findByText(view.card.name)).toBeInTheDocument();
-    expect(Object.entries(window.localStorage)).toEqual([["riviera:last-rid", rivieraId]]);
+    expect(Object.entries(window.localStorage)).toEqual([["riviera_last_id", rivieraId]]);
+  });
+});
+
+describe("cambiar cuenta y cerrar acceso", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    (openPath as jest.Mock).mockClear();
+  });
+
+  test("Usar otro Riviera ID revoca la sesión, limpia el ID y vuelve a la portada", async () => {
+    window.localStorage.setItem("riviera_last_id", rivieraId);
+    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValue({ ok: true });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Usar otro Riviera ID" }));
+    await act(async () => undefined);
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
+    expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
+    expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("1");
+    expect(openPath).toHaveBeenCalledWith("/");
+  });
+
+  test("no ofrece cambiar cuenta en la ficha de otro jugador", async () => {
+    window.localStorage.setItem("riviera_last_id", "RIV-00000001");
+    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: false }).mockResolvedValue({ active: false });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    expect(await screen.findByText("Activa")).toBeInTheDocument();
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: "Usar otro Riviera ID" })).toBeNull();
+  });
+
+  test("Cerrar acceso revoca la sesión y olvida solo el ID de esta tarjeta", async () => {
+    window.localStorage.setItem("riviera_last_id", rivieraId);
+    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Cerrar acceso/ }));
+    await act(async () => undefined);
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
+    expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  test("Mi Card ofrece Usar otro Riviera ID", async () => {
+    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Usar otro Riviera ID/ }));
+    await act(async () => undefined);
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
+    expect(openPath).toHaveBeenCalledWith("/");
   });
 });
 

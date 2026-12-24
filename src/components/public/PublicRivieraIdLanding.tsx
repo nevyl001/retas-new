@@ -2,12 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { navigateAppTo } from "../../lib/appRouting";
 import {
+  accountSwitchPending,
   cardPath,
+  clearAccountSwitch,
   currentSession,
   isRivieraId,
   isStandalone,
   lastRid,
   openPath,
+  profilePath,
+  rememberRid,
 } from "../wallet/session";
 import { PadelCourtIllustration } from "./PadelCourtIllustration";
 import "./PublicRivieraIdLanding.css";
@@ -29,39 +33,53 @@ export const PublicRivieraIdLanding: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [standalone] = useState(isStandalone);
-  const [booting, setBooting] = useState(standalone);
+  const [autoEntry] = useState(
+    () => window.location.pathname === "/" && !accountSwitchPending()
+  );
+  const [booting, setBooting] = useState(autoEntry);
   const [sessionRid, setSessionRid] = useState<string | null>(null);
   const [sessionFailed, setSessionFailed] = useState(false);
   const checkedAt = useRef(0);
 
-  const checkSession = useCallback(async () => {
-    checkedAt.current = Date.now();
-    try {
-      const owner = await currentSession();
-      setSessionFailed(false);
+  const checkSession = useCallback(
+    async (entry: boolean) => {
+      checkedAt.current = Date.now();
+      let failed = false;
+      let owner: string | null = null;
+      try {
+        owner = await currentSession();
+      } catch {
+        failed = true;
+      }
+      setSessionFailed(failed && standalone);
       setSessionRid(owner);
-      if (owner && standalone) {
+      if (entry && owner) {
         openPath(cardPath(owner), true);
         return;
       }
-    } catch {
-      if (standalone) setSessionFailed(true);
-    }
-    setBooting(false);
-  }, [standalone]);
+      const saved = entry ? lastRid() : null;
+      if (saved) {
+        openPath(profilePath(saved), true);
+        return;
+      }
+      setBooting(false);
+    },
+    [standalone]
+  );
 
   useEffect(() => {
-    void checkSession();
+    clearAccountSwitch();
+    void checkSession(autoEntry);
     const revisit = () => {
       if (
         document.visibilityState === "visible" &&
         Date.now() - checkedAt.current >= SESSION_RECHECK_MS
       )
-        void checkSession();
+        void checkSession(false);
     };
     document.addEventListener("visibilitychange", revisit);
     return () => document.removeEventListener("visibilitychange", revisit);
-  }, [checkSession]);
+  }, [checkSession, autoEntry]);
 
   const openCard = () => {
     const typed = normalizeRivieraIdInput(rivieraIdInput);
@@ -124,6 +142,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
         return;
       }
 
+      rememberRid(normalized);
       navigateAppTo(`/ranking/jugador/${encodeURIComponent(normalized)}`);
     } catch {
       setErrorMessage(CONNECTION_ERROR_MESSAGE);
@@ -220,7 +239,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
             {sessionFailed && (
               <div className="rpl-session" role="status">
                 <span>No pudimos verificar tu sesión. Revisa tu conexión.</span>
-                <button type="button" onClick={() => void checkSession()}>
+                <button type="button" onClick={() => void checkSession(autoEntry)}>
                   Reintentar
                 </button>
               </div>
