@@ -16,9 +16,22 @@ jest.mock("../../lib/appRouting", () => ({
   navigateAppTo: (...args: unknown[]) => mockNavigateAppTo(...args),
 }));
 
+const mockCurrentSession = jest.fn();
+const mockOpenPath = jest.fn();
+const mockIsStandalone = jest.fn();
+jest.mock("../wallet/session", () => ({
+  ...jest.requireActual("../wallet/session"),
+  currentSession: () => mockCurrentSession(),
+  openPath: (...args: unknown[]) => mockOpenPath(...args),
+  isStandalone: () => mockIsStandalone(),
+}));
+
 describe("PublicRivieraIdLanding", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
+    mockCurrentSession.mockResolvedValue(null);
+    mockIsStandalone.mockReturnValue(false);
   });
 
   it("renders only the Riviera Open logo, exact copy, single field and primary CTA without login or signup links", () => {
@@ -147,5 +160,64 @@ describe("PublicRivieraIdLanding", () => {
         "/ranking/jugador/RIV-00000011"
       );
     });
+  });
+
+  it("keeps Ver mi perfil as the primary action and opens the Riviera Card from the secondary action", async () => {
+    render(<PublicRivieraIdLanding />);
+    const primary = screen.getByRole("button", { name: "Ver mi perfil" });
+    expect(primary).toHaveAttribute("type", "submit");
+    const secondary = screen.getByRole("button", { name: "Ingresar a mi Riviera Card" });
+    fireEvent.click(secondary);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Escribe tu Riviera ID/);
+    expect(mockOpenPath).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Riviera ID"), { target: { value: " riv-00000011 " } });
+    fireEvent.click(secondary);
+    expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000011");
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("prefills only the last Riviera ID stored on this device", () => {
+    window.localStorage.setItem("riviera:last-rid", "RIV-00000042");
+    render(<PublicRivieraIdLanding />);
+    expect(screen.getByLabelText("Riviera ID")).toHaveValue("RIV-00000042");
+  });
+
+  it("shows the active server session in the browser without redirecting", async () => {
+    mockCurrentSession.mockResolvedValue("RIV-00000077");
+    render(<PublicRivieraIdLanding />);
+    expect(await screen.findByText("Tienes sesión activa como RIV-00000077.")).toBeInTheDocument();
+    expect(mockOpenPath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir mi Riviera Card" }));
+    expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000077");
+  });
+
+  it("installed PWA shows the loading state and goes straight to the card with an active session", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    mockCurrentSession.mockResolvedValue("RIV-00000077");
+    render(<PublicRivieraIdLanding />);
+    expect(screen.getByRole("status")).toHaveTextContent("Cargando tu Riviera Card");
+    await waitFor(() =>
+      expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000077", true)
+    );
+  });
+
+  it("installed PWA without session (401) shows the landing", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    render(<PublicRivieraIdLanding />);
+    expect(await screen.findByRole("button", { name: "Ver mi perfil" })).toBeInTheDocument();
+    expect(mockOpenPath).not.toHaveBeenCalled();
+  });
+
+  it("installed PWA offers a retry when the session check fails on the network", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    mockCurrentSession
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce("RIV-00000077");
+    render(<PublicRivieraIdLanding />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() =>
+      expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000077", true)
+    );
   });
 });

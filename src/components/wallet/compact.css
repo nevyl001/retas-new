@@ -63,6 +63,20 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
+/* Mi Espacio: pestañas inferiores fijas dentro del scroll de la tarjeta */
+.rid-wallet--player .rc29 .rc29-tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+  background: rgba(9, 9, 11, 0.94);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.rid-wallet--player .rc29 .rc29-tabbar button {
+  min-height: 44px;
+}
+
 /* Superficies y contenedores */
 .rid-wallet--player .rc29 .rm-box {
   background: var(--rc-surface);

@@ -286,6 +286,26 @@ const web = handler(async (req, res, db) => {
     check(card, 403, "inactive");
     return res.json({ active: true, url: card.url });
   }
+  if (action === "session") {
+    check(req.headers.origin === require("./_wallet/core").origin(), 403, "origin");
+    const sessionToken = parseCookies(req)[cookie];
+    if (!sessionToken) return res.json({ active: false });
+    const owner = await data(
+      db
+        .from("wallet_credentials")
+        .select("riviera_id")
+        .eq("session_hash", hash(sessionToken))
+        .gt("session_until", new Date().toISOString())
+        .is("revoked_at", null)
+        .maybeSingle(),
+    );
+    const ownerId = owner?.riviera_id;
+    return res.json(
+      typeof ownerId === "string" && rid.test(ownerId) && admitted(ownerId)
+        ? { active: true, rivieraId: ownerId }
+        : { active: false },
+    );
+  }
   check(typeof rivieraId === "string" && rid.test(rivieraId));
   if (action === "sendOtp" || action === "confirmOtp") {
     await limit(db, req, "otp", 8);

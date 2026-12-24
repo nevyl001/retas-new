@@ -346,9 +346,9 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
     const photo = screen.getByAltText("Foto del titular");
     fireEvent.error(photo);
     expect(screen.queryByAltText("Foto del titular")).toBeNull();
-    fireEvent.click(screen.getByText("Privileges"));
+    fireEvent.click(screen.getByRole("button", { name: "Black" }));
     expect(await screen.findByText(/Estamos preparando nuevas experiencias/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Mi tarjeta"));
+    fireEvent.click(screen.getByRole("button", { name: "Mi Card" }));
     expect(
       screen.getByAltText("Isotipo oficial de Riviera Open"),
     ).toHaveAttribute("src", "/riviera-open-isotipo-white.png");

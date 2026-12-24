@@ -29,7 +29,8 @@ function publicStatus(req) {
 
 function handler(run,passkit=false) {
   return async (req, res) => {
-    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Cache-Control", "private, no-store, no-cache, must-revalidate, max-age=0");
+    res.setHeader("Pragma", "no-cache");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     try {

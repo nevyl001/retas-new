@@ -221,7 +221,8 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   assert.equal(downloads, 1);
   assert.match(view.body.card.photo, /^data:image\/jpeg;base64,/);
   assert.ok(!JSON.stringify(view.body).includes(storage));
-  assert.equal(view.headers["Cache-Control"], "private, no-store");
+  assert.equal(view.headers["Cache-Control"], "private, no-store, no-cache, must-revalidate, max-age=0");
+  assert.equal(view.headers.Pragma, "no-cache");
   const route =
     "/api/wallet-pass/v1/devices/device1/registrations/" + apple.passType();
   const headers = { authorization: "ApplePass " + apple.authToken(id) };
@@ -262,6 +263,18 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   );
   assert.equal(statusWithCookie.code, 200);
   assert.equal(statusWithCookie.body.hasSession, true);
+  assert.deepEqual((await send({ action: "session" })).body, { active: false });
+  assert.deepEqual(
+    (await send({ action: "session" }, { cookie: "__Host-riviera-wallet=otro" })).body,
+    { active: false },
+  );
+  const owner = await send({ action: "session", rivieraId: "RIV-99999999" }, { cookie });
+  assert.deepEqual(owner.body, { active: true, rivieraId });
+  assert.ok(!/@|email|phone|telefono/i.test(JSON.stringify(owner.body)));
+  assert.equal(
+    (await send({ action: "session" }, { cookie, origin: "https://evil.example" })).code,
+    403,
+  );
   const web = await send({ action: "view", rivieraId }, { cookie });
   assert.equal(web.code, 200);
   assert.equal(web.body.card.qr, undefined);

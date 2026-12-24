@@ -1,6 +1,14 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { navigateAppTo } from "../../lib/appRouting";
+import {
+  cardPath,
+  currentSession,
+  isRivieraId,
+  isStandalone,
+  lastRid,
+  openPath,
+} from "../wallet/session";
 import { PadelCourtIllustration } from "./PadelCourtIllustration";
 import "./PublicRivieraIdLanding.css";
 
@@ -8,15 +16,70 @@ const NOT_FOUND_MESSAGE =
   "No encontramos un perfil público con ese Riviera ID";
 const CONNECTION_ERROR_MESSAGE =
   "No pudimos conectarnos para consultar ese Riviera ID. Verifica tu conexión e intenta nuevamente.";
+const CARD_ID_REQUIRED_MESSAGE =
+  "Escribe tu Riviera ID para ingresar a tu Riviera Card.";
+const SESSION_RECHECK_MS = 30000;
 
 export function normalizeRivieraIdInput(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
 export const PublicRivieraIdLanding: React.FC = () => {
-  const [rivieraIdInput, setRivieraIdInput] = useState("");
+  const [rivieraIdInput, setRivieraIdInput] = useState(() => lastRid() ?? "");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [standalone] = useState(isStandalone);
+  const [booting, setBooting] = useState(standalone);
+  const [sessionRid, setSessionRid] = useState<string | null>(null);
+  const [sessionFailed, setSessionFailed] = useState(false);
+  const checkedAt = useRef(0);
+
+  const checkSession = useCallback(async () => {
+    checkedAt.current = Date.now();
+    try {
+      const owner = await currentSession();
+      setSessionFailed(false);
+      setSessionRid(owner);
+      if (owner && standalone) {
+        openPath(cardPath(owner), true);
+        return;
+      }
+    } catch {
+      if (standalone) setSessionFailed(true);
+    }
+    setBooting(false);
+  }, [standalone]);
+
+  useEffect(() => {
+    void checkSession();
+    const revisit = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - checkedAt.current >= SESSION_RECHECK_MS
+      )
+        void checkSession();
+    };
+    document.addEventListener("visibilitychange", revisit);
+    return () => document.removeEventListener("visibilitychange", revisit);
+  }, [checkSession]);
+
+  const openCard = () => {
+    const typed = normalizeRivieraIdInput(rivieraIdInput);
+    const target = isRivieraId(typed) ? typed : sessionRid ?? lastRid();
+    if (!target) {
+      setErrorMessage(CARD_ID_REQUIRED_MESSAGE);
+      return;
+    }
+    openPath(cardPath(target));
+  };
+
+  if (booting)
+    return (
+      <main className="rpl-boot" role="status" aria-live="polite">
+        <img src="/logo-riviera.png" alt="" width={44} height={44} />
+        <span>Cargando tu Riviera Card…</span>
+      </main>
+    );
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -135,6 +198,33 @@ export const PublicRivieraIdLanding: React.FC = () => {
             >
               {loading ? "Consultando…" : "Ver mi perfil"}
             </button>
+            <button
+              type="button"
+              className="rpl-secondary"
+              disabled={loading}
+              onClick={openCard}
+            >
+              Ingresar a mi Riviera Card
+            </button>
+            {sessionRid && (
+              <div className="rpl-session" role="status">
+                <span>Tienes sesión activa como {sessionRid}.</span>
+                <button
+                  type="button"
+                  onClick={() => openPath(cardPath(sessionRid))}
+                >
+                  Abrir mi Riviera Card
+                </button>
+              </div>
+            )}
+            {sessionFailed && (
+              <div className="rpl-session" role="status">
+                <span>No pudimos verificar tu sesión. Revisa tu conexión.</span>
+                <button type="button" onClick={() => void checkSession()}>
+                  Reintentar
+                </button>
+              </div>
+            )}
           </form>
         </section>
 

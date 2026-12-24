@@ -121,6 +121,8 @@ const operations: Record<string, string> = {
   remove: "Cortesía retirada",
   select: "Credencial activada",
 };
+const tabs = ["Mi Card", "Ranking", "Actividad", "Black"] as const;
+type Tab = (typeof tabs)[number];
 export function Membership({
   view: base,
   welcome,
@@ -137,10 +139,10 @@ export function Membership({
   onClose?: () => void;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
-  const [page, go] = useState("Mi tarjeta");
+  const [page, go] = useState<Tab>("Mi Card");
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
-  const full = page === "Mi actividad" || page === "Mi cuenta";
+  const full = page === "Actividad" || page === "Ranking";
   const rid = base.card.rid,
     plan = base.state.plan;
   useEffect(() => {
@@ -180,9 +182,9 @@ export function Membership({
         }
       : base;
   const { state: s, card: c } = view;
-  const navigate = (next: string) => {
+  const navigate = (next: Tab) => {
     go(next);
-    if (!["Mi cuenta", "Mi actividad"].includes(next)) load(undefined);
+    if (next !== "Actividad" && next !== "Ranking") load(undefined);
   };
   const path = "/mi-riviera-card/" + rid;
   const handleStayOnProfile = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -246,20 +248,8 @@ export function Membership({
       </div>
     );
   return (
-    <div className="rm rc29">
-      <nav aria-label="Riviera Card">
-        {["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"].map((x) => (
-          <button
-            key={x}
-            type="button"
-            aria-pressed={page === x}
-            onClick={() => navigate(x)}
-          >
-            {x}
-          </button>
-        ))}
-      </nav>
-      {page === "Mi tarjeta" && (
+    <div className="rm rc29 rc29--space">
+      {page === "Mi Card" && (
         <>
           {welcome && (
             <p className="rc29-welcome" role="status">
@@ -395,64 +385,9 @@ export function Membership({
                   {m}
                 </p>
               ))}
-        </>
-      )}
-      {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
-      {full && failed && (
-        <p role="alert">
-          No pudimos obtener los detalles. Actualiza tu tarjeta.
-        </p>
-      )}
-      {full && !detail && !failed && (
-        <p className="rc29-loading" role="status">
-          Cargando detalles…
-        </p>
-      )}
-      {page === "Mi cuenta" && (
-        <>
-          <section className="rm-box rm-account-summary">
-            <div className="rm-split">
-              <div>
-                <span className="rm-cap">Estado actual</span>
-                <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
-                <code>{c.rid}</code>
-              </div>
-              <div className="rm-account-quota">
-                <b>
-                  {s.used} / {s.quota}
-                </b>
-                <small>check-ins</small>
-              </div>
-            </div>
-            {black && (
-              <small className="rc29-muted">
-                {expiry
-                  ? "Vigente hasta el " + date(expiry)
-                  : "Vigencia sin fecha límite"}
-              </small>
-            )}
-            <button
-              type="button"
-              className="rc29-inline-link"
-              onClick={() => navigate("Privileges")}
-            >
-              {black
-                ? "Gestionar BLACK en Privileges →"
-                : "Conocer Riviera BLACK en Privileges →"}
-            </button>
-          </section>
-
           <section className="rm-box rc29-list-group">
             <span className="rm-cap">Acceso en tu dispositivo</span>
             <InstallCard rid={c.rid} />
-            <div className="rc29-list">
-              <a className="rc29-list-row" href={path}>
-                <span>Ver mi Riviera Card</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  →
-                </span>
-              </a>
-            </div>
             {!navigator.maxTouchPoints && (
               <details className="rc29-details rc29-details--inline">
                 <summary>Continuar en el celular</summary>
@@ -470,14 +405,12 @@ export function Membership({
               </details>
             )}
           </section>
-
           {s.notifications &&
             process.env.REACT_APP_CARD_MESSAGES === "true" && (
               <Messages rid={rid} />
             )}
-
           <section className="rm-box rc29-list-group">
-            <span className="rm-cap">Sesión y perfil</span>
+            <span className="rm-cap">Sesión</span>
             <div className="rc29-list">
               <button
                 type="button"
@@ -490,16 +423,6 @@ export function Membership({
                   ↻
                 </span>
               </button>
-              <a
-                className="rc29-list-row"
-                href={c.url}
-                onClick={handleStayOnProfile}
-              >
-                <span>Ver ficha pública</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  →
-                </span>
-              </a>
               <button
                 type="button"
                 className="rc29-list-row rc29-list-row--danger"
@@ -515,7 +438,51 @@ export function Membership({
           </section>
         </>
       )}
-      {page === "Mi actividad" && detail && (
+      {page === "Ranking" && (
+        <>
+          <section className="rm-box rm-activity-meta">
+            <span className="rm-cap">Club de registro</span>
+            <div className="rm-split">
+              <span>{home?.name || "Sin club de registro"}</span>
+              <strong>{home?.position ? "#" + home.position : "Sin ranking"}</strong>
+            </div>
+            {black && (
+              <div className="rm-split">
+                <span>Ranking nacional</span>
+                <strong>{c.ranking || "Sin ranking"}</strong>
+              </div>
+            )}
+            <a className="rv-profile" href={c.url} onClick={handleStayOnProfile}>
+              <span>Ver mi ficha pública y ranking</span>
+              <span className="rv-profile__cta">→</span>
+            </a>
+          </section>
+          {black && detail && !!c.clubs?.length && (
+            <section className="rm-box">
+              <span className="rm-cap">Clubes donde compites</span>
+              {c.clubs.map((club, i) => (
+                <p key={i} className="rc29-club-line">
+                  <b>{club.name}</b> ·{" "}
+                  {club.position ? "#" + club.position : "Sin clasificación"} ·{" "}
+                  {club.points ?? "—"} pts.
+                </p>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+      {page === "Black" && <Privileges key={c.rid + s.plan} view={view} />}
+      {full && failed && (
+        <p role="alert">
+          No pudimos obtener los detalles. Actualiza tu tarjeta.
+        </p>
+      )}
+      {full && !detail && !failed && (
+        <p className="rc29-loading" role="status">
+          Cargando detalles…
+        </p>
+      )}
+      {page === "Actividad" && detail && (
         <>
           <section className="rm-box">
             <PadelVisitCounter balance={s} />
@@ -576,13 +543,6 @@ export function Membership({
               ) : (
                 <p className="rc29-muted">Sin partidos registrados.</p>
               )}
-              {c.clubs?.map((club, i) => (
-                <p key={i} className="rc29-club-line">
-                  <b>{club.name}</b> ·{" "}
-                  {club.position ? "#" + club.position : "Sin clasificación"} ·{" "}
-                  {club.points ?? "—"} pts.
-                </p>
-              ))}
               <details className="rc29-details rc29-details--inline">
                 <summary>Evolución del nivel y formatos</summary>
                 {c.formats && (
@@ -630,6 +590,18 @@ export function Membership({
           <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
         </>
       )}
+      <nav className="rc29-tabbar" aria-label="Mi Espacio">
+        {tabs.map((x) => (
+          <button
+            key={x}
+            type="button"
+            aria-pressed={page === x}
+            onClick={() => navigate(x)}
+          >
+            {x}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }

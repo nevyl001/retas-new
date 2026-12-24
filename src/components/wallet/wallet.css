@@ -414,3 +414,40 @@
   outline: 2px solid rgba(255, 255, 255, 0.78);
   outline-offset: 2px;
 }
+.rid-wallet__session-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0.6rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.82rem;
+}
+.rid-wallet__session-note a,
+.rid-wallet__session-note button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rid-wallet--player form .rid-wallet__session-note button {
+  width: auto;
+  margin: 0;
+}
+.rid-wallet__inapp {
+  padding: 0.6rem 0.75rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.82rem;
+}

@@ -7,6 +7,12 @@ import {
   AccessRestricted,
   IdentityMismatch,
 } from "./client";
+import {
+  cardPath,
+  currentSession,
+  isInAppBrowser,
+  rememberRid,
+} from "./session";
 import "./wallet.css";
 import "./membership.css";
 export default function PlayerWallet({
@@ -24,6 +30,10 @@ export default function PlayerWallet({
   const [statusPending, setStatusPending] = useState(true);
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [statusAttempt, setStatusAttempt] = useState(0);
+  const [otherRid, setOtherRid] = useState<string | null>(null);
+  const [inApp] = useState(isInAppBrowser);
   const opener = useRef<HTMLButtonElement>(null);
   const launched = useRef(false);
   useEffect(() => {
@@ -59,6 +69,8 @@ export default function PlayerWallet({
     setStatusPending(true);
     setStale(false);
     setUnavailable(false);
+    setStatusFailed(false);
+    setOtherRid(null);
     setRetryView(false);
     setMessage("");
     setCode("");
@@ -77,6 +89,12 @@ export default function PlayerWallet({
           if (typeof v.hasSession === "boolean") setHasSession(v.hasSession);
           allow(true);
           setStatusPending(false);
+          if (v.hasSession === false)
+            currentSession()
+              .then((owner) => {
+                if (live && owner && owner !== rivieraId) setOtherRid(owner);
+              })
+              .catch(() => undefined);
         }
       })
       .catch((e) => {
@@ -84,6 +102,8 @@ export default function PlayerWallet({
           if (restricted) {
             allow(false);
             setUnavailable(!(e instanceof AccessRestricted));
+          } else if (!(e instanceof AccessRestricted)) {
+            setStatusFailed(true);
           }
           setStatusPending(false);
         }
@@ -91,12 +111,13 @@ export default function PlayerWallet({
     return () => {
       live = false;
     };
-  }, [rivieraId, restricted]);
+  }, [rivieraId, restricted, statusAttempt]);
   useEffect(() => {
     if (!view) return;
     const current = generation.current;
     let latest = 0;
     let pending = false;
+    let checkedAt = Date.now();
     const offline = () => {
       latest++;
       setStale(true);
@@ -104,6 +125,7 @@ export default function PlayerWallet({
     const refresh = () => {
       if (document.hidden || busy || pending || !navigator.onLine) return;
       pending = true;
+      checkedAt = Date.now();
       const attempt = ++latest;
       request<View>({ action: "compact", rivieraId })
         .then((v) => {
@@ -130,14 +152,17 @@ export default function PlayerWallet({
     window.addEventListener("online", refresh);
     window.addEventListener("pageshow", refresh);
     const interval = setInterval(refresh, view.state.arrivals?.length ? 15000 : 60000);
-    document.addEventListener("visibilitychange", refresh);
+    const revisit = () => {
+      if (Date.now() - checkedAt >= 30000) refresh();
+    };
+    document.addEventListener("visibilitychange", revisit);
     return () => {
       latest++;
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", refresh);
       window.removeEventListener("pageshow", refresh);
       clearInterval(interval);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", revisit);
     };
   }, [rivieraId, view, busy]);
 
@@ -222,6 +247,8 @@ export default function PlayerWallet({
         throw new Error("La credencial no corresponde a este perfil.");
       setStale(false);
       setView(current);
+      setOtherRid(null);
+      rememberRid(rivieraId);
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
       if (reqGen !== generation.current) return;
@@ -357,6 +384,23 @@ export default function PlayerWallet({
           </small>
         )
       )}
+      {statusFailed && (
+        <div className="rid-wallet__session-note" role="status">
+          <span>No pudimos verificar tu sesión. Revisa tu conexión.</span>
+          <button
+            type="button"
+            onClick={() => setStatusAttempt((n) => n + 1)}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {otherRid && !open && (
+        <div className="rid-wallet__session-note" role="status">
+          <span>Tienes sesión activa como {otherRid}.</span>
+          <a href={cardPath(otherRid)}>Abrir mi Riviera Card</a>
+        </div>
+      )}
       {open && (
         <dialog
           ref={dialog}
@@ -446,19 +490,31 @@ export default function PlayerWallet({
                   void run(step === "contact" ? "sendOtp" : "confirmOtp");
                 }}
               >
+                {otherRid && (
+                  <div className="rid-wallet__session-note" role="status">
+                    <span>Tienes sesión activa como {otherRid}.</span>
+                    <a href={cardPath(otherRid)}>Abrir mi Riviera Card</a>
+                  </div>
+                )}
                 <h2>
                   {step === "contact"
                     ? active
-                      ? "Recuperar mi Riviera Card"
+                      ? "Ingresar a mi Riviera Card"
                       : "Activar mi Riviera Card"
                     : "Revisa tu correo"}
                 </h2>
                 {step === "contact" ? (
                   <>
                     <p>
-                      Usa los datos registrados en tu perfil deportivo para
-                      recibir un código de acceso por correo electrónico.
+                      Usa tu correo y teléfono registrados para recibir un
+                      código de acceso.
                     </p>
+                    {inApp && (
+                      <p className="rid-wallet__inapp" role="note">
+                        Estás dentro del navegador de otra app. Para conservar
+                        tu sesión, abre este enlace en Safari o Chrome.
+                      </p>
+                    )}
                     <label>
                       Correo electrónico registrado
                       <input
