@@ -238,10 +238,10 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
     await waitFor(() => {
       expect(screen.getByText("Luis Osorio")).toBeInTheDocument();
     });
-    const podium = document.querySelector(".flex-liga-top3");
-    expect(podium?.textContent).toContain("RIV-00000409");
-    expect(podium?.textContent).toContain("Líder actual");
-    expect(podium?.textContent).not.toContain("Campeón");
+    const podium = screen.getByRole("list", { name: /Podio Top 3/i });
+    expect(podium.textContent).toContain("RIV-00000409");
+    expect(podium.textContent).toContain("Líder actual");
+    expect(podium.textContent).not.toContain("Campeón");
     expect(screen.getByText("La historia aún se escribe.")).toBeInTheDocument();
     expect(screen.getByText("Vive Riviera Open")).toBeInTheDocument();
     expect(
@@ -492,5 +492,127 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
     expect(screen.getByText("Una temporada. Una historia.")).toBeInTheDocument();
     expect(screen.queryByText("Líder actual")).not.toBeInTheDocument();
     expect(screen.queryByText("Campeón")).not.toBeInTheDocument();
+
+    // Verifica agregación real de PJ, GF, GC, DIF en la tabla (#4+) sin duplicar Top 3 y buscador sobre #1–#16
+    const tableBlock = screen.getByTestId("flex-liga-table-block");
+    expect(within(tableBlock).queryByText(/^PG$|^PP$/)).toBeNull();
+    // p-4 jugó 2 jornadas cerradas (5+5=10 PJ, 24+24=48 GF, 14+14=28 GC, DIF +20)
+    expect(tableBlock.textContent).toContain("#4");
+    expect(tableBlock.textContent).toContain("48");
+    expect(tableBlock.textContent).toContain("28");
+    expect(tableBlock.textContent).toContain("+20");
+    // Jugador #16 tuvo 18 GF, 20 GC -> DIF -2
+    expect(tableBlock.textContent).toContain("-2");
+    // Top 3 NO está duplicado en la tabla por defecto
+    expect(
+      within(tableBlock).queryByText("Maximiliano Alejandro Villanueva De La Torre")
+    ).toBeNull();
+
+    // Enlaces al perfil público presentes tanto en el podio como en las filas de la tabla
+    const podium = screen.getByRole("list", { name: /Podio Top 3/i });
+    const podiumMedias = within(podium).getAllByTestId("flex-liga-podium-media");
+    expect(podiumMedias).toHaveLength(3);
+    for (const media of podiumMedias) {
+      expect(within(media).queryByText(/^0[1-3]$/)).toBeNull();
+    }
+    expect(
+      within(podium).getByRole("link", {
+        name: /Maximiliano Alejandro Villanueva De La Torre/i,
+      })
+    ).toHaveAttribute("href", "/ranking/jugador/RIV-00000700");
+    expect(
+      within(tableBlock).getByRole("link", { name: /Jugador Oficial Número 4/i })
+    ).toHaveAttribute("href", "/ranking/jugador/RIV-00000703");
+
+    // Buscador en memoria filtra sobre todos (#1–#16), incluyendo el líder del podio
+    const search = screen.getByPlaceholderText("Buscar jugador…");
+    fireEvent.change(search, { target: { value: "Maximiliano" } });
+    expect(
+      within(tableBlock).getByText("Maximiliano Alejandro Villanueva De La Torre")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+    expect(
+      within(tableBlock).queryByText("Maximiliano Alejandro Villanueva De La Torre")
+    ).toBeNull();
+  });
+
+  it("usa columnas balanceadas en el calendario (5 para 15 jornadas, 7 para 14) y maneja podio con < 3 jugadores sin slots vacíos", async () => {
+    const detalle15 = makeDetalle();
+    detalle15.jornadas = Array.from({ length: 15 }, (_, idx) => ({
+      id: `jor-${idx + 1}`,
+      liga_id: "liga-flex-pub-1",
+      numero: idx + 1,
+      fecha: idx < 6 ? `2026-11-${String(idx + 10).padStart(2, "0")}` : null,
+      estado: idx < 5 ? "completed" : idx === 5 ? "in_progress" : "upcoming",
+      created_at: "2026-01-01T00:00:00Z",
+      parejas: [],
+      partidos: [],
+    }));
+
+    mockedFlex.loadFlexLeague.mockResolvedValueOnce({
+      config: {
+        ligaId: "liga-flex-pub-1",
+        jornadasPlaneadas: 15,
+        jugadoresMin: 8,
+        jugadoresMax: 16,
+        rondasSugeridas: 5,
+        duracionRondaMin: 20,
+        descansoMin: 0,
+        categoria: "6ª Alta / 5ª Baja",
+        horarioSugerido: "19:00",
+        inscripcionTemporadaMxn: null,
+        participacionJornadaMxn: null,
+        premioCampeon: null,
+        premioSubcampeon: null,
+        premioTercer: null,
+        jornadaFinalId: null,
+        cerradoAt: null,
+      },
+      jornadas: [],
+      participantes: {},
+      posiciones: [
+        {
+          jornadaId: "jor-1",
+          jugadorId: "p1",
+          posicion: 1,
+          puntos: 100,
+          partidos: 5,
+          gamesFavor: 28,
+          gamesContra: 12,
+        },
+        {
+          jornadaId: "jor-1",
+          jugadorId: "p2",
+          posicion: 2,
+          puntos: 90,
+          partidos: 5,
+          gamesFavor: 22,
+          gamesContra: 18,
+        },
+      ],
+      honores: null,
+    });
+
+    const { rerender } = render(<LigaFlexPublica detalle={detalle15} />);
+
+    const calGrid15 = await screen.findByTestId("flex-liga-calendar-grid");
+    expect(calGrid15).toHaveAttribute("data-desktop-cols", "5");
+
+    // Solo 2 jugadores en el podio: cero tercer slot vacío y sin tabla duplicada
+    expect(screen.getByTestId("flex-liga-podium-card-1")).toBeInTheDocument();
+    expect(screen.getByTestId("flex-liga-podium-card-2")).toBeInTheDocument();
+    expect(screen.queryByTestId("flex-liga-podium-card-3")).toBeNull();
+    expect(screen.queryByTestId("flex-liga-table-block")).toBeNull();
+
+    // Con 14 jornadas cambia automáticamente a 7 columnas simétricas
+    const detalle14 = {
+      ...detalle15,
+      jornadas: detalle15.jornadas.slice(0, 14),
+    };
+    rerender(<LigaFlexPublica detalle={detalle14} />);
+    expect(screen.getByTestId("flex-liga-calendar-grid")).toHaveAttribute(
+      "data-desktop-cols",
+      "7"
+    );
   });
 });
