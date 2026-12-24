@@ -787,7 +787,10 @@ const FlexPublicJornadaBody: React.FC<{
                 className="flex-pub-toolbar__back"
                 href={publicLigaUrl(detalle.id)}
               >
-                ← Volver a la liga
+                <span className="flex-pub-toolbar__back-icon" aria-hidden="true">
+                  ←
+                </span>
+                Volver a la liga
               </a>
               <div className="flex-pub-toolbar__pills">
                 <span className="flex-pub-toolbar__pill">
