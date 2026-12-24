@@ -112,7 +112,11 @@ export const FlexPublicPantallaPage: React.FC<{
       setError(err instanceof Error ? err.message : "No disponible");
     }
   }, [ligaId]);
-  useVisiblePolling({ callback: load, intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS });
+  useVisiblePolling({
+    callback: load,
+    intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS,
+    enabled: !detalle,
+  });
 
   if (!detalle) {
     return (
@@ -160,14 +164,17 @@ const FlexPublicJornadaBody: React.FC<{
   detalle: LigaDetalle;
   numero: number;
   pantalla: boolean;
-}> = ({ detalle, numero, pantalla }) => {
+}> = ({ detalle: initialDetalle, numero, pantalla }) => {
+  const [freshDetalle, setFreshDetalle] = useState<LigaDetalle | null>(null);
+  const detalle =
+    freshDetalle?.id === initialDetalle.id ? freshDetalle : initialDetalle;
   const club = useOrganizerDisplayName(detalle.organizador_id);
   const jornada =
     detalle.jornadas.find((item) => item.numero === numero) ?? null;
   const [bundle, setBundle] = useState<FlexBundle | null>(null);
   const [profiles, setProfiles] = useState<Record<string, PublicProfile>>({});
   const [ratingGeneration, setRatingGeneration] = useState(0);
-  const [round, setRound] = useState<number | null>(null);
+  const [round, setRound] = useState<{ ronda: number; focus: number | null } | null>(null);
   const [dataStale, setDataStale] = useState(false);
 
   useFlexPublicTitle(
@@ -177,12 +184,17 @@ const FlexPublicJornadaBody: React.FC<{
   );
 
   const reload = React.useCallback(async () => {
-    try {
-      setBundle(await loadFlexLeague(detalle.id));
-      setDataStale(false);
-    } catch {
-      setDataStale(true);
+    const [nextBundle, nextDetalle] = await Promise.allSettled([
+      loadFlexLeague(detalle.id),
+      getLigaById(detalle.id, true),
+    ]);
+    if (nextBundle.status === "fulfilled") setBundle(nextBundle.value);
+    if (nextDetalle.status === "fulfilled" && nextDetalle.value) {
+      setFreshDetalle(nextDetalle.value);
     }
+    setDataStale(
+      nextBundle.status === "rejected" || nextDetalle.status === "rejected"
+    );
   }, [detalle.id]);
 
   useVisiblePolling({
@@ -443,8 +455,10 @@ const FlexPublicJornadaBody: React.FC<{
 
   const visibleRound = pantalla
     ? focusRound
-    : round != null && programmedRounds.includes(round)
-      ? round
+    : round != null &&
+        round.focus === focusRound &&
+        programmedRounds.includes(round.ronda)
+      ? round.ronda
       : focusRound;
 
   const visibleMatches =
@@ -808,7 +822,9 @@ const FlexPublicJornadaBody: React.FC<{
                                   selected ? " is-selected" : ""
                                 } is-${item.estado}`}
                                 onClick={() => {
-                                  if (item.hasPartidos) setRound(item.ronda);
+                                  if (item.hasPartidos) {
+                                    setRound({ ronda: item.ronda, focus: focusRound });
+                                  }
                                 }}
                               >
                                 <span>RONDA {item.ronda}</span>

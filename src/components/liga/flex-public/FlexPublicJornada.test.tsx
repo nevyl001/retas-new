@@ -13,6 +13,12 @@ import * as convocatoriaViewModule from "./FlexPublicConvocatoria";
 
 const mockLoadFlexLeague = jest.fn();
 const mockResolveProfiles = jest.fn();
+const mockGetLigaById = jest.fn();
+
+jest.mock("../../../services/ligaService", () => ({
+  ...jest.requireActual("../../../services/ligaService"),
+  getLigaById: (...args: unknown[]) => mockGetLigaById(...args),
+}));
 
 jest.mock("../../../services/ligaFlexService", () => ({
   loadFlexLeague: (...args: unknown[]) => mockLoadFlexLeague(...args),
@@ -208,6 +214,32 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       };
     }
     mockResolveProfiles.mockResolvedValue(profiles);
+    mockGetLigaById.mockResolvedValue(undefined);
+  });
+
+  it("refresca marcadores y salta a la ronda nueva sin recargar la página", async () => {
+    mockLoadFlexLeague.mockResolvedValue({
+      config: null,
+      jornadas: [
+        {
+          jornadaId: "j1", ligaId: "liga-flex-1", canchas: 3, rondas: 5, duracionRondaMin: 20,
+          descansoMin: 3, horaInicio: "18:00", horaFin: "20:00", seed: 101,
+          programacionEstado: "confirmada", advertencia: null, esFinal: false, calidad: null,
+        },
+      ],
+      participantes: { j1: Array.from({ length: 12 }, (_, idx) => `p${idx + 1}`) },
+      posiciones: [],
+      honores: null,
+    });
+    mockGetLigaById.mockResolvedValue(buildMockDetalle({ round1Scored: true }));
+
+    render(<FlexPublicJornada detalle={buildMockDetalle({ round1Scored: false })} numero={1} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("RONDA 02")).toBeInTheDocument();
+    });
+    expect(mockGetLigaById).toHaveBeenCalledWith("liga-flex-1", true);
+    expect(screen.queryByText("RONDA 01")).toBeNull();
   });
 
   it("prioriza los partidos antes que los participantes, muestra fichas horizontales compactas y evita pósters verticales", async () => {
