@@ -1,3 +1,4 @@
+import { ClubInvitations } from "./ClubInbox";
 import { isRivieraOwnAccountName } from "../../club-experience/motherBrand";
 import { Arrival, ArrivalDesk } from "./ArrivalDesk";
 import { createPortal } from "react-dom";
@@ -820,6 +821,7 @@ export default function ClubNetwork({
         </details>
         {standalone && <div className="rn-overview" ref={target} />}
       </div>
+      {standalone && <ClubInvitations />}
       <ActivityPanel key={version} scope="club" overview={overview} desk={desk} />
     </section>
   );

@@ -1,0 +1,183 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { inbox, subscription } = require("./inbox");
+const fs = require("node:fs");
+test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revocación", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite(),
+    p = randomUUID(),
+    rid = "RIV-12345678",
+    session = "s".repeat(64);
+  t.after(() => db.close());
+  await require("./fixture.cjs")(db, p, rid);
+  for (const n of [
+    "0190",
+    "0191",
+    "0193",
+    "0194",
+    "0195",
+    "0196",
+    "0197",
+    "0202",
+    "0205",
+    "0206",
+    "0209",
+    "0210",
+    "0211",
+  ]) {
+    if (n === "0190")
+      await db.exec(
+        "create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)",
+      );
+    if (n === "0196")
+      await db.exec(
+        "create schema auth; create function auth.uid() returns uuid language sql as $$select null::uuid$$",
+      );
+    if (n === "0197")
+      await db.exec(
+        "alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;alter table jugador_stats add total_partidos int default 21,add racha_actual int;",
+      );
+    const dir = "supabase/migrations/";
+    await db.exec(
+      fs.readFileSync(
+        dir + fs.readdirSync(dir).find((x) => x.startsWith(n + "_")),
+        "utf8",
+      ),
+    );
+  }
+  const sql = async (q, ...args) =>
+    (await db.query("select " + q + " v", args)).rows[0].v;
+  const [a, b, z] = (await db.query("select id from users limit 3")).rows.map(
+    (x) => x.id,
+  );
+  await db.exec(`update membership_pilot_control set enabled=true;
+ update riviera_jugadores set organizador_id='${p}',email='test@example.org',telefono='5550000000';
+ insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
+ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  const network = (op, x) => sql("wallet_network($1,$2,$3)", p, op, x);
+  await network("settings", { enabled: true, minutes: 60 });
+  for (const club of [a, b]) await network("grant", { club, enabled: true });
+  const call = (actor, op, x = {}) =>
+    sql(
+      "club_inbox($1,$2,$3,$4,$5)",
+      actor,
+      actor ? null : session,
+      actor ? null : rid,
+      op,
+      x,
+    );
+  assert.equal(
+    await sql(
+      "has_function_privilege('authenticated','club_inbox(uuid,text,text,text,jsonb)','execute')",
+    ),
+    false,
+  );
+  assert.equal(await call(z, "audience"), null);
+  const visit = async (club) =>
+    db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method)
+ select gen_random_uuid(),id,official_player_key,verified_profile,riviera_id,'${club}','${club}','camera' from wallet_credentials`);
+  await visit(a);
+  await visit(b);
+  await call(a, "rule", { minimum: 2 });
+  const send = { rid, body: "10% y una bebida" };
+  assert.equal(await call(a, "send", send), null);
+  const prefs = { club: a, invitations: true, email: true, phone: false };
+  await call(null, "preferences", prefs);
+  assert.equal(await call(a, "send", send), null);
+  await visit(a);
+  assert.equal((await call(a, "audience")).players.length, 1);
+  assert.equal((await call(b, "audience")).players.length, 0);
+  assert.deepEqual(await call(a, "contact", { rid }), { locked: true });
+  const { id } = await call(a, "send", send);
+  assert.ok(id);
+  assert.deepEqual(await call(a, "send", send), { limited: true });
+  assert.deepEqual(await call(a, "email", { rid }), { locked: true });
+  assert.equal((await call(null, "inbox")).messages[0].body, send.body);
+  await call(null, "read", { id });
+  assert.deepEqual(await call(a, "contact", { rid }), {
+    email: "test@example.org",
+    drafted: false,
+  });
+  assert.equal((await call(a, "email", { rid })).email, "test@example.org");
+  assert.equal(await call(a, "email", { rid }), null);
+  await call(null, "preferences", { ...prefs, phone: true, email: false });
+  assert.equal((await call(a, "contact", { rid })).phone, "5550000000");
+  await db.exec(
+    `update wallet_visits set voided_at=now(),voided_by='${a}' where club='${a}'`,
+  );
+  assert.equal(await call(a, "contact", { rid }), null);
+  await call(null, "hide", { id });
+  assert.deepEqual((await call(null, "inbox")).messages, []);
+  await db.exec("update wallet_credentials set revoked_at=now()");
+  assert.equal(await call(null, "inbox"), null);
+});
+test("Push solo a proveedores autorizados y sin devolver suscripciones", async () => {
+  assert.throws(() => subscription({ endpoint: "https://localhost/" }));
+  const result = await inbox(
+    { rpc: async () => ({ data: { id: "1", subscription: null } }) },
+    { command: "send", rid: "RIV-00000001", body: "Invitación" },
+    "club",
+    null,
+  );
+  assert.deepEqual(result, { ok: true, push: "off" });
+});
+test("Alertas · el aviso es privado y abre solamente la tarjeta local", async () => {
+  const listeners = {},
+    opened = [],
+    alerts = [];
+  const host = {
+    addEventListener: (kind, handle) => {
+      listeners[kind] = handle;
+    },
+    registration: {
+      showNotification: async (title, options) =>
+        alerts.push({ title, options }),
+    },
+    clients: { openWindow: async (url) => opened.push(url) },
+  };
+  require("node:vm").runInNewContext(
+    fs.readFileSync("public/mi-riviera-card/sw.js", "utf8"),
+    { globalThis: host },
+  );
+  const event = {
+    data: { json: () => ({ rid: "RIV-12345678", body: "Oferta privada" }) },
+    waitUntil: () => {},
+  };
+  listeners.push(event);
+  assert.equal(alerts.length, 1);
+  assert.doesNotMatch(alerts[0].options.body, /Oferta privada/);
+  for (const rid of ["https://example.org", "RIV-12345678"]) {
+    listeners.notificationclick({
+      ...event,
+      notification: { close: () => {}, data: { rid } },
+    });
+  }
+  assert.deepEqual(opened, ["/mi-riviera-card/RIV-12345678#mensajes"]);
+});
+test("Push · una falla del proveedor no invalida la entrega interna", async (t) => {
+  const original = { ...process.env };
+  t.after(() => {
+    for (const k of [
+      "RIVIERA_VAPID_PRIVATE_KEY",
+      "RIVIERA_VAPID_PUBLIC_KEY",
+      "WALLET_ORIGIN",
+    ])
+      if (original[k] === undefined) delete process.env[k];
+      else process.env[k] = original[k];
+  });
+  process.env.RIVIERA_VAPID_PRIVATE_KEY = "test";
+  process.env.RIVIERA_VAPID_PUBLIC_KEY = "test";
+  process.env.WALLET_ORIGIN = "https://example.org";
+  const result = await inbox(
+    {
+      rpc: async () => ({
+        data: { id: "1", subscription: { endpoint: "http://invalid" } },
+      }),
+    },
+    { command: "send", rid: "RIV-00000001", body: "Invitación" },
+    "club",
+    null,
+  );
+  assert.deepEqual(result, { ok: true, push: "failed" });
+});

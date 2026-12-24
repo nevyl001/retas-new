@@ -414,6 +414,10 @@ const web = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if (action === "clubInbox") {
+    check(membership.enabled() && credential.selected_at && credential.activated_at, 403);
+    return res.json(await require("./_wallet/inbox").inbox(db, req.body, null, session));
+  }
   if (action === "clearVisitNotices") {
     check(uuid.test(req.body.visit) && credential.selected_at, 403);
     check(await data(db.rpc("wallet_clear_notices", {

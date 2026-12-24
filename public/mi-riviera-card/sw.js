@@ -13,3 +13,20 @@ globalThis.addEventListener("fetch", event => {
     })
   ));
 });
+
+globalThis.addEventListener("push", event => {
+  const rid = event.data?.json()?.rid;
+  if (!/^RIV-\d{8}$/.test(rid)) return;
+  event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
+    body: "Tienes una invitación nueva en Riviera Card.",
+    tag: "riviera-clubs",
+    data: { rid }
+  }));
+});
+
+globalThis.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const rid = event.notification.data?.rid;
+  if (/^RIV-\d{8}$/.test(rid))
+    event.waitUntil(globalThis.clients.openWindow("/mi-riviera-card/" + rid + "#mensajes"));
+});

@@ -105,7 +105,7 @@ async function network(db, req, res) {
     actor = await authorizeAdmin(db, req);
     check(process.env.RIVIERA_MASTER === "true", 403);
   } else {
-    check(["scan", "confirm", "void", "club", "insights", "approve"].includes(op));
+    check(["scan", "confirm", "void", "club", "insights", "approve", "inbox"].includes(op));
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
     check(token, 401);
     const {
@@ -123,6 +123,7 @@ async function network(db, req, res) {
     403,
     "disabled",
   );
+  if (op === "inbox") return res.json(await require("./inbox").inbox(db, req.body, actor, null));
   const rpc = async (operation, input = {}) => {
     const result = await data(
       db.rpc("wallet_network", {

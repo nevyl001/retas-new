@@ -1,3 +1,4 @@
+import { PlayerInbox } from "./ClubInbox";
 import { InstallCard } from "./InstallCard";
 import { VisitQr } from "./VisitQr";
 import { PadelVisitCounter } from "./PadelVisitCounter";
@@ -135,7 +136,7 @@ export function Membership({
   onClose?: () => void;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
-  const [page, go] = useState<Tab>("Mi tarjeta");
+  const [page, go] = useState<Tab>(() => window.location.hash === "#mensajes" ? "Mi actividad" : "Mi tarjeta");
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
   const full = page === "Mi actividad";
@@ -348,6 +349,7 @@ export function Membership({
         </>
       )}
       {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
+      {full && <PlayerInbox key={rid} rid={rid} />}
       {full && failed && (
         <p role="alert">
           No pudimos obtener los detalles. Actualiza tu tarjeta.

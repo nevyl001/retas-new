@@ -1,0 +1,81 @@
+/* Paneles privados de recepción y de la tarjeta. */
+.rn-reception .ci-panel .ci-content,
+.rid-wallet--player .rc29 .ci-player {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.rn-reception .ci-panel .ci-content { max-width: 44rem; }
+.rn-reception .ci-panel .ci-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .75rem;
+  align-items: end;
+}
+.rn-reception .ci-panel .ci-line button { margin: 0; min-height: 46px; }
+.rn-reception .ci-panel .ci-content label {
+  display: grid;
+  gap: .45rem;
+  margin: .8rem 0 0;
+  white-space: normal;
+  min-width: 0;
+}
+.rn-reception .ci-panel :is(input, select, textarea) {
+  background: var(--rn-surface-elevated);
+  color: var(--rn-ink);
+  border: 1px solid var(--rn-border-strong);
+  border-radius: var(--ro-radius-md);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: .65rem .8rem;
+  min-height: 46px;
+  font: inherit;
+}
+.rn-reception .ci-panel textarea { resize: vertical; }
+.rn-reception .ci-panel .ci-content small { display: block; margin-top: .65rem; color: var(--rn-muted); }
+.rn-reception .ci-panel .ci-content button:disabled { opacity: .52; }
+.rid-wallet--player .rc29 .ci-player fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .ci-player :is(details,.ci-choice) {
+  padding-block: .8rem;
+  border-top: 1px solid var(--rc-border);
+}
+.rid-wallet--player .rc29 .ci-player summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.rid-wallet--player .rc29 .ci-player p { white-space: pre-wrap; }
+.rid-wallet--player .rc29 .ci-player small { color: var(--rc-muted); display: block; margin-block: .7rem; }
+.rid-wallet--player .rc29 .ci-choice label {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-height: 44px;
+  margin: 0;
+  font-size: .95rem;
+  color: var(--rc-ink);
+}
+.rid-wallet--player .rc29 .ci-choice input[type=checkbox] {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  min-height: 0;
+  accent-color: var(--rc-ink);
+}
+.rid-wallet--player .rc29 .ci-player button {
+  min-height: 44px;
+  background: var(--rc-surface-elevated);
+  color: var(--rc-ink);
+  border: 1px solid var(--rc-border-strong);
+  border-radius: var(--ro-radius-md);
+  padding: .55rem 1rem;
+}
+.rid-wallet--player .rc29 .ci-player a { color: inherit; }
+@media(max-width: 520px) {
+  .rn-reception .ci-panel .ci-line { grid-template-columns: minmax(0,1fr); }
+}

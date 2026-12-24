@@ -1,0 +1,118 @@
+const { check, origin, data, rid, uuid } = require("./core");
+function pushKey() {
+  return (
+    (process.env.RIVIERA_VAPID_PRIVATE_KEY &&
+      process.env.RIVIERA_VAPID_PUBLIC_KEY) ||
+    null
+  );
+}
+function subscription(input) {
+  const { endpoint, keys } = input || {};
+  check(
+    typeof endpoint === "string" &&
+      endpoint.length <= 2048 &&
+      /^https:\/\/(fcm\.googleapis\.com\/(?:fcm\/send|wp)\/|web\.push\.apple\.com\/|updates\.push\.services\.mozilla\.com\/wpush\/v[12]\/)[a-zA-Z0-9_:=-]+$/.test(
+        endpoint,
+      ),
+  );
+  check(
+    typeof keys?.p256dh === "string" &&
+      /^[\w-]{87}$/.test(keys.p256dh) &&
+      typeof keys.auth === "string" &&
+      /^[\w-]{22}$/.test(keys.auth),
+  );
+  return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
+}
+async function push(sub, player) {
+  if (!sub || !pushKey()) return "off";
+  try {
+    await require("web-push").sendNotification(
+      subscription(sub),
+      JSON.stringify({ rid: player }),
+      {
+        TTL: 3600,
+        timeout: 4500,
+        vapidDetails: {
+          subject: origin(),
+          publicKey: pushKey(),
+          privateKey: process.env.RIVIERA_VAPID_PRIVATE_KEY,
+        },
+      },
+    );
+    return "accepted";
+  } catch {
+    return "failed";
+  }
+}
+async function inbox(db, body, actor, session) {
+  const op = actor ? body.command : body.operation;
+  const x = {};
+  if (actor) {
+    check(["rule", "audience", "send", "contact", "email"].includes(op));
+    if (op === "rule") {
+      check(
+        Number.isInteger(body.minimum) &&
+          body.minimum >= 1 &&
+          body.minimum <= 999,
+      );
+      x.minimum = body.minimum;
+    } else if (op === "audience") {
+      check(!body.search || rid.test(body.search));
+      x.search = body.search || "";
+    } else {
+      check(typeof body.rid === "string" && rid.test(body.rid));
+      x.rid = body.rid;
+      if (op === "send") {
+        check(
+          typeof body.body === "string" &&
+            body.body.trim() &&
+            body.body.length <= 360,
+        );
+        x.body = body.body.trim();
+      }
+    }
+  } else {
+    check(["inbox", "preferences", "read", "hide", "push"].includes(op));
+    if (op === "preferences") {
+      check(uuid.test(body.club));
+      x.club = body.club;
+      for (const field of ["invitations", "email", "phone"]) {
+        check(typeof body[field] === "boolean");
+        x[field] = body.invitations && body[field];
+      }
+    }
+    if (op === "push" && body.subscription) {
+      check(pushKey(), 503, "configuration");
+      x.subscription = subscription(body.subscription);
+    }
+    if (op === "hide" || op === "read") {
+      check(uuid.test(body.id));
+      x.id = body.id;
+    }
+  }
+  const result = await data(
+    db.rpc("club_inbox", {
+      p_actor: actor,
+      sess: session,
+      rid: actor ? null : body.rivieraId,
+      op,
+      x,
+    }),
+  );
+  check(result, 403, "forbidden");
+  if (op === "send") {
+    if (result.limited) return { limited: true };
+    return { ok: true, push: await push(result.subscription, x.rid) };
+  }
+  if (op === "email") {
+    if (result.locked) return { locked: true };
+    check(
+      typeof result.email === "string" &&
+        /^[^\s@,;<>]+@[^\s@,;<>]+$/.test(result.email),
+    );
+    return { email: result.email, body: result.body };
+  }
+  if (op === "inbox") return { ...result, publicKey: pushKey() };
+  return result;
+}
+module.exports = { inbox, subscription };
