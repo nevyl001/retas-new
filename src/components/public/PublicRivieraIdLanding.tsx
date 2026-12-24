@@ -102,6 +102,10 @@ export const PublicRivieraIdLanding: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading) return;
+    if (sessionRid) {
+      openCard();
+      return;
+    }
 
     const normalized = normalizeRivieraIdInput(rivieraIdInput);
     if (!normalized) {
@@ -210,16 +214,18 @@ export const PublicRivieraIdLanding: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="submit"
-              className="rpl-submit"
-              disabled={loading}
-            >
-              {loading ? "Consultando…" : "Ver mi perfil"}
-            </button>
+            {!sessionRid && (
+              <button
+                type="submit"
+                className="rpl-submit"
+                disabled={loading}
+              >
+                {loading ? "Consultando…" : "Ver mi perfil"}
+              </button>
+            )}
             <button
               type="button"
-              className="rpl-secondary"
+              className={sessionRid ? "rpl-submit" : "rpl-secondary"}
               disabled={loading}
               onClick={openCard}
             >

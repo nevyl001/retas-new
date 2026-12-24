@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { LocationFailure, request, walletError } from "./client";
+import { CooldownError, LocationFailure, request, walletError } from "./client";
+import { getRivieraMarketingSiteBase } from "../../lib/rivieraOfficialSite";
 import "./geo.css";
 type Fix = { lat: number; lng: number; at: number; accuracy: number };
 type Choice = {
@@ -134,6 +135,11 @@ export function GeoCheckin({
   const [near, setNear] = useState<Nearby>(),
     [choice, choose] = useState(""),
     [msg, say] = useState(""),
+    [cooldown, setCooldown] = useState<{
+      message: string;
+      unlockLabel: string | null;
+      network: boolean;
+    } | null>(null),
     [busy, wait] = useState(false),
     [done, setDone] = useState<{ name: string; pending?: boolean; remaining: number }>();
   const anchor = useRef<HTMLElement>(null);
@@ -157,6 +163,7 @@ export function GeoCheckin({
   async function submit() {
     if (busy) return;
     wait(true);
+    setCooldown(null);
     say("Buscando tu ubicación");
     try {
       let selection = near;
@@ -199,7 +206,14 @@ export function GeoCheckin({
       window.dispatchEvent(new Event("riviera-visit"));
       refresh();
     } catch (e) {
-      if (e instanceof LocationFailure) {
+      if (e instanceof CooldownError) {
+        say("");
+        setCooldown({
+          message: e.message,
+          unlockLabel: e.unlockLabel,
+          network: e.network,
+        });
+      } else if (e instanceof LocationFailure) {
         say(e.message.includes("denegado") ? "Activa tu ubicación para continuar."
           : /fuera del perímetro|no se detectó|No hay sedes/i.test(e.message)
             ? "No estás dentro de un club Riviera."
@@ -209,6 +223,7 @@ export function GeoCheckin({
       wait(false);
     }
   }
+  const networkClubsUrl = getRivieraMarketingSiteBase();
   return (
     <section id="check-in" ref={anchor} className="rm-box rn-geo">
       <div role="status">
@@ -241,6 +256,36 @@ export function GeoCheckin({
           </>
         ) : remaining <= 0 ? (
           <p>No tienes visitas disponibles.</p>
+        ) : cooldown ? (
+          <div className="rn-cooldown">
+            <div className="rn-cooldown__head">
+              <strong>
+                {cooldown.network
+                  ? "Visita reciente en otro club"
+                  : "Visita registrada en este club"}
+              </strong>
+              {cooldown.unlockLabel ? (
+                <span className="rn-cooldown__time">
+                  Habilitado {cooldown.unlockLabel}
+                </span>
+              ) : (
+                <small>{cooldown.message}</small>
+              )}
+            </div>
+            {!cooldown.network && (
+              <div className="rn-cooldown__foot">
+                <span>Puedes visitar otro club de la red.</span>
+                <a
+                  className="rn-cooldown__link"
+                  href={networkClubsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Ver otros clubes de la red ↗
+                </a>
+              </div>
+            )}
+          </div>
         ) : (
           msg && <p>{msg}</p>
         )}

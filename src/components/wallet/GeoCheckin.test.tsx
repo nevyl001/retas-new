@@ -97,6 +97,33 @@ test("permite elegir sede antes de confirmar y espera al jugador", async () => {
   expect(post).toHaveBeenCalledTimes(1);
 });
 
+test("enfriamiento muestra hora exacta de habilitación y acceso discreto a otros clubes de la red", async () => {
+  position(8);
+  post.mockResolvedValue({
+    ok: false,
+    status: 403,
+    json: async () => ({
+      error: "duplicate",
+      nextAt: "2030-02-02T21:39:00.000Z",
+      serverAt: "2030-02-01T21:39:00.000Z",
+      zone: "America/Mexico_City",
+      scope: "club",
+    }),
+  });
+  start();
+  expect(
+    await screen.findByText("Visita registrada en este club"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/Habilitado mañana a las 3:39\s?p\.?\s?m\.?/),
+  ).toBeInTheDocument();
+  const clubsLink = screen.getByRole("link", {
+    name: /Ver otros clubes de la red/,
+  });
+  expect(clubsLink).toHaveAttribute("href", "https://www.rivieraopen.com");
+  expect(clubsLink).toHaveAttribute("target", "_blank");
+});
+
 test("un cupo agotado no invita a registrar otra visita por QR", async () => {
   position(8);
   post.mockResolvedValue({

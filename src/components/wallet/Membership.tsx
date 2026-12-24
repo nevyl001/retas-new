@@ -533,22 +533,11 @@ export function Membership({
               </button>
               <button
                 type="button"
-                className="rc29-list-row"
-                disabled={busy}
-                onClick={() => run("switch")}
-              >
-                <span>Usar otro Riviera ID</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  →
-                </span>
-              </button>
-              <button
-                type="button"
                 className="rc29-list-row rc29-list-row--danger"
                 disabled={busy}
                 onClick={() => run("logout")}
               >
-                <span>Cerrar acceso</span>
+                <span>Cerrar sesión</span>
                 <span className="rc29-list-row__chev" aria-hidden="true">
                   →
                 </span>

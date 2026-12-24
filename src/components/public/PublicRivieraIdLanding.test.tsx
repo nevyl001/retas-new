@@ -218,12 +218,15 @@ describe("PublicRivieraIdLanding", () => {
     expect(mockOpenPath).toHaveBeenCalledTimes(1);
   });
 
-  it("tras Cambiar cuenta no entra solo: muestra el formulario y avisa de la sesión", async () => {
+  it("con sesión activa oculta Ver mi perfil y mantiene únicamente el acceso a Mi Espacio", async () => {
     window.sessionStorage.setItem("riviera_switch_account", "1");
     mockCurrentSession.mockResolvedValue("RIV-00000077");
-    await renderLanding();
-    expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
+    render(<PublicRivieraIdLanding />);
     expect(await screen.findByText("Tienes sesión activa como RIV-00000077.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Ver mi perfil" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ingresar a Mi Espacio" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir mi Riviera Card" })).toBeInTheDocument();
     expect(mockOpenPath).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem("riviera_switch_account")).toBeNull();
   });

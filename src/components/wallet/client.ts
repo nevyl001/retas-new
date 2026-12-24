@@ -4,6 +4,15 @@ export class LocationFailure extends Error {}
 export class IdentityMismatch extends Error {}
 export class AccessRestricted extends Error {}
 export class SessionRequired extends Error {}
+export class CooldownError extends Error {
+  unlockLabel: string | null;
+  network: boolean;
+  constructor(message: string, unlockLabel: string | null, network: boolean) {
+    super(message);
+    this.unlockLabel = unlockLabel;
+    this.network = network;
+  }
+}
 export type Provider = "apple" | "google";
 export type Pass = {
   provider: Provider;
@@ -24,20 +33,45 @@ export function providerStatus(p: Pass) {
 }
 
 type Retry = { nextAt?: string; serverAt?: string; zone?: string; scope?: string };
-export function nextVisit(payload: Retry | null, reception = false) {
+export function formatUnlockWindow(payload: Retry | null): {
+  unlockLabel: string | null;
+  network: boolean;
+} {
   const next = Date.parse(payload?.nextAt || "");
   const server = Date.parse(payload?.serverAt || "");
   const network = payload?.scope === "network";
-  if (!Number.isFinite(next) || !Number.isFinite(server))
+  if (!Number.isFinite(next) || !Number.isFinite(server)) {
+    return { unlockLabel: null, network };
+  }
+  const timeZone = payload?.zone || "America/Mexico_City";
+  const date = new Intl.DateTimeFormat("es-MX", {
+    timeZone,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const day =
+    date.format(next) === date.format(server)
+      ? "hoy"
+      : date.format(next) === date.format(server + 86400000)
+        ? "mañana"
+        : "el " + date.format(next);
+  const time = new Intl.DateTimeFormat("es-MX", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(next);
+  return { unlockLabel: `${day} a las ${time}`, network };
+}
+
+export function nextVisit(payload: Retry | null, reception = false) {
+  const { unlockLabel, network } = formatUnlockWindow(payload);
+  if (!unlockLabel)
     return reception
       ? "Ya hay una visita dentro del intervalo permitido."
       : "Ya registraste una visita en este club. Espera el intervalo indicado por recepción.";
-  const timeZone = payload?.zone || "America/Mexico_City";
-  const date = new Intl.DateTimeFormat("es-MX", { timeZone, day: "numeric", month: "long", year: "numeric" });
-  const day = date.format(next) === date.format(server) ? "hoy"
-    : date.format(next) === date.format(server + 86400000) ? "mañana" : "el " + date.format(next);
-  const time = new Intl.DateTimeFormat("es-MX", { timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(next);
-  const when = "Disponible nuevamente " + day + " a las " + time + ".";
+  const when = `Disponible nuevamente ${unlockLabel}.`;
   if (network)
     return (reception ? "El jugador acaba de registrar una visita en otro club. " : "Acabas de registrar una visita en otro club. ") + when;
   return reception
@@ -90,7 +124,10 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
     if (body.action === "geo") {
       const payload = await response.json().catch(() => null);
       const code = payload?.error;
-      if (code === "duplicate") throw new Error(nextVisit(payload));
+      if (code === "duplicate") {
+        const info = formatUnlockWindow(payload);
+        throw new CooldownError(nextVisit(payload), info.unlockLabel, info.network);
+      }
       if (code === "outside" && payload.nearest === null)
         throw new LocationFailure("No hay sedes autorizadas con GPS activo.");
       if (code === "outside" && payload.nearest) {

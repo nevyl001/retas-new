@@ -208,11 +208,15 @@ export function Privileges({ view }: { view: View }) {
     };
   }, [rid, offset, minute]);
 
-  const blackBenefits = [
-    `${blackLimit} check-ins mensuales`,
-    "Descuentos en retas y torneos",
-    "Beneficios con patrocinadores y eventos",
-    "Estadísticas completas y pase Wallet (al habilitarse)",
+  const blackBenefits: { title: string; desc?: string }[] = [
+    { title: `${blackLimit} check-ins mensuales` },
+    {
+      title: "Riviera Coaching",
+      desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución para subir de nivel.",
+    },
+    { title: "Descuentos en retas y torneos" },
+    { title: "Beneficios con patrocinadores y eventos" },
+    { title: "Estadísticas completas y pase Wallet (al habilitarse)" },
   ];
 
   const hasCatalog = error || (items !== undefined && items.length > 0);
@@ -239,11 +243,16 @@ export function Privileges({ view }: { view: View }) {
 
         <ul className="rc29-priv-list" aria-label="Beneficios RIVIERA BLACK">
           {blackBenefits.map((benefit) => (
-            <li key={benefit} className="rc29-priv-list__item">
+            <li key={benefit.title} className="rc29-priv-list__item">
               <span className="rc29-priv-list__check" aria-hidden="true">
                 ✓
               </span>
-              <span>{benefit}</span>
+              <span className="rc29-priv-list__content">
+                <span className="rc29-priv-list__title">{benefit.title}</span>
+                {benefit.desc && (
+                  <small className="rc29-priv-list__desc">{benefit.desc}</small>
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -266,6 +275,7 @@ export function Privileges({ view }: { view: View }) {
             </div>
             {[
               ["Check-ins / mes", String(essentialLimit), String(blackLimit)],
+              ["Riviera Coaching", "—", "Incluido"],
               ["Descuentos en retas y torneos", "—", "Incluido"],
               ["Patrocinadores y eventos", "—", "Incluido"],
               ["Estadísticas y pase Wallet", "Básico", "Al habilitarse"],
