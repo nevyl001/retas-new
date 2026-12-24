@@ -44,6 +44,9 @@ describe("identidad pública de Flex", () => {
     }
     expect(liga).toContain("var(--brand-accent");
     expect(liga).not.toContain("max-width: 1240px");
+    expect(jornada).toContain("var(--brand-accent");
+    expect(jornada).not.toContain("max-width: 1280px");
+    expect(jornada).not.toContain("max-width: 1024px");
     expect(jornada).not.toMatch(/#d4ff00|212,\s*255,\s*0/i);
     expect(jornada).toMatch(/\.flex-pub-matches-grid--4\s*\{[^}]*repeat\(4,/);
     expect(live).toMatch(/\.flex-pub-live__courts--4\s*\{[^}]*repeat\(4,/);

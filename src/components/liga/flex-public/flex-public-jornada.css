@@ -6,21 +6,31 @@
 
 .flex-pub-jornada.liga-pantalla {
   --flex-pub-bg: #090909;
-  --flex-pub-surface: rgba(11, 12, 16, 0.82);
-  --flex-pub-surface-elevated: rgba(16, 18, 24, 0.9);
+  --flex-pub-surface: rgba(14, 14, 14, 0.78);
+  --flex-pub-surface-elevated: rgba(20, 20, 20, 0.86);
   --flex-pub-surface-pair: rgba(8, 8, 8, 0.62);
-  --flex-pub-avatar-bg: rgba(16, 18, 24, 0.88);
-  --flex-pub-border: rgba(255, 255, 255, 0.08);
+  --flex-pub-avatar-bg: rgba(16, 16, 16, 0.8);
+  --flex-pub-border: rgba(255, 255, 255, 0.1);
   --flex-pub-border-subtle: rgba(255, 255, 255, 0.06);
   --flex-pub-border-strong: rgba(255, 255, 255, 0.16);
   --flex-pub-text: #f5f4f0;
   --flex-pub-text-secondary: #b5b5b5;
   --flex-pub-text-muted: #8a8a8a;
-  --flex-pub-accent: var(--brand-accent, var(--ro-accent));
-  --flex-pub-gold: var(--ro-pub-gold, #d4af37);
-  --flex-pub-silver: #c8cdd6;
-  --flex-pub-bronze: #b87a4b;
-  --flex-pub-sticky-cell: #0d0f14;
+  /* Acento dinámico de la cuenta (Padelito, Hack, Valvidub, etc.) */
+  --flex-pub-accent: var(
+    --effective-accent,
+    var(--brand-accent, var(--ro-pub-gold, #c9a227))
+  );
+  --flex-pub-primary: var(--effective-primary, var(--brand-primary, #15191f));
+  --flex-pub-accent-soft: color-mix(in srgb, var(--flex-pub-accent) 14%, transparent);
+  --flex-pub-accent-dim: color-mix(in srgb, var(--flex-pub-accent) 7%, transparent);
+  --flex-pub-accent-hover: color-mix(in srgb, var(--flex-pub-accent) 11%, transparent);
+  --flex-pub-accent-border: color-mix(in srgb, var(--flex-pub-accent) 44%, transparent);
+  --flex-pub-accent-border-subtle: color-mix(in srgb, var(--flex-pub-accent) 26%, transparent);
+  --flex-pub-accent-ink: #0a0b0e;
+  --flex-pub-silver: var(--ro-medal-silver, #c8cdd6);
+  --flex-pub-bronze: var(--ro-medal-bronze, #b87a4b);
+  --flex-pub-sticky-cell: #0e0e0e;
   color: var(--flex-pub-text);
   font-family: var(--font-body);
 }
@@ -36,15 +46,17 @@
 }
 
 /* Sin upgrade el chrome oficial es azul-gris (#12161b / #1a1f26).
-   Las cajas de Flex no lo heredan: carbón translúcido sobre la cancha. */
+   Las cajas de Flex no lo heredan: carbón translúcido sobre la cancha.
+   Combinador `>` para que un scope exterior `riviera` nunca pise a un club con upgrade. */
 .club-experience-scope:is(
     [data-club="riviera"],
     [data-brand="riviera"],
     [data-club="pending"],
     [data-brand="pending"]
   )
-  .flex-pub-jornada.liga-pantalla {
+  > .flex-pub-jornada.liga-pantalla {
   --flex-pub-accent: var(--ro-pub-gold, #c9a227);
+  --flex-pub-primary: #15191f;
   --flex-pub-surface: rgba(12, 12, 12, 0.5);
   --flex-pub-surface-elevated: rgba(15, 15, 15, 0.62);
   --flex-pub-surface-pair: rgba(10, 10, 10, 0.46);
@@ -54,6 +66,15 @@
   --flex-pub-border-strong: rgba(255, 255, 255, 0.14);
   --flex-pub-text-secondary: #a3a3a3;
   --flex-pub-text-muted: #8a8a8a;
+}
+
+/* Valvidub usa acento terracota medio (#A66042): texto claro sobre pastilla sólida */
+.club-experience-scope:is(
+    [data-club="valvidub-sports"],
+    [data-brand="valvidub-sports"]
+  )
+  > .flex-pub-jornada.liga-pantalla {
+  --flex-pub-accent-ink: #ffffff;
 }
 
 .flex-pub-jornada :is(
@@ -73,10 +94,10 @@
 
 .flex-pub-jornada.liga-pantalla .liga-pantalla__inner,
 .flex-pub-jornada.liga-pantalla.liga-pantalla--jornada-fijas .liga-pantalla__inner {
-  max-width: 1280px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
-  padding: 24px 24px 56px;
+  margin: 0;
+  padding: 24px clamp(14px, 1.6vw, 24px) 56px;
   box-sizing: border-box;
 }
 
@@ -91,7 +112,7 @@
   width: 100%;
 }
 
-/* ── Barra de pestañas (Segmented Control Editorial) ── */
+/* ── Barra de pestañas (Segmented Control Editorial con branding de cuenta) ── */
 
 .flex-pub-tabs-bar {
   display: flex;
@@ -107,8 +128,8 @@
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--flex-pub-surface);
+  border: 1px solid var(--flex-pub-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   box-sizing: border-box;
 }
@@ -147,16 +168,20 @@
 }
 
 .flex-pub-tabs__btn:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline: 2px solid var(--flex-pub-accent);
   outline-offset: 2px;
 }
 
 .flex-pub-tabs__btn.is-active {
   color: var(--flex-pub-text);
-  background: var(--flex-pub-surface-elevated);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: color-mix(
+    in srgb,
+    var(--flex-pub-accent) 12%,
+    var(--flex-pub-surface-elevated)
+  );
+  border-color: var(--flex-pub-accent-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 6px 18px rgba(0, 0, 0, 0.35);
   font-weight: 700;
 }
@@ -180,9 +205,9 @@
 }
 
 .flex-pub-tabs__btn.is-active .flex-pub-tabs__count {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: var(--flex-pub-text);
+  background: var(--flex-pub-accent);
+  border-color: var(--flex-pub-accent);
+  color: var(--flex-pub-accent-ink);
 }
 
 @keyframes flex-pub-tab-enter {
@@ -1153,8 +1178,7 @@
 }
 
 .flex-pub-participants-section--accordion {
-  max-width: 1024px;
-  margin-inline: auto;
+  width: 100%;
 }
 
 .flex-pub-participants-toggle {
@@ -1184,18 +1208,18 @@
 
 .flex-pub-participants-toggle:hover {
   color: var(--flex-pub-text);
-  border-color: var(--flex-pub-border-strong);
+  border-color: var(--flex-pub-accent-border-subtle);
   background: var(--flex-pub-surface-elevated);
 }
 
 .flex-pub-participants-toggle:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline: 2px solid var(--flex-pub-accent);
   outline-offset: 2px;
 }
 
 .flex-pub-participants-toggle.is-open {
   color: var(--flex-pub-text);
-  border-color: var(--flex-pub-border-strong);
+  border-color: var(--flex-pub-accent-border-subtle);
 }
 
 .flex-pub-participants-toggle__label {
@@ -1454,7 +1478,7 @@
   color: var(--flex-pub-text-muted);
 }
 
-/* ── 5. CLASIFICACIÓN DE LA JORNADA (ANCHO COMPLETO CENTRADO) ── */
+/* ── 5. CLASIFICACIÓN DE LA JORNADA (ANCHO COMPLETO DISPONIBLE) ── */
 
 .flex-pub-standings-section {
   display: flex;
@@ -1465,8 +1489,7 @@
 }
 
 .flex-pub-standings-section--jornada {
-  max-width: 1024px;
-  margin-inline: auto;
+  width: 100%;
 }
 
 .flex-pub-standings-card {
@@ -1513,25 +1536,25 @@
 
 .flex-pub-standings-table--jornada th.is-num,
 .flex-pub-standings-table--jornada td.is-num {
-  width: 60px;
+  width: clamp(56px, 4.5vw, 96px);
   padding-left: 10px;
   padding-right: 10px;
 }
 
 .flex-pub-standings-table--jornada th.is-pts,
 .flex-pub-standings-table--jornada td.is-pts {
-  width: 82px;
+  width: clamp(82px, 6vw, 120px);
   padding-right: 20px;
 }
 
 .flex-pub-standings-table--general th.is-num,
 .flex-pub-standings-table--general td.is-num {
-  width: 112px;
+  width: clamp(104px, 8vw, 150px);
 }
 
 .flex-pub-standings-table--general th.is-pts,
 .flex-pub-standings-table--general td.is-pts {
-  width: 152px;
+  width: clamp(144px, 10vw, 196px);
   padding-right: 20px;
 }
 
@@ -1565,19 +1588,19 @@
 }
 
 .flex-pub-standings-table tr.is-leader td {
-  background: rgba(201, 162, 39, 0.065);
+  background: var(--flex-pub-accent-dim);
 }
 
 .flex-pub-standings-table tr.is-leader td:first-child {
-  box-shadow: inset 3px 0 0 var(--flex-pub-gold);
+  box-shadow: inset 3px 0 0 var(--flex-pub-accent);
 }
 
 .flex-pub-standings-table tr.is-leader:hover td {
-  background: rgba(201, 162, 39, 0.1);
+  background: var(--flex-pub-accent-hover);
 }
 
 .flex-pub-standings-table tr.is-leader .flex-pub-standings-pts {
-  color: var(--flex-pub-gold);
+  color: var(--flex-pub-accent);
 }
 
 .flex-pub-standings-pos {
@@ -1603,21 +1626,21 @@
 }
 
 .flex-pub-standings-pos--gold {
-  color: var(--flex-pub-gold);
-  border-color: rgba(212, 175, 55, 0.42);
-  background: rgba(212, 175, 55, 0.12);
+  color: var(--flex-pub-accent);
+  border-color: var(--flex-pub-accent-border);
+  background: var(--flex-pub-accent-soft);
 }
 
 .flex-pub-standings-pos--silver {
   color: var(--flex-pub-silver);
-  border-color: rgba(200, 205, 214, 0.3);
-  background: rgba(200, 205, 214, 0.09);
+  border-color: color-mix(in srgb, var(--flex-pub-silver) 34%, transparent);
+  background: color-mix(in srgb, var(--flex-pub-silver) 10%, transparent);
 }
 
 .flex-pub-standings-pos--bronze {
   color: var(--flex-pub-bronze);
-  border-color: rgba(184, 122, 75, 0.34);
-  background: rgba(184, 122, 75, 0.1);
+  border-color: color-mix(in srgb, var(--flex-pub-bronze) 38%, transparent);
+  background: color-mix(in srgb, var(--flex-pub-bronze) 11%, transparent);
 }
 
 .flex-pub-standings-player {
@@ -1707,8 +1730,6 @@
   flex-direction: column;
   gap: 24px;
   width: 100%;
-  max-width: 1024px;
-  margin-inline: auto;
 }
 
 .flex-pub-general-head {
@@ -1763,7 +1784,7 @@
   color: var(--flex-pub-text-secondary);
 }
 
-/* Podio Hero Top 3 — Mobile first (#1 ancho completo arriba, #2 y #3 en 2 cols abajo) */
+/* Podio Hero Top 3 — Ancho completo adaptativo, #1 usa el branding de la cuenta */
 
 .flex-pub-general-podium {
   display: grid;
@@ -1775,7 +1796,7 @@
 
 .flex-pub-general-podium--count-1 {
   grid-template-columns: minmax(0, 1fr);
-  max-width: 400px;
+  max-width: 560px;
   margin-inline: auto;
 }
 
@@ -1791,8 +1812,8 @@
   border-radius: 20px;
   background: linear-gradient(
     180deg,
-    rgba(16, 18, 24, 0.9) 0%,
-    rgba(11, 12, 16, 0.92) 100%
+    var(--flex-pub-surface-elevated) 0%,
+    var(--flex-pub-surface) 100%
   );
   border: 1px solid var(--flex-pub-border);
   box-shadow:
@@ -1806,50 +1827,50 @@
 }
 
 .flex-pub-podium-card--gold {
-  border-color: rgba(212, 175, 55, 0.45);
+  border-color: var(--flex-pub-accent-border);
   background:
     radial-gradient(
       ellipse 85% 48% at 50% 0%,
-      rgba(212, 175, 55, 0.14) 0%,
+      var(--flex-pub-accent-soft) 0%,
       transparent 70%
     ),
     linear-gradient(
       180deg,
-      rgba(18, 19, 24, 0.92) 0%,
-      rgba(11, 12, 16, 0.94) 100%
+      var(--flex-pub-surface-elevated) 0%,
+      var(--flex-pub-surface) 100%
     );
   box-shadow:
-    inset 0 1px 0 rgba(212, 175, 55, 0.24),
+    inset 0 1px 0 var(--flex-pub-accent-border-subtle),
     0 24px 56px -22px rgba(0, 0, 0, 0.88);
 }
 
 .flex-pub-podium-card--silver {
-  border-color: rgba(200, 205, 214, 0.28);
+  border-color: color-mix(in srgb, var(--flex-pub-silver) 30%, transparent);
   background:
     radial-gradient(
       ellipse 85% 46% at 50% 0%,
-      rgba(200, 205, 214, 0.1) 0%,
+      color-mix(in srgb, var(--flex-pub-silver) 10%, transparent) 0%,
       transparent 68%
     ),
     linear-gradient(
       180deg,
-      rgba(16, 18, 24, 0.9) 0%,
-      rgba(11, 12, 16, 0.92) 100%
+      var(--flex-pub-surface-elevated) 0%,
+      var(--flex-pub-surface) 100%
     );
 }
 
 .flex-pub-podium-card--bronze {
-  border-color: rgba(184, 122, 75, 0.32);
+  border-color: color-mix(in srgb, var(--flex-pub-bronze) 34%, transparent);
   background:
     radial-gradient(
       ellipse 85% 46% at 50% 0%,
-      rgba(184, 122, 75, 0.11) 0%,
+      color-mix(in srgb, var(--flex-pub-bronze) 11%, transparent) 0%,
       transparent 68%
     ),
     linear-gradient(
       180deg,
-      rgba(16, 18, 24, 0.9) 0%,
-      rgba(11, 12, 16, 0.92) 100%
+      var(--flex-pub-surface-elevated) 0%,
+      var(--flex-pub-surface) 100%
     );
 }
 
@@ -1887,21 +1908,21 @@
 }
 
 .flex-pub-podium-card--gold .flex-pub-podium-card__rank {
-  color: var(--flex-pub-gold);
-  border-color: rgba(212, 175, 55, 0.45);
-  background: rgba(212, 175, 55, 0.14);
+  color: var(--flex-pub-accent-ink);
+  border-color: var(--flex-pub-accent);
+  background: var(--flex-pub-accent);
 }
 
 .flex-pub-podium-card--silver .flex-pub-podium-card__rank {
   color: var(--flex-pub-silver);
-  border-color: rgba(200, 205, 214, 0.34);
-  background: rgba(200, 205, 214, 0.1);
+  border-color: color-mix(in srgb, var(--flex-pub-silver) 36%, transparent);
+  background: color-mix(in srgb, var(--flex-pub-silver) 11%, transparent);
 }
 
 .flex-pub-podium-card--bronze .flex-pub-podium-card__rank {
   color: var(--flex-pub-bronze);
-  border-color: rgba(184, 122, 75, 0.38);
-  background: rgba(184, 122, 75, 0.12);
+  border-color: color-mix(in srgb, var(--flex-pub-bronze) 40%, transparent);
+  background: color-mix(in srgb, var(--flex-pub-bronze) 12%, transparent);
 }
 
 .flex-pub-podium-card__tier-label {
@@ -1917,7 +1938,7 @@
 }
 
 .flex-pub-podium-card--gold .flex-pub-podium-card__tier-label {
-  color: var(--flex-pub-gold);
+  color: var(--flex-pub-accent);
 }
 
 .flex-pub-podium-card--silver .flex-pub-podium-card__tier-label {
@@ -1942,7 +1963,7 @@
   aspect-ratio: 4 / 5;
   border-radius: 16px;
   overflow: hidden;
-  background: rgba(12, 13, 18, 0.94);
+  background: rgba(14, 14, 14, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.1);
   flex-shrink: 0;
 }
@@ -1964,8 +1985,8 @@
   justify-content: center;
   background: linear-gradient(
     180deg,
-    rgba(22, 24, 31, 0.96) 0%,
-    rgba(11, 12, 16, 0.98) 100%
+    rgba(24, 24, 24, 0.96) 0%,
+    rgba(12, 12, 12, 0.98) 100%
   );
 }
 
@@ -1978,7 +1999,7 @@
 .flex-pub-podium-card__fallback--gold .flex-pub-podium-card__fallback-glow {
   background: radial-gradient(
     circle at 50% 35%,
-    rgba(212, 175, 55, 0.22) 0%,
+    color-mix(in srgb, var(--flex-pub-accent) 22%, transparent) 0%,
     transparent 70%
   );
 }
@@ -1986,7 +2007,7 @@
 .flex-pub-podium-card__fallback--silver .flex-pub-podium-card__fallback-glow {
   background: radial-gradient(
     circle at 50% 35%,
-    rgba(200, 205, 214, 0.18) 0%,
+    color-mix(in srgb, var(--flex-pub-silver) 18%, transparent) 0%,
     transparent 70%
   );
 }
@@ -1994,7 +2015,7 @@
 .flex-pub-podium-card__fallback--bronze .flex-pub-podium-card__fallback-glow {
   background: radial-gradient(
     circle at 50% 35%,
-    rgba(184, 122, 75, 0.2) 0%,
+    color-mix(in srgb, var(--flex-pub-bronze) 20%, transparent) 0%,
     transparent 70%
   );
 }
@@ -2019,7 +2040,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(11, 12, 16, 0.72);
+  background: rgba(10, 10, 10, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-family: var(--font-body);
   font-size: 20px;
@@ -2030,17 +2051,17 @@
 }
 
 .flex-pub-podium-card__fallback--gold .flex-pub-podium-card__fallback-initials {
-  border-color: rgba(212, 175, 55, 0.45);
-  color: var(--flex-pub-gold);
+  border-color: var(--flex-pub-accent-border);
+  color: var(--flex-pub-accent);
 }
 
 .flex-pub-podium-card__fallback--silver .flex-pub-podium-card__fallback-initials {
-  border-color: rgba(200, 205, 214, 0.36);
+  border-color: color-mix(in srgb, var(--flex-pub-silver) 38%, transparent);
   color: var(--flex-pub-silver);
 }
 
 .flex-pub-podium-card__fallback--bronze .flex-pub-podium-card__fallback-initials {
-  border-color: rgba(184, 122, 75, 0.38);
+  border-color: color-mix(in srgb, var(--flex-pub-bronze) 40%, transparent);
   color: var(--flex-pub-bronze);
 }
 
@@ -2086,7 +2107,7 @@
 }
 
 .flex-pub-podium-card__link:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline: 2px solid var(--flex-pub-accent);
   outline-offset: 2px;
 }
 
@@ -2134,7 +2155,7 @@
 }
 
 .flex-pub-podium-card--gold .flex-pub-podium-card__pts-value {
-  color: var(--flex-pub-gold);
+  color: var(--flex-pub-accent);
 }
 
 .flex-pub-podium-card--silver .flex-pub-podium-card__pts-value {
@@ -2231,14 +2252,14 @@
   }
 }
 
-/* Desktop (>= 768px): podio simétrico 3 columnas [#2 Plata | #1 Oro más alto | #3 Bronce] */
+/* Tablet y Desktop (>= 768px): podio a ancho completo [#2 Plata | #1 Líder | #3 Bronce] */
 
 @media (min-width: 768px) {
   .flex-pub-general-podium--count-3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1fr);
     align-items: end;
-    gap: 20px;
-    padding-top: 12px;
+    gap: clamp(14px, 1.5vw, 24px);
+    padding-top: 8px;
   }
 
   .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-2 {
@@ -2253,29 +2274,61 @@
     order: 3;
   }
 
-  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__topbar {
-    padding: 13px 18px;
-  }
-
-  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__body {
-    padding: 16px 18px 20px;
-    gap: 16px;
-  }
-
-  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__name {
-    font-size: 19px;
-  }
-
-  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__pts-value {
-    font-size: 40px;
-  }
-
   .flex-pub-general-podium--count-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
-    gap: 20px;
-    max-width: 700px;
-    margin-inline: auto;
+    gap: clamp(14px, 1.5vw, 24px);
+  }
+}
+
+/* Desktop ancho (>= 1024px): tarjetas panorámicas broadcast que llenan 100% sin deformar retratos */
+
+@media (min-width: 1024px) {
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card__body,
+  .flex-pub-general-podium--count-2 .flex-pub-podium-card__body {
+    flex-direction: row;
+    align-items: stretch;
+    gap: clamp(14px, 1.4vw, 22px);
+    padding: 16px 18px 18px;
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card__media,
+  .flex-pub-general-podium--count-2 .flex-pub-podium-card__media {
+    width: clamp(120px, 11vw, 190px);
+    aspect-ratio: 4 / 5;
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__topbar {
+    padding: 13px 20px;
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__body {
+    padding: 20px 22px 24px;
+    gap: clamp(16px, 1.6vw, 26px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__media {
+    width: clamp(142px, 13vw, 224px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card__name {
+    font-size: clamp(17px, 1.3vw, 21px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__name {
+    font-size: clamp(20px, 1.55vw, 26px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card__pts-value {
+    font-size: clamp(34px, 2.5vw, 46px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card--slot-1 .flex-pub-podium-card__pts-value {
+    font-size: clamp(44px, 3.2vw, 58px);
+  }
+
+  .flex-pub-general-podium--count-3 .flex-pub-podium-card__jornadas-value {
+    font-size: clamp(20px, 1.5vw, 26px);
   }
 }
 
@@ -2349,7 +2402,7 @@
 
 .flex-pub-general-search__input:focus {
   outline: none;
-  border-color: var(--flex-pub-border-strong);
+  border-color: var(--flex-pub-accent-border);
   background: var(--flex-pub-surface-elevated);
 }
 
@@ -2584,8 +2637,8 @@
   .flex-pub-standings-table--jornada tr.is-leader td.is-pos,
   .flex-pub-standings-table--jornada tr.is-leader td.is-player {
     background: linear-gradient(
-      rgba(201, 162, 39, 0.08),
-      rgba(201, 162, 39, 0.08)
+      var(--flex-pub-accent-dim),
+      var(--flex-pub-accent-dim)
     ), var(--flex-pub-sticky-cell);
   }
 
