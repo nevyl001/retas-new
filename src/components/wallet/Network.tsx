@@ -91,6 +91,42 @@ const when = (date: string, zone?: string) =>
         timeZone: zone || "America/Mexico_City",
       })
     : "—";
+const OFFICIAL_ISOTIPO = "/riviera-open-isotipo-white.png";
+
+function VisitAvatar({
+  src,
+  alt = "",
+  className = "rn-avatar",
+}: {
+  src?: string | null;
+  alt?: string;
+  className?: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+  }, [src]);
+  const showPhoto = Boolean(src && !broken);
+  return (
+    <span
+      className={
+        className + "-frame" + (showPhoto ? "" : " " + className + "-frame--fallback")
+      }
+    >
+      <img
+        alt={alt}
+        className={className + (showPhoto ? "" : " " + className + "--fallback")}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        src={showPhoto ? (src as string) : OFFICIAL_ISOTIPO}
+        onError={() => {
+          if (!broken) setBroken(true);
+        }}
+      />
+    </span>
+  );
+}
+
 function Metrics({ items }: { items: Record<string, number | string> }) {
   return (
     <dl>
@@ -267,23 +303,36 @@ export function ActivityPanel({
       {overview &&
         createPortal(
           <>
-            <h3>Actividad del club</h3>
-            <small role="status">
-              {busy
-                ? "Consultando…"
-                : notice ||
-                  (a
-                    ? a.total
-                      ? "Datos actualizados"
-                      : "Sin visitas para esta consulta."
-                    : "Esperando conexión…")}
-            </small>
-            {a && <div className="rn-today">
-              <span>Hoy<strong>{a.day}</strong></span>
-              <span>Esta semana<strong>{a.week}</strong></span>
-              <span>Este mes<strong>{a.month}</strong></span>
-            </div>}
-            <details><summary>Ver estadísticas</summary>{metrics}</details>
+            <div className="rn-overview__intro">
+              <h3>Actividad del club</h3>
+              <small role="status">
+                {busy
+                  ? "Consultando…"
+                  : notice ||
+                    (a
+                      ? a.total
+                        ? "Datos actualizados"
+                        : "Sin visitas para esta consulta."
+                      : "Esperando conexión…")}
+              </small>
+            </div>
+            {a && (
+              <div className="rn-today">
+                <span>
+                  Hoy<strong>{a.day}</strong>
+                </span>
+                <span>
+                  Esta semana<strong>{a.week}</strong>
+                </span>
+                <span>
+                  Este mes<strong>{a.month}</strong>
+                </span>
+              </div>
+            )}
+            <details>
+              <summary>Ver estadísticas</summary>
+              {metrics}
+            </details>
           </>,
           overview,
         )}
@@ -385,19 +434,17 @@ export function ActivityPanel({
             {!a.rows?.length && <p>Sin visitas para esta consulta.</p>}
             {a.rows?.map((v) => (
               <div key={v.id} className="rn-row">
-                {v.photo && (
-                  <img
-                    alt=""
-                    className="rn-avatar"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    src={v.photo}
-                  />
+                {scope !== "player" ? (
+                  <VisitAvatar src={v.photo} />
+                ) : (
+                  v.photo && <VisitAvatar src={v.photo} />
                 )}
-                <span>
-                  {scope === "player" ? v.name : v.riviera_id + " · " + v.name}
-                  <small>
-                    {when(v.visited_at,v.zone)} ·{" "}
+                <span className="rn-row__body">
+                  <span className="rn-row__title">
+                    {scope === "player" ? v.name : v.riviera_id + " · " + v.name}
+                  </span>
+                  <small className="rn-row__meta">
+                    {when(v.visited_at, v.zone)} ·{" "}
                     {v.plan === "ID" ? "ESSENTIAL" : v.plan || "—"} ·{" "}
                     {v.voided_at ? "Anulada" : "Registrada"} ·{" "}
                     {v.method === "wallet"
@@ -408,10 +455,18 @@ export function ActivityPanel({
                           ? "QR · Cámara"
                           : "QR · Manual"}
                   </small>
-                  {!v.voided_at && v.next_at && <small>Próximo check-in desde {when(v.next_at,v.zone)}</small>}
+                  {!v.voided_at && v.next_at && (
+                    <small className="rn-row__next">
+                      Próximo check-in desde {when(v.next_at, v.zone)}
+                    </small>
+                  )}
                 </span>
                 {scope === "club" && !v.voided_at && (
-                  <button type="button" onClick={() => void load(offset, v.id)}>
+                  <button
+                    type="button"
+                    className="rn-void-btn"
+                    onClick={() => void load(offset, v.id)}
+                  >
                     Anular
                   </button>
                 )}
@@ -629,12 +684,23 @@ export default function ClubNetwork({
   return (
     <section className="rid-wallet rid-network">
       {standalone && (
-        <header>
-          {!isRivieraOwnAccountName(club.name) && <h2>{club.name}</h2>}
-          <small>
-            {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
-            · Una visita cada 24 h por club
-          </small>
+        <header className="rn-section-header">
+          <div className="rn-section-header__copy">
+            {!isRivieraOwnAccountName(club.name) && <h2>{club.name}</h2>}
+            <small>
+              {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
+              · Una visita cada 24 h por club
+            </small>
+          </div>
+          <span
+            className={
+              "rn-status-pill" +
+              (club.qr === false ? " rn-status-pill--off" : "")
+            }
+          >
+            <span className="rn-status-pill__dot" aria-hidden="true" />
+            {club.qr === false ? "En pausa" : "En línea"}
+          </span>
         </header>
       )}
       {standalone && <div className="rn-queue" ref={mountDesk} />}
@@ -700,7 +766,11 @@ export default function ClubNetwork({
             ) : (
               <>
                 <div className="rn-player">
-                  <img src={review.photo} alt="Titular de la credencial" />
+                  <VisitAvatar
+                    src={review.photo}
+                    alt="Titular de la credencial"
+                    className="rn-review-photo"
+                  />
                   <div>
                     <small>
                       Vigente ·{" "}

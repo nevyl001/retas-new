@@ -28,8 +28,12 @@ function Reception() {
         </div>
       </header>
       <main className="rid-pilot-screen rn-reception" data-custom={custom}>
-        <div className="ops-head"><h1>Riviera Network</h1></div>
-        <ClubNetwork standalone />
+        <div className="rn-reception__shell">
+          <div className="ops-head">
+            <h1>Riviera Network</h1>
+          </div>
+          <ClubNetwork standalone />
+        </div>
       </main>
     </>
   );

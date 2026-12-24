@@ -35,13 +35,17 @@ export function ArrivalDesk({ rows, serverAt, refresh }: {
     }
   }
   return <section className="rn-arrivals" aria-label="Validación de check-ins">
-    <div className="rn-kicker">Recepción · GPS</div>
-    <h3>Por validar <span>{serverAt ? open.length : "—"}</span></h3>
-    <p>Verifica la presencia del jugador antes de validar. Cada solicitud vence en 30 minutos.</p>
-    {!serverAt ? <p>Consultando solicitudes…</p> : !open.length && <div className="rn-clear">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <circle cx="16" cy="16" r="14" /><path d="m9 16 5 5 9-10" />
-      </svg>
+    <div className="rn-arrivals__head">
+      <div className="rn-kicker">Recepción · GPS</div>
+      <h3>Por validar <span>{serverAt ? open.length : "—"}</span></h3>
+      <p>Verifica la presencia del jugador antes de validar. Cada solicitud vence en 30 minutos.</p>
+    </div>
+    {!serverAt ? <p className="rn-arrivals__loading">Consultando solicitudes…</p> : !open.length && <div className="rn-clear">
+      <span className="rn-clear__icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9.5" /><path d="m8.2 12.2 2.6 2.6 5.2-5.4" />
+        </svg>
+      </span>
       <div><strong>Sin solicitudes pendientes</strong><small>Las nuevas llegadas aparecerán aquí.</small></div>
     </div>}
     {open.map(row => {
@@ -49,7 +53,7 @@ export function ArrivalDesk({ rows, serverAt, refresh }: {
       return <div className="rn-arrival" key={row.id}>
         <div><strong>{row.name}</strong><small>{row.riviera_id} · GPS</small></div>
         <span>Quedan {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</span>
-        <button type="button" disabled={!!busy} onClick={() => void validate(row.id)}>
+        <button type="button" className="rn-arrival__cta" disabled={!!busy} onClick={() => void validate(row.id)}>
           {busy === row.id ? "Validando…" : "Validar check-in"}
         </button>
       </div>;
