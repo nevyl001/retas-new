@@ -27,7 +27,7 @@
   width: 100%;
   max-width: none;
   margin: 0 auto;
-  padding: 6px 16px calc(104px + env(safe-area-inset-bottom, 0px));
+  padding: clamp(24px, 7vw, 32px) 16px calc(104px + env(safe-area-inset-bottom, 0px));
   min-height: 100dvh;
   box-sizing: border-box;
 }
