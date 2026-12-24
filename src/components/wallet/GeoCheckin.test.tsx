@@ -37,28 +37,26 @@ function position(accuracy: number) {
   );
 }
 test.each([
-  [1, /Permiso de ubicación denegado/],
-  [2, /position_unavailable/],
-  [3, /timeout/],
+  [1, /Activa tu ubicación/],
+  [2, /QR temporal/],
+  [3, /QR temporal/],
 ] as const)(
   "diagnóstico GPS %s conserva la opción QR",
   async (code, message) => {
     gps.mockImplementation((_, fail) => fail({ code }));
     start();
     await screen.findAllByText(message);
-    expect(screen.getByRole("status")).toHaveTextContent("QR temporal");
+    expect(screen.getByRole("status")).not.toHaveTextContent(/timeout|position_unavailable/);
     expect(post).not.toHaveBeenCalled();
   },
 );
 test("precisión insuficiente no envía coordenadas", async () => {
   position(108);
   start();
-  expect(await screen.findByText(/Precisión GPS: 108 m/)).toHaveTextContent(
-    "100 m",
-  );
+  expect(await screen.findByText(/QR temporal/)).not.toHaveTextContent("108 m");
   expect(post).not.toHaveBeenCalled();
 });
-test("muestra la sede, el margen y el límite al rechazar sin registrar", async () => {
+test("oculta diagnósticos al jugador al rechazar sin registrar", async () => {
   position(12);
   post.mockResolvedValue({
     ok: false,
@@ -74,15 +72,11 @@ test("muestra la sede, el margen y el límite al rechazar sin registrar", async 
     }),
   });
   start();
-  expect(await screen.findByText(/Sede A/)).toHaveTextContent(
-    "Distancia: 95 m · Radio: 100 m",
-  );
-  expect(screen.getByRole("status")).toHaveTextContent("Precisión GPS: 12 m");
-  expect(screen.getByRole("status")).toHaveTextContent("QR temporal");
+  expect(await screen.findByText(/QR temporal/)).not.toHaveTextContent(/Distancia|Radio|Sede A/);
   expect(screen.queryByText("Confirmar visita")).toBeNull();
   expect(post).toHaveBeenCalledTimes(1);
 });
-test("muestra las medidas antes de confirmar y espera al jugador", async () => {
+test("permite elegir sede antes de confirmar y espera al jugador", async () => {
   position(8);
   post.mockResolvedValue({
     ok: true,
@@ -96,8 +90,8 @@ test("muestra las medidas antes de confirmar y espera al jugador", async () => {
   });
   start();
   expect(await screen.findByText("Sede B")).toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "Distancia: 45 m · Radio: 100 m",
+  expect(screen.getByRole("status")).not.toHaveTextContent(
+    "Distancia:",
   );
   expect(screen.getByText("Confirmar visita")).toBeEnabled();
   expect(post).toHaveBeenCalledTimes(1);
@@ -111,7 +105,7 @@ test("un cupo agotado no invita a registrar otra visita por QR", async () => {
     json: async () => ({ error: "quota" }),
   });
   start();
-  expect(await screen.findByText(/Agotaste las visitas/)).toBeInTheDocument();
+  expect(await screen.findByText(/No tienes visitas/)).toBeInTheDocument();
   expect(screen.getByRole("status")).not.toHaveTextContent("QR temporal");
 });
 test("una sola sede registra con la mejor lectura y refresca una vez", async () => {
@@ -138,7 +132,7 @@ test("una sola sede registra con la mejor lectura y refresca una vez", async () 
     .mockResolvedValueOnce(response({ name: "Sede A", remaining: 0 }));
   render(<GeoCheckin rid="RIV-00000001" remaining={1} refresh={refresh} />);
   fireEvent.click(screen.getByText("Realizar check-in"));
-  await screen.findByText(/registrada correctamente/);
+  await screen.findByText(/Check-in realizado/);
   expect(gps).toHaveBeenCalledTimes(2);
   expect(JSON.parse(post.mock.calls[1][1].body).fix.accuracy).toBe(9);
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -169,4 +163,14 @@ test("la cuenta madre diagnostica el perímetro sin visitas ni cambios", async (
   );
   expect(save).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();
+});
+
+test("la solicitud GPS no se presenta como visita confirmada", async () => {
+  position(7);
+  post.mockResolvedValueOnce({ok:true,headers:new Headers(),json:async()=>({clubs:[{name:"Norte",id:"x",proof:"p"}],visit:"a"})})
+    .mockResolvedValueOnce({ok:true,headers:new Headers(),json:async()=>({pending:true,remaining:10,name:"Norte"})});
+  start();
+  expect(await screen.findByText("Solicitud enviada")).toBeVisible();
+  expect(screen.queryByText("Check-in realizado")).toBeNull();
+  expect(screen.getByText(/30 minutos/)).toBeVisible();
 });

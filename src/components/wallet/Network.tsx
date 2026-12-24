@@ -1,3 +1,4 @@
+import { Arrival, ArrivalDesk } from "./ArrivalDesk";
 import { createPortal } from "react-dom";
 import { watchActivity } from "./networkSync";
 import React, { useState, useEffect, useRef } from "react";
@@ -9,6 +10,8 @@ import { DashboardActionCard } from "../home/dashboard/DashboardActionCard";
 
 type Scope = "player" | "club" | "master";
 type Activity = {
+  pending?: Arrival[] | null;
+  serverAt?: string;
   black: number;
   essential: number;
   total: number;
@@ -29,6 +32,8 @@ type Activity = {
     name: string;
     riviera_id: string;
     visited_at: string;
+    zone?: string;
+    next_at?: string;
     voided_at: string | null;
     method: string;
     plan?: string;
@@ -79,10 +84,10 @@ type Dashboard = {
 };
 const call = <T,>(operation: string, params: Record<string, unknown> = {}) =>
   request<T>({ action: "network", operation, ...params });
-const when = (date: string) =>
+const when = (date: string, zone?: string) =>
   date
     ? new Date(date).toLocaleString("es-MX", {
-        timeZone: "America/Mexico_City",
+        timeZone: zone || "America/Mexico_City",
       })
     : "—";
 function Metrics({ items }: { items: Record<string, number | string> }) {
@@ -104,7 +109,9 @@ export function ActivityPanel({
   clubs,
   account,
   overview,
+  desk,
 }: {
+  desk?: HTMLDivElement | null;
   overview?: HTMLDivElement | null;
   account?: string;
   scope: Scope;
@@ -129,15 +136,15 @@ export function ActivityPanel({
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
     reload.current = () => {
-      if (!panel.current?.open || document.hidden || !navigator.onLine) return;
+      if ((!desk && !panel.current?.open) || document.hidden || !navigator.onLine) return;
       if (locked.current) dirty.current = true;
       else void load(offset);
     };
   });
   useEffect(() => {
-    if (!opened) return;
+    if (!opened && !desk) return;
     return watchActivity(scope, account, () => reload.current());
-  }, [opened, scope, account, rid]);
+  }, [opened, scope, account, rid, desk]);
   async function load(n: number, visit?: string) {
     if (locked.current) return;
     const reason = visit
@@ -252,6 +259,10 @@ export function ActivityPanel({
             ? "Visitas del club"
             : "Actividad global de la red"}
       </summary>
+      {desk && scope === "club" && createPortal(
+        notice && !a ? <p role="alert">{notice}</p> :
+        <ArrivalDesk rows={a?.pending} serverAt={a?.serverAt} refresh={() => reload.current()} />, desk
+      )}
       {overview &&
         createPortal(
           <>
@@ -266,7 +277,10 @@ export function ActivityPanel({
                       : "Sin visitas para esta consulta."
                     : "Esperando conexión…")}
             </small>
-            {metrics}
+            {a && <div className="rn-today">
+              <strong>{a.day} hoy</strong><span>{a.week} esta semana</span><span>{a.month} este mes</span>
+            </div>}
+            <details><summary>Ver estadísticas</summary>{metrics}</details>
           </>,
           overview,
         )}
@@ -380,7 +394,7 @@ export function ActivityPanel({
                 <span>
                   {scope === "player" ? v.name : v.riviera_id + " · " + v.name}
                   <small>
-                    {when(v.visited_at)} ·{" "}
+                    {when(v.visited_at,v.zone)} ·{" "}
                     {v.plan === "ID" ? "ESSENTIAL" : v.plan || "—"} ·{" "}
                     {v.voided_at ? "Anulada" : "Registrada"} ·{" "}
                     {v.method === "wallet"
@@ -391,6 +405,7 @@ export function ActivityPanel({
                           ? "QR · Cámara"
                           : "QR · Manual"}
                   </small>
+                  {!v.voided_at && v.next_at && <small>Próximo check-in desde {when(v.next_at,v.zone)}</small>}
                 </span>
                 {scope === "club" && !v.voided_at && (
                   <button type="button" onClick={() => void load(offset, v.id)}>
@@ -417,6 +432,7 @@ export default function ClubNetwork({
 }: {
   standalone?: boolean;
 }) {
+  const [desk, mountDesk] = useState<HTMLDivElement | null>(null);
   const [overview, target] = useState<HTMLDivElement | null>(null);
   const [checked, done] = useState(false);
   const [club, setClub] = useState<{
@@ -614,10 +630,11 @@ export default function ClubNetwork({
           <h2>{club.name}</h2>
           <small>
             {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
-            · Intervalo mínimo de {club.minutes} min
+            · Una visita cada 24 h por club
           </small>
         </header>
       )}
+      {standalone && <div ref={mountDesk} />}
       <div className={standalone ? "rn-desk" : undefined}>
         <details
           open={standalone}
@@ -636,7 +653,7 @@ export default function ClubNetwork({
           <p>
             {!standalone && (
               <>
-                {club.name} · Intervalo mínimo de {club.minutes} min
+                {club.name} · Una visita cada 24 h por club
               </>
             )}
           </p>
@@ -729,13 +746,12 @@ export default function ClubNetwork({
         </details>
         {standalone && <div className="rn-overview" ref={target} />}
       </div>
-      <ActivityPanel key={version} scope="club" overview={overview} />
+      <ActivityPanel key={version} scope="club" overview={overview} desk={desk} />
     </section>
   );
 }
 export function MasterNetwork() {
   const [data, set] = useState<Dashboard>(),
-    [minutes, interval] = useState(""),
     [busy, wait] = useState(false),
     [msg, say] = useState("");
   async function run(op: string, enabled?: boolean, club?: string) {
@@ -751,10 +767,10 @@ export function MasterNetwork() {
       const result = await call<Dashboard>(op, {
         club,
         enabled,
-        minutes: Number(minutes),
+        minutes: 1440,
       });
       set(result);
-      interval(String(result.settings.interval_minutes || ""));
+
     } catch (e) {
       say(walletError(e));
     } finally {
@@ -784,20 +800,12 @@ export function MasterNetwork() {
             {!data.allowed && (
               <p>Red bloqueada por configuración del servidor.</p>
             )}
-            <label>
-              Intervalo mínimo en minutos
-              <input
-                type="number"
-                min={1}
-                value={minutes}
-                onChange={(e) => interval(e.target.value)}
-              />
-            </label>
+            <p>Una visita por jugador cada 24 horas en cada club.</p>
             <button
-              disabled={!data.allowed || !Number(minutes)}
+              disabled={!data.allowed || data.settings.enabled}
               onClick={() => void run("settings", true)}
             >
-              {data.settings.enabled ? "Guardar intervalo" : "Habilitar red"}
+              {data.settings.enabled ? "Red habilitada" : "Habilitar red"}
             </button>
             <button
               disabled={!data.settings.enabled}

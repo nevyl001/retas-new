@@ -37,6 +37,8 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
     "0202_wallet_compact",
     "0205_wallet_geo_diagnostics",
     "0206_wallet_reception",
+    "0209_wallet_retry",
+    "0210_club_validation",
   ]) {
     const migration=fs.readFileSync("supabase/migrations/" + file + ".sql", "utf8");
     if(file.startsWith("0205")||file.startsWith("0206")){
@@ -52,6 +54,12 @@ test("GPS y QR · perímetro, permisos, confirmación, concurrencia y cupo únic
 update riviera_jugadores set organizador_id='${p}',foto_url='https://pilot.example.org/jugadores-avatars/${p}/${p}.jpg';
 insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
 select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  assert.equal(await sql("wallet_renew($1,$2)",session,rid),true);
+  assert.equal(await sql("(select session_until>now()+interval '29 days' from wallet_credentials)"),true);
+  assert.equal(await sql("wallet_renew($1,$2)","bad",rid),false);
+  await db.exec("begin;update wallet_credentials set session_until=now()");
+  assert.equal(await sql("wallet_renew($1,$2)",session,rid),false);
+  await db.exec("rollback");
   const id = await sql("(select id from wallet_credentials)"),
     [x, y, z] = (await db.query("select id from users limit 3")).rows.map(
       (c) => c.id,
@@ -129,7 +137,7 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   );
   assert.equal(await sql("(select count(*)::int from wallet_visits)"), 0);
   await network(p, "venue", config(x, { max_accuracy: 85, min_minutes: 45 }));
-  assert.equal((await network(x, "club")).minutes, 45);
+  assert.equal((await network(x, "club")).minutes, 1440);
   assert.equal((await near({ accuracy: 80 })).clubs.length, 1);
   await assert.rejects(near({ accuracy: 80, lat: 19.0004 }));
   assert.throws(() => config(x, { max_accuracy: 101 }));
@@ -175,11 +183,67 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   assert.equal(await sql("wallet_reception_pass($1)", digest), null);
   await db.exec("update wallet_passes set issued_at=now()");
   assert.equal((await sql("wallet_reception_pass($1)", digest)).credential, id);
+  assert.equal((await sql("wallet_compact($1)", id)).card.rank, 12);
   assert.ok((await sql("wallet_compact($1)", id)).card.photo);
+  const reviewSql = fs.readFileSync("supabase/migrations/0210_club_validation.sql","utf8");
+  const undoReview = fs.readFileSync("supabase/rollback-0210-club-validation.sql","utf8");
+  await db.exec(reviewSql);
+  await db.exec(undoReview);
+  await db.exec(reviewSql);
+  const desk = actor => sql("wallet_activity($1,'club',null,'{}')",actor);
+  const card = async () => (await sql("wallet_compact($1)",id)).state;
+  const fresh = async () => {
+    const request = await near();
+    return confirm(x,{visit:request.visit,proof:request.clubs.find(c=>c.id===x).proof});
+  };
+  assert.equal((await fresh()).pending,true);
+  const first = (await desk(x)).pending[0];
+  assert.equal((await card()).arrivals.length,1);
+  assert.equal((await desk(y)).pending,null);
+  assert.equal((await card()).remaining,10);
+  const approve = (actor, visit) => network(actor,"approve",{visit});
+  assert.ok((await approve(y,first.id)).error);
+  assert.equal((await fresh()).expires,first.expires);
+  await db.exec("update wallet_arrivals set requested_at=clock_timestamp()-interval '30 minutes'");
+  assert.equal((await approve(x,first.id)).error,"expired");
+  assert.equal((await card()).remaining,10);
+  await fresh();
+  const second = (await desk(x)).pending[0];
+  const approvals = await Promise.all([approve(x,second.id),approve(x,second.id)]);
+  assert.equal(approvals.filter(r=>r.id && !r.repeated).length,1);
+  assert.equal((await card()).remaining,9);
+  assert.equal((await card()).validations[0].id,second.id);
+  assert.equal((await desk(x)).pending,null);
+  assert.equal((await qr()).error,"duplicate");
+  assert.equal(await sql("wallet_clear_notices($1,$2,$3)",session,rid,second.id),true);
+  assert.equal((await card()).validations,null);
+  assert.equal((await desk(x)).total,1);
+  const seedVisits = n => db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method,plan)
+    select gen_random_uuid(),credential,player_key,profile_id,riviera_id,'${z}','${z}','gps',plan
+    from (select * from wallet_visits limit 1) v cross join generate_series(1,${n})`);
+  await seedVisits(8);
+  await db.exec("update wallet_arrivals set requested_at=clock_timestamp()-interval '31 minutes'");
+  // Keep the quota fixture in this month even on the first day.
+  await db.exec("update wallet_visits set club='"+z+"',visited_at=clock_timestamp() where club='"+x+"'");
+  await fresh();
+  const other = await near();
+  await confirm(y,{visit:other.visit,proof:other.clubs.find(c=>c.id===y).proof});
+  const both = await Promise.all([approve(x,(await desk(x)).pending[0].id),approve(y,(await desk(y)).pending[0].id)]);
+  assert.equal(both.filter(r=>r.id).length,1);
+  assert.equal(both.filter(r=>r.error==="quota").length,1);
+  assert.equal((await card()).remaining,0);
+  await seedVisits(3);
+  assert.equal((await card()).validations.length,10);
+  assert.equal((await desk(z)),null);
+  await db.exec("truncate wallet_visits,wallet_arrivals,wallet_network_signal;update wallet_passes set next_sync=null");
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select * from wallet_arrivals"),/permission denied/);
+  await db.exec("reset role");
   await db.exec("begin;update riviera_jugadores set foto_url=null");
   assert.equal((await sql("wallet_compact($1)", id)).card.photo, null);
   assert.equal((await qr()).error, "inactive");
-  assert.equal((await confirm()).remaining, 9);
+  assert.equal((await confirm()).pending, true);
+  assert.ok((await approve(x,(await desk(x)).pending[0].id)).id);
   await db.exec("rollback;begin");
   const input = {
     visit: randomUUID(),
@@ -193,16 +257,17 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   };
   assert.equal((await network(x, "confirm", input)).id, input.visit);
   assert.equal((await network(x, "confirm", input)).repeated, true);
-  assert.equal(
-    (
-      await network(y, "confirm", {
-        ...input,
-        visit: randomUUID(),
-        digest: "d".repeat(64),
-      })
-    ).error,
-    "duplicate",
-  );
+  const another = actor => network(actor,"confirm",{...input,visit:randomUUID(),digest:randomBytes(32).toString("hex")});
+  assert.ok((await another(y)).id);
+  await network(p,"grant",{club:z,enabled:true});
+  assert.ok((await another(z)).id);
+  const blocked = await another(x);
+  assert.equal(blocked.error,"duplicate");
+  assert.equal(Date.parse(blocked.nextAt)-new Date(await sql("(select visited_at from wallet_visits where club=$1)",x)).getTime(),86400000);
+  await db.exec("update wallet_visits set visited_at=clock_timestamp()-interval '23 hours 59 minutes'");
+  assert.equal((await another(x)).error,"duplicate");
+  await db.exec("update wallet_visits set visited_at=clock_timestamp()-interval '24 hours'");
+  assert.ok((await another(x)).id);
   assert.equal(
     (await sql("wallet_activity($1,'club',null,$2)", x, { method: "wallet" }))
       .rows[0].method,
@@ -212,7 +277,8 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   assert.equal(await sql("wallet_reception_pass($1)", digest), null);
   await db.exec("rollback");
   const results = await Promise.allSettled([confirm(), confirm()]);
-  assert(results.some((r) => r.value?.remaining === 9));
+  assert(results.some((r) => r.value?.pending));
+  assert.ok((await approve(x,(await desk(x)).pending[0].id)).id);
   assert.equal((await qr()).error, "duplicate");
   assert.equal((await sql("wallet_compact($1)", id)).state.remaining, 9);
   assert.equal(
@@ -243,7 +309,7 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   );
   assert.equal((await history(y)).total, 0);
   assert.equal(await history(z), null);
-  await db.exec("update wallet_visits set visited_at=now()-interval '2 hours'");
+  await db.exec("update wallet_visits set visited_at=now()-interval '24 hours'");
   // La misma visita no debe consumirse por ambos canales a la vez.
   const before = await sql(
     "(select revision from wallet_network_signal where club=$1)",
@@ -259,7 +325,7 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
     }),
   ]);
   assert.equal(
-    responses.filter((r) => r.status === "fulfilled" && !r.value.error).length,
+    responses.filter((r) => r.status === "fulfilled" && !r.value.error && !r.value.pending).length,
     1,
   );
   assert.equal((await history(x)).total, 2);
@@ -294,11 +360,15 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
     reason: "Test",
   });
   assert.equal((await near()).remaining, 20);
+  const blackCard = await sql("wallet_compact($1)", id);
+  assert.equal(blackCard.card.rank, 12);
+  assert.equal(blackCard.state.quota, 30);
   await fill(20);
   await assert.rejects(near(), /quota/);
   assert.equal((await history(x)).total, 30);
   for (const role of ["authenticated", "anon"]) {
     await db.exec("set role " + role);
+    await assert.rejects(sql("wallet_compact($1)", id), /permission denied/);
     await assert.rejects(
       sql("wallet_geo_nearby($1,$2,$3)", session, rid, fix),
       /permission denied/,

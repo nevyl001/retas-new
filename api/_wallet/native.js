@@ -38,7 +38,7 @@ function blackActive(state, now = Date.now()) {
           .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   return !end || Date.parse(end) > now;
 }
-// Fuente única de elegibilidad para pases nativos: BLACK vigente autorizado,
+// Ambas membresías requieren titularidad verificada,
 // credencial activa y no revocada, y sesión ligada al mismo Riviera ID.
 function canIssueNativeWallet({ state, credential, rid } = {}) {
   if (
@@ -50,7 +50,7 @@ function canIssueNativeWallet({ state, credential, rid } = {}) {
     !state?.selected
   )
     return { ok: false, reason: "inactive" };
-  if (!blackActive(state)) return { ok: false, reason: "black_required" };
+  if (state.plan !== "ID" && !blackActive(state)) return { ok: false, reason: "inactive" };
   return { ok: true, reason: null };
 }
 const NONE = Object.freeze({ apple: false, google: false });
@@ -78,7 +78,7 @@ async function compact(db, id, provider) {
   const row = await data(db.rpc("wallet_compact", { p_id: id }));
   if (!row) return null;
   const { state, card } = row;
-  // Sin BLACK vigente el pase nativo se desactiva; la tarjeta web no cambia.
+  // Un cambio de plan conserva el identificador del pase.
   if (
     provider &&
     !(
@@ -101,7 +101,7 @@ async function compact(db, id, provider) {
         process.env.GOOGLE_WALLET_PRIVATE_PHOTOS === "true"
       ? await portrait(card.photo)
       : null;
-  const ranking = black ? card.rank : card.registration?.position;
+  const ranking = card.rank;
   const view = {
     name: card.name,
     rid: card.rid,
@@ -146,9 +146,7 @@ async function compact(db, id, provider) {
     quota: state.quota,
     ...(sports ? { sports } : {}),
     ranking: view.ranking,
-    category: black
-      ? "Nacional"
-      : card.registration?.name || "Club de registro",
+    category: "Nacional",
     validity:
       black && end
         ? new Date(end).toLocaleDateString("es-MX", {

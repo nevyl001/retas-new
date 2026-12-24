@@ -17,14 +17,12 @@ type GeoOption = {
   approximate: boolean;
 };
 type Nearby = { clubs: Choice[]; remaining: number; visit: string; fix: Fix };
-const zones = ["Mexico_City", "Cancun", "Merida", "Monterrey", "Matamoros", "Chihuahua",
-  "Ojinaga", "Hermosillo", "Mazatlan", "Bahia_Banderas", "Tijuana"].map((city) => "America/" + city);
 export type Venue = {
   name: string;
   address: string;
   max_accuracy?: number;
+  time_zone?: string;
   min_minutes?: number | null;
-  time_zone?: string | null;
   radius: number;
   lat: number | null;
   lng: number | null;
@@ -133,12 +131,11 @@ export function GeoCheckin({
       mounted.current = false;
     };
   }, []);
-  const [diagnosis, describeFix] = useState("");
   const [near, setNear] = useState<Nearby>(),
     [choice, choose] = useState(""),
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
-    [done, setDone] = useState<{ name: string; remaining: number }>();
+    [done, setDone] = useState<{ name: string; pending?: boolean; remaining: number }>();
   const anchor = useRef<HTMLElement>(null);
   useEffect(() => {
     if (window.location.hash === "#check-in")
@@ -161,16 +158,13 @@ export function GeoCheckin({
     if (busy) return;
     wait(true);
     say("Buscando tu ubicación");
-    let sending = false;
     try {
       let selection = near;
       let selected = choice;
       if (!selection) {
         setDone(undefined);
-        describeFix("");
         const fix = await bestFix();
         if (!mounted.current) return;
-        describeFix("Precisión GPS: " + fix.accuracy + " m.");
         const result = await request<Nearby>({
           action: "geo",
           operation: "nearby",
@@ -192,8 +186,7 @@ export function GeoCheckin({
       if (!club) return;
       setNear(undefined);
       say("Club detectado · " + club.name);
-      sending = true;
-      const result = await request<{ name: string; remaining: number }>({
+      const result = await request<{ name: string; pending?: boolean; remaining: number }>({
         action: "geo",
         operation: "checkin",
         rivieraId: rid,
@@ -202,29 +195,16 @@ export function GeoCheckin({
         proof: club.proof,
         fix: selection.fix,
       });
-      describeFix("");
       setDone(result);
       window.dispatchEvent(new Event("riviera-visit"));
       refresh();
     } catch (e) {
       if (e instanceof LocationFailure) {
-        const explanation = e.message;
-        describeFix((prev) => [prev, explanation].filter(Boolean).join(" "));
-        say(
-          (e.message.includes("denegado")
-            ? "Permiso de ubicación denegado."
-            : e.message.includes("fuera del perímetro")
-              ? "Acércate al club."
-              : "No pudimos verificar tu ubicación.") +
-            " Puedes registrar tu visita en recepción con el QR temporal.",
-        );
-      } else {
-        describeFix("");
-        say(
-          walletError(e) +
-            (sending ? " Consulta tu historial antes de repetir." : ""),
-        );
-      }
+        say(e.message.includes("denegado") ? "Activa tu ubicación para continuar."
+          : /fuera del perímetro|no se detectó|No hay sedes/i.test(e.message)
+            ? "No estás dentro de un club Riviera."
+            : "No pudimos confirmar tu ubicación. Usa el QR temporal.");
+      } else say(walletError(e));
     } finally {
       wait(false);
     }
@@ -232,16 +212,10 @@ export function GeoCheckin({
   return (
     <section id="check-in" ref={anchor} className="rm-box rn-geo">
       <div role="status">
-        {diagnosis && !busy && !near && (
-          <details>
-            <summary>Detalles de ubicación</summary>
-            <small>{diagnosis}</small>
-          </details>
-        )}
         {done ? (
           <>
-            <h3>¡Bienvenido a {done.name}!</h3>
-            <p>Tu visita ha sido registrada correctamente.</p>
+            <h3>{done.pending ? "Solicitud enviada" : "Check-in realizado"}</h3>
+            {done.pending ? <p>{done.name} · El club tiene 30 minutos para validar tu visita.</p> : <p>{done.name} · {done.remaining} {done.remaining === 1 ? "visita disponible" : "visitas disponibles"}.</p>}
           </>
         ) : near ? (
           <>
@@ -259,11 +233,7 @@ export function GeoCheckin({
                 <span>
                   <b>{c.name}</b>
                   <small>{c.address}</small>
-                  {c.distance != null && c.radius != null && (
-                    <small>
-                      Distancia: {c.distance} m · Radio: {c.radius} m
-                    </small>
-                  )}
+
                 </span>
               </label>
             ))}
@@ -294,7 +264,6 @@ export function GeoCheckin({
           type="button"
           onClick={() => {
             setNear(undefined);
-            describeFix("");
           }}
         >
           Cancelar
@@ -500,10 +469,8 @@ export function VenueSettings({
               address: String(f.get("address")),
               radius: Number(f.get("radius")),
               max_accuracy: Number(f.get("max_accuracy")),
-              min_minutes: f.get("min_minutes")
-                ? Number(f.get("min_minutes"))
-                : null,
-              time_zone: String(f.get("time_zone") || zones[0]),
+              min_minutes: value?.min_minutes ?? null,
+              time_zone: String(f.get("zone")),
               lat: lat ? Number(lat) : null,
               lng: lng ? Number(lng) : null,
               gps,
@@ -637,24 +604,10 @@ export function VenueSettings({
           </small>
         </label>
         <label>
-          Intervalo mínimo en minutos
-          <input
-            type="number"
-            name="min_minutes"
-            min={1}
-            max={525600}
-            placeholder="Usar intervalo de la red"
-            defaultValue={value?.min_minutes ?? ""}
-          />
-        </label>
-        <label>
           Zona horaria del club
-          <select name="time_zone" defaultValue={value?.time_zone || zones[0]}>
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone.slice(8).replace(/_/g, " ")}
-              </option>
-            ))}
+          <select name="zone" defaultValue={value?.time_zone || "America/Mexico_City"}>
+            {["Mexico_City","Cancun","Tijuana","Hermosillo","Mazatlan","Chihuahua","Ciudad_Juarez","Matamoros","Ojinaga","Bahia_Banderas","Monterrey","Merida"].map(city =>
+              <option key={city} value={"America/"+city}>{city.replace(/_/g," ")}</option>)}
           </select>
         </label>
         {valid && (

@@ -105,7 +105,7 @@ async function network(db, req, res) {
     actor = await authorizeAdmin(db, req);
     check(process.env.RIVIERA_MASTER === "true", 403);
   } else {
-    check(["scan", "confirm", "void", "club", "insights"].includes(op));
+    check(["scan", "confirm", "void", "club", "insights", "approve"].includes(op));
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
     check(token, 401);
     const {
@@ -140,6 +140,10 @@ async function network(db, req, res) {
       );
     return result;
   };
+  if (op === "approve") {
+    check(uuid.test(visit));
+    return res.json(await rpc("approve", { visit }));
+  }
   if (op === "all" && club) check(uuid.test(club));
   if (op === "all" || op === "insights")
     return res.json(

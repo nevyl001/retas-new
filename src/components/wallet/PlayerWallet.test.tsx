@@ -350,16 +350,15 @@ async function openCard(response:object){
  render(<PlayerWallet rivieraId={rivieraId}/>)
  fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
 }
-describe("candado BLACK para Wallet nativa",()=>{
+describe("Wallet nativa en ambos planes",()=>{
  const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
  afterEach(()=>{
    if(original)Object.defineProperty(window,"isSecureContext",original)
    else Reflect.deleteProperty(window,"isSecureContext")
  })
- test("ESSENTIAL con emisor activo: aviso BLACK sin botón y conserva tarjeta web y check-in",async()=>{
-   await openCard({...view,nativeExclusive:true,native:{google:false,apple:false}})
-   expect(await screen.findByText(/beneficio exclusivo de Riviera BLACK/)).toBeInTheDocument()
-   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+ test("ESSENTIAL con emisor activo ofrece Google Wallet",async()=>{
+   await openCard({...view,native:{google:true,apple:false}})
+   expect(await screen.findByRole("button",{name:"Añadir a Google Wallet"})).toBeEnabled()
    expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
    expect(screen.getByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
  })

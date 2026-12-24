@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { View } from "./Membership";
 import type { Provider } from "./client";
-export function NativeSave({ view, black }: { view: View; black: boolean }) {
+export function NativeSave({ view }: { view: View }) {
   const [busy, set] = useState(false),
     [error, fail] = useState("");
   const touch =
@@ -14,20 +14,14 @@ export function NativeSave({ view, black }: { view: View; black: boolean }) {
   const offered = view.nativeWallet?.providers ?? view.native;
   const status =
     view.nativeWallet?.status ??
-    (view.nativeExclusive
-      ? "black_required"
-      : offered?.google || offered?.apple
-        ? "ready"
-        : "not_configured");
+    (offered?.google || offered?.apple ? "ready" : "not_configured");
   const providers =
-    black && status === "ready"
+    status === "ready"
       ? options.filter(
           (p) =>
             offered?.[p] && (p !== "apple" || apple) && window.isSecureContext,
         )
       : [];
-  const exclusive =
-    status === "black_required" || (!black && status === "ready");
   async function save(provider: Provider) {
     set(true);
     fail("");
@@ -69,7 +63,7 @@ export function NativeSave({ view, black }: { view: View; black: boolean }) {
           : code === "401"
             ? "Tu sesión venció. Vuelve a verificar tu correo para continuar."
             : code === "403"
-              ? "Añadir a Wallet requiere Riviera BLACK vigente."
+              ? "Verifica que tu credencial siga activa."
               : code === "409"
                 ? "Tu pase ya se está preparando. Inténtalo en unos segundos."
                 : "No se pudo preparar el pase. Actualiza tu tarjeta e inténtalo nuevamente.",
@@ -105,11 +99,6 @@ export function NativeSave({ view, black }: { view: View; black: boolean }) {
       )}
       {busy && <small role="status">Preparando pase…</small>}
       {error && <p role="alert">{error}</p>}
-      {exclusive && (
-        <small className="rc-web" role="note">
-          Wallet nativo es beneficio exclusivo de Riviera BLACK.
-        </small>
-      )}
       {status === "pending_confirmation" && (
         <small className="rc-web" role="note">
           Confirma tus datos por correo para habilitar Wallet.
@@ -120,7 +109,7 @@ export function NativeSave({ view, black }: { view: View; black: boolean }) {
           Wallet no está disponible por ahora.
         </small>
       )}
-      {status === "ready" && black && !providers.length && (
+      {status === "ready" &&  !providers.length && (
         <small className="rc-web">
           Tarjeta web · Guarda el acceso desde Mi cuenta.
         </small>

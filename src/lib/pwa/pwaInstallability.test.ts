@@ -177,6 +177,28 @@ describe("index.html y scripts de PWA", () => {
     expect(legacy).not.toMatch(/caches\./);
   });
 
+  it("preserva solo la instalación de Riviera Card durante la limpieza de ambos scripts", async () => {
+    for (const source of [scope, legacy]) {
+      const origin = "https://test.example";
+      const events: Record<string, () => void> = {};
+      const removeChild = jest.fn();
+      const unregister = jest.fn();
+      const win = {
+        location: {origin, pathname:"/mi-riviera-card/RIV-00000000"},
+        addEventListener(name:string, f:()=>void) { events[name]=f; },
+      };
+      const link = { getAttribute:()=>"/api/wallet?manifest=RIV-00000000", parentNode:{removeChild} };
+      const serviceWorker = {getRegistrations:async()=>[
+        {scope:origin+"/mi-riviera-card/",unregister}, {scope:origin+"/",unregister}
+      ]};
+      runInNewContext(source,{window:win,document:{querySelectorAll:()=>[link]},navigator:{serviceWorker}});
+      events.load();
+      await new Promise<void>(resolve=>setTimeout(resolve,0));
+      expect(removeChild).not.toHaveBeenCalled();
+      expect(unregister).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("no toca sesión ni registro de service worker", () => {
     for (const source of [scope, legacy]) {
       expect(source).not.toMatch(/localStorage/);

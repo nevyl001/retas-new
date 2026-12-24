@@ -11,9 +11,7 @@ export default function PilotScreen({ rid }: { rid?: string }) {
           : "rid-pilot-screen rn-reception"
       }
     >
-      <a className="rid-pilot-screen__brand" href="/">
-        Riviera Open
-      </a>
+      {rid ? <a className="rid-pilot-screen__brand" href="/">Riviera Open</a> : <a className="rn-home" href="/">← Volver al inicio</a>}
       <h1>{rid ? "Mi Riviera Card" : "Riviera Network"}</h1>
       {rid ? (
         <PlayerWallet rivieraId={rid} shortcut variant="editorial" />

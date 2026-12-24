@@ -160,14 +160,15 @@ test("not_configured explícito con nombres de variables y sin valores", () => {
   assert.equal(native.available().apple, false);
 });
 
-test("canIssueNativeWallet: BLACK vigente, credencial activa y sesión del mismo Riviera ID", () => {
+test("canIssueNativeWallet: ambos planes, credencial activa y sesión del mismo Riviera ID", () => {
   const ok = (s, c = activeCredential, r = rid) =>
     native.canIssueNativeWallet({ state: s, credential: c, rid: r });
   assert.deepEqual(ok(state("BLACK")), { ok: true, reason: null });
-  assert.equal(ok(state("ID")).reason, "black_required");
+  assert.equal(ok(state("ID")).ok, true);
+  assert.equal(ok(state("unknown")).ok, false);
   assert.equal(
     ok(state("BLACK", { paidEnd: "2020-01-01T00:00:00Z" })).reason,
-    "black_required",
+    "inactive",
   );
   assert.equal(ok(state("BLACK", { paidEnd: "2099-01-01T00:00:00Z" })).ok, true);
   assert.equal(ok(state("BLACK", { gift: true, giftEnd: null })).ok, true);
@@ -194,7 +195,7 @@ test("walletAccess: estado único del CTA tras confirmar datos y titularidad", (
     providers: none,
   });
   assert.equal(access(state("BLACK", { selected: false })).status, "pending_confirmation");
-  assert.deepEqual(access(state("ID")), { status: "black_required", providers: none });
+  assert.deepEqual(access(state("ID")), { status: "ready", providers: { apple: false, google: true } });
   assert.deepEqual(access(state("BLACK")), {
     status: "ready",
     providers: { apple: false, google: true },
@@ -210,15 +211,16 @@ test("walletAccess: estado único del CTA tras confirmar datos y titularidad", (
   }
 });
 
+const objectId = (link) =>
+    JSON.parse(Buffer.from(link.split("/").pop().split(".")[1], "base64url")).payload
+      .genericObjects[0].id;
+
 test("emisión idempotente: mismo objeto, una sola alta y 409 si otra emisión tiene el turno", async () => {
   const google = fakeGoogle();
   const member = { state: state("BLACK") };
   const db = fakeDb(member);
   const first = await processPass(db, credentialId, "google", "sesion");
   const second = await processPass(db, credentialId, "google", "sesion");
-  const objectId = (link) =>
-    JSON.parse(Buffer.from(link.split("/").pop().split(".")[1], "base64url")).payload
-      .genericObjects[0].id;
   assert.equal(objectId(first.link), googleEnv.GOOGLE_WALLET_ISSUER_ID + ".ro_" + credentialId);
   assert.equal(objectId(first.link), objectId(second.link));
   assert.equal(google.calls.filter((c) => c.startsWith("POST genericObject")).length, 1);
@@ -229,19 +231,19 @@ test("emisión idempotente: mismo objeto, una sola alta y 409 si otra emisión t
   await assert.rejects(processPass(busy, credentialId, "google", "sesion"), (e) => e.status === 409);
 });
 
-test("humo Google: ESSENTIAL bloqueado, BLACK emite enlace firmado y el regreso a ESSENTIAL desactiva sin error", async () => {
+test("humo Google: ESSENTIAL y BLACK conservan el mismo pase firmado hasta su revocación", async () => {
   const google = fakeGoogle();
   const member = { state: state("ID") };
   const db = fakeDb(member);
 
-  // 1. ESSENTIAL: ni la emisión ni el objeto de Google llegan a crearse.
-  await assert.rejects(processPass(db, credentialId, "google", "sesion"), (e) => e.status === 403);
-  assert.equal(google.object(), undefined);
-  assert.ok(!google.calls.some((c) => c.startsWith("POST")));
+  const essential = await processPass(db, credentialId, "google", "sesion");
+  assert.equal(google.object().state, "ACTIVE");
+  assert.equal(google.object().hexBackgroundColor, "#FFFFFF");
 
   // 2. Promovido a BLACK desde el admin: objeto ACTIVE y enlace Add to Google Wallet.
   member.state = state("BLACK", { paidEnd: "2099-01-01T00:00:00Z" });
   const issued = await processPass(db, credentialId, "google", "sesion");
+  assert.equal(objectId(essential.link), objectId(issued.link));
   assert.match(issued.link, /^https:\/\/pay\.google\.com\/gp\/v\/save\/[\w.-]+$/);
   const [head, claims, sig] = issued.link.split("/").pop().split(".");
   assert.ok(
@@ -255,10 +257,11 @@ test("humo Google: ESSENTIAL bloqueado, BLACK emite enlace firmado y el regreso 
   assert.equal(google.object().cardTitle.defaultValue.value, "RIVIERA BLACK");
   assert.ok(!google.object().barcode.value.includes(rid));
 
-  // 3. Downgrade: el worker marca el objeto INACTIVE sin error ni estado terminal.
+  // 3. Downgrade: la misma credencial conserva su acceso gratuito.
   member.state = state("ID");
   assert.deepEqual(await processPass(db), { installed: null });
-  assert.equal(google.object().state, "INACTIVE");
+  assert.equal(google.object().state, "ACTIVE");
+  assert.equal(google.object().cardTitle.defaultValue.value, "RIVIERA ESSENTIAL");
   const last = db.finished.at(-1);
   assert.equal(last.p_error, null);
   assert.equal(last.p_terminal, false);

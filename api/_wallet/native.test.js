@@ -44,8 +44,8 @@ test("El identificador estático no autoriza una visita ni divulga identidad", a
             },
           },
   };
-  assert.equal(await compact(db, id, "google"), null);
-  assert.equal((await compact(db, id)).card.ranking, "#4");
+  assert.equal((await compact(db, id, "google")).plan, "ESSENTIAL");
+  assert.equal((await compact(db, id)).card.ranking, "#7");
   plan = "BLACK";
   const before = await compact(db, id, "google");
   assert.equal(before.ranking, "#7");

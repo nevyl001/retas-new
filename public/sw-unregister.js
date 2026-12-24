@@ -19,6 +19,8 @@
     if (w.__rivieraAllowPwaInstall === true) return;
     var links = document.querySelectorAll('link[rel="manifest"]');
     for (var i = 0; i < links.length; i++) {
+      if (w.location && /^\/mi-riviera-card\/RIV-\d{8}\/?$/.test(w.location.pathname) &&
+          links[i].getAttribute("href") === "/api/wallet?manifest=" + w.location.pathname.split("/")[2]) continue;
       if (links[i].parentNode) links[i].parentNode.removeChild(links[i]);
     }
   }
@@ -32,6 +34,7 @@
         .then(function (registrations) {
           var jobs = [];
           for (var i = 0; i < registrations.length; i++) {
+            if (w.location && registrations[i].scope === w.location.origin + "/mi-riviera-card/") continue;
             jobs.push(registrations[i].unregister());
           }
           return Promise.all(jobs);

@@ -28,7 +28,7 @@ function setSession(res, token) {
       "=" +
       token +
       "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" +
-      (token ? 28800 : 0),
+      (token ? 2592000 : 0),
   );
 }
 async function messages(db,req,res,actor,session){
@@ -384,7 +384,7 @@ const web = handler(async (req, res, db) => {
       .from("wallet_credentials")
       .select(
         membership.enabled()
-          ? "id,riviera_id,created_at,activated_at,revoked_at,selected_at"
+          ? "id,riviera_id,created_at,activated_at,revoked_at,selected_at,session_until"
           : fields,
       )
       .eq("riviera_id", rivieraId)
@@ -394,6 +394,13 @@ const web = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if (action === "clearVisitNotices") {
+    check(uuid.test(req.body.visit) && credential.selected_at, 403);
+    check(await data(db.rpc("wallet_clear_notices", {
+      p_session: session, p_rid: rivieraId, p_visit: req.body.visit
+    })),403);
+    return res.json({ok:true});
+  }
   if(action==="messages")return messages(db,req,res,null,session)
   if(action==="privileges"){
     check(credential.selected_at,403);
@@ -448,11 +455,17 @@ const web = handler(async (req, res, db) => {
         const issued=await processPass(db,credential.id,provider,session)
         return provider==="apple"?sendPass(res,issued.buffer):res.json({link:issued.link})
       }
+      if (action === "compact" && credential.selected_at &&
+          Date.parse(credential.session_until) < Date.now() + 7 * 86400000) {
+        const renewed = await data(db.rpc("wallet_renew", {p_session: session, p_rid: rivieraId}));
+        check(renewed, 401, "session");
+        setSession(res, token);
+      }
       if(!credential.selected_at)await membership.member(db,session,rivieraId,"view")
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
-      return res.json({nativeWallet,native:nativeWallet.providers,nativeExclusive:nativeWallet.status==="black_required",state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
+      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);

@@ -129,7 +129,7 @@ export default function PlayerWallet({
     window.addEventListener("offline", offline);
     window.addEventListener("online", refresh);
     window.addEventListener("pageshow", refresh);
-    const interval = setInterval(refresh, 60000);
+    const interval = setInterval(refresh, view.state.arrivals?.length ? 15000 : 60000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       latest++;

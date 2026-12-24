@@ -72,11 +72,12 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
         "El envío de códigos no está disponible temporalmente. Vuelve a intentarlo en un minuto.",
       );
     }
-    if(body.action==="network" && ["scan","confirm"].includes(String(body.operation))){
+    if(body.action==="network" && ["scan","confirm","approve"].includes(String(body.operation))){
       const payload=await response.json().catch(()=>null);
       const code=payload?.error;
       if(code==="duplicate")throw new Error(nextVisit(payload,true));
       const reasons:Record<string,string>={
+        expired:"La solicitud venció. Pide al jugador que vuelva a solicitar el check-in.",
         invalid_qr:"Código no válido. Pide al jugador que actualice Riviera Card.",
         photo_required:"Se necesita una foto oficial. El jugador puede utilizar GPS.",
         inactive:"Credencial o sesión inactiva. Vuelve a abrir Riviera Card.",
@@ -104,7 +105,7 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       const errors: Record<string, string> = {
         outside:
           "No se detectó un club autorizado dentro del perímetro. Acércate a la recepción.",
-        quota: "Agotaste las visitas de este mes.",
+        quota: "No tienes visitas disponibles.",
         location:
           "La ubicación es imprecisa o ha caducado. Vuelve a localizarte.",
         inactive: "Vuelve a abrir tu credencial para continuar.",

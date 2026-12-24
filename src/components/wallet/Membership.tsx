@@ -15,6 +15,8 @@ import "./membership.css";
 import "./compact.css";
 
 export type Entitlement = {
+  arrivals?: {name:string;expires:string}[] | null;
+  validations?: {id:string; at:string; name:string}[] | null;
   selected: boolean;
   price?: number;
   plan: "ID" | "BLACK";
@@ -39,13 +41,13 @@ export type Entitlement = {
 };
 export type View = {
   native?: { apple: boolean; google: boolean };
-  nativeExclusive?: boolean;
+
   nativeWallet?: {
     status:
       | "ready"
       | "pending_confirmation"
       | "not_configured"
-      | "black_required"
+
       | "inactive";
     providers: { apple: boolean; google: boolean };
   };
@@ -134,6 +136,7 @@ export function Membership({
   embedded?: boolean;
   onClose?: () => void;
 }) {
+  const [clearFailed, setClearFailed] = useState(false);
   const [page, go] = useState("Mi tarjeta");
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
@@ -356,13 +359,34 @@ export function Membership({
               </small>
             )}
           </article>
+          {s.arrivals?.map(item => <small role="status" key={item.expires}>
+            {item.name} · Pendiente de validación por el club (30 min)
+          </small>)}
+          {!!s.validations?.length && <section className="rc-validation">
+            <div role="status">
+              <strong>✓ Check-in validado · {s.validations[0].name}</strong>
+              <small>Sigue jugando en Riviera Open. Cada partido cuenta.</small>
+            </div>
+            <details className="rc-more">
+            <summary>Avisos de visitas ({s.validations.length})</summary>
+            {s.validations.map(item => <p key={item.id}>{item.name} · {date(item.at)}</p>)}
+            <button disabled={busy} onClick={async () => {
+              try {
+                setClearFailed(false);
+                await request({action:"clearVisitNotices",rivieraId:rid,visit:s.validations?.[0]?.id});
+                run("view");
+              } catch { setClearFailed(true); }
+            }}>Borrar avisos</button>
+            {clearFailed && <small role="alert">No pudimos borrar los avisos.</small>}
+            </details>
+          </section>}
           <GeoCheckin
-            key={c.rid}
+            key={c.rid + ":" + (s.validations?.[0]?.id || "") + ":" + (s.arrivals?.length || 0)}
             rid={c.rid}
             remaining={s.remaining}
             refresh={() => run("view")}
           />
-          <NativeSave view={base} black={black} />
+          <NativeSave view={base} />
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))

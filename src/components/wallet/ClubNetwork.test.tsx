@@ -24,7 +24,7 @@ beforeEach(() => {
 test("pantalla dedicada: el escáner QR está abierto y listo para el check-in", async () => {
   render(<ClubNetwork standalone />);
   expect(await screen.findByRole("heading",{name:"Club Norte"})).toBeVisible();
-  expect(screen.getByText(/Recepción habilitada · Intervalo mínimo de 60 min/)).toBeVisible();
+  expect(screen.getByText(/Recepción habilitada · Una visita cada 24 h por club/)).toBeVisible();
   expect(screen.getByText("QR Check-in")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Escanear QR" })).toBeVisible();
   expect(screen.getByLabelText("Contenido verificable del QR")).toBeVisible();
@@ -47,4 +47,17 @@ test("sin permisos de club en la primera carga pide iniciar sesión", async () =
   api.mockRejectedValue(new Error("403"));
   render(<ClubNetwork standalone />);
   expect(await screen.findByText(/Inicia sesión con una cuenta de club autorizada/)).toBeInTheDocument();
+});
+
+test("recepción valida una solicitud sin enviar la identidad del club", async () => {
+  const { ArrivalDesk } = await import("./ArrivalDesk");
+  const refresh = jest.fn();
+  api.mockResolvedValueOnce({id:"a"});
+  render(<ArrivalDesk rows={[{name:"Prueba",id:"a",riviera_id:"RIV-00000001",expires:"2026-12-24T18:30:00Z"}]}
+    serverAt="2026-12-24T18:05:00Z" refresh={refresh}/>);
+  expect(screen.getByText(/Quedan 25:00/)).toBeVisible();
+  fireEvent.click(screen.getByText("Validar check-in"));
+  expect(await screen.findByText("Check-in validado.")).toBeVisible();
+  expect(api).toHaveBeenCalledWith({action:"network",operation:"approve",visit:"a"});
+  expect(refresh).toHaveBeenCalledTimes(1);
 });

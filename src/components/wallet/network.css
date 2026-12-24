@@ -186,3 +186,61 @@ section.rid-network {
 @media(min-width: 960px){
  .rn-reception .rn-desk {grid-template-columns:minmax(17rem,1fr) minmax(0,2fr);align-items:start}
 }
+
+.rn-reception > .rn-home {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  font-size:1rem;
+  font-weight:600;
+  color:var(--ro-text-primary);
+  text-decoration:none;
+}
+.rn-reception > .rn-home:hover {text-decoration:underline}
+.rn-reception .rn-arrivals {
+  margin-block:1.5rem;
+  padding:clamp(1rem,2vw,1.75rem);
+  border:1px solid var(--rid-line);
+  border-radius:var(--ro-radius-lg);
+  background:color-mix(in srgb,var(--rn-ink) 4%,var(--rn-paper));
+}
+.rn-reception .rn-arrivals h3 {margin:0;display:flex;align-items:center;gap:.75rem;font-size:1.35rem}
+.rn-reception .rn-arrivals h3 span {
+  border-radius:2rem;
+  padding:.2rem .7rem;
+  font-size:1rem;
+  color:var(--rn-paper);
+  background:var(--rn-ink);
+}
+.rn-reception .rn-arrival {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:1rem;
+  padding-block:1rem;
+  border-top:1px solid var(--rid-line);
+}
+.rn-reception .rn-arrival > div {flex:1 1 10rem;min-width:0}
+.rn-reception .rn-arrival strong {font-size:1.2rem}
+.rn-reception .rn-arrival small {display:block;margin-top:.3rem}
+.rn-reception .rn-arrival > span {font-variant-numeric:tabular-nums}
+.rn-reception .rn-arrival button {
+  background:var(--rn-ink);
+  color:var(--rn-paper);
+  font-weight:700;
+  padding:.8rem 1.5rem;
+  min-height:46px;
+}
+@media(max-width:540px){.rn-reception .rn-arrival button{width:100%}}
+
+.rn-reception .rn-today {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:.5rem 1.25rem;
+  padding-block:1rem;
+  margin-bottom:.65rem;
+  border-bottom:1px solid var(--rid-line);
+  font-variant-numeric:tabular-nums;
+}
+.rn-reception .rn-today strong {font-size:1.5rem}
