@@ -326,7 +326,7 @@ export default function PlayerWallet({
         ? "Verificando acceso…"
         : "Consultando credencial…"
       : active
-        ? "Acceder a mi Riviera Card"
+        ? "Ingresar a Mi Espacio"
         : "Obtener mi Riviera Card";
 
   if (!invited && shortcut)
@@ -395,8 +395,7 @@ export default function PlayerWallet({
         !editorial &&
         active && (
           <small>
-            Recupera el acceso desde cualquier dispositivo verificando tu
-            identidad.
+            Ingresa desde cualquier dispositivo con un código de acceso.
           </small>
         )
       )}
@@ -525,7 +524,7 @@ export default function PlayerWallet({
                 <h2>
                   {step === "contact"
                     ? active
-                      ? "Ingresar a mi Riviera Card"
+                      ? "Ingresar a Mi Espacio"
                       : "Activar mi Riviera Card"
                     : "Revisa tu correo"}
                 </h2>

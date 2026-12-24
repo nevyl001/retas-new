@@ -442,8 +442,8 @@ describe("arranque inteligente y sesión", () => {
     try {
       api.mockReset().mockResolvedValueOnce({ active: true, hasSession: false }).mockResolvedValue({ active: false });
       render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
-      fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
-      expect(await screen.findByRole("heading", { name: "Ingresar a mi Riviera Card" })).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
+      expect(await screen.findByRole("heading", { name: "Ingresar a Mi Espacio" })).toBeInTheDocument();
       expect(screen.getByText("Usa tu correo y teléfono registrados para recibir un código de acceso.")).toBeInTheDocument();
       expect(screen.getByRole("note")).toHaveTextContent(/Safari o Chrome/);
     } finally {
@@ -455,7 +455,7 @@ describe("arranque inteligente y sesión", () => {
     window.localStorage.clear();
     api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
     expect(await screen.findByText(view.card.name)).toBeInTheDocument();
     expect(Object.entries(window.localStorage)).toEqual([["riviera_last_id", rivieraId]]);
   });
@@ -493,7 +493,7 @@ describe("cambiar cuenta y cerrar acceso", () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
     api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Cerrar acceso/ }));
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
@@ -504,7 +504,7 @@ describe("cambiar cuenta y cerrar acceso", () => {
   test("Mi Card ofrece Usar otro Riviera ID", async () => {
     api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Usar otro Riviera ID/ }));
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
@@ -522,7 +522,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(screen.getByText("RIVIERA CARD")).toBeInTheDocument();
 
     const cta = await screen.findByRole("button", {
-      name: /Acceder a mi Riviera Card/,
+      name: /Ingresar a Mi Espacio/,
     });
     expect(screen.getByText("Activa")).toBeInTheDocument();
 
@@ -545,7 +545,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
     const cta = await screen.findByRole("button", {
-      name: /Acceder a mi Riviera Card/,
+      name: /Ingresar a Mi Espacio/,
     });
     fireEvent.click(cta);
 
@@ -574,7 +574,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
     fireEvent.click(
-      await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }),
+      await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
     );
     expect(await screen.findByText("Check-ins: 4 / 30")).toBeInTheDocument();
     expect(screen.getByText("26 de 30 disponibles")).toBeInTheDocument();
@@ -610,7 +610,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
     fireEvent.click(
-      await screen.findByRole("button", { name: /Acceder a mi Riviera Card/ }),
+      await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
     );
     expect(await screen.findByText(view.card.name)).toBeInTheDocument();
 

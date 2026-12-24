@@ -172,7 +172,7 @@ describe("PublicRivieraIdLanding", () => {
     await renderLanding();
     const primary = screen.getByRole("button", { name: "Ver mi perfil" });
     expect(primary).toHaveAttribute("type", "submit");
-    const secondary = screen.getByRole("button", { name: "Ingresar a mi Riviera Card" });
+    const secondary = screen.getByRole("button", { name: "Ingresar a Mi Espacio" });
     fireEvent.click(secondary);
     expect(await screen.findByRole("alert")).toHaveTextContent(/Escribe tu Riviera ID/);
     expect(mockOpenPath).not.toHaveBeenCalled();

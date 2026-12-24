@@ -361,7 +361,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
 
     const { rerender } = render(<PlayerWallet rivieraId="RIV-00000011" />);
     expect(
-      await screen.findByRole("button", { name: "Acceder a mi Riviera Card" }),
+      await screen.findByRole("button", { name: "Ingresar a Mi Espacio" }),
     ).toBeInTheDocument();
 
     rerender(<PlayerWallet rivieraId="RIV-00000022" />);

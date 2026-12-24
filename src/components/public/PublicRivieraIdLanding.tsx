@@ -223,7 +223,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
               disabled={loading}
               onClick={openCard}
             >
-              Ingresar a mi Riviera Card
+              Ingresar a Mi Espacio
             </button>
             {sessionRid && (
               <div className="rpl-session" role="status">
