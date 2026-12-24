@@ -4,6 +4,7 @@ import type { Provider } from "./client";
 export function NativeSave({ view }: { view: View }) {
   const [busy, set] = useState(false),
     [error, fail] = useState("");
+  if (view.state.plan !== "BLACK") return null;
   const touch =
     navigator.maxTouchPoints > 0 ||
     window.matchMedia?.("(pointer: coarse)").matches;
@@ -85,6 +86,15 @@ export function NativeSave({ view }: { view: View }) {
       />
     </button>
   );
+  if (
+    !providers.length &&
+    !busy &&
+    !error &&
+    status !== "pending_confirmation" &&
+    status !== "not_configured"
+  ) {
+    return null;
+  }
   return (
     <>
       {providers.map((p) =>
@@ -107,11 +117,6 @@ export function NativeSave({ view }: { view: View }) {
       {status === "not_configured" && (
         <small className="rc-web" role="note">
           Wallet no está disponible por ahora.
-        </small>
-      )}
-      {status === "ready" &&  !providers.length && (
-        <small className="rc-web">
-          Tarjeta web · Guarda el acceso desde Mi cuenta.
         </small>
       )}
     </>

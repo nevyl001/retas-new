@@ -209,37 +209,13 @@ export function Privileges({ view }: { view: View }) {
   }, [rid, offset, minute]);
 
   const blackBenefits = [
-    {
-      index: "01",
-      title: `${blackLimit} check-ins mensuales`,
-      desc: "El triple de visitas al mes en todos los clubes de la red Riviera.",
-    },
-    {
-      index: "02",
-      title: "Descuentos en retas y torneos",
-      desc: "Tarifas preferenciales en retas, ligas, americanos y torneos seleccionados.",
-    },
-    {
-      index: "03",
-      title: "Beneficios con patrocinadores",
-      desc: "Promociones exclusivas, cortesías y alianzas de Riviera Card Privileges.",
-    },
-    {
-      index: "04",
-      title: "Acceso prioritario a eventos",
-      desc: "Preventa y lugares reservados en convocatorias y experiencias del club.",
-    },
-    {
-      index: "05",
-      title: "Rankings y estadísticas completas",
-      desc: "Historial multiclub, evolución de nivel, rachas y desempeño avanzado.",
-    },
-    {
-      index: "06",
-      title: "Apple Wallet y Google Wallet",
-      desc: "Disponibles en tu celular cuando los emisores oficiales estén activos.",
-    },
+    `${blackLimit} check-ins mensuales`,
+    "Descuentos en retas y torneos",
+    "Beneficios con patrocinadores y eventos",
+    "Estadísticas completas y pase Wallet (al habilitarse)",
   ];
+
+  const hasCatalog = error || (items !== undefined && items.length > 0);
 
   return (
     <div className="rc29-priv-layout">
@@ -252,36 +228,25 @@ export function Privileges({ view }: { view: View }) {
               aria-hidden="true"
             />
             <span>
-              <span className="rm-cap">
-                {black ? "Tu membresía activa" : "Riviera Card Privileges"}
-              </span>
               <strong>RIVIERA BLACK · ${price} MXN / mes</strong>
+              <span className="rc29-black-showcase__tagline">
+                Pertenecer tiene sus privilegios.
+              </span>
             </span>
           </span>
-          <span className="rm-tier-pill">{blackLimit} visitas</span>
+          {black && <span className="rm-tier-pill">Activa</span>}
         </div>
 
-        <div className="rc29-black-showcase__hero">
-          <h3>Pertenecer tiene sus privilegios</h3>
-          <div className="rc29-black-showcase__price">
-            <b>${price}</b>
-            <span>MXN / mes</span>
-          </div>
-        </div>
-
-        <div className="rc29-benefit-grid">
+        <ul className="rc29-priv-list" aria-label="Beneficios RIVIERA BLACK">
           {blackBenefits.map((benefit) => (
-            <div key={benefit.index} className="rc29-benefit-item">
-              <span className="rc29-benefit-item__num" aria-hidden="true">
-                {benefit.index}
+            <li key={benefit} className="rc29-priv-list__item">
+              <span className="rc29-priv-list__check" aria-hidden="true">
+                ✓
               </span>
-              <div className="rc29-benefit-item__body">
-                <strong>{benefit.title}</strong>
-                <small>{benefit.desc}</small>
-              </div>
-            </div>
+              <span>{benefit}</span>
+            </li>
           ))}
-        </div>
+        </ul>
 
         <div className="rc29-black-showcase__cta">
           <BlackPayment
@@ -289,9 +254,6 @@ export function Privileges({ view }: { view: View }) {
             renew={black || !!view.state.paidEnd}
             compact
           />
-          <p className="rc29-wa-note">
-            Activación y gestión directa por WhatsApp con el club.
-          </p>
         </div>
 
         <details className="rc29-details rc29-details--inline">
@@ -305,14 +267,8 @@ export function Privileges({ view }: { view: View }) {
             {[
               ["Check-ins / mes", String(essentialLimit), String(blackLimit)],
               ["Descuentos en retas y torneos", "—", "Incluido"],
-              ["Beneficios con patrocinadores", "—", "Incluido"],
-              ["Acceso prioritario a eventos", "—", "Incluido"],
-              ["Estadísticas y rankings multiclub", "Básico", "Completo"],
-              [
-                "Apple / Google Wallet",
-                "—",
-                "Al habilitarse",
-              ],
+              ["Patrocinadores y eventos", "—", "Incluido"],
+              ["Estadísticas y pase Wallet", "Básico", "Al habilitarse"],
             ].map(([label, ess, blk]) => (
               <div key={label} className="rc29-compare-row">
                 <span>{label}</span>
@@ -326,40 +282,34 @@ export function Privileges({ view }: { view: View }) {
         </details>
       </section>
 
-      <section className="rm-box rc29-priv-catalog">
-        <span className="rm-cap">Experiencias y alianzas</span>
-        {error ? (
-          <p role="alert">No se pudieron cargar los beneficios.</p>
-        ) : !items ? (
-          <small className="rc29-muted">Consultando beneficios…</small>
-        ) : !items.length ? (
-          <p className="rc29-priv-empty">
-            {offset
-              ? "Fin del catálogo."
-              : "Estamos preparando nuevas experiencias para ti"}
-          </p>
-        ) : (
-          <div className="rc29-grid">
-            {items.map((b) => (
-              <Offer key={b.revision} item={b} rid={rid} black={black} />
-            ))}
-          </div>
-        )}
-        {(!!offset || items?.length === 12) && (
-          <div className="rm-split">
-            {!!offset && (
-              <button type="button" onClick={() => page(offset - 12)}>
-                Anteriores
-              </button>
-            )}
-            {items?.length === 12 && (
-              <button type="button" onClick={() => page(offset + 12)}>
-                Siguientes
-              </button>
-            )}
-          </div>
-        )}
-      </section>
+      {hasCatalog && (
+        <section className="rm-box rc29-priv-catalog">
+          <span className="rm-cap">Experiencias y alianzas</span>
+          {error ? (
+            <p role="alert">No se pudieron cargar los beneficios.</p>
+          ) : (
+            <div className="rc29-grid">
+              {(items ?? []).map((b) => (
+                <Offer key={b.revision} item={b} rid={rid} black={black} />
+              ))}
+            </div>
+          )}
+          {(!!offset || items?.length === 12) && (
+            <div className="rm-split">
+              {!!offset && (
+                <button type="button" onClick={() => page(offset - 12)}>
+                  Anteriores
+                </button>
+              )}
+              {items?.length === 12 && (
+                <button type="button" onClick={() => page(offset + 12)}>
+                  Siguientes
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

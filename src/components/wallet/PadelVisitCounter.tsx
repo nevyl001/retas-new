@@ -2,11 +2,18 @@ import React from "react";
 import type { Entitlement } from "./Membership";
 
 type Balance = Pick<Entitlement, "quota" | "remaining" | "used">;
-export function PadelVisitCounter({ balance }: { balance: Balance }) {
+export function PadelVisitCounter({
+  balance,
+  compact = false,
+}: {
+  balance: Balance;
+  compact?: boolean;
+}) {
   const { quota, remaining, used } = balance;
   if (![quota, remaining, used].every((n) => Number.isSafeInteger(n) && n >= 0))
     return <small role="status">Saldo por actualizar</small>;
   const extra = Math.max(0, remaining - quota);
+  const avail = Math.min(remaining, quota);
   return (
     <div
       className="rv-counter"
@@ -19,7 +26,9 @@ export function PadelVisitCounter({ balance }: { balance: Balance }) {
           Check-ins: {used} / {quota}
         </b>
         <span>
-          {Math.min(remaining, quota)} de {quota} disponibles
+          {compact
+            ? `${avail} ${avail === 1 ? "disponible" : "disponibles"}`
+            : `${avail} de ${quota} disponibles`}
           {extra ? ` · +${extra} extra` : ""}
         </span>
       </div>

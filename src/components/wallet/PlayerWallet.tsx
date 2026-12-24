@@ -1,6 +1,10 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Membership, View } from "./Membership";
 import {
+  DesktopCardGate,
+  useIsDesktopCardViewport,
+} from "./DesktopCardGate";
+import {
   request,
   SessionRequired,
   walletError,
@@ -29,6 +33,7 @@ export default function PlayerWallet({
   variant?: "default" | "editorial";
 }) {
   const editorial = variant === "editorial";
+  const desktop = useIsDesktopCardViewport();
   const restricted = process.env.REACT_APP_RIVIERA_RESTRICTED === "true";
   const [invited, allow] = useState<boolean | null>(restricted ? null : true);
   const [statusPending, setStatusPending] = useState(true);
@@ -41,11 +46,12 @@ export default function PlayerWallet({
   const opener = useRef<HTMLButtonElement>(null);
   const launched = useRef(false);
   useEffect(() => {
+    if (desktop) return;
     if (invited && shortcut && !launched.current && opener.current) {
       launched.current = true;
       opener.current.click();
     }
-  }, [invited, shortcut]);
+  }, [desktop, invited, shortcut]);
   const [open, setOpen] = useState(false);
   const [welcome, greet] = useState(false);
   const [view, setView] = useState<View | null>(null);
@@ -63,6 +69,7 @@ export default function PlayerWallet({
   const [phone, setPhone] = useState("");
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => {
+    if (desktop && shortcut) return;
     let live = true;
     generation.current++;
     launched.current = false;
@@ -115,9 +122,9 @@ export default function PlayerWallet({
     return () => {
       live = false;
     };
-  }, [rivieraId, restricted, statusAttempt]);
+  }, [desktop, shortcut, rivieraId, restricted, statusAttempt]);
   useEffect(() => {
-    if (!view) return;
+    if (!view || desktop) return;
     const current = generation.current;
     let latest = 0;
     let pending = false;
@@ -168,7 +175,7 @@ export default function PlayerWallet({
       clearInterval(interval);
       document.removeEventListener("visibilitychange", revisit);
     };
-  }, [rivieraId, view, busy]);
+  }, [desktop, rivieraId, view, busy]);
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.hasAttribute("open")) {
@@ -303,6 +310,7 @@ export default function PlayerWallet({
   function openAccess() {
     reset();
     setOpen(true);
+    if (desktop) return;
     // Si el servidor ya confirmó que no hay cookie de sesión activa, abre directo
     // el acceso OTP sin disparar un 401 ruidoso ni esperar otra ida a la red.
     if (hasSession === false) return;
@@ -328,6 +336,16 @@ export default function PlayerWallet({
       : active
         ? "Ingresar a Mi Espacio"
         : "Obtener mi Riviera Card";
+
+  if (desktop && shortcut)
+    return (
+      <section
+        className="rid-wallet rid-wallet--player rid-wallet--desktop-only"
+        aria-label="Riviera ID Digital"
+      >
+        <DesktopCardGate rivieraId={rivieraId} mode="page" />
+      </section>
+    );
 
   if (!invited && shortcut)
     return (
@@ -429,7 +447,8 @@ export default function PlayerWallet({
       {open && (
         <dialog
           ref={dialog}
-          aria-labelledby="rid-title"
+          className={desktop ? "rid-dialog--desktop-gate" : undefined}
+          aria-labelledby={desktop ? "rc29-desktop-gate-title" : "rid-title"}
           onClick={(e) => {
             if (e.target === dialog.current && !busy) dialog.current?.close();
           }}
@@ -441,7 +460,14 @@ export default function PlayerWallet({
             setOpen(false);
           }}
         >
-          <div className="rid-wallet__body" aria-busy={busy}>
+          {desktop ? (
+            <DesktopCardGate
+              rivieraId={rivieraId}
+              mode="modal"
+              onClose={() => dialog.current?.close()}
+            />
+          ) : (
+            <div className="rid-wallet__body" aria-busy={busy}>
             <header>
               <span className="rid-dialog-title">
                 <img
@@ -639,7 +665,8 @@ export default function PlayerWallet({
                 )}
               </>
             )}
-          </div>
+            </div>
+          )}
         </dialog>
       )}
     </section>

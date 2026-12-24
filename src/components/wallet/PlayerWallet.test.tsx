@@ -85,13 +85,21 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
     screen.queryByText(/Acceso administrativo|Abrir mi credencial/),
   ).toBeNull();
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
+  expect(screen.queryByText(/¡Bienvenido/)).toBeNull();
   expect(screen.queryByText(/Apple Wallet|Google Wallet/)).toBeNull();
+  expect(screen.queryByText(/Ver perfil/)).toBeNull();
+  expect(screen.getByText("✓ Verificada")).toBeInTheDocument();
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Mi Espacio" })).toBeInTheDocument();
-  for (const tab of ["Mi Card", "Ranking", "Actividad", "Black"])
+  expect(screen.getByRole("navigation", { name: "Riviera Card" })).toBeInTheDocument();
+  for (const tab of ["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"])
     expect(screen.getByRole("button", { name: tab })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Realizar check-in" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
   expect(screen.getByRole("button", { name: /Cerrar acceso/ })).toBeInTheDocument();
   expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
+  expect(screen.queryByText("Ver mi Riviera Card")).toBeNull();
+  expect(screen.queryByText("Ver ficha pública")).toBeNull();
 });
 
 test("descarta una respuesta de otra identidad", async () => {
@@ -114,37 +122,77 @@ test("avisos según fecha en México y cortesía indefinida", () => {
     notices({ ...state, gift: true, paidEnd: "2030-02-06T22:00:00Z" }).join(),
   ).not.toContain("próxima a vencer");
 });
-test("la elección y la orden pendiente no simulan BLACK", async () => {
-  api.mockResolvedValueOnce({...view,card:{...view.card,registration:{name:"Hack Pádel",position:4},matches:21}})
+test("la elección y la orden pendiente no simulan BLACK y mantienen cada pestaña limpia", async () => {
+  api.mockResolvedValueOnce({
+    ...view,
+    state: {
+      ...state,
+      validations: [
+        { id: "v-1", at: "2030-02-01T10:00:00Z", name: "Riviera Open" },
+      ],
+    },
+    card: {
+      ...view.card,
+      registration: { name: "Hack Pádel", position: 4 },
+      matches: 21,
+    },
+  });
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
-  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument()
+  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();
+  expect(screen.getByText("GRATIS")).toBeInTheDocument();
   expect(screen.getByLabelText("Credencial Riviera ESSENTIAL")).not.toHaveClass("rm-black");
   expect(screen.getByText("Check-ins: 8 / 10")).toBeInTheDocument();
-  expect(screen.getByText("2 de 10 disponibles")).toBeInTheDocument();
-  expect(screen.getByText("#4")).toBeInTheDocument()
-  expect(screen.queryByText("Ranking nacional")).toBeNull()
-  expect(screen.queryByAltText("Foto del titular")).toBeNull()
+  expect(screen.getByText("2 disponibles")).toBeInTheDocument();
+  expect(screen.queryByText("Ranking nacional")).toBeNull();
+  expect(screen.queryByAltText("Foto del titular")).toBeNull();
   expect(screen.queryByText(/Clip/i)).toBeNull();
-  // Mi tarjeta NO duplica Instalar mi Riviera Card ni la tarjeta de RIVIERA BLACK
+  // Mi tarjeta NO muestra banner de bienvenida, avisos de visitas, Ver perfil ni Wallet en ESSENTIAL
+  expect(screen.queryByText(/¡Bienvenido/)).toBeNull();
+  expect(screen.queryByText(/Check-in validado/)).toBeNull();
+  expect(screen.queryByText(/Avisos de visitas/)).toBeNull();
+  expect(screen.queryByText(/Ver perfil/)).toBeNull();
   expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 
-  // Black es el ÚNICO lugar de RIVIERA BLACK · $99 MXN / mes, beneficios ampliados y WhatsApp
-  fireEvent.click(screen.getByRole("button", { name: "Black" }));
+  // Mi actividad contiene el contador, partidos disputados, Mis notificaciones (incluidos avisos) y Consultar mis visitas
+  api.mockResolvedValueOnce({
+    ...view,
+    state: {
+      ...state,
+      validations: [
+        { id: "v-1", at: "2030-02-01T10:00:00Z", name: "Riviera Open" },
+      ],
+    },
+    card: {
+      ...view.card,
+      registration: { name: "Hack Pádel", position: 4 },
+      matches: 21,
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Mi actividad" }));
+  expect(await screen.findByText("Partidos disputados")).toBeInTheDocument();
+  expect(screen.getByText("21")).toBeInTheDocument();
+  expect(screen.getByText("Mis notificaciones")).toBeInTheDocument();
+  expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();
+  expect(screen.getByText("Consultar mis visitas")).toBeInTheDocument();
+
+  // Privileges es minimalista (4 líneas + 1 CTA WhatsApp + acordeón colapsado, sin caja vacía inferior)
+  fireEvent.click(screen.getByRole("button", { name: "Privileges" }));
   expect(
-    await screen.findByText(/Estamos preparando nuevas experiencias/),
+    await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
   ).toBeInTheDocument();
-  expect(screen.queryByText(/Clip/i)).toBeNull();
-  expect(screen.getByText(/RIVIERA BLACK · \$99 MXN \/ mes/)).toBeInTheDocument();
+  expect(screen.getByText("Pertenecer tiene sus privilegios.")).toBeInTheDocument();
+  expect(screen.getByText("30 check-ins mensuales")).toBeInTheDocument();
   expect(screen.getAllByText("Descuentos en retas y torneos").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Beneficios con patrocinadores").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Acceso prioritario a eventos").length).toBeGreaterThan(0);
-  expect(screen.getByText("Apple Wallet y Google Wallet")).toBeInTheDocument();
+  expect(screen.getByText("Beneficios con patrocinadores y eventos")).toBeInTheDocument();
   expect(
-    screen.getByText(/cuando los emisores oficiales estén activos/i),
+    screen.getByText("Estadísticas completas y pase Wallet (al habilitarse)"),
   ).toBeInTheDocument();
+  expect(screen.queryByText(/Estamos preparando nuevas experiencias/)).toBeNull();
+  expect(screen.getByText("Comparar ESSENTIAL vs BLACK")).toBeInTheDocument();
+  expect(screen.queryByText(/Clip/i)).toBeNull();
   const wa = new URL(
     screen
       .getByRole("link", { name: "Activar BLACK por WhatsApp" })
@@ -159,25 +207,17 @@ test("la elección y la orden pendiente no simulan BLACK", async () => {
   expect(wa.searchParams.get("text")).not.toMatch(/clip/i);
   expect(api).not.toHaveBeenCalledWith({ action: "order", rivieraId });
 
-  // Ranking muestra el club de registro sin duplicar BLACK ni ranking nacional en ESSENTIAL
-  api.mockResolvedValueOnce({
-    ...view,
-    card: {
-      ...view.card,
-      registration: { name: "Hack Pádel", position: 4 },
-      matches: 21,
-    },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Ranking" }));
-  expect(
-    await screen.findByRole("link", { name: /Ver mi ficha pública y ranking/ }),
-  ).toHaveAttribute("href", view.card.url);
-  expect(screen.getByText("Hack Pádel")).toBeInTheDocument();
-  expect(screen.getByText("#4")).toBeInTheDocument();
-  expect(screen.queryByText("Ranking nacional")).toBeNull();
+  // Mi cuenta: una fila de estado + enlace discreto a Privileges + acciones limpias sin duplicados
+  fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
+  expect(screen.getByText("RIVIERA ESSENTIAL · 8 / 10")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Privileges →" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Actualizar estado/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Usar otro Riviera ID/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Cerrar acceso/ })).toBeInTheDocument();
+  expect(screen.queryByText("Ver mi Riviera Card")).toBeNull();
+  expect(screen.queryByText("Ver ficha pública")).toBeNull();
+  expect(screen.queryByText("Continuar en el celular")).toBeNull();
   expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
-  expect(screen.queryByText(/Clip/i)).toBeNull();
-  expect(screen.queryByText(/RIVIERA BLACK · \$99 MXN \/ mes/)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 });
 test("actualiza la fotografía y el QR web", async () => {
@@ -200,11 +240,12 @@ test("actualiza la fotografía y el QR web", async () => {
     "src",
     photo,
   );
-  expect(screen.getByText(/#7/)).toBeInTheDocument();
   expect(screen.getByText(/Femenil/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
   fireEvent.click(screen.getByText("Actualizar estado"));
-  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();expect(screen.queryByText("Sin foto oficial")).toBeNull();
+  expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();
+  expect(screen.queryByText("Sin foto oficial")).toBeNull();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
 test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", async () => {
@@ -352,17 +393,17 @@ async function openCard(response:object){
  render(<PlayerWallet rivieraId={rivieraId}/>)
  fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
 }
-describe("Wallet nativa en ambos planes",()=>{
+describe("Wallet nativa condicionada al plan",()=>{
  const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
  afterEach(()=>{
    if(original)Object.defineProperty(window,"isSecureContext",original)
    else Reflect.deleteProperty(window,"isSecureContext")
  })
- test("ESSENTIAL con emisor activo ofrece Google Wallet",async()=>{
+ test("ESSENTIAL oculta Añadir a Google Wallet y deja solo Realizar check-in y Mostrar mi QR",async()=>{
    await openCard({...view,native:{google:true,apple:false}})
-   expect(await screen.findByRole("button",{name:"Añadir a Google Wallet"})).toBeEnabled()
-   expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
+   expect(await screen.findByText("Realizar check-in")).toBeInTheDocument()
    expect(screen.getByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
  })
  test("BLACK vencido no muestra Wallet aunque el servidor ofrezca Google",async()=>{
    await openCard({...view,state:{...state,plan:"BLACK",paidEnd:"2020-01-01T00:00:00Z"},native:{google:true,apple:false}})
@@ -494,18 +535,20 @@ describe("cambiar cuenta y cerrar acceso", () => {
     api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Cerrar acceso/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar acceso/ }));
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
     expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
     expect(openPath).not.toHaveBeenCalled();
   });
 
-  test("Mi Card ofrece Usar otro Riviera ID", async () => {
+  test("Mi cuenta ofrece Usar otro Riviera ID", async () => {
     api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Usar otro Riviera ID/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar otro Riviera ID/ }));
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
     expect(openPath).toHaveBeenCalledWith("/");
@@ -553,7 +596,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(api).toHaveBeenCalledWith({ action: "compact", rivieraId });
   });
 
-  test("BLACK conserva 30 visitas y gestiona WhatsApp únicamente desde la pestaña Black (con cero Clip)", async () => {
+  test("BLACK conserva 30 visitas y gestiona WhatsApp únicamente desde la pestaña Privileges (con cero Clip)", async () => {
     const blackView = {
       ...view,
       state: {
@@ -569,7 +612,6 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       .mockReset()
       .mockResolvedValueOnce({ active: true, hasSession: true })
       .mockResolvedValueOnce(blackView)
-      .mockResolvedValueOnce(blackView)
       .mockResolvedValueOnce({ items: [] });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
@@ -577,13 +619,12 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
     );
     expect(await screen.findByText("Check-ins: 4 / 30")).toBeInTheDocument();
-    expect(screen.getByText("26 de 30 disponibles")).toBeInTheDocument();
+    expect(screen.getByText("26 disponibles")).toBeInTheDocument();
     expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
-
     expect(screen.queryByText("Gestionar BLACK por WhatsApp")).toBeNull();
 
-    // La pestaña Black es donde vive el único CTA de WhatsApp
-    fireEvent.click(screen.getByRole("button", { name: "Black" }));
+    // La pestaña Privileges es donde vive el único CTA de WhatsApp
+    fireEvent.click(screen.getByRole("button", { name: "Privileges" }));
     const waLink = await screen.findByRole("link", {
       name: "Gestionar BLACK por WhatsApp",
     });
@@ -595,30 +636,103 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(screen.queryByText(/Clip/i)).toBeNull();
   });
 
-  test("desde perfil público cierra el modal limpiamente en el sitio sin redirigir ni cambiar la URL", async () => {
+  test("en escritorio (>= 1024px) desde perfil público bloquea el modal operativo y muestra el aviso móvil editorial", async () => {
+    const origMatchMedia = window.matchMedia;
+    const origClipboard = navigator.clipboard;
+    const writeText = jest.fn().mockResolvedValue(undefined);
     const closeSpy = jest.fn(function (this: HTMLDialogElement) {
       this.removeAttribute("open");
       this.dispatchEvent(new Event("close"));
     });
     HTMLDialogElement.prototype.close = closeSpy;
-    window.history.pushState({}, "", "/public/jugadores/j-nevyl?org=org-padelito");
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 1024px)",
+      media: query,
+      onchange: null,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
 
-    api
-      .mockReset()
-      .mockResolvedValueOnce({ active: true, hasSession: true })
-      .mockResolvedValueOnce(view);
-    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    try {
+      api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true });
+      render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
-    );
-    expect(await screen.findByText(view.card.name)).toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
+      );
 
-    // Tocar Ver perfil dentro del modal embebido cierra sin redirigir fuera del perfil actual
-    fireEvent.click(screen.getByRole("link", { name: /Ver perfil/ }));
-    expect(closeSpy).toHaveBeenCalledTimes(1);
-    expect(window.location.pathname + window.location.search).toBe(
-      "/public/jugadores/j-nevyl?org=org-padelito",
-    );
+      expect(screen.getByText("RIVIERA CARD · VERSIÓN MÓVIL")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Ábrela desde tu celular" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Tu credencial digital, QR y check-in están diseñados exclusivamente para móvil/),
+      ).toBeInTheDocument();
+
+      // Nunca renderiza las 4 pestañas ni acciones móviles operativas en escritorio
+      expect(screen.queryByRole("navigation", { name: "Riviera Card" })).toBeNull();
+      expect(screen.queryByText("Mostrar mi QR")).toBeNull();
+      expect(screen.queryByText("Realizar check-in")).toBeNull();
+      expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
+      expect(screen.queryByText(/Google Wallet/)).toBeNull();
+      expect(api).not.toHaveBeenCalledWith({ action: "compact", rivieraId });
+
+      // Copiar enlace para celular
+      fireEvent.click(
+        screen.getByRole("button", { name: "Copiar enlace para mi celular" }),
+      );
+      expect(writeText).toHaveBeenCalledWith(
+        `https://appriviera.rivieraopen.com/mi-riviera-card/${rivieraId}`,
+      );
+      expect(await screen.findByRole("button", { name: "✓ Copiado" })).toBeInTheDocument();
+
+      // CTA principal cierra el modal y mantiene al usuario en su perfil y ranking
+      fireEvent.click(
+        screen.getByRole("button", { name: "Ver mi ranking y perfil" }),
+      );
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = origMatchMedia;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: origClipboard,
+      });
+    }
+  });
+
+  test("en escritorio (>= 1024px) entrando directo a /mi-riviera-card/<RIV> enlaza directo al perfil público", () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 1024px)",
+      media: query,
+      onchange: null,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }));
+    try {
+      api.mockReset();
+      render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+      expect(
+        screen.getByRole("heading", { name: "Ábrela desde tu celular" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Ver mi ranking y perfil" }),
+      ).toHaveAttribute("href", `/ranking/jugador/${rivieraId}`);
+      expect(screen.queryByText("Mostrar mi QR")).toBeNull();
+      expect(screen.queryByText("Realizar check-in")).toBeNull();
+      expect(api).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

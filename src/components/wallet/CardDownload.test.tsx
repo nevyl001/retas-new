@@ -342,13 +342,14 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
 
     expect(screen.getByLabelText("Credencial Riviera BLACK")).toHaveClass("rm-black");
     expect(screen.getByText("Check-ins: 5 / 30")).toBeInTheDocument();
-    expect(screen.getByText("25 de 30 disponibles")).toBeInTheDocument();
+    expect(screen.getByText("25 disponibles")).toBeInTheDocument();
     const photo = screen.getByAltText("Foto del titular");
     fireEvent.error(photo);
     expect(screen.queryByAltText("Foto del titular")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Black" }));
-    expect(await screen.findByText(/Estamos preparando nuevas experiencias/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Mi Card" }));
+    fireEvent.click(screen.getByRole("button", { name: "Privileges" }));
+    expect(await screen.findByText("Pertenecer tiene sus privilegios.")).toBeInTheDocument();
+    expect(screen.queryByText(/Estamos preparando nuevas experiencias/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mi tarjeta" }));
     expect(
       screen.getByAltText("Isotipo oficial de Riviera Open"),
     ).toHaveAttribute("src", "/riviera-open-isotipo-white.png");

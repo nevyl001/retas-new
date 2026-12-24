@@ -3,7 +3,6 @@ import { VisitQr } from "./VisitQr";
 import { PadelVisitCounter } from "./PadelVisitCounter";
 import { Messages } from "./Messages";
 import React, { useEffect, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import type { WalletCard } from "./WalletPreview";
 import { GeoCheckin } from "./GeoCheckin";
 import { ActivityPanel } from "./Network";
@@ -121,15 +120,12 @@ const operations: Record<string, string> = {
   remove: "Cortesía retirada",
   select: "Credencial activada",
 };
-const tabs = ["Mi Card", "Ranking", "Actividad", "Black"] as const;
+const tabs = ["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"] as const;
 type Tab = (typeof tabs)[number];
 export function Membership({
   view: base,
-  welcome,
   run,
   busy,
-  embedded = false,
-  onClose,
 }: {
   view: View;
   welcome?: boolean;
@@ -139,10 +135,10 @@ export function Membership({
   onClose?: () => void;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
-  const [page, go] = useState<Tab>("Mi Card");
+  const [page, go] = useState<Tab>("Mi tarjeta");
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
-  const full = page === "Actividad" || page === "Ranking";
+  const full = page === "Mi actividad";
   const rid = base.card.rid,
     plan = base.state.plan;
   useEffect(() => {
@@ -184,19 +180,7 @@ export function Membership({
   const { state: s, card: c } = view;
   const navigate = (next: Tab) => {
     go(next);
-    if (next !== "Actividad" && next !== "Ranking") load(undefined);
-  };
-  const path = "/mi-riviera-card/" + rid;
-  const handleStayOnProfile = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!embedded || !onClose) return;
-    if (
-      typeof window !== "undefined" &&
-      window.location.pathname.startsWith("/mi-riviera-card/")
-    ) {
-      return;
-    }
-    event.preventDefault();
-    onClose();
+    if (next !== "Mi actividad") load(undefined);
   };
 
   const [now, tick] = useState(Date.now);
@@ -215,7 +199,6 @@ export function Membership({
           .filter((x): x is string => !!x)
           .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const black = s.plan === "BLACK" && (!expiry || Date.parse(expiry) > now);
-  const home = c.registration;
   if (!s.selected)
     return (
       <div className="rm rc29">
@@ -247,15 +230,23 @@ export function Membership({
         </button>
       </div>
     );
+  const hasNotifications = Boolean(s.notices?.length || s.validations?.length);
   return (
-    <div className="rm rc29 rc29--space">
-      {page === "Mi Card" && (
+    <div className="rm rc29">
+      <nav aria-label="Riviera Card">
+        {tabs.map((x) => (
+          <button
+            key={x}
+            type="button"
+            aria-pressed={page === x}
+            onClick={() => navigate(x)}
+          >
+            {x}
+          </button>
+        ))}
+      </nav>
+      {page === "Mi tarjeta" && (
         <>
-          {welcome && (
-            <p className="rc29-welcome" role="status">
-              ¡Bienvenido, {c.name.split(" ")[0]}! Tu Riviera Card está lista.
-            </p>
-          )}
           <article
             aria-label={"Credencial Riviera " + (black ? "BLACK" : "ESSENTIAL")}
             className={
@@ -268,14 +259,9 @@ export function Membership({
                   alt="Isotipo oficial de Riviera Open"
                   src="/riviera-open-isotipo-white.png"
                 />
-                <span>
-                  <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
-                  <span className="rm-cap">Riviera Open</span>
-                </span>
+                <h3>RIVIERA {black ? "BLACK" : "ESSENTIAL"}</h3>
               </span>
-              <span className="rm-tier-pill">
-                {black ? "Miembro BLACK" : "Gratis"}
-              </span>
+              <span className="rm-tier-pill">{black ? "BLACK" : "GRATIS"}</span>
             </div>
             <div className="rm-owner">
               <div
@@ -312,35 +298,10 @@ export function Membership({
                         .join(" · ")}
                     </span>
                   )}
-                <small className="rm-verified">✓ Identidad verificada</small>
+                <small className="rm-verified">✓ Verificada</small>
               </div>
             </div>
-            <PadelVisitCounter balance={s} />
-            <a
-              className="rv-profile"
-              href={c.url}
-              onClick={handleStayOnProfile}
-            >
-              <span>
-                {black ? "Ranking nacional" : home?.name || "Club de registro"}{" "}
-                ·{" "}
-                <strong>
-                  {black
-                    ? c.ranking || "Sin ranking"
-                    : home?.position
-                      ? "#" + home.position
-                      : "Sin ranking"}
-                </strong>
-              </span>
-              <span className="rv-profile__cta">Ver perfil →</span>
-            </a>
-            {s.remaining > 0 && (
-              <VisitQr
-                key={c.rid + ":" + s.used + ":" + s.reset}
-                rid={c.rid}
-                refresh={() => run("view")}
-              />
-            )}
+            <PadelVisitCounter balance={s} compact />
             {black && (
               <small className="rm-expiry">
                 {expiry
@@ -349,33 +310,32 @@ export function Membership({
               </small>
             )}
           </article>
-          {s.arrivals?.map(item => <small role="status" key={item.expires}>
-            {item.name} · Pendiente de validación por el club (30 min)
-          </small>)}
-          {!!s.validations?.length && <section className="rc-validation">
-            <div role="status">
-              <strong>✓ Check-in validado · {s.validations[0].name}</strong>
-              <small>Sigue jugando en Riviera Open. Cada partido cuenta.</small>
-            </div>
-            <details className="rc-more">
-            <summary>Avisos de visitas ({s.validations.length})</summary>
-            {s.validations.map(item => <p key={item.id}>{item.name} · {date(item.at)}</p>)}
-            <button disabled={busy} onClick={async () => {
-              try {
-                setClearFailed(false);
-                await request({action:"clearVisitNotices",rivieraId:rid,visit:s.validations?.[0]?.id});
-                run("view");
-              } catch { setClearFailed(true); }
-            }}>Borrar avisos</button>
-            {clearFailed && <small role="alert">No pudimos borrar los avisos.</small>}
-            </details>
-          </section>}
-          <GeoCheckin
-            key={c.rid + ":" + (s.validations?.[0]?.id || "") + ":" + (s.arrivals?.length || 0)}
-            rid={c.rid}
-            remaining={s.remaining}
-            refresh={() => run("view")}
-          />
+          <div className="rc29-card-actions">
+            <GeoCheckin
+              key={
+                c.rid +
+                ":" +
+                (s.validations?.[0]?.id || "") +
+                ":" +
+                (s.arrivals?.length || 0)
+              }
+              rid={c.rid}
+              remaining={s.remaining}
+              refresh={() => run("view")}
+            />
+            {s.remaining > 0 && (
+              <VisitQr
+                key={c.rid + ":" + s.used + ":" + s.reset}
+                rid={c.rid}
+                refresh={() => run("view")}
+              />
+            )}
+          </div>
+          {s.arrivals?.map((item) => (
+            <small role="status" className="rc29-arrival-note" key={item.expires}>
+              {item.name} · Pendiente de validación por el club (30 min)
+            </small>
+          ))}
           <NativeSave view={base} />
           {s.notifications &&
             notices(s)
@@ -385,104 +345,9 @@ export function Membership({
                   {m}
                 </p>
               ))}
-          <section className="rm-box rc29-list-group">
-            <span className="rm-cap">Acceso en tu dispositivo</span>
-            <InstallCard rid={c.rid} />
-            {!navigator.maxTouchPoints && (
-              <details className="rc29-details rc29-details--inline">
-                <summary>Continuar en el celular</summary>
-                <div className="rc-ticket__frame rc-ticket__frame--compact">
-                  <QRCodeSVG
-                    title="Enlace a la tarjeta web"
-                    size={160}
-                    marginSize={4}
-                    value={window.location.origin + path}
-                  />
-                </div>
-                <small className="rc29-muted">
-                  Abre el enlace y verifica tu identidad.
-                </small>
-              </details>
-            )}
-          </section>
-          {s.notifications &&
-            process.env.REACT_APP_CARD_MESSAGES === "true" && (
-              <Messages rid={rid} />
-            )}
-          <section className="rm-box rc29-list-group">
-            <span className="rm-cap">Sesión</span>
-            <div className="rc29-list">
-              <button
-                type="button"
-                className="rc29-list-row"
-                disabled={busy}
-                onClick={() => run("view")}
-              >
-                <span>Actualizar estado</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  ↻
-                </span>
-              </button>
-              <button
-                type="button"
-                className="rc29-list-row rc29-list-row--danger"
-                disabled={busy}
-                onClick={() => run("logout")}
-              >
-                <span>Cerrar acceso</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  →
-                </span>
-              </button>
-              <button
-                type="button"
-                className="rc29-list-row"
-                disabled={busy}
-                onClick={() => run("switch")}
-              >
-                <span>Usar otro Riviera ID</span>
-                <span className="rc29-list-row__chev" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            </div>
-          </section>
         </>
       )}
-      {page === "Ranking" && (
-        <>
-          <section className="rm-box rm-activity-meta">
-            <span className="rm-cap">Club de registro</span>
-            <div className="rm-split">
-              <span>{home?.name || "Sin club de registro"}</span>
-              <strong>{home?.position ? "#" + home.position : "Sin ranking"}</strong>
-            </div>
-            {black && (
-              <div className="rm-split">
-                <span>Ranking nacional</span>
-                <strong>{c.ranking || "Sin ranking"}</strong>
-              </div>
-            )}
-            <a className="rv-profile" href={c.url} onClick={handleStayOnProfile}>
-              <span>Ver mi ficha pública y ranking</span>
-              <span className="rv-profile__cta">→</span>
-            </a>
-          </section>
-          {black && detail && !!c.clubs?.length && (
-            <section className="rm-box">
-              <span className="rm-cap">Clubes donde compites</span>
-              {c.clubs.map((club, i) => (
-                <p key={i} className="rc29-club-line">
-                  <b>{club.name}</b> ·{" "}
-                  {club.position ? "#" + club.position : "Sin clasificación"} ·{" "}
-                  {club.points ?? "—"} pts.
-                </p>
-              ))}
-            </section>
-          )}
-        </>
-      )}
-      {page === "Black" && <Privileges key={c.rid + s.plan} view={view} />}
+      {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
       {full && failed && (
         <p role="alert">
           No pudimos obtener los detalles. Actualiza tu tarjeta.
@@ -493,10 +358,10 @@ export function Membership({
           Cargando detalles…
         </p>
       )}
-      {page === "Actividad" && detail && (
+      {page === "Mi actividad" && detail && (
         <>
-          <section className="rm-box">
-            <PadelVisitCounter balance={s} />
+          <section className="rm-box rc29-activity-counter">
+            <PadelVisitCounter balance={s} compact />
             <small className="rc29-muted">
               Reinicio el {date(s.reset + "T12:00:00Z")}
             </small>
@@ -506,31 +371,56 @@ export function Membership({
               <span>Partidos disputados</span>
               <strong>{c.matches ?? "Sin datos"}</strong>
             </div>
-            {black && (
-              <p className="rc29-muted">
-                {home?.name} ·{" "}
-                {home?.position ? "#" + home.position : "Sin ranking"} · Puntos
-                nacionales {c.points ?? "—"}
-              </p>
-            )}
           </section>
-          {s.notifications && (
+          {(s.notifications || !!s.validations?.length) && (
             <details className="rm-box rc29-details">
               <summary>Mis notificaciones</summary>
+              {!!s.validations?.length && (
+                <div className="rc29-validation-list">
+                  {s.validations.map((item) => (
+                    <p key={item.id} className="rc29-notice-row">
+                      ✓ Check-in validado · {item.name} · {date(item.at)}
+                    </p>
+                  ))}
+                  <button
+                    type="button"
+                    className="rc29-inline-link"
+                    disabled={busy}
+                    onClick={async () => {
+                      try {
+                        setClearFailed(false);
+                        await request({
+                          action: "clearVisitNotices",
+                          rivieraId: rid,
+                          visit: s.validations?.[0]?.id,
+                        });
+                        run("view");
+                      } catch {
+                        setClearFailed(true);
+                      }
+                    }}
+                  >
+                    Borrar avisos
+                  </button>
+                  {clearFailed && (
+                    <small role="alert">No pudimos borrar los avisos.</small>
+                  )}
+                </div>
+              )}
               {s.notices?.map((n, i) => (
                 <p key={i} className="rc29-notice-row">
                   {date(n.at)} · {operations[n.op] || n.op}
                 </p>
               ))}
-              {!s.notices?.length && (
+              {!hasNotifications && (
                 <small className="rc29-muted">Sin avisos recientes.</small>
               )}
             </details>
           )}
+          <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
           {black && (
-            <section className="rm-box">
-              <span className="rm-cap">Trayectoria deportiva</span>
-              <h3>Rendimiento acumulado</h3>
+            <details className="rm-box rc29-details">
+              <summary>Estadísticas completas</summary>
               {c.stats ? (
                 <div className="rm-stats">
                   {Object.entries({
@@ -554,65 +444,110 @@ export function Membership({
               ) : (
                 <p className="rc29-muted">Sin partidos registrados.</p>
               )}
-              <details className="rc29-details rc29-details--inline">
-                <summary>Evolución del nivel y formatos</summary>
-                {c.formats && (
-                  <p>
-                    Retas {c.formats.retas} · Ligas {c.formats.leagues} ·
-                    Americanos {c.formats.americans} · Torneos{" "}
-                    {c.formats.tournaments}
+              {c.formats && (
+                <p className="rc29-muted">
+                  Retas {c.formats.retas} · Ligas {c.formats.leagues} ·
+                  Americanos {c.formats.americans} · Torneos{" "}
+                  {c.formats.tournaments}
+                </p>
+              )}
+              {!!s.trend?.length &&
+                s.trend.map((r, i) => (
+                  <p key={i} className="rc29-notice-row">
+                    {date(r.fecha)} · {r.rating_antes} → {r.rating_despues}
                   </p>
-                )}
-                {s.trend?.length ? (
-                  s.trend.map((r, i) => (
-                    <p key={i}>
-                      {date(r.fecha)} · {r.rating_antes} → {r.rating_despues}
-                    </p>
-                  ))
-                ) : (
-                  <small className="rc29-muted">
-                    Sin cambios de nivel registrados.
-                  </small>
-                )}
-              </details>
-              <p className="rc29-muted">
-                Racha deportiva · {c.streak ?? "Información insuficiente"}
-              </p>
-              {["Compañeros", "Rivalidades"].map((kind) => (
-                <details key={kind} className="rc29-details rc29-details--inline">
-                  <summary>{kind}</summary>
-                  {c.duos?.some((x) => x.kind === kind) ? (
-                    c.duos
+                ))}
+              {c.streak != null && (
+                <p className="rc29-muted">Racha deportiva · {c.streak}</p>
+              )}
+              {["Compañeros", "Rivalidades"].map((kind) =>
+                c.duos?.some((x) => x.kind === kind) ? (
+                  <div key={kind} className="rc29-duo-group">
+                    <span className="rm-cap">{kind}</span>
+                    {c.duos
                       .filter((x) => x.kind === kind)
                       .map((x, i) => (
-                        <p key={i}>
+                        <p key={i} className="rc29-notice-row">
                           {x.name} · {x.games} partidos · {x.wins} victorias
                         </p>
-                      ))
-                  ) : (
-                    <small className="rc29-muted">
-                      Información insuficiente
-                    </small>
-                  )}
-                </details>
-              ))}
-            </section>
+                      ))}
+                  </div>
+                ) : null,
+              )}
+            </details>
           )}
-          <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
         </>
       )}
-      <nav className="rc29-tabbar" aria-label="Mi Espacio">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            type="button"
-            aria-pressed={page === x}
-            onClick={() => navigate(x)}
-          >
-            {x}
-          </button>
-        ))}
-      </nav>
+      {page === "Mi cuenta" && (
+        <>
+          <section className="rm-box rc29-account-row">
+            <div className="rc29-account-row__top">
+              <div className="rc29-account-row__meta">
+                <h3>
+                  RIVIERA {black ? "BLACK" : "ESSENTIAL"} · {s.used} / {s.quota}
+                </h3>
+                <code>{c.rid}</code>
+              </div>
+              <button
+                type="button"
+                className="rc29-inline-link"
+                onClick={() => navigate("Privileges")}
+              >
+                Privileges →
+              </button>
+            </div>
+            {black && (
+              <small className="rc29-muted">
+                {expiry
+                  ? "Vigente hasta el " + date(expiry)
+                  : "Vigencia sin fecha límite"}
+              </small>
+            )}
+          </section>
+          <div className="rc29-account-actions">
+            <InstallCard rid={c.rid} />
+            <div className="rc29-list">
+              <button
+                type="button"
+                className="rc29-list-row"
+                disabled={busy}
+                onClick={() => run("view")}
+              >
+                <span>Actualizar estado</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  ↻
+                </span>
+              </button>
+              <button
+                type="button"
+                className="rc29-list-row"
+                disabled={busy}
+                onClick={() => run("switch")}
+              >
+                <span>Usar otro Riviera ID</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  →
+                </span>
+              </button>
+              <button
+                type="button"
+                className="rc29-list-row rc29-list-row--danger"
+                disabled={busy}
+                onClick={() => run("logout")}
+              >
+                <span>Cerrar acceso</span>
+                <span className="rc29-list-row__chev" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            </div>
+          </div>
+          {s.notifications &&
+            process.env.REACT_APP_CARD_MESSAGES === "true" && (
+              <Messages rid={rid} />
+            )}
+        </>
+      )}
     </div>
   );
 }
