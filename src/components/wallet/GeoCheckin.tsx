@@ -120,10 +120,12 @@ export function GeoCheckin({
   rid,
   remaining,
   refresh,
+  onCheckedIn,
 }: {
   rid: string;
   remaining: number;
   refresh: () => void;
+  onCheckedIn?: (result: { name: string; pending?: boolean; at: string }) => void;
 }) {
   const mounted = React.useRef(false);
   useEffect(() => {
@@ -203,6 +205,11 @@ export function GeoCheckin({
         fix: selection.fix,
       });
       setDone(result);
+      onCheckedIn?.({
+        name: result.name,
+        pending: result.pending,
+        at: new Date().toISOString(),
+      });
       window.dispatchEvent(new Event("riviera-visit"));
       refresh();
     } catch (e) {

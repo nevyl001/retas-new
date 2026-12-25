@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Privileges } from "./Privileges";
 import type { View, Entitlement } from "./Membership";
 import { request } from "./client";
@@ -207,8 +207,28 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   render(<Privileges view={makeView({ plan: "ID", used: 8 })} />);
 
   expect(screen.getByText("Exclusivo BLACK")).toBeInTheDocument();
-  expect(screen.getByText("QR, Geo Check-in y copia")).toBeInTheDocument();
+  expect(screen.getByText("QR y Geo Check-in")).toBeInTheDocument();
   expect(screen.getByText("Foto y etiquetas (autoservicio)")).toBeInTheDocument();
+
+  const benefitsList = screen.getByRole("list", {
+    name: "Beneficios RIVIERA BLACK",
+  });
+  expect(within(benefitsList).getByText("30 check-ins/mes")).toBeInTheDocument();
+  expect(within(benefitsList).getByText("Riviera Coaching")).toBeInTheDocument();
+  expect(
+    within(benefitsList).getByText("10 % en retas desde el 5.º check-in"),
+  ).toBeInTheDocument();
+  expect(
+    within(benefitsList).getByText("Estadísticas y evolución"),
+  ).toBeInTheDocument();
+  expect(within(benefitsList).getByText("Perks ampliados")).toBeInTheDocument();
+  expect(within(benefitsList).queryByText(/Wallet/i)).toBeNull();
+
+  const walletSection = screen.getByRole("region", { name: "Pase Wallet" });
+  expect(walletSection).toHaveTextContent("Próximamente");
+  expect(walletSection).toHaveTextContent(
+    /Próximamente · Se habilitará al activarse/,
+  );
 
   expect(
     await screen.findByText("Calentamiento con bola oficial"),
@@ -220,4 +240,40 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   expect(
     screen.getByRole("link", { name: /Ver promociones activas del club/ }),
   ).toHaveAttribute("href", "#rc29-club-promos");
+});
+
+test("Pase Wallet se muestra separado como Disponible cuando el emisor nativo está habilitado", async () => {
+  const original = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+  try {
+    Object.defineProperty(window, "isSecureContext", {
+      configurable: true,
+      value: true,
+    });
+    api.mockResolvedValueOnce({ items: [] });
+    const base = makeView({ plan: "BLACK", used: 5 });
+    render(
+      <Privileges
+        view={{
+          ...base,
+          nativeWallet: {
+            status: "ready",
+            providers: { google: true, apple: false },
+          },
+          native: { google: true, apple: false },
+        }}
+      />,
+    );
+    const walletSection = await screen.findByRole("region", {
+      name: "Pase Wallet",
+    });
+    expect(walletSection).toHaveTextContent("Disponible");
+    expect(
+      within(walletSection).getByRole("button", {
+        name: "Añadir a Google Wallet",
+      }),
+    ).toBeEnabled();
+  } finally {
+    if (original) Object.defineProperty(window, "isSecureContext", original);
+    else Reflect.deleteProperty(window, "isSecureContext");
+  }
 });

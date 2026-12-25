@@ -155,9 +155,7 @@ test("La alerta abre solo la invitación indicada en la bandeja verificada", asy
     });
   render(<PlayerInbox rid="RIV-00000002" />);
   await waitFor(() => expect(screen.getByText("Oferta privada")).toBeVisible());
-  expect(
-    screen.getByText(/Promoción del club · Desde 3 check-ins/),
-  ).toBeVisible();
+  expect(screen.getByText(/Desde 3 check-ins/)).toBeVisible();
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({ operation: "read", id }),
@@ -433,11 +431,13 @@ test("Muestra indicador de no leídos y acceso directo al último mensaje recibi
   render(<PlayerInbox rid="RIV-00000011" defaultOpen />);
   expect(await screen.findByText("1 sin leer")).toBeInTheDocument();
   expect(screen.getAllByText("Riviera Open")).toHaveLength(1);
-  fireEvent.click(screen.getByText("Abrir →"));
+  expect(screen.queryByText("Cerrar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
   expect(screen.getByText("Hola Nevyl, disfruta de 10 % Hora de cancha.")).toBeVisible();
   expect(screen.getByText(/Desde 2 check-ins/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Descartar" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
+  expect(screen.queryByText("Cerrar")).toBeNull();
 });
 
 test("Inicio muestra acceso compacto a mensajes, permite navegar entre invitaciones y abrir directo en bandeja", async () => {
@@ -470,9 +470,10 @@ test("PlayerInbox abre directamente focusMessageId, agrupa acciones y enlaza a P
     />,
   );
   expect(await screen.findByText("Mensaje uno")).toBeVisible();
+  expect(screen.queryByText("Cerrar")).toBeNull();
   expect(screen.getByRole("button", { name: "Ver menos" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
-  const promoBtn = screen.getByRole("button", { name: "Promociones →" });
+  const promoBtn = screen.getByRole("button", { name: "Promociones" });
   expect(promoBtn).toBeVisible();
   fireEvent.click(promoBtn);
   expect(onPromotions).toHaveBeenCalledTimes(1);

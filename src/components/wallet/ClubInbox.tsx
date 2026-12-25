@@ -1,6 +1,7 @@
 import { useInvitationAlerts } from "./InvitationAlerts";
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
+import { ClubEmblem } from "./clubIdentity";
 import {
   ClubPerk,
   ClubPerkInput,
@@ -1039,26 +1040,15 @@ export function PlayerInbox({
   const focusedKey = React.useRef("");
   const [all, showAll] = useState(defaultOpen || !!target);
   const [prefs, showPrefs] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
+    target ? { [target]: true } : {},
+  );
+  const autoReadRef = React.useRef<Set<string>>(new Set());
   const alerts = useInvitationAlerts(rid, data?.publicKey, data?.push);
   const unread = data?.messages.filter((m) => !m.read_at).length || 0;
   useEffect(() => {
     if (defaultOpen || target) showAll(true);
   }, [defaultOpen, target, focusNonce]);
-  useEffect(() => {
-    if (!data || !target) return;
-    const key = `${target}:${focusNonce}`;
-    if (focusedKey.current === key) return;
-    focusedKey.current = key;
-    const item = document.getElementById("invitation-" + target);
-    if (item instanceof HTMLDetailsElement) {
-      item.open = true;
-      item.scrollIntoView?.({ block: "nearest" });
-      const summary = item.querySelector("summary");
-      if (summary instanceof HTMLElement) summary.focus?.({ preventScroll: true });
-    } else if (hashTarget) {
-      say("Esta invitación ya no está disponible.");
-    }
-  }, [data, target, hashTarget, focusNonce, all]);
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
   const call = <T,>(operation: string, args = {}) =>
@@ -1096,20 +1086,66 @@ export function PlayerInbox({
       wait(false);
     }
   }
+  useEffect(() => {
+    if (!data || !target) return;
+    const key = `${target}:${focusNonce}`;
+    if (focusedKey.current === key) return;
+    focusedKey.current = key;
+    const found = data.messages.find((m) => m.id === target);
+    if (found) {
+      setExpandedIds((prev) => ({ ...prev, [target]: true }));
+      if (!found.read_at && !autoReadRef.current.has(target)) {
+        autoReadRef.current.add(target);
+        void request({
+          action: "clubInbox",
+          rivieraId: rid,
+          operation: "read",
+          id: target,
+        })
+          .then(() =>
+            request<Inbox>({
+              action: "clubInbox",
+              rivieraId: rid,
+              operation: "inbox",
+            }),
+          )
+          .then((next) => {
+            if (Array.isArray(next?.messages)) set(next);
+          })
+          .catch(() => {});
+      }
+      const item = document.getElementById("invitation-" + target);
+      if (item instanceof HTMLElement) {
+        item.scrollIntoView?.({ block: "nearest" });
+      }
+    } else if (hashTarget) {
+      say("Esta invitación ya no está disponible.");
+    }
+  }, [data, target, hashTarget, focusNonce, all, rid]);
+  function openMessage(m: Inbox["messages"][number]) {
+    alerts.promptOnce();
+    setExpandedIds((prev) => ({ ...prev, [m.id]: true }));
+    if (!m.read_at) {
+      void change("read", { id: m.id });
+    }
+  }
   function jumpToMessage(nextId: string) {
     showAll(true);
+    setExpandedIds((prev) => ({ ...prev, [nextId]: true }));
+    const found = data?.messages.find((m) => m.id === nextId);
+    if (found && !found.read_at) {
+      void change("read", { id: nextId });
+    }
     window.requestAnimationFrame(() => {
       const item = document.getElementById("invitation-" + nextId);
-      if (item instanceof HTMLDetailsElement) {
-        item.open = true;
+      if (item instanceof HTMLElement) {
         item.scrollIntoView?.({ block: "nearest" });
-        const summary = item.querySelector("summary");
-        if (summary instanceof HTMLElement)
-          summary.focus?.({ preventScroll: true });
       }
     });
   }
   const visibleMessages = data ? data.messages.slice(0, all ? undefined : 1) : [];
+  const isSingleUnified =
+    !!data && data.messages.length === 1 && visibleMessages.length === 1;
   return (
     <section className="rm-box ci-player" aria-label="Mensajes de clubes">
       <div className="ci-heading">
@@ -1141,59 +1177,79 @@ export function PlayerInbox({
                 const prevMsg = idx > 0 ? data.messages[idx - 1] : null;
                 const nextMsg =
                   idx + 1 < data.messages.length ? data.messages[idx + 1] : null;
+                const isOpen = !!expandedIds[m.id];
+                const hasPromo = Boolean(m.promo_minimum || perk);
                 return (
-                  <details
+                  <article
                     key={m.id}
                     id={"invitation-" + m.id}
                     className={
-                      "ci-msg-card" + (!m.read_at ? " ci-msg-card--unread" : "")
+                      "ci-msg-card" +
+                      (!m.read_at ? " ci-msg-card--unread" : "") +
+                      (isOpen ? " ci-msg-card--open" : "")
                     }
-                    onToggle={(e) => {
-                      if (e.currentTarget.open && !m.read_at)
-                        void change("read", { id: m.id });
-                    }}
                   >
-                    <summary className="ci-msg-card__head">
-                      <strong>{m.name}</strong>
-                      <time dateTime={m.sent_at}>
-                        {messageDate.format(new Date(m.sent_at))}
-                      </time>
-                      <span className="ci-open">Abrir →</span>
-                      <span className="ci-close">Cerrar</span>
-                    </summary>
-                    <div className="ci-msg-card__body">
-                      {m.accepted_at && <small>Me interesa ✓</small>}
-                      {m.promo_minimum && (
-                        <strong className="ci-benefit">
-                          Promoción del club · Desde {m.promo_minimum}{" "}
-                          {m.promo_minimum === 1 ? "check-in" : "check-ins"}
-                        </strong>
+                    <header className="ci-msg-card__head">
+                      <div className="ci-msg-card__meta">
+                        {!m.read_at && (
+                          <span
+                            className="ci-unread-dot"
+                            aria-label="Sin leer"
+                          />
+                        )}
+                        <ClubEmblem name={m.name} size="xs" />
+                        <strong className="ci-msg-card__club">{m.name}</strong>
+                        <span className="ci-msg-card__sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <time dateTime={m.sent_at}>
+                          {messageDate.format(new Date(m.sent_at))}
+                        </time>
+                      </div>
+                      {(m.promo_minimum || perk || m.accepted_at) && (
+                        <div className="ci-msg-card__tags">
+                          {m.promo_minimum && (
+                            <span className="ci-promo-badge">
+                              Desde {m.promo_minimum}{" "}
+                              {m.promo_minimum === 1 ? "check-in" : "check-ins"}
+                            </span>
+                          )}
+                          {perk && (
+                            <>
+                              <span className="ci-perk-badge">
+                                {perk.typeLabel}
+                              </span>
+                              <span
+                                className={
+                                  "ci-perk-badge" +
+                                  (perk.eligibility === "ALL"
+                                    ? " ci-perk-badge--all"
+                                    : " ci-perk-badge--black")
+                                }
+                              >
+                                {perk.eligibility === "ALL"
+                                  ? "Todos"
+                                  : "Solo BLACK"}
+                              </span>
+                            </>
+                          )}
+                          {m.accepted_at && (
+                            <span className="ci-accepted-tag">
+                              Me interesa ✓
+                            </span>
+                          )}
+                        </div>
                       )}
+                    </header>
+
+                    <div className="ci-msg-card__body">
                       {perk && (
                         <div
                           className={
-                            "ci-perk-card" +
-                            (perk.expired ? " ci-perk-card--expired" : "") +
-                            (lockedBlack ? " ci-perk-card--locked" : "")
+                            "ci-perk-inline" +
+                            (perk.expired ? " ci-perk-inline--expired" : "")
                           }
                         >
-                          <div className="ci-perk-card__badges">
-                            <span className="ci-perk-badge">
-                              {perk.typeLabel}
-                            </span>
-                            <span
-                              className={
-                                "ci-perk-badge" +
-                                (perk.eligibility === "ALL"
-                                  ? " ci-perk-badge--all"
-                                  : " ci-perk-badge--black")
-                              }
-                            >
-                              {perk.eligibility === "ALL"
-                                ? "Todos"
-                                : "Solo BLACK"}
-                            </span>
-                          </div>
                           <strong>{perk.label}</strong>
                           <small>
                             {perk.expired
@@ -1201,21 +1257,52 @@ export function PlayerInbox({
                               : "Vigente hasta " +
                                 formatIsoDateShort(perk.until)}
                             {lockedBlack
-                              ? " · Exclusivo RIVIERA BLACK (consulta Privileges)"
+                              ? " · Exclusivo RIVIERA BLACK"
                               : ""}
                           </small>
                         </div>
                       )}
-                      <p className="ci-msg-card__text">{parsed.text}</p>
-                      <div className="ci-msg-card__actions">
-                        <button
-                          type="button"
-                          className="ci-action-btn"
-                          onClick={() => void change("hide", { id: m.id })}
-                        >
-                          Descartar
-                        </button>
-                        {data.messages.length > 1 && (
+                      {isOpen ? (
+                        <p className="ci-msg-card__text">{parsed.text}</p>
+                      ) : (
+                        <p className="ci-msg-card__preview">{parsed.text}</p>
+                      )}
+                    </div>
+
+                    <footer className="ci-msg-card__actions">
+                      <div className="ci-msg-card__actions-main">
+                        {!isOpen && (
+                          <button
+                            type="button"
+                            className="ci-action-btn ci-action-btn--primary"
+                            onClick={() => openMessage(m)}
+                          >
+                            Abrir
+                          </button>
+                        )}
+                        {isSingleUnified && onPromotions && hasPromo && (
+                          <button
+                            type="button"
+                            className="ci-action-btn"
+                            onClick={onPromotions}
+                          >
+                            Promociones
+                          </button>
+                        )}
+                        {isSingleUnified && (
+                          <button
+                            type="button"
+                            className="ci-action-btn"
+                            aria-expanded={prefs}
+                            onClick={() => {
+                              alerts.promptOnce();
+                              showPrefs(!prefs);
+                            }}
+                          >
+                            Preferencias
+                          </button>
+                        )}
+                        {!isSingleUnified && data.messages.length > 1 && isOpen && (
                           <div className="ci-msg-nav">
                             {prevMsg && (
                               <button
@@ -1238,49 +1325,58 @@ export function PlayerInbox({
                           </div>
                         )}
                       </div>
-                    </div>
-                  </details>
+                      <button
+                        type="button"
+                        className="ci-action-btn ci-action-btn--ghost"
+                        onClick={() => void change("hide", { id: m.id })}
+                      >
+                        Descartar
+                      </button>
+                    </footer>
+                  </article>
                 );
               })}
             </div>
           )}
-          <div className="ci-tools">
-            <div className="ci-tools__group">
-              <button
-                type="button"
-                className="ci-tool-pill"
-                aria-expanded={prefs}
-                onClick={() => {
-                  alerts.promptOnce();
-                  showPrefs(!prefs);
-                }}
-              >
-                Preferencias
-              </button>
-              {onPromotions && (
+          {!isSingleUnified && (
+            <div className="ci-tools">
+              <div className="ci-tools__group">
                 <button
                   type="button"
                   className="ci-tool-pill"
-                  onClick={onPromotions}
+                  aria-expanded={prefs}
+                  onClick={() => {
+                    alerts.promptOnce();
+                    showPrefs(!prefs);
+                  }}
                 >
-                  Promociones →
+                  Preferencias
+                </button>
+                {onPromotions && (
+                  <button
+                    type="button"
+                    className="ci-tool-pill"
+                    onClick={onPromotions}
+                  >
+                    Promociones
+                  </button>
+                )}
+              </div>
+              {data.messages.length > 1 && (
+                <button
+                  type="button"
+                  className="ci-tool-pill ci-tool-pill--accent"
+                  aria-expanded={all}
+                  onClick={() => {
+                    alerts.promptOnce();
+                    showAll(!all);
+                  }}
+                >
+                  {all ? "Ver menos" : "Ver todas (" + data.messages.length + ")"}
                 </button>
               )}
             </div>
-            {data.messages.length > 1 && (
-              <button
-                type="button"
-                className="ci-tool-pill ci-tool-pill--accent"
-                aria-expanded={all}
-                onClick={() => {
-                  alerts.promptOnce();
-                  showAll(!all);
-                }}
-              >
-                {all ? "Ver menos" : "Ver todas (" + data.messages.length + ")"}
-              </button>
-            )}
-          </div>
+          )}
           {prefs && alerts.preferences}
         </fieldset>
       ) : (
@@ -1391,28 +1487,34 @@ export function HomeInvitations({
           }
           onClick={() => onInbox(primaryTarget.id, allMessages.length > 1)}
         >
-          <span className="ci-home-strip__copy">
-            <span className="ci-home-strip__top">
-              {unread.length > 0 && (
-                <span className="ci-home-strip__dot" aria-hidden="true" />
-              )}
-              <span className="ci-home-strip__label">
-                Mensajes de clubes ·{" "}
-                {unread.length > 0
-                  ? `${unread.length} sin leer`
-                  : allMessages.length === 1
-                    ? "1 mensaje"
-                    : `${allMessages.length} mensajes`}
+          <span className="ci-home-strip__lead">
+            <ClubEmblem name={primaryTarget.name} size="sm" />
+            <span className="ci-home-strip__copy">
+              <span className="ci-home-strip__top">
+                {unread.length > 0 && (
+                  <span className="ci-home-strip__dot" aria-hidden="true" />
+                )}
+                <span className="ci-home-strip__label">
+                  Mensajes de clubes ·{" "}
+                  {unread.length > 0
+                    ? `${unread.length} sin leer`
+                    : allMessages.length === 1
+                      ? "1 mensaje"
+                      : `${allMessages.length} mensajes`}
+                </span>
               </span>
+              <small className="ci-home-strip__sub">
+                {primaryTarget.name}
+                {primaryTarget.sent_at
+                  ? ` · ${messageDate.format(new Date(primaryTarget.sent_at))}`
+                  : ""}
+                {primaryTarget.promo_minimum
+                  ? ` · Desde ${primaryTarget.promo_minimum} ${primaryTarget.promo_minimum === 1 ? "check-in" : "check-ins"}`
+                  : ""}
+              </small>
             </span>
-            <small className="ci-home-strip__sub">
-              {primaryTarget.name}
-              {primaryTarget.sent_at
-                ? ` · ${messageDate.format(new Date(primaryTarget.sent_at))}`
-                : ""}
-            </small>
           </span>
-          <span className="ci-home-strip__cta">Abrir →</span>
+          <span className="ci-home-strip__cta">Abrir</span>
         </button>
       )}
       {(message || notice) && (

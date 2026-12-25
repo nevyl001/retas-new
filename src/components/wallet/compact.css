@@ -2290,3 +2290,370 @@
   background: transparent;
   color: var(--rc-muted);
 }
+
+/* ==========================================================================
+   CLUB EMBLEMS, CHECK-IN STAMPS, VALIDATION TIMELINE & SEPARATE PASE WALLET
+   ========================================================================== */
+.rid-wallet--player .rc29 .rc29-club-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(14, 14, 18, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-sizing: border-box;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem--xs {
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem--sm {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem--md {
+  width: 34px;
+  height: 34px;
+  padding: 4px;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem__mono {
+  font-size: 0.56rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.94);
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-club-emblem--sm .rc29-club-emblem__mono {
+  font-size: 0.64rem;
+}
+
+.rid-wallet--player .rc29 .rv-balls--stamps {
+  align-items: center;
+}
+.rid-wallet--player .rc29 .rv-stamp {
+  width: 100%;
+  max-width: 1.7rem;
+  min-height: 0;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.rid-wallet--player .rc29 .rv-stamp:hover {
+  transform: scale(1.08);
+}
+.rid-wallet--player .rc29 .rv-stamp:focus {
+  outline: none;
+}
+.rid-wallet--player .rc29 .rv-stamp:focus-visible,
+.rid-wallet--player .rc29 .rv-stamp--selected {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.82);
+}
+.rid-wallet--player .rc29 .rv-stamp .rc29-club-emblem--xs {
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp .rc29-club-emblem {
+  background: rgba(14, 14, 18, 0.96);
+  border-color: rgba(15, 15, 20, 0.18);
+  box-shadow: 0 1px 3px rgba(15, 15, 20, 0.16);
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp:focus-visible,
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp--selected {
+  box-shadow: 0 0 0 2px rgba(14, 14, 18, 0.92);
+}
+
+.rid-wallet--player .rc29 .rv-stamp-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  padding: 0.5rem 0.68rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.045);
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rv-stamp-detail__main {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rv-stamp-detail__meta {
+  display: grid;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rv-stamp-detail__meta strong {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: rgba(250, 250, 250, 0.96);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rid-wallet--player .rc29 .rv-stamp-detail__meta span {
+  font-size: 0.72rem;
+  color: var(--rc-muted);
+}
+.rid-wallet--player .rc29 .rv-stamp-detail__close {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(250, 250, 250, 0.82);
+  font-size: 0.95rem;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp-detail {
+  background: rgba(14, 14, 18, 0.04);
+  border-color: rgba(15, 15, 20, 0.11);
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp-detail__meta strong {
+  color: rgba(14, 14, 18, 1);
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp-detail__meta span {
+  color: rgba(82, 82, 91, 1);
+}
+.rid-wallet--player .rc29 .rm-pass.rm-essential .rv-stamp-detail__close {
+  background: rgba(14, 14, 18, 0.08);
+  color: rgba(14, 14, 18, 0.82);
+}
+
+/* Validation Timeline */
+.rid-wallet--player .rc29 .rc29-timeline-stack {
+  display: grid;
+  gap: 0.55rem;
+}
+.rid-wallet--player .rc29 .rc29-timeline {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.88rem 0.95rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(14, 14, 18, 0.98);
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-timeline--validated {
+  border-color: rgba(52, 211, 153, 0.34);
+}
+.rid-wallet--player .rc29 .rc29-timeline--expired {
+  border-color: rgba(245, 158, 11, 0.32);
+}
+.rid-wallet--player .rc29 .rc29-timeline__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.rid-wallet--player .rc29 .rc29-timeline__club {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rc29-timeline__club-meta {
+  display: grid;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rc29-timeline__club-meta strong {
+  font-size: 0.84rem;
+  font-weight: 680;
+  color: rgba(250, 250, 250, 0.98);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rid-wallet--player .rc29 .rc29-timeline__sub {
+  font-size: 0.72rem;
+  color: var(--rc-muted);
+}
+.rid-wallet--player .rc29 .rc29-timeline__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-timeline__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(250, 250, 250, 0.96);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.rid-wallet--player .rc29 .rc29-timeline__pill--validated {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .rc29-timeline__pill--expired {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.12);
+  color: rgba(251, 191, 36, 0.96);
+}
+.rid-wallet--player .rc29 .rc29-timeline__dismiss {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(250, 250, 250, 0.85);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.rid-wallet--player .rc29 .rc29-timeline__track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.rid-wallet--player .rc29 .rc29-timeline__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(250, 250, 250, 0.86);
+  transition: width 300ms ease;
+}
+.rid-wallet--player .rc29 .rc29-timeline--validated .rc29-timeline__fill {
+  background: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .rc29-timeline--expired .rc29-timeline__fill {
+  background: rgba(251, 191, 36, 0.85);
+}
+.rid-wallet--player .rc29 .rc29-timeline__steps {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.38fr) minmax(0, 0.67fr);
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rid-wallet--player .rc29 .rc29-timeline__step {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+  font-size: 0.69rem;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.45);
+}
+.rid-wallet--player .rc29 .rc29-timeline__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.64rem;
+  font-weight: 750;
+  color: rgba(255, 255, 255, 0.56);
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--done {
+  color: rgba(250, 250, 250, 0.92);
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--done .rc29-timeline__dot {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--active {
+  color: rgba(255, 255, 255, 0.98);
+  font-weight: 600;
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--active .rc29-timeline__dot {
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.95);
+  color: rgba(14, 14, 18, 1);
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--expired {
+  color: rgba(251, 191, 36, 0.95);
+  font-weight: 600;
+}
+.rid-wallet--player .rc29 .rc29-timeline__step--expired .rc29-timeline__dot {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.16);
+  color: rgba(251, 191, 36, 0.98);
+}
+.rid-wallet--player .rc29 .rc29-timeline__hint {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--rc-muted);
+}
+
+/* Independent Pase Wallet section in Privileges */
+.rid-wallet--player .rc29 .rc29-wallet-pass {
+  display: grid;
+  gap: 0.55rem;
+}
+.rid-wallet--player .rc29 .rc29-wallet-pass__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.rid-wallet--player .rc29 .rc29-wallet-pass__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--rc-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+.rid-wallet--player .rc29 .rc29-wallet-pass__badge--ready {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .rc29-wallet-pass__copy {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.rid-wallet--player .rc29 .rc29-wallet-pass__actions {
+  display: grid;
+  gap: 0.55rem;
+}

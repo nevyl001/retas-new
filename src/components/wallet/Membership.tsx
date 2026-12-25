@@ -1,7 +1,11 @@
 import { HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { InstallCard } from "./InstallCard";
 import { VisitQr } from "./VisitQr";
-import { PadelVisitCounter } from "./PadelVisitCounter";
+import { PadelVisitCounter, type CheckinStamp } from "./PadelVisitCounter";
+import {
+  CheckinTimeline,
+  type ValidatedCheckinBanner,
+} from "./CheckinTimeline";
 import { Messages } from "./Messages";
 import React, { useEffect, useState } from "react";
 import type { WalletCard } from "./WalletPreview";
@@ -16,8 +20,9 @@ import "./membership.css";
 import "./compact.css";
 
 export type Entitlement = {
-  arrivals?: {name:string;expires:string}[] | null;
-  validations?: {id:string; at:string; name:string}[] | null;
+  arrivals?: { name: string; expires: string; logo?: string | null }[] | null;
+  validations?: { id: string; at: string; name: string; logo?: string | null }[] | null;
+  checkins?: CheckinStamp[] | null;
   retaDiscount?: RetaDiscountState;
   selected: boolean;
   price?: number;
@@ -236,6 +241,9 @@ export function Membership({
 
   const [now, tick] = useState(Date.now);
   const [photoBroken, setPhotoBroken] = useState(false);
+  const [justValidated, setJustValidated] =
+    useState<ValidatedCheckinBanner | null>(null);
+  const prevArrivalClubsRef = React.useRef<string[]>([]);
   useEffect(() => {
     setPhotoBroken(false);
   }, [c.photo, c.rid]);
@@ -243,6 +251,28 @@ export function Membership({
     const id = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+  useEffect(() => {
+    const activeNames = (s.arrivals || []).map((item) => item.name);
+    if (activeNames.length > 0) {
+      prevArrivalClubsRef.current = activeNames;
+      setJustValidated(null);
+      return;
+    }
+    if (prevArrivalClubsRef.current.length > 0 && s.validations?.length) {
+      const matched = s.validations.find((v) =>
+        prevArrivalClubsRef.current.includes(v.name),
+      );
+      if (matched) {
+        setJustValidated({
+          id: matched.id,
+          name: matched.name,
+          at: matched.at,
+          logo: matched.logo,
+        });
+      }
+      prevArrivalClubsRef.current = [];
+    }
+  }, [s.arrivals, s.validations]);
   const expiry =
     s.gift && !s.giftEnd
       ? null
@@ -295,6 +325,21 @@ export function Membership({
       ? { label: "Club de registro", value: c.registration.name }
       : null,
   ].filter((item): item is { label: string; value: string } => item !== null);
+  const cycleCheckins: CheckinStamp[] = (() => {
+    const seen = new Set<string>();
+    const combined: CheckinStamp[] = [];
+    for (const item of [...(s.checkins || []), ...(s.validations || [])]) {
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      combined.push(item);
+    }
+    combined.sort((a, b) => {
+      const ta = a.at ? Date.parse(a.at) : 0;
+      const tb = b.at ? Date.parse(b.at) : 0;
+      return ta - tb;
+    });
+    return combined.slice(-Math.min(s.used, 30));
+  })();
   const cardActions = (
     <div className="rc29-card-actions">
       <GeoCheckin
@@ -310,6 +355,11 @@ export function Membership({
         rid={c.rid}
         remaining={s.remaining}
         refresh={() => run("view")}
+        onCheckedIn={(result) => {
+          if (!result.pending) {
+            setJustValidated({ name: result.name, at: result.at });
+          }
+        }}
       />
       {s.remaining > 0 && (
         <VisitQr
@@ -409,7 +459,7 @@ export function Membership({
                 </dl>
               </div>
             )}
-            <PadelVisitCounter balance={s} compact />
+            <PadelVisitCounter balance={s} compact checkins={cycleCheckins} />
             {!black && (
               <small className="rc29-essential-reset">
                 Reinicia {date(s.reset + "T12:00:00Z")}
@@ -462,11 +512,12 @@ export function Membership({
             )}
           </article>
           {black && cardActions}
-          {s.arrivals?.map((item) => (
-            <small role="status" className="rc29-arrival-note" key={item.expires}>
-              {item.name} · Pendiente de validación por el club (30 min)
-            </small>
-          ))}
+          <CheckinTimeline
+            arrivals={s.arrivals}
+            justValidated={justValidated}
+            now={now}
+            onDismissValidated={() => setJustValidated(null)}
+          />
           <NativeSave view={base} />
           {s.notifications &&
             notices(s)

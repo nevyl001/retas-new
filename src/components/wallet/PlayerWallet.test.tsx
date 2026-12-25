@@ -188,28 +188,32 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();
   expect(screen.getByText("Consultar mis visitas")).toBeInTheDocument();
 
-  // Privileges incluye Riviera Coaching + 1 CTA WhatsApp + acordeón colapsado, sin caja vacía inferior
+  // Privileges prioriza solo diferenciales BLACK vs ESSENTIAL y separa Pase Wallet
   fireEvent.click(screen.getByRole("button", { name: "Privileges" }));
   expect(
     await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
   ).toBeInTheDocument();
   expect(screen.getByText("Pertenecer tiene sus privilegios.")).toBeInTheDocument();
-  expect(screen.getByText("30 check-ins mensuales")).toBeInTheDocument();
-  expect(screen.getAllByText("Riviera Coaching").length).toBeGreaterThanOrEqual(2);
+  const blackList = screen.getByRole("list", { name: "Beneficios RIVIERA BLACK" });
+  expect(within(blackList).getByText("30 check-ins/mes")).toBeInTheDocument();
+  expect(within(blackList).getByText("Riviera Coaching")).toBeInTheDocument();
   expect(
-    screen.getByText(
+    within(blackList).getByText(
       /Seguimiento técnico, retroalimentación de partidos y guía de evolución/,
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByText("10 % de descuento en retas oficiales"),
+    within(blackList).getByText("10 % en retas desde el 5.º check-in"),
   ).toBeInTheDocument();
   expect(
-    screen.getByText("Perks ampliados por club, comunidades y alianzas"),
+    within(blackList).getByText("Estadísticas y evolución"),
   ).toBeInTheDocument();
   expect(
-    screen.getByText("Estadísticas completas y pase Wallet (al habilitarse)"),
+    within(blackList).getByText("Perks ampliados"),
   ).toBeInTheDocument();
+  expect(within(blackList).queryByText(/Wallet/i)).toBeNull();
+  const walletBlock = screen.getByRole("region", { name: "Pase Wallet" });
+  expect(walletBlock).toHaveTextContent(/Próximamente · Se habilitará al activarse/);
   expect(screen.queryByText(/Estamos preparando nuevas experiencias/)).toBeNull();
   expect(screen.getByText("Comparar ESSENTIAL vs BLACK")).toBeInTheDocument();
   expect(screen.queryByText(/Clip/i)).toBeNull();
@@ -743,6 +747,16 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       },
       state: {
         ...state,
+        checkins: [
+          { id: "c-1", at: "2030-02-01T10:00:00Z", name: "Padelito Warehouse", method: "gps" },
+          { id: "c-2", at: "2030-02-02T11:00:00Z", name: "Hack Pádel", method: "camera" },
+        ],
+        arrivals: [
+          {
+            name: "Riviera Open",
+            expires: new Date(Date.now() + 18 * 60 * 1000).toISOString(),
+          },
+        ],
         validations: [
           { id: "v-1", at: "2030-02-01T10:00:00Z", name: "Riviera Open" },
         ],
@@ -754,6 +768,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
           id: "msg-home",
           name: "Riviera Open",
           body: "Invitación de prueba",
+          promo_minimum: 1,
           sent_at: "2030-02-01T12:00:00Z",
           read_at: null,
           accepted_at: "2030-02-01T12:01:00Z",
@@ -790,6 +805,24 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       screen.getByLabelText("Credencial Riviera ESSENTIAL"),
     ).toHaveClass("rm-essential");
 
+    // Insignia de club en check-in y detalle interactivo
+    const padelitoStamp = screen.getByRole("button", {
+      name: /Check-in 1: Padelito Warehouse/,
+    });
+    fireEvent.click(padelitoStamp);
+    expect(screen.getByLabelText("Detalle del check-in")).toHaveTextContent(
+      "Padelito Warehouse",
+    );
+
+    // Línea de tiempo compacta de validación con cuenta regresiva
+    const timeline = screen.getByRole("status", {
+      name: "Estado de validación en Riviera Open",
+    });
+    expect(timeline).toHaveTextContent("Check-in enviado");
+    expect(timeline).toHaveTextContent("Ventana de validación (30 min)");
+    expect(timeline).toHaveTextContent("Validado");
+    expect(timeline).toHaveTextContent(/Quedan 1[78] min para validación/);
+
     // Acceso rápido desde Mi tarjeta abre directamente la bandeja/mensaje en Mi actividad
     const topStrip = await screen.findByRole("button", {
       name: /Mensajes de clubes · 1 sin leer/,
@@ -806,12 +839,40 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(within(summary).queryByText(/disponibles/i)).toBeNull();
     expect(screen.queryByText(/ACTIVIDAD RECIENTE/i)).toBeNull();
     expect(screen.queryByLabelText("Evolución y estadísticas BLACK")).toBeNull();
+    expect(screen.queryByText("Cerrar")).toBeNull();
 
     // Promociones desde la barra de bandeja lleva directo a Privileges
-    fireEvent.click(screen.getByRole("button", { name: "Promociones →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     expect(
       await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
     ).toBeInTheDocument();
+
+    // Ventana vencida visible en la línea de tiempo
+    const expiredView = {
+      ...essentialWithBasics,
+      state: {
+        ...essentialWithBasics.state,
+        arrivals: [
+          {
+            name: "Hack Pádel",
+            expires: new Date(Date.now() - 60 * 1000).toISOString(),
+          },
+        ],
+      },
+    };
+    api.mockReset().mockImplementation(async ({ action }) => {
+      if (action === "status") return { active: true, hasSession: true };
+      if (action === "compact" || action === "view") return expiredView;
+      if (action === "clubInbox") return { messages: [], push: false };
+      return { items: [] };
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
+    fireEvent.click(screen.getByRole("button", { name: /Actualizar estado/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mi tarjeta" }));
+    const expiredTimeline = await screen.findByRole("status", {
+      name: "Estado de validación en Hack Pádel",
+    });
+    expect(expiredTimeline).toHaveTextContent("Ventana vencida");
   });
 
   test("BLACK presenta evolución, tendencia de rating, formatos, dúos y accesos directos de Privileges", async () => {
