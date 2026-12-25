@@ -141,6 +141,11 @@ function Metrics({ items }: { items: Record<string, number | string> }) {
   );
 }
 
+const visitDate = new Intl.DateTimeFormat("es-MX", {
+  timeZone: "America/Mexico_City", day: "2-digit", month: "short",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 export function ActivityPanel({
   scope,
   rid,
@@ -340,7 +345,6 @@ export function ActivityPanel({
       {individual && (
         <p>Actualización automática · Hora del centro de México</p>
       )}
-      {scope === "player" && <h3>MI ACTIVIDAD EN LA RED RIVIERA</h3>}
       <fieldset disabled={busy}>
         <div
           className={`rn-filter${scope === "player" ? " rn-filter--player" : ""}`}
@@ -430,19 +434,28 @@ export function ActivityPanel({
         <p role="status">{busy ? "Consultando…" : notice}</p>
         {a && (
           <>
-            {!overview && metrics}
+            {scope === "player" ? (
+              <details className="rc29-totals">
+                <summary>Estadísticas de visitas</summary>
+                {metrics}
+              </details>
+            ) : !overview && metrics}
             <h3>Historial · hora del centro de México</h3>
             {!a.rows?.length && <p>Sin visitas para esta consulta.</p>}
-            {a.rows?.map((v) => (
+            {a.rows?.map((v) => scope === "player" ? (
+              <div key={v.id} className="rc29-visit">
+                <div><b>{v.name}</b><time dateTime={v.visited_at}>{visitDate.format(new Date(v.visited_at))}</time></div>
+                <small>
+                  {v.method === "wallet" ? "Wallet" : v.method === "gps" ? "GPS" : "QR"}
+                  {v.voided_at ? " · Anulada" : v.next_at && " · Siguiente: " + visitDate.format(new Date(v.next_at))}
+                </small>
+              </div>
+            ) : (
               <div key={v.id} className="rn-row">
-                {scope !== "player" ? (
-                  <VisitAvatar src={v.photo} />
-                ) : (
-                  v.photo && <VisitAvatar src={v.photo} />
-                )}
+                <VisitAvatar src={v.photo} />
                 <span className="rn-row__body">
                   <span className="rn-row__title">
-                    {scope === "player" ? v.name : v.riviera_id + " · " + v.name}
+                    {v.riviera_id + " · " + v.name}
                   </span>
                   <small className="rn-row__meta">
                     {when(v.visited_at, v.zone)} ·{" "}

@@ -1,3 +1,4 @@
+import { useInvitationAlerts } from "./InvitationAlerts";
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import {
@@ -1026,76 +1027,13 @@ export function PlayerInbox({
   plan?: "ID" | "BLACK";
   defaultOpen?: boolean;
 }) {
-  const [open, toggle] = useState(
-    () => defaultOpen || /^#mensajes(?:\/|$)/.test(window.location.hash),
-  );
-  const [summaryMeta, setSummaryMeta] = useState<{
-    unread: number;
-    total: number;
-  } | null>(null);
-  useEffect(() => {
-    if (defaultOpen) toggle(true);
-  }, [defaultOpen]);
-  return (
-    <details
-      className="rm-box ci-player"
-      open={open}
-      onToggle={(e) => toggle(e.currentTarget.open)}
-    >
-      <summary className="ci-player__head">
-        <span className="ci-player__title-group">
-          <span className="ci-player__eyebrow">Bandeja privada</span>
-          <span className="ci-player__title">Mensajes de clubes</span>
-        </span>
-        <span className="ci-player__head-right">
-          {summaryMeta ? (
-            summaryMeta.unread > 0 ? (
-              <span
-                className="ci-unread-pill"
-                aria-label={`${summaryMeta.unread} mensajes sin leer`}
-              >
-                <span className="ci-unread-pill__dot" aria-hidden="true" />
-                {summaryMeta.unread} sin leer
-              </span>
-            ) : (
-              <span className="ci-count-pill">
-                {summaryMeta.total > 0 ? `${summaryMeta.total} · Al día` : "Sin mensajes"}
-              </span>
-            )
-          ) : (
-            <span className="ci-count-pill">{open ? "Abierta" : "Abrir"}</span>
-          )}
-          <span className="ci-chevron" aria-hidden="true" />
-        </span>
-      </summary>
-      {open && (
-        <InboxContent
-          rid={rid}
-          plan={plan}
-          onSummaryChange={setSummaryMeta}
-        />
-      )}
-    </details>
-  );
-}
-
-function InboxContent({
-  rid,
-  plan,
-  onSummaryChange,
-}: {
-  rid: string;
-  plan: "ID" | "BLACK";
-  onSummaryChange?: (meta: { unread: number; total: number }) => void;
-}) {
   const [data, set] = useState<Inbox>();
-  const target = window.location.hash.split("/")[1];
+  const target = window.location.hash.match(/^#mensajes\/(.+)$/)?.[1];
   const focused = React.useRef(false);
-  useEffect(() => {
-    if (!data || !onSummaryChange) return;
-    const unread = data.messages.filter((m) => !m.read_at).length;
-    onSummaryChange({ unread, total: data.messages.length });
-  }, [data, onSummaryChange]);
+  const [all, showAll] = useState(defaultOpen || !!target);
+  const [prefs, showPrefs] = useState(false);
+  const alerts = useInvitationAlerts(rid, data?.publicKey, data?.push);
+  const unread = data?.messages.filter(m => !m.read_at).length || 0;
   useEffect(() => {
     if (!data || !target || focused.current) return;
     focused.current = true;
@@ -1129,83 +1067,37 @@ function InboxContent({
       live = false;
     };
   }, [rid]);
-  const available =
-    typeof window !== "undefined" &&
-    "PushManager" in window &&
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    window.location.pathname.startsWith("/mi-riviera-card/");
   async function change(operation: string, args = {}) {
     if (busy) return;
     wait(true);
     say("");
     try {
-      if (operation === "push" && !data?.push) {
-        if (!data?.publicKey || !available) return;
-        if ((await Notification.requestPermission()) !== "granted") {
-          say("Permiso de notificaciones desactivado en este dispositivo.");
-          return;
-        }
-        const reg =
-          await navigator.serviceWorker.getRegistration("/mi-riviera-card/");
-        if (!reg?.active) {
-          say("Vuelve a abrir tu tarjeta e inténtalo de nuevo.");
-          return;
-        }
-        const subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: data.publicKey,
-        });
-        args = { subscription: subscription.toJSON() };
-      }
       await call(operation, args);
       set(await call<Inbox>("inbox"));
-      if (operation === "push")
-        say(data?.push ? "Alertas desactivadas." : "Alertas activadas.");
     } catch {
       say("No se pudo confirmar el cambio. Vuelve a abrir Mi actividad.");
     } finally {
       wait(false);
     }
   }
-  function openMessageById(id: string) {
-    const item = document.getElementById("invitation-" + id);
-    if (item instanceof HTMLDetailsElement) {
-      item.open = true;
-      item.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-    }
-  }
-  const latest = data?.messages[0];
   return (
-    <div className="ci-player__body">
+    <section className="rm-box ci-player" aria-label="Mensajes de clubes">
+      <div className="ci-heading">
+        <div>
+          <strong>Mensajes de clubes</strong>
+          {data && <small className="ci-count">{unread} sin leer</small>}
+        </div>
+        {data && alerts.toggle}
+      </div>
       {data ? (
         <fieldset disabled={busy}>
-          {latest && (
-            <button
-              type="button"
-              className="ci-latest-jump"
-              onClick={() => openMessageById(latest.id)}
-            >
-              <span className="ci-latest-jump__meta">
-                <span className="ci-latest-jump__kicker">
-                  {!latest.read_at ? "Último mensaje sin leer" : "Último mensaje recibido"}
-                </span>
-                <strong className="ci-latest-jump__club">
-                  {latest.name}
-                  {" · "}
-                  {new Date(latest.sent_at).toLocaleDateString("es-MX")}
-                </strong>
-              </span>
-              <span className="ci-latest-jump__cta">Abrir →</span>
-            </button>
-          )}
           {data.messages.length === 0 ? (
             <p className="ci-empty">
-              Aquí recibirás invitaciones y promociones de los clubes que visites.
+              Aún no tienes invitaciones.
             </p>
           ) : (
-            <div className="ci-msg-list">
-              {data.messages.map((m) => {
+            <div className="ci-msg-list" onClickCapture={alerts.promptOnce}>
+              {data.messages.slice(0, all ? undefined : 1).map((m) => {
                 const parsed = m.perk
                   ? { text: m.body, perk: m.perk }
                   : parsePerkTextFallback(m.body, plan);
@@ -1225,41 +1117,13 @@ function InboxContent({
                     }}
                   >
                     <summary className="ci-msg-card__head">
-                      <span className="ci-msg-card__club-row">
-                        <span className="ci-msg-card__identity">
-                          {!m.read_at && (
-                            <span
-                              className="ci-msg-card__unread-dot"
-                              aria-label="Nuevo"
-                            />
-                          )}
-                          <strong className="ci-msg-card__club">{m.name}</strong>
-                          {m.accepted_at && <small>Me interesa ✓</small>}
-                        </span>
-                        <span className="ci-msg-card__date-wrap">
-                          <time className="ci-msg-card__date">
-                            {new Date(m.sent_at).toLocaleDateString("es-MX")}
-                          </time>
-                          <span className="ci-chevron" aria-hidden="true" />
-                        </span>
-                      </span>
-                      {(m.promo_minimum || perk) && (
-                        <span className="ci-msg-card__chips">
-                          {m.promo_minimum && (
-                            <span className="ci-threshold-chip">
-                              Desde {m.promo_minimum}{" "}
-                              {m.promo_minimum === 1 ? "check-in" : "check-ins"}
-                            </span>
-                          )}
-                          {perk && (
-                            <span className="ci-threshold-chip ci-threshold-chip--perk">
-                              {perk.label}
-                            </span>
-                          )}
-                        </span>
-                      )}
+                      <strong>{m.name}</strong>
+                      <time dateTime={m.sent_at}>{messageDate.format(new Date(m.sent_at))}</time>
+                      <span className="ci-open">Abrir →</span>
+                      <span className="ci-close">Cerrar</span>
                     </summary>
                     <div className="ci-msg-card__body">
+                      {m.accepted_at && <small>Me interesa ✓</small>}
                       {m.promo_minimum && (
                         <strong className="ci-benefit">
                           Promoción del club · Desde {m.promo_minimum}{" "}
@@ -1316,48 +1180,31 @@ function InboxContent({
               })}
             </div>
           )}
-          {data.publicKey && (available || data.push) ? (
-            <div className="ci-push-row">
-              <div className="ci-push-row__copy">
-                <span className="ci-push-row__title">Alertas en este celular</span>
-                <small className="ci-push-row__sub">
-                  {data.push
-                    ? "Activadas para invitaciones de clubes"
-                    : "Recibe un aviso cuando llegue una invitación"}
-                </small>
-              </div>
-              <button
-                type="button"
-                className={
-                  "ci-action-btn" +
-                  (data.push ? " ci-action-btn--ghost" : "")
-                }
-                onClick={() => void change("push")}
-              >
-                {data.push ? "Desactivar" : "Activar"}
-              </button>
-            </div>
-          ) : data.publicKey &&
-            !window.location.pathname.startsWith("/mi-riviera-card/") ? (
-            <div className="ci-push-row">
-              <a
-                className="ci-push-link"
-                href={"/mi-riviera-card/" + rid + "#mensajes"}
-              >
-                Activar alertas en tu celular →
-              </a>
-            </div>
-          ) : null}
+          <div className="ci-tools">
+            <button type="button" aria-expanded={prefs} onClick={() => {
+              alerts.promptOnce();
+              showPrefs(!prefs);
+            }}>Preferencias</button>
+            {data.messages.length > 1 && (
+              <button type="button" aria-expanded={all} onClick={() => {
+                alerts.promptOnce();
+                showAll(!all);
+              }}>{all ? "Ver menos" : "Ver todas (" + data.messages.length + ")"}</button>
+            )}
+          </div>
+          {prefs && alerts.preferences}
         </fieldset>
       ) : (
         !status && <p className="ci-empty">Consultando mensajes…</p>
       )}
-      <div className="ci-status-line" role="status">
-        {status}
-      </div>
-    </div>
+      {(status || alerts.error) && <small role="status">{status || alerts.error}</small>}
+    </section>
   );
 }
+
+const messageDate = new Intl.DateTimeFormat("es-MX", {
+  day: "numeric", month: "short", timeZone: "America/Mexico_City",
+});
 
 export function HomeInvitations({ rid, plan, onInbox }: {
   rid: string;

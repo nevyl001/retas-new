@@ -157,6 +157,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 
+  api.mockResolvedValueOnce({ messages: [], push: false });
   // Mi actividad contiene el contador, partidos disputados, Mis notificaciones (incluidos avisos) y Consultar mis visitas
   api.mockResolvedValueOnce({
     ...view,
@@ -174,12 +175,14 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   });
   fireEvent.click(screen.getByRole("button", { name: "Mi actividad" }));
   expect(await screen.findByText("Partidos disputados")).toBeInTheDocument();
+  expect(await screen.findByRole("switch", { name: "Alertas" })).toHaveAttribute("aria-checked", "true");
   const inboxHeading = screen.getByText("Mensajes de clubes");
   const matchesHeading = screen.getByText("Partidos disputados");
   expect(
     inboxHeading.compareDocumentPosition(matchesHeading) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Resumen de actividad" })).toHaveTextContent("Check-ins: 8 / 10");
   expect(screen.getByText("21")).toBeInTheDocument();
   expect(screen.getByText("Mis notificaciones")).toBeInTheDocument();
   expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();

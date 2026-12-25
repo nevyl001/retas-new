@@ -34,374 +34,121 @@
 .rn-reception .ci-panel .ci-content small { display: block; margin-top: .65rem; color: var(--rn-muted); }
 .rn-reception .ci-panel .ci-content button:disabled { opacity: .52; }
 
-/* Bandeja editorial en Riviera Card (Obsidian #0E0E12) */
-.rid-wallet--player .rc29 .ci-player {
-  background: rgba(14, 14, 18, 1);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 16px;
-  padding: 0;
-  overflow: hidden;
-  max-width: 100%;
+/* Only the private player inbox. */
+.rid-wallet--player .rc29 .ci-player.rm-box {
+  padding: .7rem 1rem .25rem;
   font-variant-numeric: tabular-nums;
 }
 .rid-wallet--player .rc29 .ci-player fieldset {
+  min-width: 0;
   padding: 0;
   margin: 0;
   border: none;
-  min-width: 0;
-  display: grid;
-  gap: 0.75rem;
 }
-.rid-wallet--player .rc29 .ci-player summary {
-  list-style: none;
-  cursor: pointer;
-}
-.rid-wallet--player .rc29 .ci-player summary::-webkit-details-marker {
-  display: none;
-}
-.rid-wallet--player .rc29 .ci-player__head {
+.rid-wallet--player .rc29 .ci-player :is(.ci-heading,.ci-tools,.ci-heading > div) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.95rem 1rem;
-  min-height: 54px;
-  box-sizing: border-box;
-}
-.rid-wallet--player .rc29 .ci-player__title-group {
-  display: grid;
-  gap: 0.14rem;
-  min-width: 0;
-}
-.rid-wallet--player .rc29 .ci-player__eyebrow {
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-  line-height: 1.2;
-}
-.rid-wallet--player .rc29 .ci-player__title {
-  font-size: 0.96rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: rgba(250, 250, 250, 0.97);
-  line-height: 1.25;
-}
-.rid-wallet--player .rc29 .ci-player__head-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  flex-shrink: 0;
-}
-.rid-wallet--player .rc29 .ci-unread-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.36rem;
-  padding: 0.22rem 0.58rem;
-  border-radius: 999px;
-  background: rgba(52, 211, 153, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.34);
-  color: var(--rc-emerald);
-  font-size: 0.71rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-.rid-wallet--player .rc29 .ci-unread-pill__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--rc-emerald);
-  flex-shrink: 0;
-}
-.rid-wallet--player .rc29 .ci-count-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.22rem 0.56rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--rc-muted);
-  font-size: 0.71rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.rid-wallet--player .rc29 .ci-chevron {
-  width: 7px;
-  height: 7px;
-  border-right: 1.75px solid rgba(255, 255, 255, 0.55);
-  border-bottom: 1.75px solid rgba(255, 255, 255, 0.55);
-  transform: rotate(-45deg);
-  transition: transform 160ms ease, border-color 160ms ease;
-  flex-shrink: 0;
-}
-.rid-wallet--player .rc29 details[open] > summary .ci-chevron {
-  transform: rotate(45deg);
-  border-color: rgba(255, 255, 255, 0.88);
-}
-
-.rid-wallet--player .rc29 .ci-player__body {
-  padding: 0.2rem 0.9rem 0.95rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  display: grid;
-  gap: 0.75rem;
-}
-
-/* Acceso directo al último mensaje recibido */
-.rid-wallet--player .rc29 .ci-latest-jump {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  width: 100%;
-  margin-top: 0.65rem;
-  padding: 0.72rem 0.88rem;
-  border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.045);
-  color: rgba(250, 250, 250, 0.96);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-.rid-wallet--player .rc29 .ci-latest-jump:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-.rid-wallet--player .rc29 .ci-latest-jump__meta {
-  display: grid;
-  gap: 0.12rem;
-  min-width: 0;
-}
-.rid-wallet--player .rc29 .ci-latest-jump__kicker {
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.54);
-}
-.rid-wallet--player .rc29 .ci-latest-jump__club {
-  font-size: 0.84rem;
-  font-weight: 650;
-  color: rgba(255, 255, 255, 0.95);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rid-wallet--player .rc29 .ci-latest-jump__cta {
-  flex-shrink: 0;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
-  white-space: nowrap;
-}
-
-.rid-wallet--player .rc29 .ci-empty {
-  margin: 0.45rem 0 0;
-  font-size: 0.84rem;
-  color: var(--rc-muted);
-}
-
-/* Tarjetas de mensajes de club */
-.rid-wallet--player .rc29 .ci-msg-list {
-  display: grid;
-  gap: 0.65rem;
-}
-.rid-wallet--player .rc29 .ci-msg-card {
-  background: rgba(18, 18, 23, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 16px;
-  overflow: hidden;
-  padding: 0;
-}
-.rid-wallet--player .rc29 .ci-msg-card--unread {
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.rid-wallet--player .rc29 .ci-msg-card__head {
-  display: grid;
-  gap: 0.42rem;
-  padding: 0.85rem 0.95rem;
-}
-.rid-wallet--player .rc29 .ci-msg-card__club-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  min-width: 0;
-}
-.rid-wallet--player .rc29 .ci-msg-card__identity {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
-}
-.rid-wallet--player .rc29 .ci-msg-card__unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--rc-emerald);
-  flex-shrink: 0;
-}
-.rid-wallet--player .rc29 .ci-msg-card__club {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.97);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rid-wallet--player .rc29 .ci-msg-card__date-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-.rid-wallet--player .rc29 .ci-msg-card__date {
-  font-size: 0.74rem;
-  font-weight: 500;
-  color: var(--rc-muted);
-  white-space: nowrap;
-}
-.rid-wallet--player .rc29 .ci-msg-card__chips {
-  display: flex;
+  gap: .45rem;
   flex-wrap: wrap;
-  gap: 0.35rem;
 }
-.rid-wallet--player .rc29 .ci-threshold-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.54rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.045);
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.7rem;
-  font-weight: 600;
+.rid-wallet--player .rc29 .ci-player .ci-heading {
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--rc-border);
 }
-.rid-wallet--player .rc29 .ci-threshold-chip--perk {
-  border-color: rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.94);
+.rid-wallet--player .rc29 .ci-player .ci-heading > div {
+  flex: 1;
+  justify-content: flex-start;
 }
-.rid-wallet--player .rc29 .ci-msg-card__body {
-  display: grid;
-  gap: 0.65rem;
-  padding: 0.85rem 0.95rem 0.95rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.rid-wallet--player .rc29 .ci-player .ci-benefit {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  font-size: 0.72rem;
-  font-weight: 650;
-  line-height: 1.35;
-  margin: 0;
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
-  padding: 0.24rem 0.62rem;
-  overflow-wrap: normal;
-  word-break: normal;
-}
-.rid-wallet--player .rc29 .ci-msg-card__text {
-  margin: 0;
-  white-space: pre-wrap;
-  font-size: 0.89rem;
-  line-height: 1.54;
-  color: rgba(250, 250, 250, 0.92);
-}
-.rid-wallet--player .rc29 .ci-msg-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding-top: 0.15rem;
-}
-.rid-wallet--player .rc29 .ci-action-btn {
-  min-height: 38px;
-  padding: 0.42rem 0.88rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(250, 250, 250, 0.94);
-  font-size: 0.8rem;
-  font-weight: 650;
-  white-space: nowrap;
-  flex-shrink: 0;
-  overflow-wrap: normal;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-.rid-wallet--player .rc29 .ci-action-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.24);
-}
-.rid-wallet--player .rc29 .ci-action-btn--ghost {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.1);
+.rid-wallet--player .rc29 .ci-player .ci-count {
+  font-size: .7rem;
+  padding: .1rem .45rem;
+  border-radius: 1rem;
   color: var(--rc-muted);
+  background: var(--rc-surface-elevated);
+  border: 1px solid var(--rc-border);
 }
-.rid-wallet--player .rc29 .ci-action-btn--ghost:hover:not(:disabled) {
-  color: rgba(255, 255, 255, 0.94);
-}
-.rid-wallet--player .rc29 .ci-action-btn--full {
-  width: 100%;
+.rid-wallet--player .rc29 .ci-player button {
   min-height: 44px;
-}
-
-/* Fila compacta de alertas móviles (sin paredes de consentimiento por club) */
-.rid-wallet--player .rc29 .ci-push-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.1rem 0.1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.rid-wallet--player .rc29 .ci-push-row__copy {
-  display: grid;
-  gap: 0.12rem;
-  min-width: 0;
-}
-.rid-wallet--player .rc29 .ci-push-row__title {
-  font-size: 0.84rem;
-  font-weight: 650;
-  color: rgba(250, 250, 250, 0.94);
-  line-height: 1.25;
-}
-.rid-wallet--player .rc29 .ci-push-row__sub {
-  display: block;
+  width: auto;
   margin: 0;
-  font-size: 0.72rem;
+  padding: 0;
+  font-size: .8rem;
   color: var(--rc-muted);
-  line-height: 1.35;
+  background: transparent;
+  border: 0;
 }
-.rid-wallet--player .rc29 .ci-push-link {
+.rid-wallet--player .rc29 .ci-player button[role=switch] {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: rgba(250, 250, 250, 0.9);
-  text-decoration: none;
+  gap: .4rem;
+  color: var(--rc-ink);
 }
-.rid-wallet--player .rc29 .ci-push-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.rid-wallet--player .rc29 .ci-player button[role=switch] span {
+  width: 36px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: var(--rc-border-strong);
 }
-.rid-wallet--player .rc29 .ci-status-line {
-  font-size: 0.78rem;
-  color: var(--rc-emerald);
-  min-height: 0;
+.rid-wallet--player .rc29 .ci-player button[role=switch] span::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--rc-ink);
 }
-.rid-wallet--player .rc29 .ci-status-line:empty {
-  display: none;
+.rid-wallet--player .rc29 .ci-player button[aria-checked=true] span {
+  background: var(--rc-emerald);
 }
+.rid-wallet--player .rc29 .ci-player button[aria-checked=true] span::before {
+  margin-left: auto;
+  background: var(--rc-surface);
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rc-border);
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-card__head {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  gap: .75rem;
+  min-height: 52px;
+  padding: 0;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-card--unread summary strong::before {
+  content: "";
+  display: inline-block;
+  width: .45rem;
+  height: .45rem;
+  margin-right: .45rem;
+  border-radius: 50%;
+  background: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .ci-player details[open] .ci-open,
+.rid-wallet--player .rc29 .ci-player details:not([open]) .ci-close { display: none; }
+.rid-wallet--player .rc29 .ci-player :is(time,.ci-empty,.ci-settings) {
+  color: var(--rc-muted);
+  font-size: .8rem;
+  font-weight: 450;
+}
+.rid-wallet--player .rc29 .ci-player :is(.ci-msg-card__body,.ci-settings) {
+  display: grid;
+  gap: .45rem;
+  padding-bottom: .7rem;
+  font-size: .85rem;
+}
+.rid-wallet--player .rc29 .ci-player .ci-settings a { color: var(--rc-ink); }
+.rid-wallet--player .rc29 .ci-player .ci-msg-card__text { margin: 0; white-space: pre-line; }
 
-@media(max-width: 520px) {
-  .rn-reception .ci-panel .ci-line { grid-template-columns: minmax(0,1fr); }
-}
 .rn-reception .ci-panel .ci-content { max-width: none; }
 .rn-reception .ci-panel .ci-content fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
 .rn-reception .ci-panel .ci-line { max-width: 36rem; }

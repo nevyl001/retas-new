@@ -66,10 +66,9 @@ test("La bandeja del jugador no muestra pantallas de consentimiento por club y c
       publicKey: "BElTestKey",
     });
   render(<PlayerInbox rid="RIV-00000002" />);
-  expect(api).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Mensajes de clubes"));
+
   expect(
-    await screen.findByText(/Aquí recibirás invitaciones y promociones/),
+    await screen.findByText(/Aún no tienes invitaciones/),
   ).toBeVisible();
   expect(screen.queryByText(/Preferencias de invitaciones/i)).toBeNull();
   expect(screen.queryByText(/Canal de correo/i)).toBeNull();
@@ -77,8 +76,10 @@ test("La bandeja del jugador no muestra pantallas de consentimiento por club y c
   expect(screen.queryByText(/Solo en Riviera Card/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi correo/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi teléfono/i)).toBeNull();
-  expect(screen.getByText("Alertas en este celular")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
+  const alerts = screen.getByRole("switch", { name: "Alertas" });
+  expect(alerts).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(alerts);
+  await waitFor(() => expect(alerts).toHaveAttribute("aria-checked", "false"));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -431,12 +432,12 @@ test("Muestra indicador de no leídos y acceso directo al último mensaje recibi
 
   render(<PlayerInbox rid="RIV-00000011" defaultOpen />);
   expect(await screen.findByText("1 sin leer")).toBeInTheDocument();
-  expect(screen.getByText("Último mensaje sin leer")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Último mensaje sin leer/ }));
+  expect(screen.getAllByText("Riviera Open")).toHaveLength(1);
+  fireEvent.click(screen.getByText("Abrir →"));
   expect(screen.getByText("Hola Nevyl, disfruta de 10 % Hora de cancha.")).toBeVisible();
-  expect(screen.getByText("Desde 2 check-ins")).toBeVisible();
+  expect(screen.getByText(/Desde 2 check-ins/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Descartar" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Preferencias" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
 });
 
 test("Inicio muestra una invitación y comunica el interés solo al club correspondiente", async () => {
@@ -451,3 +452,63 @@ test("Inicio muestra una invitación y comunica el interés solo al club corresp
   expect(api).toHaveBeenCalledWith({ action: "clubInbox", rivieraId: "RIV-00000002", operation: "accept", id: "a" });
   expect(screen.queryByText(message.body)).toBeNull();
 });
+
+test.each(["default", "denied", "granted"] as const)(
+  "Alertas con permiso %s mantienen la bandeja y respetan la baja local",
+  async (permission) => {
+    const rid = "RIV-00000055";
+    const ask = jest.fn().mockResolvedValue("granted");
+    const subscribe = jest.fn().mockResolvedValue({
+      endpoint: "test", toJSON: () => ({ endpoint: "test" }),
+    });
+    const notification = { permission, requestPermission: ask };
+    const originals = [
+      [window, "Notification", notification],
+      [window, "PushManager", class {}],
+      [navigator, "serviceWorker", {
+        getRegistration: async () => ({
+          active: true, pushManager: { getSubscription: async () => null, subscribe },
+        }),
+      }],
+    ] as const;
+    const restore = originals.map(([host, key, value]) => {
+      const descriptor = Object.getOwnPropertyDescriptor(host, key);
+      Object.defineProperty(host, key, { configurable: true, value });
+      return () => {
+        if (descriptor) Object.defineProperty(host, key, descriptor);
+        else Reflect.deleteProperty(host, key);
+      };
+    });
+    window.history.replaceState(null, "", "/mi-riviera-card/" + rid);
+    localStorage.clear();
+    try {
+      api.mockResolvedValue({
+        publicKey: "key", push: false,
+        messages: [{ id: "one", name: "Club Sur", sent_at: "2026-12-24", body: "Oferta" }],
+      });
+      const { unmount } = render(<PlayerInbox rid={rid} />);
+      expect(await screen.findByText("Club Sur")).toBeVisible();
+      expect(ask).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText("Preferencias"));
+      const expected = permission === "denied" ? 0 : 1;
+      await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(expected));
+      expect(api.mock.calls.filter(([body]) => body.operation === "push")
+        .map(([body]) => body.subscription)).toEqual(expected ? [{ endpoint: "test" }] : []);
+      expect(!!screen.queryByText(/Permite las notificaciones/)).toBe(!expected);
+      expect(ask).toHaveBeenCalledTimes(permission === "default" ? 1 : 0);
+      expect(screen.queryByText("Alertas activadas.")).toBeNull();
+      const toggle = screen.getByRole("switch");
+      await waitFor(() => expect(toggle).toBeEnabled());
+      fireEvent.click(toggle);
+      await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+      unmount();
+      render(<PlayerInbox rid={rid} />);
+      expect(await screen.findByRole("switch")).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByText("Club Sur")).toBeVisible();
+    } finally {
+      restore.forEach(fn => fn());
+      window.history.replaceState(null, "", "/");
+      localStorage.clear();
+    }
+  },
+);

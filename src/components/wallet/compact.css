@@ -1452,24 +1452,45 @@
   color: rgba(255, 255, 255, 0.9);
   margin-bottom: 0.2rem;
 }
-.rid-wallet--player .rc29 .rid-network .rn-row {
-  padding: 0.72rem 0.8rem;
-  margin-bottom: 0.45rem;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.025);
+.rid-wallet--player .rc29 .rid-network .rc29-visit {
+  border-top: 1px solid var(--rc-border);
+  padding-block: .7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
-.rid-wallet--player .rc29 .rid-network .rn-row span {
-  font-size: 0.88rem;
-  font-weight: 650;
-  color: rgba(255, 255, 255, 0.95);
+.rid-wallet--player .rc29 .rid-network .rc29-visit > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .4rem;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
 }
-.rid-wallet--player .rc29 .rid-network .rn-row small {
-  margin-top: 0.2rem;
-  font-size: 0.74rem;
-  font-weight: 450;
-  color: rgba(255, 255, 255, 0.56);
+.rid-wallet--player .rc29 .rid-network .rc29-visit :is(time,small) {
+  color: var(--rc-muted);
+  font-size: .76rem;
 }
+.rid-wallet--player .rc29 .rid-network .rc29-visit time { flex-shrink: 0; }
+.rid-wallet--player .rc29 .rid-network .rc29-totals summary {
+  font-size: .85rem;
+  padding-block: .7rem;
+}
+.rid-wallet--player .rc29 .rid-network .rc29-totals summary::after { content: " ＋"; }
+.rid-wallet--player .rc29 .rid-network .rc29-totals[open] summary::after { content: " −"; }
+.rid-wallet--player .rc29 .rc29-activity-counter.rm-box {
+  display: grid;
+  gap: .4rem;
+  padding: .85rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-activity-counter .rv-counter { margin: 0; padding: 0; border: 0; }
+.rid-wallet--player .rc29 .rc29-activity-counter .rv-balls svg { width: 1rem; }
+.rid-wallet--player .rc29 .rc29-activity-counter .rm-split {
+  border-top: 1px solid var(--rc-border);
+  padding-top: .55rem;
+  font-size: .85rem;
+}
+.rid-wallet--player .rc29 .rc29-activity-counter .rm-split strong { font-size: 1.1rem; }
 @media (max-width: 23rem) {
   .rid-wallet--player .rc29 .rid-network dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));

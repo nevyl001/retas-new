@@ -420,13 +420,11 @@ export function Membership({
       )}
       {page === "Mi actividad" && detail && (
         <>
-          <section className="rm-box rc29-activity-counter">
+          <section className="rm-box rc29-activity-counter" aria-label="Resumen de actividad">
             <PadelVisitCounter balance={s} compact />
             <small className="rc29-muted">
               Reinicio el {date(s.reset + "T12:00:00Z")}
             </small>
-          </section>
-          <section className="rm-box rm-activity-meta">
             <div className="rm-split">
               <span>Partidos disputados</span>
               <strong>{c.matches ?? "Sin datos"}</strong>
