@@ -20,9 +20,7 @@
 - Síntoma: la suite Jest reporta 9 tests `skipped`.
 - Aceptación: cada uno se reactiva o se elimina con justificación; baseline sin `skip`.
 
-## T5 · Sitio oficial duplicado: `0203` vs `WebPublications` (`0199`)
-- Estado (2026-12-25): `0199_riviera_web` registrada en producción con `migration repair` (sus objetos ya existían). `0203` **no** aplicada; vive solo en `chore/cierre-operativo-29` (`7b35666c`, `a19ba7af`) junto con `SitioOficialPanel`.
-- Mecanismo en `main` (`0199`): tabla `riviera_web_publications` (una fila por torneo o marca, `visible` en `false` por defecto, RLS solo `admin_users`) + `riviera_web_events()`/`riviera_web_catalog()`, administrado desde `src/components/admin/WebPublications.tsx`.
-- Mecanismo en la rama (`0203`): columna `torneo_express.publicar_sitio_oficial` (por defecto `false`) + `admin_set_torneo_express_sitio_oficial()` restringida a `is_master_admin()`, administrado desde `SitioOficialPanel`.
-- Riesgo: dos fuentes de verdad para "publicado en rivieraopen.com"; un torneo podría quedar visible en una y oculto en la otra.
-- Decisión pendiente: conservar solo `WebPublications` (descartar `0203` y el panel) o migrar a la columna (y retirar la tabla). Hasta decidir: no aplicar `0203` ni integrar `SitioOficialPanel`.
+## T5 · Sitio oficial duplicado: `0203` vs `WebPublications` (`0199`) — CERRADO
+- Decisión (2026-12-25): **`WebPublications` (`0199_riviera_web` / `public.riviera_web_publications`) queda como única fuente de verdad** para la publicación en el sitio oficial (`rivieraopen.com`).
+- Estado de `0199`: conciliada y registrada en `supabase_migrations.schema_migrations` (`applied`).
+- Descartado / archivado: se descarta la integración de `SitioOficialPanel` y la migración `0203_torneo_express_sitio_oficial.sql` de `chore/cierre-operativo-29` (`7b35666c`, `a19ba7af`). No aplicar `0203` en remoto ni reintroducir `torneo_express.publicar_sitio_oficial`.
