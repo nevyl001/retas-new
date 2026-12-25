@@ -27,6 +27,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0211",
     "0212",
     "0212",
+    "0213",
+    "0213",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -84,12 +86,19 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
   await call(a, "rule", { minimum: 2 });
   const send = { rid, body: "10% y una bebida" };
   assert.equal(await call(a, "send", send), null);
+  assert.equal((await call(a, "audience")).players[0].blocked, "minimum");
+  assert.equal((await call(b, "audience")).players[0].blocked, "setup");
+  assert.equal((await call(b, "audience", { offset: 20 })).players.length, 0);
   const prefs = { club: a, invitations: true, email: true, phone: false };
   await call(null, "preferences", prefs);
   assert.equal(await call(a, "send", send), null);
   await visit(a);
   assert.equal((await call(a, "audience")).players.length, 1);
-  assert.equal((await call(b, "audience")).players.length, 0);
+  assert.equal((await call(b, "audience")).players[0].visits, 1);
+  assert.equal(
+    (await call(null, "inbox")).clubs.find((x) => x.club === b).invitations,
+    true,
+  );
   assert.deepEqual(await call(a, "contact", { rid }), { locked: true });
   const promo = {
     minimum: 2,
@@ -139,6 +148,32 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
   assert.equal(await call(a, "email", { rid }), null);
   await call(null, "preferences", { ...prefs, phone: true, email: false });
   assert.equal((await call(a, "contact", { rid })).phone, "5550000000");
+  await call(b, "rule", { ...promo, minimum: 1, eligibility: "ALL" });
+  const list = await call(b, "audience", { search: rid });
+  assert.equal(list.players[0].blocked, null);
+  assert.equal(list.players[0].rid, rid);
+  assert.equal(
+    (await call(b, "audience", { search: "RIV-00000000" })).players.length,
+    0,
+  );
+  const first = await call(b, "send", {
+    ...offer,
+    minimum: 1,
+    promo_version: list.promo_version,
+  });
+  assert.ok(first.id);
+  await call(null, "read", { id: first.id });
+  assert.deepEqual(await call(b, "contact", { rid }), { drafted: false });
+  assert.deepEqual(await call(b, "send", send), { limited: true });
+  await call(null, "preferences", {
+    club: b,
+    invitations: false,
+    email: false,
+    phone: false,
+  });
+  assert.equal((await call(b, "audience")).players[0].blocked, "paused");
+  assert.equal(await call(b, "send", send), null);
+  await call(null, "hide", { id: first.id });
   await db.exec(
     `update wallet_visits set voided_at=now(),voided_by='${a}' where club='${a}'`,
   );

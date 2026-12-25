@@ -545,7 +545,7 @@ export default function PlayerWallet({
                       <small>
                         Al activar tu Riviera Card aceptas los{" "}
                         <a href="/privacidad-terminos" target="_blank" rel="noopener noreferrer">términos y el aviso de privacidad</a>{" "}
-                        y recibir avisos de servicio en tu tarjeta. Configura invitaciones y alertas opcionales en Mi actividad.
+                        y recibir avisos e invitaciones de los clubes que visites. Puedes desactivar las invitaciones por club en Mi actividad. Las alertas del celular son opcionales.
                       </small>
                     )}
                     {inApp && (

@@ -199,3 +199,30 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
     }),
   );
 });
+
+test("Lista visitas por sede y conserva la selección al paginar, sin habilitar bajas", async () => {
+  const eva = { rid: "RIV-00000011", name: "Eva", visits: 2, blocked: null };
+  api
+    .mockResolvedValueOnce({
+      minimum: 1,
+      players: [
+        eva,
+        { rid: "RIV-00000012", name: "Alex", visits: 2, blocked: "paused" },
+      ],
+      more: true,
+    })
+    .mockResolvedValueOnce({
+      minimum: 1,
+      players: [{ rid: "RIV-00000013", name: "Ana", visits: 3 }],
+    });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  expect(await screen.findByRole("checkbox", { name: /Alex/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Eva/ }));
+  fireEvent.click(screen.getByText("Siguiente"));
+  expect(await screen.findByRole("checkbox", { name: /Ana/ })).toBeEnabled();
+  expect(screen.getByLabelText("Quitar RIV-00000011")).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith(
+    expect.objectContaining({ command: "audience", offset: 20 }),
+  );
+});

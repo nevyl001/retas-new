@@ -108,8 +108,8 @@ export const PrivacidadTerminosPage: React.FC = () => {
           <p>Los datos personales serán tratados de manera confidencial.</p>
           <p>
             Riviera Open no vende ni renta datos personales. Cada club puede ver
-            el nombre, Riviera ID y visitas válidas en su sede de quienes autoricen
-            invitaciones y cumplan su mínimo. Cada destinatario recibe una copia privada.
+            el nombre, Riviera ID y número de visitas de los jugadores que hicieron
+            check-in en su sede, incluso si desactivan las invitaciones. Cada destinatario recibe una copia privada.
           </p>
           <p>
             Compartir correo o teléfono requiere permisos separados por club.
@@ -160,7 +160,8 @@ export const PrivacidadTerminosPage: React.FC = () => {
           </p>
           <p>
             Cada Riviera ID incluye una bandeja de avisos de servicio en Riviera Card.
-            Para recibir promociones de un club visitado, activa su permiso en
+            Las invitaciones en Riviera Card están habilitadas para los clubes donde
+            registres visitas válidas. Puedes desactivarlas por club en
             Mi actividad → Mensajes de clubes → Preferencias de invitaciones.
             Puedes cambiarlo en cualquier momento sin perder tu tarjeta. La bandeja
             muestra las diez invitaciones más recientes de los últimos 30 días.

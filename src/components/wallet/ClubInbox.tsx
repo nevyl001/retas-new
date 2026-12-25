@@ -2,10 +2,17 @@ import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import "./clubInbox.css";
 
-type Player = { rid: string; name: string; visits: number; eligible?: boolean };
+type Player = {
+  rid: string;
+  name: string;
+  visits: number;
+  blocked?: "minimum" | "paused" | "inactive" | "setup" | null;
+  eligible?: boolean;
+};
 type Audience = {
   minimum: number | null;
   players: Player[];
+  more?: boolean;
   promo_title?: string;
   promo_active?: boolean;
   eligibility?: string;
@@ -67,11 +74,13 @@ function Composer() {
     setEligibility(a.eligibility || "ALL");
   }
   const changed =
-    Number(minimum) !== audience?.minimum ||
+    Number(minimum) !== (audience?.minimum ?? 0) ||
     title.trim() !== (audience?.promo_title || "") ||
     active !== !!audience?.promo_active ||
     eligibility !== (audience?.eligibility || "ALL");
   const [search, filter] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [applied, setApplied] = useState("");
   const [selected, select] = useState<Player[]>([]);
   const player = selected.length === 1 ? selected[0] : undefined;
   const [report, reportResults] = useState<string[]>([]);
@@ -135,7 +144,11 @@ function Composer() {
       active = false;
     };
   }, []);
-  async function query(save: boolean) {
+  async function query(
+    save: boolean,
+    start = 0,
+    term = search.trim().toUpperCase(),
+  ) {
     if (save) choose([]);
     confirm(false);
     show(undefined);
@@ -147,9 +160,12 @@ function Composer() {
         eligibility,
       });
     const data = await clubCall<Audience>("audience", {
-      search: save ? "" : search.trim().toUpperCase(),
+      search: save ? "" : term,
+      offset: start,
     });
-    if (save) filter("");
+    setOffset(start);
+    setApplied(save ? "" : term);
+    filter(save ? "" : term);
     if (
       save ||
       data.minimum !== audience?.minimum ||
@@ -157,6 +173,14 @@ function Composer() {
     ) {
       choose([]);
       write("");
+    } else {
+      select((old) =>
+        old.flatMap((p) => {
+          const current = data.players.find((q) => q.rid === p.rid);
+          if (current?.blocked || (term === p.rid && !current)) return [];
+          return [current || p];
+        }),
+      );
     }
     hydrate(data);
     if (save) say("Regla guardada para este club.");
@@ -236,12 +260,16 @@ function Composer() {
             BLACK conserva el 10 % en retas oficiales a partir del 5.º check-in
             y Riviera Coaching.
           </small>
-          <small>
-            Solo aparecen jugadores que aceptan invitaciones y cumplen el
-            mínimo. Una por jugador cada 7 días.
-          </small>
-          {audience.minimum && !changed && (
-            <>
+          <section aria-label="Visitantes de la sede">
+            <fieldset disabled={changed}>
+              <h3>Jugadores con check-in</h3>
+              <small>
+                Una invitación por jugador cada 7 días en esta sede. Hasta 20
+                seleccionados por envío.
+              </small>
+              {(!audience.minimum || changed) && (
+                <p>Guarda la regla para seleccionar jugadores.</p>
+              )}
               <form
                 className="ci-line"
                 onSubmit={(e) => {
@@ -258,21 +286,71 @@ function Composer() {
                     onChange={(e) => filter(e.target.value)}
                   />
                 </label>
-                <button>Buscar</button>
+                <button disabled={changed}>Buscar</button>
               </form>
-              <small>
-                Últimos 20 elegibles · Busca por ID para agregar a otros
-                jugadores.
-              </small>
+              <div className="ci-selection">
+                {applied && (
+                  <button
+                    type="button"
+                    disabled={changed}
+                    onClick={() => void run(() => query(false, 0, ""))}
+                  >
+                    Ver todos
+                  </button>
+                )}
+                {offset > 0 && (
+                  <button
+                    type="button"
+                    disabled={changed}
+                    onClick={() =>
+                      void run(() => query(false, offset - 20, ""))
+                    }
+                  >
+                    Anterior
+                  </button>
+                )}
+                {audience.players.length > 0 && (
+                  <small>
+                    {applied
+                      ? "Resultado por Riviera ID"
+                      : `Más recientes · ${offset + 1}–${offset + audience.players.length}`}
+                  </small>
+                )}
+                {audience.more && (
+                  <button
+                    type="button"
+                    disabled={changed}
+                    onClick={() =>
+                      void run(() => query(false, offset + 20, ""))
+                    }
+                  >
+                    Siguiente
+                  </button>
+                )}
+              </div>
               <div className="ci-players">
                 {audience.players.map((p) => {
+                  const reason =
+                    p.blocked === "paused"
+                      ? "Invitaciones desactivadas"
+                      : p.blocked === "inactive"
+                        ? "Tarjeta inactiva"
+                        : !audience.minimum
+                          ? "Sin regla"
+                          : p.visits < audience.minimum
+                            ? `Faltan ${audience.minimum - p.visits} para el mínimo`
+                            : "";
                   const checked = selected.some((x) => x.rid === p.rid);
                   return (
                     <label key={p.rid}>
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={!checked && selected.length >= 20}
+                        disabled={
+                          changed ||
+                          !!reason ||
+                          (!checked && selected.length >= 20)
+                        }
                         onChange={() =>
                           choose(
                             checked
@@ -286,7 +364,11 @@ function Composer() {
                         <small>
                           {p.rid} · {p.visits}{" "}
                           {p.visits === 1 ? "visita" : "visitas"}
-                          {p.eligible === false && " · Sin promoción BLACK"}
+                          {reason
+                            ? " · " + reason
+                            : p.eligible === false
+                              ? " · Sin promoción BLACK"
+                              : ""}
                         </small>
                       </span>
                     </label>
@@ -295,11 +377,12 @@ function Composer() {
               </div>
               {!audience.players.length && (
                 <p>
-                  Sin coincidencias elegibles. Revisa el ID, las visitas y el
-                  permiso del jugador.
+                  {applied
+                    ? "Sin check-ins válidos para este Riviera ID en esta sede."
+                    : "Aún no hay jugadores con check-ins válidos en esta sede."}
                 </p>
               )}
-              {selected.length > 0 && (
+              {!changed && selected.length > 0 && (
                 <>
                   <div className="ci-selection">
                     <strong>{selected.length} de 20 seleccionados</strong>
@@ -559,8 +642,8 @@ function Composer() {
                   )}
                 </>
               )}
-            </>
-          )}
+            </fieldset>
+          </section>
         </fieldset>
       ) : (
         !status && <p>Consultando jugadores…</p>
@@ -675,7 +758,7 @@ function InboxContent({ rid }: { rid: string }) {
       {data ? (
         <fieldset disabled={busy}>
           {data.messages.length === 0 ? (
-            <p>Aquí recibirás las invitaciones que autorices.</p>
+            <p>Aquí recibirás invitaciones de los clubes que visites.</p>
           ) : (
             data.messages.map((m) => (
               <details
@@ -706,8 +789,8 @@ function InboxContent({ rid }: { rid: string }) {
           <details>
             <summary>Preferencias de invitaciones</summary>
             <small>
-              Hasta 3 invitaciones por semana. Guardamos las 10 últimas visibles
-              durante 30 días.
+              Puedes desactivar cada club. Hasta 3 invitaciones por semana.
+              Guardamos las 10 últimas visibles durante 30 días.
             </small>
             {!data.clubs.length && (
               <p>Los clubes aparecen después de tu primera visita validada.</p>

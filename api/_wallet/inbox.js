@@ -72,6 +72,14 @@ async function inbox(db, body, actor, session) {
     } else if (op === "audience") {
       check(!body.search || rid.test(body.search));
       x.search = body.search || "";
+      if (body.offset !== undefined) {
+        check(
+          Number.isInteger(body.offset) &&
+            body.offset >= 0 &&
+            body.offset <= 1000000,
+        );
+        x.offset = x.search ? 0 : body.offset;
+      }
     } else {
       check(typeof body.rid === "string" && rid.test(body.rid));
       x.rid = body.rid;
