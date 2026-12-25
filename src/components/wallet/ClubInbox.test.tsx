@@ -14,6 +14,7 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
       minimum: 2,
       players: [{ name: "Alex", rid: "RIV-00000002", visits: 3 }],
     })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({ ok: true });
   render(<ClubInvitations />);
   expect(api).not.toHaveBeenCalled();
@@ -97,6 +98,7 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
       minimum: 1,
       players: [{ rid: "RIV-00000001", name: "Ana", visits: 1 }],
     })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({
       minimum: 1,
       players: [{ rid: "RIV-00000002", name: "Eva", visits: 2 }],
@@ -115,7 +117,7 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
     target: { value: "Hola {nombre}" },
   });
   fireEvent.click(screen.getByText("Revisar invitación"));
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(api).toHaveBeenCalledTimes(3);
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
   expect(
     await screen.findByText(/RIV-00000002 · Límite semanal/),
@@ -124,8 +126,8 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
     screen.getByText(/RIV-00000001 · En Riviera Card · Falló/),
   ).toBeVisible();
   expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
-  expect(screen.queryByText(/de 20 seleccionados/)).not.toBeInTheDocument();
-  expect(api.mock.calls.slice(2).map(([x]) => [x.rid, x.body])).toEqual([
+  expect(screen.getByText("0 / 20")).toBeVisible();
+  expect(api.mock.calls.slice(3).map(([x]) => [x.rid, x.body])).toEqual([
     ["RIV-00000001", "Hola Ana"],
     ["RIV-00000002", "Hola Eva"],
   ]);
@@ -179,6 +181,7 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
   ];
   api
     .mockResolvedValueOnce({ minimum: null, players: [] })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({ ...rule, players, promo_version: "v1" })
     .mockResolvedValueOnce({ ok: true, push: "off" });
@@ -199,7 +202,7 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
   });
   fireEvent.click(screen.getByText("Guardar regla"));
   fireEvent.click(await screen.findByRole("checkbox", { name: /Eva/ }));
-  expect(api.mock.calls[1][0]).toMatchObject({ ...rule, command: "rule" });
+  expect(api.mock.calls[2][0]).toMatchObject({ ...rule, command: "rule" });
   fireEvent.click(screen.getByText("Insertar promoción"));
   const other = screen.getByRole("checkbox", { name: /Alex/ });
   fireEvent.click(other);
@@ -234,6 +237,7 @@ test("Lista visitas por sede y conserva la selección al paginar, sin habilitar 
       ],
       more: true,
     })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({
       minimum: 1,
       players: [{ rid: "RIV-00000013", name: "Ana", visits: 3 }],
@@ -256,6 +260,7 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
       minimum: 2,
       players: [{ name: "Alex", rid: "RIV-00000002", visits: 4 }],
     })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({ ok: true, push: "off" });
 
   render(<ClubInvitations />);
@@ -351,6 +356,7 @@ test("Historial por sede bajo demanda y borrador solo para pendientes", async ()
   };
   api
     .mockResolvedValueOnce({ minimum: 2, players })
+    .mockResolvedValueOnce({ claims: [] })
     .mockResolvedValueOnce({ ok: true })
     .mockRejectedValueOnce(Error())
     .mockResolvedValueOnce({ items: [item], more: true })
@@ -368,7 +374,7 @@ test("Historial por sede bajo demanda y borrador solo para pendientes", async ()
     "Hola {nombre}",
   );
   expect(screen.getByRole("checkbox", { name: /Eva/ })).not.toBeChecked();
-  expect(api).toHaveBeenCalledTimes(3);
+  expect(api).toHaveBeenCalledTimes(4);
   fireEvent.click(screen.getByText("Historial de envíos"));
   expect(await screen.findByText("Hola Eva")).toBeVisible();
   expect(screen.getByText("Leída")).toBeVisible();
@@ -601,13 +607,17 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   });
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
-  fireEvent.click(await screen.findByText("Promociones escalonadas"));
+  expect(await screen.findByText("Destinatarios")).toBeVisible();
+  expect(screen.getByText("Redactar invitación")).toBeVisible();
+  expect(await screen.findByText("Canjes pendientes · 1")).toBeVisible();
+  expect(screen.queryByText("Promociones escalonadas")).toBeNull();
+  fireEvent.click(screen.getByText("Reglas de promoción"));
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
   const benefits = screen.getAllByLabelText("Beneficio");
-  fireEvent.change(screen.getAllByLabelText("Check-ins")[1], { target: { value: "10" } });
-  fireEvent.change(benefits[1], { target: { value: "Reta gratis" } });
-  fireEvent.change(screen.getAllByLabelText("Para")[1], { target: { value: "BLACK" } });
+  fireEvent.change(screen.getAllByLabelText("Check-ins")[2], { target: { value: "10" } });
+  fireEvent.change(benefits[2], { target: { value: "Reta gratis" } });
+  fireEvent.change(screen.getAllByLabelText("Plan")[2], { target: { value: "BLACK" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar escalones" }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
@@ -620,8 +630,11 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
       }),
     ),
   );
+  expect(await screen.findByText("Escalones guardados.")).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "redeem", claim: "q1" })),
   );
+  expect(await screen.findByText("Canjes pendientes · 0")).toBeVisible();
+  expect(screen.queryByText("Marcar canje")).toBeNull();
 });

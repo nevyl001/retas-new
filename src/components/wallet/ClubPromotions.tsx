@@ -195,12 +195,14 @@ const dayInput = (iso?: string | null) =>
     ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(iso))
     : "";
 
-/** Recepción: escalones de promoción de la sede y canjes pendientes. */
-export function ClubPromoSteps() {
+/** La regla de invitación y los escalones canjeables conservan sus contratos propios. */
+export function ClubPromoSteps({ children, summary }: {
+  children: React.ReactNode;
+  summary: string;
+}) {
   const call = <T,>(command: string, args = {}) =>
     request<T>({ action: "network", operation: "inbox", command, ...args });
   const [steps, setSteps] = useState<StepDraft[]>();
-  const [claims, setClaims] = useState<ClubClaim[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const load = async () => {
@@ -216,7 +218,7 @@ export function ClubPromoSteps() {
         ends_at: dayInput(s.ends_at),
       })),
     );
-    setClaims((await call<{ claims: ClubClaim[] }>("claims")).claims);
+
   };
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -240,19 +242,16 @@ export function ClubPromoSteps() {
   }
   return (
     <details
-      className="ci-steps"
-      aria-label="Promociones escalonadas"
+      className="ci-block ci-steps"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>Promociones escalonadas</summary>
-      <small>
-        Cada escalón se desbloquea al llegar a sus check-ins en esta sede. El
-        beneficio queda congelado para el jugador al desbloquearse.
-      </small>
+      <summary><strong>Reglas de promoción</strong><span>{summary}</span></summary>
+      {children}
+      {open && !steps && !status && <small>Cargando escalones…</small>}
       {steps && (
         <fieldset disabled={busy}>
           {steps.map((step, i) => (
-            <div className="ci-step" key={step.id || "nuevo-" + i}>
+            <div className="ci-rule" key={step.id || "nuevo-" + i}>
               <label>
                 Check-ins
                 <input
@@ -273,7 +272,7 @@ export function ClubPromoSteps() {
                 />
               </label>
               <label>
-                Para
+                Plan
                 <select
                   value={step.eligibility}
                   onChange={(e) => edit(i, { eligibility: e.target.value as StepDraft["eligibility"] })}
@@ -292,14 +291,14 @@ export function ClubPromoSteps() {
                   <option value="paused">Pausada</option>
                 </select>
               </label>
-              <label>
-                Desde
-                <input type="date" value={step.starts_at} onChange={(e) => edit(i, { starts_at: e.target.value })} />
-              </label>
-              <label>
-                Hasta
-                <input type="date" value={step.ends_at} onChange={(e) => edit(i, { ends_at: e.target.value })} />
-              </label>
+              <div className="ci-period">
+                <label>Desde
+                  <input type="date" value={step.starts_at} onChange={(e) => edit(i, { starts_at: e.target.value })} />
+                </label>
+                <label>Hasta
+                  <input type="date" value={step.ends_at} onChange={(e) => edit(i, { ends_at: e.target.value })} />
+                </label>
+              </div>
               <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
                 Quitar
               </button>
@@ -344,35 +343,54 @@ export function ClubPromoSteps() {
           </div>
         </fieldset>
       )}
-      {claims.length > 0 && (
-        <ul className="ci-claims" aria-label="Beneficios desbloqueados">
-          {claims.map((c) => (
+      {status && <small role="status">{status}</small>}
+    </details>
+  );
+}
+
+export function PendingClaims() {
+  const [claims, setClaims] = useState<ClubClaim[]>();
+  const [busy, setBusy] = useState(false);
+  const [status, say] = useState("");
+  useEffect(() => {
+    let live = true;
+    request<{ claims: ClubClaim[] }>({ action: "network", operation: "inbox", command: "claims" })
+      .then(({ claims }) => {
+        if (live) setClaims(claims.filter(c => !c.redeemed_at));
+      })
+      .catch(() => { if (live) say("No se pudieron cargar los canjes."); });
+    return () => { live = false; };
+  }, []);
+  async function redeem(c: ClubClaim) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request({ action: "network", operation: "inbox", command: "redeem", claim: c.id });
+      setClaims(list => list?.filter(item => item.id !== c.id));
+      say("Canje registrado · " + c.rid);
+    } catch {
+      say("No se pudo confirmar el canje. Inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="ci-redemptions" aria-label="Canjes pendientes">
+      <h3>Canjes pendientes{claims && " · " + claims.length}</h3>
+      {status && <small role="status">{status}</small>}
+      {!claims && !status && <small>Consultando canjes…</small>}
+      {claims && claims.length > 0 && (
+        <ul className="ci-claims">
+          {claims.map(c => (
             <li key={c.id}>
-              <span>
-                <b>{c.rid}</b> · {c.reward_label} <small>({checkins(c.min_checkins)})</small>
-              </span>
-              {c.redeemed_at ? (
-                <small>Canjeada {shortDate.format(new Date(c.redeemed_at))}</small>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await call("redeem", { claim: c.id });
-                      await load();
-                    })
-                  }
-                >
-                  Marcar canje
-                </button>
-              )}
+              <b>{c.rid}</b>
+              <span>{c.reward_label} · {checkins(c.min_checkins)}</span>
+              <button type="button" disabled={busy} onClick={() => void redeem(c)}>Marcar canje</button>
             </li>
           ))}
         </ul>
       )}
-      {status && <small role="status">{status}</small>}
-    </details>
+    </section>
   );
 }
 

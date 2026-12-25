@@ -248,29 +248,7 @@
 .rn-reception .ci-panel .ci-selection button { margin:0; white-space:normal; }
 .rn-reception .ci-panel .ci-preview { max-height:16rem; overflow:auto; margin-block:1rem; white-space:pre-wrap; }
 
-.rn-reception .ci-panel .ci-rule {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .75rem;
-  align-items: end;
-}
-.rn-reception .ci-panel .ci-content .ci-rule label,
-.rn-reception .ci-panel .ci-rule button { margin: 0; }
-.rn-reception .ci-panel .ci-rule button { min-height: 46px; }
-.rn-reception .ci-panel .ci-benefit {
-  background: var(--rn-surface-elevated);
-  color: var(--rn-ink);
-  border-radius: var(--ro-radius-md);
-  padding: .85rem 1rem;
-}
-@media(min-width: 680px) {
-  .rn-reception .ci-panel .ci-rule { grid-template-columns: 1fr 2fr; }
-}
-@media(min-width: 1120px) {
-  .rn-reception .ci-panel .ci-rule { grid-template-columns: 1.3fr 2fr 1fr 1.2fr auto; }
-}
-
-.rn-reception .ci-panel .ci-perk-toggle {
+.rn-reception .ci-panel .ci-block label.ci-perk-toggle {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -531,21 +509,156 @@
 .rid-wallet--player .rc29 .ci-home header button { background: transparent; border: none; padding: 0 0.2rem; color: var(--rc-ink); font-size: 0.8rem; }
 .rid-wallet--player .rc29 .ci-home footer button { flex: 1; min-height: 44px; }
 
-/* Recepción: escalones de promoción y canjes (solo panel del club). */
-.rn-reception .ci-panel .ci-steps { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--rn-border-strong); }
-.rn-reception .ci-panel .ci-steps > summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
-.rn-reception .ci-panel .ci-step {
+/* Recepción · invitaciones de la sede */
+.rn-reception .ci-panel,
+.rn-reception .ci-panel :is(.ci-block,.ci-result,.ci-redemptions) { scroll-margin-top: 6rem; }
+.rn-reception :is(.rn-overview,.ci-panel) { font-variant-numeric: tabular-nums; }
+.rn-reception .ci-panel .ci-new:not([hidden]) {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 0.5rem 0.7rem;
-  align-items: end;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--rn-border-strong);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  container-type: inline-size;
 }
-.rn-reception .ci-panel .ci-step label { margin: 0; }
-.rn-reception .ci-panel .ci-steps__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
-.rn-reception .ci-panel .ci-claims { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
-.rn-reception .ci-panel .ci-claims li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 0.85rem; }
-@media (max-width: 520px) {
-  .rn-reception .ci-panel .ci-step { grid-template-columns: minmax(0, 1fr); }
+.rn-reception .ci-panel .ci-result:empty { display: none; }
+.rn-reception .ci-panel .ci-new > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.rn-reception .ci-panel .ci-block {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--rn-border-strong);
+  border-radius: var(--ro-radius-md);
+}
+.rn-reception .ci-panel .ci-block :is(h3,summary strong) {
+  color: var(--rn-ink);
+  margin: 0;
+  font-size: .98rem;
+  letter-spacing: -.015em;
+  text-transform: none;
+}
+.rn-reception .ci-panel .ci-steps > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  padding: 0;
+  min-height: 42px;
+}
+.rn-reception .ci-panel .ci-steps > summary::-webkit-details-marker { display: none; }
+.rn-reception .ci-panel .ci-steps > summary::before { content: "+"; }
+.rn-reception .ci-panel .ci-steps[open] > summary::before { content: "−"; }
+.rn-reception .ci-panel .ci-steps > summary span {
+  font-weight: 450;
+  font-size: .85rem;
+  color: var(--rn-muted);
+}
+.rn-reception .ci-panel .ci-block :is(input:not([type=checkbox]),select,button),
+.rn-reception .ci-panel .ci-switch button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+  padding-block: 0;
+  font-size: .875rem;
+  line-height: 1.25;
+}
+.rn-reception .ci-panel .ci-block button { padding-inline: .8rem; white-space: normal; }
+.rn-reception .ci-panel .ci-block .ci-selection button { height: auto; }
+.rn-reception .ci-panel .ci-block .ci-rule,
+.rn-reception .ci-panel .ci-block .ci-period,
+.rn-reception .ci-panel .ci-block .ci-search {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: end;
+  gap: 12px 16px;
+  margin: 0;
+  padding-top: 12px;
+}
+.rn-reception .ci-panel .ci-block .ci-rule {
+  padding-bottom: 12px;
+  border-top: 1px solid var(--rn-border-strong);
+}
+.rn-reception .ci-panel .ci-block .ci-period { padding: 0; }
+.rn-reception .ci-panel .ci-block :is(.ci-rule label,.ci-search label,.ci-validity) {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  font-weight: 550;
+  font-size: .8rem;
+  color: var(--rn-muted);
+}
+.rn-reception .ci-panel .ci-block .ci-validity strong {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  font-weight: 450;
+}
+.rn-reception .ci-panel .ci-block .ci-rule :is(input,select) {
+  padding-inline: .55rem;
+  color: var(--rn-ink);
+}
+.rn-reception .ci-panel .ci-block .ci-rule input:not([type]) { font-size: .85rem; }
+.rn-reception .ci-panel .ci-block .ci-players strong { color: var(--rn-ink); }
+.rn-reception .ci-panel .ci-steps__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.rn-reception .ci-panel .ci-block .ci-players label {
+  min-width: 0;
+  padding: .55rem .75rem;
+  gap: .6rem;
+}
+.rn-reception .ci-panel .ci-block .ci-players small { margin: 0; }
+.rn-reception .ci-panel .ci-block .ci-total { align-self: end; line-height: 42px; }
+.rn-reception .ci-panel .ci-block .ci-chip {
+  margin-left: auto;
+  white-space: nowrap;
+  padding: .2rem .55rem;
+  border: 1px solid var(--rn-border-strong);
+  border-radius: 2rem;
+  font-size: .8rem;
+}
+.rn-reception .ci-panel .ci-redemptions {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: var(--ro-radius-md);
+  background: var(--rn-surface-elevated);
+}
+.rn-reception .ci-panel .ci-claims { list-style: none; margin: 0; padding: 0; }
+.rn-reception .ci-panel .ci-claims li {
+  display: grid;
+  gap: 12px 16px;
+  align-items: center;
+  font-size: .86rem;
+  margin-top: 12px;
+  border-top: 1px solid var(--rn-border-strong);
+  padding-top: 12px;
+}
+.rn-reception .ci-panel .ci-block form > button[type=button] { margin: 8px 8px 0 0; }
+.rn-reception .ci-panel .ci-block form > button.rn-main { margin: 12px 0; min-height: 42px; height: 42px; padding-block: 0; }
+@container (min-width: 520px) {
+  .rn-reception .ci-panel .ci-block { padding: 14px 18px; }
+  .rn-reception .ci-panel .ci-block .ci-rule,
+  .rn-reception .ci-panel .ci-block .ci-period { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rn-reception .ci-panel .ci-block .ci-search { grid-template-columns: minmax(0,24rem) auto auto; justify-content: start; }
+  .rn-reception .ci-panel .ci-claims li { grid-template-columns: auto minmax(0,1fr) auto; }
+}
+@container (min-width: 970px) {
+  .rn-reception .ci-panel .ci-block .ci-rule {
+    grid-template-columns: 88px minmax(0,1fr) 128px 110px 308px 122px;
+  }
+}
+@media (max-width: 519px) {
+  .rn-reception .ci-panel .ci-switch { display: grid; grid-template-columns: 1fr 1fr; width: 100%; box-sizing: border-box; }
+  .rn-reception .ci-panel .ci-switch button { padding: 0 .3rem; font-size: .78rem; }
+  .rn-reception .ci-panel .ci-block .ci-search { grid-template-columns: 1fr auto; }
+  .rn-reception .ci-panel .ci-block .ci-search label { grid-column: 1 / -1; }
 }

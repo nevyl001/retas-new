@@ -399,7 +399,15 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
 
   const pending = (await asClub("claims")).claims.find((x) => x.reward_label === "Bebida gratis");
   assert.equal(pending.rid, rid);
+  assert.equal(pending.rid, rid);
+  const other = (await db.query("select id from users where id not in ($1,$2) limit 1", [club, p])).rows[0].id;
+  await sql("wallet_network($1,$2,$3)", p, "grant", { club: other, enabled: true });
+  assert.deepEqual((await inbox(rpc(), { command: "claims" }, other, null)).claims, []);
+  await assert.rejects(inbox(rpc(), { command: "redeem", claim: pending.id }, other, null));
   const redeemed = await asClub("redeem", { claim: pending.id });
+  const refreshed = (await asClub("claims")).claims.find(c => c.id === pending.id);
+  assert.equal(refreshed.redeemed_at, redeemed.redeemed_at);
+  assert.equal(refreshed.reward_label, "Bebida gratis");
   assert.ok(redeemed.redeemed_at);
   assert.equal((await asClub("redeem", { claim: pending.id })).redeemed_at, redeemed.redeemed_at, "canje idempotente");
   await assert.rejects(asClub("redeem", { claim: randomUUID() }));

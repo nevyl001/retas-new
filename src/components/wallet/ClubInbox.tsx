@@ -1,5 +1,5 @@
 import { useInvitationAlerts } from "./InvitationAlerts";
-import { ClubPromoSteps } from "./ClubPromotions";
+import { ClubPromoSteps, PendingClaims } from "./ClubPromotions";
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import {
@@ -74,12 +74,7 @@ export function ClubInvitations() {
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>Invitaciones a jugadores</summary>
-      {open && (
-        <>
-          <Composer />
-          <ClubPromoSteps />
-        </>
-      )}
+      {open && <Composer />}
     </details>
   );
 }
@@ -397,16 +392,11 @@ function Composer() {
       </button>
     </div>
   );
-  if (history)
-    return (
-      <div className="ci-content">
-        {switcher}
-        <InvitationHistory />
-      </div>
-    );
   return (
     <div className="ci-content">
       {switcher}
+      {history && <InvitationHistory />}
+      <div hidden={history} className="ci-new">
       <div role="status" ref={resultRef} tabIndex={-1} className="ci-result">
         {busy ? "Procesando…" : status}
         {!busy && report.length > 0 && (
@@ -422,7 +412,12 @@ function Composer() {
       </div>
       {audience ? (
         <fieldset disabled={busy}>
-          <h3>Promociones del club</h3>
+          <ClubPromoSteps summary={
+            changed ? "Cambios sin guardar" :
+            !audience.minimum ? "Define el mínimo de visitas" :
+            (active ? title + " · " + (eligibility === "BLACK" ? "BLACK" : "Todos") : "Promoción pausada") +
+            " · Desde " + minimum + (minimum === "1" ? " check-in" : " check-ins")
+          }>
           <form
             className="ci-rule"
             onSubmit={(e) => {
@@ -431,8 +426,8 @@ function Composer() {
             }}
           >
             <label>
-              Mínimo de check-ins en el club
-              <input
+              Check-ins
+              <input aria-label="Mínimo de check-ins en el club"
                 type="number"
                 required
                 min={1}
@@ -442,15 +437,25 @@ function Composer() {
               />
             </label>
             <label>
-              Promoción o beneficio
-              <input
+              Beneficio
+              <input aria-label="Promoción o beneficio"
                 required={active}
                 maxLength={120}
                 pattern={"[^\\{\\}]*"}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="10 % en cancha + bebida de cortesía"
+                placeholder="10 % en cancha + bebida"
               />
+            </label>
+            <label>
+              Plan
+              <select aria-label="Promoción para"
+                value={eligibility}
+                onChange={(e) => setEligibility(e.target.value)}
+              >
+                <option value="ALL">Todos</option>
+                <option value="BLACK">Solo BLACK</option>
+              </select>
             </label>
             <label>
               Estado
@@ -462,49 +467,20 @@ function Composer() {
                 <option value="active">Activa</option>
               </select>
             </label>
-            <label>
-              Promoción para
-              <select
-                value={eligibility}
-                onChange={(e) => setEligibility(e.target.value)}
-              >
-                <option value="ALL">Todos los planes</option>
-                <option value="BLACK">Solo BLACK</option>
-              </select>
-            </label>
+            <span className="ci-validity">Vigencia<strong>Sin vencimiento · Invitaciones</strong></span>
             <button disabled={!changed || (active && !title.trim())}>
               Guardar regla
             </button>
           </form>
-          {title.trim() && Number(minimum) >= 1 && (
-            <p className="ci-benefit">
-              {changed ? "Vista previa" : active ? "Activa" : "Pausada"} ·{" "}
-              {eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"} · A
-              partir de {minimum}{" "}
-              {Number(minimum) === 1 ? "check-in" : "check-ins"} en este club,
-              tienes {title.trim()}.
-            </p>
-          )}
-          <small>
-            El mínimo se aplica a las invitaciones de esta sede. Pausar el
-            beneficio permite seguir enviando mensajes normales.
-          </small>
-          <small>
-            BLACK conserva el 10 % en retas oficiales a partir del 5.º check-in
-            y Riviera Coaching.
-          </small>
-          <section aria-label="Visitantes de la sede">
+          </ClubPromoSteps>
+          <section className="ci-block" aria-label="Destinatarios">
             <fieldset disabled={changed}>
-              <h3>Jugadores con check-in</h3>
-              <small>
-                Una invitación por jugador cada 7 días en esta sede. Hasta 20
-                seleccionados por envío.
-              </small>
+              <h3>Destinatarios</h3>
               {(!audience.minimum || changed) && (
                 <p>Guarda la regla para seleccionar jugadores.</p>
               )}
               <form
-                className="ci-line"
+                className="ci-search"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(() => query(false));
@@ -520,6 +496,7 @@ function Composer() {
                   />
                 </label>
                 <button disabled={changed}>Buscar</button>
+                <strong className="ci-total" aria-live="polite">{selected.length} / 20</strong>
               </form>
               <div className="ci-selection">
                 {applied && (
@@ -595,8 +572,7 @@ function Composer() {
                       <span>
                         <strong>{p.name}</strong>
                         <small>
-                          {p.rid} · {p.visits}{" "}
-                          {p.visits === 1 ? "visita" : "visitas"}
+                          {p.rid}
                           {reason
                             ? " · " + reason
                             : p.eligible === false
@@ -604,6 +580,7 @@ function Composer() {
                               : ""}
                         </small>
                       </span>
+                      <span className="ci-chip">{p.visits} {p.visits === 1 ? "visita" : "visitas"}</span>
                     </label>
                   );
                 })}
@@ -616,9 +593,7 @@ function Composer() {
                 </p>
               )}
               {!changed && selected.length > 0 && (
-                <>
                   <div className="ci-selection">
-                    <strong>{selected.length} de 20 seleccionados</strong>
                     {selected.map((p) => (
                       <button
                         type="button"
@@ -635,6 +610,15 @@ function Composer() {
                       Limpiar selección
                     </button>
                   </div>
+              )}
+            </fieldset>
+          </section>
+          <section className="ci-block" aria-label="Redactar y canjes">
+            <h3>Redactar invitación</h3>
+            <fieldset disabled={changed}>
+              {!selected.length && <small>Selecciona jugadores para redactar tu mensaje.</small>}
+              {!changed && selected.length > 0 && (
+                <>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -859,6 +843,13 @@ function Composer() {
                         }}
                       />
                     </label>
+                    <button type="button" disabled={body.length + 9 > maxBodyLength}
+                      onClick={() => {
+                        write(body + (body && !body.endsWith(" ") ? " " : "") + "{nombre}");
+                        confirm(false);
+                        say("");
+                        reportResults([]);
+                      }}>Insertar nombre</button>
                     {audience.promo_active && (
                       <button
                         type="button"
@@ -885,8 +876,7 @@ function Composer() {
                       </p>
                     )}
                     <small>
-                      Usa {"{nombre}"} y {"{promocion}"} para personalizar cada
-                      mensaje. Hasta {maxBodyLength} caracteres por invitación.
+                      {"{nombre}"} · {"{promocion}"} · {body.length} / {maxBodyLength}
                     </small>
                     {selected.some(
                       (p) => personalize(body, p).length > maxBodyLength,
@@ -1015,11 +1005,13 @@ function Composer() {
                 </>
               )}
             </fieldset>
+            <PendingClaims />
           </section>
         </fieldset>
       ) : (
         !status && <p>Consultando jugadores…</p>
       )}
+      </div>
     </div>
   );
 }
