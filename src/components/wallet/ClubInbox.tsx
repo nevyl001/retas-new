@@ -217,6 +217,14 @@ function InvitationHistory() {
   );
 }
 
+const pushStatus: Record<string, string> = {
+  accepted: "Push enviada",
+  off: "Sin suscripción",
+  expired: "Sin suscripción · Caducada",
+  expired_pending: "Suscripción caducada · Limpieza pendiente",
+  failed: "Falló la alerta móvil",
+};
+
 function Composer() {
   const [history, viewHistory] = useState(false);
   const resultRef = React.useRef<HTMLDivElement>(null);
@@ -674,13 +682,7 @@ function Composer() {
                                 outcome = "Límite semanal · Sin envío";
                               else if (result.ok) {
                                 delivered++;
-                                outcome =
-                                  "En Riviera Card" +
-                                  (result.push === "accepted"
-                                    ? " · Alerta aceptada por el servicio"
-                                    : result.push === "failed"
-                                      ? " · Falló la alerta móvil"
-                                      : " · Sin alerta móvil");
+                                outcome = "En bandeja · " + (pushStatus[result.push || ""] || "Sin confirmación push");
                               } else throw Error();
                             } catch {
                               pending.push(p);

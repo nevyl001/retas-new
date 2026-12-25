@@ -165,6 +165,7 @@ export function Membership({
   useEffect(() => {
     function openInvitation() {
       if (/^#mensajes(?:\/|$)/.test(window.location.hash)) {
+        setInboxFocus(null);
         setInvitation(window.location.hash);
         setOpenClubInbox(true);
         go("Mi actividad");

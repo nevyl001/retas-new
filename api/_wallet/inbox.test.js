@@ -35,6 +35,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0215",
     "0216",
     "0216",
+    "0217",
+    "0217",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -135,7 +137,20 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
   await call(a, "rule", promo);
   assert.deepEqual(await call(a, "send", offer), { unavailable: true });
   offer.promo_version = (await call(a, "audience")).promo_version;
-  const { id } = await call(a, "send", offer);
+  const old = { endpoint: "https://example.org/old", keys: { auth: "original" } };
+  const replacement = { ...old, keys: { auth: "new" } };
+  await call(null, "push", { subscription: old });
+  const { id, subscription: delivered } = await call(a, "send", offer);
+  assert.deepEqual(delivered, old);
+  const expire = (message, sub) => sql("club_inbox_expire_push($1,$2)", message, sub);
+  assert.equal(await sql("has_function_privilege('authenticated','club_inbox_expire_push(uuid,jsonb)','execute')"), false);
+  await call(null, "push", { subscription: replacement });
+  assert.equal(await expire(id, old), false);
+  assert.equal(await expire(randomUUID(), replacement), false);
+  assert.equal((await call(null, "inbox")).push, true);
+  assert.equal(await expire(id, replacement), true);
+  assert.equal(await expire(id, replacement), false);
+  assert.equal((await call(null, "inbox")).push, false);
   await call(a, "rule", {
     ...promo,
     promo_title: "Otra oferta",
@@ -247,48 +262,113 @@ test("Push solo a proveedores autorizados y sin devolver suscripciones", async (
   );
   assert.deepEqual(result, { ok: true, push: "off" });
 });
-test("Alertas · el aviso es privado y abre solamente la tarjeta local", async () => {
-  const listeners = {},
-    opened = [],
-    alerts = [];
-  const host = {
-    addEventListener: (kind, handle) => {
-      listeners[kind] = handle;
-    },
-    registration: {
-      showNotification: async (title, options) =>
-        alerts.push({ title, options }),
-    },
-    clients: { openWindow: async (url) => opened.push(url) },
-  };
-  require("node:vm").runInNewContext(
-    fs.readFileSync("public/mi-riviera-card/sw.js", "utf8"),
-    { globalThis: host },
-  );
-  const event = {
-    data: { json: () => ({ rid: "RIV-12345678", body: "Oferta privada" }) },
-    waitUntil: () => {},
-  };
-  listeners.push(event);
-  assert.equal(alerts.length, 1);
-  assert.doesNotMatch(alerts[0].options.body, /Oferta privada/);
-  for (const rid of ["https://example.org", "RIV-12345678"]) {
-    listeners.notificationclick({
-      ...event,
-      notification: { close: () => {}, data: { rid } },
+for (const worker of ["public/sw.js", "public/mi-riviera-card/sw.js"]) {
+  test(worker + " · aviso privado, navegación local y sin caché de API/QR", async () => {
+    const listeners = {}, opened = [], alerts = [], requests = [], focused = [];
+    const id = randomUUID(), path = "/mi-riviera-card/RIV-12345678";
+    const origin = "https://example.org";
+    let session = { active: true, rivieraId: "RIV-12345678" };
+    let windows = [];
+    const vm = require("node:vm");
+    const ctx = vm.createContext({
+      location: { origin }, URL, AbortController, setTimeout, clearTimeout,
+      addEventListener: (name, listener) => { listeners[name] = listener; },
+      importScripts: file => vm.runInContext(fs.readFileSync("public" + file, "utf8"), ctx),
+      registration: { showNotification: async (title, options) => alerts.push({ title, ...options }) },
+      clients: {
+        matchAll: async () => windows,
+        openWindow: async url => opened.push(url),
+      },
+      fetch: async (url, options) => {
+        requests.push({url, options});
+        return { ok: true, json: async () => session };
+      },
     });
+    vm.runInContext(fs.readFileSync(worker, "utf8"), ctx);
+    for (const url of ["/api/wallet", "/wallet/qr", "/api/wallet-pass"]) {
+      listeners.fetch({ request: { method: "GET", url: origin + url, mode: "cors" },
+        respondWith: () => assert.fail("private request intercepted") });
+    }
+    const send = json => listeners.push({ data: { json }, waitUntil: () => {} });
+    send(() => { throw Error(); });
+    send(() => ({ id: "https://example.org" }));
+    assert.equal(alerts.length, 0);
+    send(() => ({ id, body: "Oferta privada", rid: "RIV-12345678" }));
+    send(() => ({ id }));
+    assert.equal(alerts[0].tag, "riviera-clubs-" + id);
+    assert.equal(alerts[0].tag, alerts[1].tag);
+    assert.doesNotMatch(JSON.stringify(alerts), /Oferta privada|RIV-/);
+    const click = async () => {
+      let pending;
+      listeners.notificationclick({ notification: { ...alerts[0], close() {} },
+        waitUntil: promise => { pending = promise; } });
+      await pending;
+    };
+    const destination = path + "#mensajes/" + id;
+    await click();
+    assert.deepEqual(opened, [destination]);
+    assert.equal(requests[0].url, "/api/wallet");
+    assert.equal(requests[0].options.cache, "no-store");
+    windows = [
+      { url: origin + "/mi-riviera-card/RIV-00000001" },
+      { url: origin + path, navigate: async url => ({ focus: async () => focused.push(url) }) },
+    ];
+    await click();
+    assert.deepEqual(focused, [destination]);
+    assert.equal(opened.length, 1);
+    session = { active: false };
+    await click();
+    assert.equal(opened[1], "/");
+  });
+}
+
+test("Web Push · entrega confirmada, caducidad, límites y respaldo sin reintentos", async t => {
+  const provider = require("web-push");
+  const id = randomUUID();
+  const sub = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/test",
+    keys: { auth: "a".repeat(22), p256dh: "p".repeat(87) },
+  };
+  const original = process.env;
+  process.env = { ...original, RIVIERA_VAPID_PRIVATE_KEY: "test",
+    RIVIERA_VAPID_PUBLIC_KEY: "test", WALLET_ORIGIN: "https://example.org" };
+  t.after(() => { process.env = original; });
+  let code = 201, limited = false, cleanupError = false;
+  const records = [], cleanups = [], deliveries = [];
+  const db = { rpc: async (name, args) => {
+    if (name === "club_inbox_promo") {
+      if (limited) return { data: { limited: true } };
+      records.push(args.x.body);
+      return { data: { id, subscription: sub } };
+    }
+    cleanups.push({ name, args });
+    return cleanupError ? { error: "missing RPC" } : { data: true };
+  }};
+  t.mock.method(provider, "sendNotification", async (recipient, payload) => {
+    deliveries.push({ recipient, payload, stored: records.length });
+    if (code !== 201) throw Object.assign(Error("provider"), { statusCode: code });
+  });
+  const deliver = () => inbox(db, { command: "send", rid: "RIV-00000011",
+    body: "Hola, {promocion}", minimum: 1, promo_version: randomUUID() }, "club", null);
+  assert.deepEqual(await deliver(), { ok: true, push: "accepted" });
+  assert.deepEqual(deliveries, [{ recipient: sub, payload: JSON.stringify({ id }), stored: 1 }]);
+  limited = true;
+  assert.deepEqual(await deliver(), { limited: true });
+  assert.equal(deliveries.length, 1);
+  limited = false;
+  for (code of [404, 410]) {
+    assert.deepEqual(await deliver(), { ok: true, push: "expired" });
+    assert.deepEqual(cleanups.at(-1), { name: "club_inbox_expire_push",
+      args: { p_message: id, p_subscription: sub } });
   }
-  assert.deepEqual(opened, ["/mi-riviera-card/RIV-12345678#mensajes"]);
-  const id = "11111111-2222-4444-aaaa-123456789abc";
-  listeners.push({
-    ...event,
-    data: { json: () => ({ id, rid: "RIV-12345678" }) },
-  });
-  listeners.notificationclick({
-    ...event,
-    notification: { close: () => {}, data: alerts[1].options.data },
-  });
-  assert.equal(opened[1], "/mi-riviera-card/RIV-12345678#mensajes/" + id);
+  code = 503;
+  assert.deepEqual(await deliver(), { ok: true, push: "failed" });
+  assert.equal(cleanups.length, 2);
+  code = 410;
+  cleanupError = true;
+  assert.deepEqual(await deliver(), { ok: true, push: "expired_pending" });
+  assert.equal(records.length, 5);
+  assert.equal(deliveries.length, records.length);
 });
 test("Push · una falla del proveedor no invalida la entrega interna", async (t) => {
   const original = { ...process.env };

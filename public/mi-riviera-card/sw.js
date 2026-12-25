@@ -14,20 +14,4 @@ globalThis.addEventListener("fetch", event => {
   ));
 });
 
-globalThis.addEventListener("push", event => {
-  const { rid, id } = event.data?.json() || {};
-  if (!/^RIV-\d{8}$/.test(rid)) return;
-  event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
-    body: "Recibiste una invitación. Toca para verla en Riviera Card.",
-    tag: "riviera-clubs-" + (id || rid),
-    data: { rid, id }
-  }));
-});
-
-globalThis.addEventListener("notificationclick", event => {
-  event.notification.close();
-  const { rid, id } = event.notification.data || {};
-  const suffix = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ? "/" + id : "";
-  if (/^RIV-\d{8}$/.test(rid))
-    event.waitUntil(globalThis.clients.openWindow("/mi-riviera-card/" + rid + "#mensajes" + suffix));
-});
+globalThis.importScripts("/club-invitation-push.js");

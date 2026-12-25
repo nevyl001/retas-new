@@ -15,7 +15,7 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
       players: [{ name: "Alex", rid: "RIV-00000002", visits: 3 }],
     })
     .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({ ok: true });
+    .mockResolvedValueOnce({ ok: true, push: "accepted" });
   render(<ClubInvitations />);
   expect(api).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
@@ -26,7 +26,7 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
   fireEvent.click(screen.getByText("Revisar invitación"));
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
   expect(
-    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+    await screen.findByText(/RIV-00000002 · En bandeja · Push enviada/),
   ).toBeVisible();
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   expect(
@@ -123,7 +123,7 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
     await screen.findByText(/RIV-00000002 · Límite semanal/),
   ).toBeVisible();
   expect(
-    screen.getByText(/RIV-00000001 · En Riviera Card · Falló/),
+    screen.getByText(/RIV-00000001 · En bandeja · Falló/),
   ).toBeVisible();
   expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
   expect(screen.getByText("0 / 20")).toBeVisible();
@@ -214,7 +214,7 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
   ).toBeVisible();
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
   expect(
-    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+    await screen.findByText(/RIV-00000002 · En bandeja · Sin suscripción/),
   ).toBeVisible();
   expect(api).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -291,7 +291,7 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
 
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
   expect(
-    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+    await screen.findByText(/RIV-00000002 · En bandeja/),
   ).toBeVisible();
   expect(api).toHaveBeenLastCalledWith({
     action: "network",

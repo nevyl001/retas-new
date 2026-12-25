@@ -29,12 +29,14 @@ function subscription(input) {
   );
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
-async function push(sub, player, id) {
-  if (!sub || !pushKey()) return "off";
+// The send RPC commits the inbox entry before returning the session-bound subscription.
+async function push(db, sub, id) {
+  if (!sub) return "off";
+  if (!pushKey() || !uuid.test(id)) return "failed";
   try {
     await require("web-push").sendNotification(
       subscription(sub),
-      JSON.stringify({ rid: player, id }),
+      JSON.stringify({ id }),
       {
         TTL: 3600,
         timeout: 4500,
@@ -46,7 +48,20 @@ async function push(sub, player, id) {
       },
     );
     return "accepted";
-  } catch {
+  } catch (error) {
+    if (error?.statusCode === 404 || error?.statusCode === 410) {
+      // Never delete by recipient alone: the browser may have registered a replacement.
+      try {
+        await data(db.rpc("club_inbox_expire_push", {
+          p_message: id,
+          p_subscription: sub,
+        }));
+      } catch {
+        // A missing cleanup RPC or a database outage must not cause a second send.
+        return "expired_pending";
+      }
+      return "expired";
+    }
     return "failed";
   }
 }
@@ -228,7 +243,7 @@ async function inbox(db, body, actor, session, credentialId = null) {
     if (result.limited) return { limited: true };
     return {
       ok: true,
-      push: await push(result.subscription, x.rid, result.id),
+      push: await push(db, result.subscription, result.id),
     };
   }
   if (op === "email") {
