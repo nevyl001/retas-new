@@ -2,6 +2,14 @@ import React, { useEffect, useState, useRef } from "react";
 import { request } from "./client";
 import { BlackPayment } from "./BlackPayment";
 import type { View } from "./Membership";
+import {
+  ClubPerk,
+  RetaTariffSummary,
+  formatIsoDateShort,
+  formatMxn,
+  parsePerkTextFallback,
+  resolveRetaDiscountState,
+} from "./clubPerks";
 
 export type Item = {
   id: string;
@@ -21,6 +29,7 @@ export type Item = {
   validation: string;
   available: number | null;
   per_player: number;
+  perk?: ClubPerk | null;
 };
 type Ticket = {
   title: string;
@@ -45,6 +54,11 @@ function Offer({
   const [imageBroken, setImageBroken] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  const parsed = b.perk
+    ? { text: b.terms, perk: b.perk }
+    : parsePerkTextFallback(b.terms || "", black ? "BLACK" : "ID");
+  const perk = parsed.perk;
+  const cleanTerms = parsed.text;
   useEffect(() => {
     setImageBroken(false);
     setLogoBroken(false);
@@ -105,6 +119,26 @@ function Offer({
       <span className="rm-cap">
         {b.category} · {b.sponsor}
       </span>
+      {perk && (
+        <div className="rc29-perk-tags" aria-label="Etiquetas del beneficio">
+          <span className="rc29-perk-pill">{perk.typeLabel}</span>
+          <span
+            className={
+              "rc29-perk-pill" +
+              (perk.eligibility === "ALL"
+                ? " rc29-perk-pill--all"
+                : " rc29-perk-pill--black")
+            }
+          >
+            {perk.eligibility === "ALL" ? "Todos" : "Solo BLACK"}
+          </span>
+          {perk.label && perk.label !== perk.typeLabel && (
+            <span className="rc29-perk-pill rc29-perk-pill--label">
+              {perk.label}
+            </span>
+          )}
+        </div>
+      )}
       <h3>{b.title}</h3>
       <p>{b.description}</p>
       {b.amount && (
@@ -115,8 +149,10 @@ function Offer({
       )}
       <small className="rc29-muted">
         {new Date(b.starts).toLocaleDateString("es-MX")} –{" "}
-        {new Date(b.ends).toLocaleString("es-MX")} ·{" "}
-        {b.available ?? "Sin límite"} disponibles · {b.per_player} por persona
+        {perk?.until
+          ? formatIsoDateShort(perk.until)
+          : new Date(b.ends).toLocaleString("es-MX")}{" "}
+        · {b.available ?? "Sin límite"} disponibles · {b.per_player} por persona
       </small>
       <details
         className="rc29-details rc29-details--inline"
@@ -125,10 +161,10 @@ function Offer({
         }}
       >
         <summary>Consultar condiciones</summary>
-        <p>{b.terms}</p>
+        <p>{cleanTerms}</p>
       </details>
-      {black &&
-        (ticket ? (
+      {black ? (
+        ticket ? (
           <div className="rc29-redeem">
             <strong>Presenta este código a Riviera Open</strong>
             <code>{ticket.code}</code>
@@ -171,15 +207,40 @@ function Offer({
           >
             Obtener beneficio
           </button>
-        ))}
+        )
+      ) : perk?.eligibility === "ALL" ? (
+        <small className="rc29-muted">
+          Vigente en sede para socios ESSENTIAL y BLACK. Presenta tu Riviera
+          Card al organizar o en recepción.
+        </small>
+      ) : (
+        <small className="rc29-muted">Exclusivo RIVIERA BLACK.</small>
+      )}
       {error && <small role="alert">{error}</small>}
     </article>
   );
 }
 
-export function Privileges({ view }: { view: View }) {
+const TARIFF_REASONS: Record<RetaTariffSummary["reason"], string> = {
+  applied: "10 % aplicado sobre tu lugar en reta oficial de Riviera Open.",
+  not_official_reta:
+    "El beneficio aplica únicamente en retas oficiales de Riviera Open.",
+  black_required: "Requiere RIVIERA BLACK vigente.",
+  checkins_required: "Disponible al completar tu 5.º check-in en este ciclo.",
+  cashier_promo_conflict:
+    "No acumulable automáticamente con promociones de caja.",
+};
+
+export function Privileges({
+  view,
+  onOpenClubMessages,
+}: {
+  view: View;
+  onOpenClubMessages?: () => void;
+}) {
   const rid = view.card.rid;
-  const black = view.state.plan === "BLACK";
+  const discount = resolveRetaDiscountState(view.state);
+  const black = discount.blackActive;
   const price = view.state.price ?? 99;
   const blackLimit = view.state.limits.BLACK;
   const essentialLimit = view.state.limits.ID;
@@ -187,6 +248,12 @@ export function Privileges({ view }: { view: View }) {
   const [offset, page] = useState(0);
   const [items, set] = useState<Item[]>();
   const [error, fail] = useState(false);
+
+  const [baseAmount, setBaseAmount] = useState("250");
+  const [cashierPromo, setCashierPromo] = useState(false);
+  const [tariff, setTariff] = useState<RetaTariffSummary | null>(null);
+  const [tariffBusy, setTariffBusy] = useState(false);
+  const [tariffError, setTariffError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -214,12 +281,51 @@ export function Privileges({ view }: { view: View }) {
       title: "Riviera Coaching",
       desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución para subir de nivel.",
     },
-    { title: "Descuentos en retas y torneos" },
-    { title: "Beneficios con patrocinadores y eventos" },
+    {
+      title: "10 % de descuento en retas oficiales",
+      desc: "Se activa desde tu 5.º check-in del ciclo sobre tu lugar (no acumulable con promociones de caja).",
+    },
+    {
+      title: "Foto y etiquetas en tu tarjeta",
+      desc: "Autoservicio de identidad visual exclusivo BLACK.",
+    },
+    { title: "Perks ampliados por club, comunidades y alianzas" },
     { title: "Estadísticas completas y pase Wallet (al habilitarse)" },
   ];
 
   const hasCatalog = error || (items !== undefined && items.length > 0);
+  const pct = Math.min(100, Math.round((discount.progress / discount.threshold) * 100));
+
+  async function calculateTariff(e: React.FormEvent) {
+    e.preventDefault();
+    const numeric = Number(baseAmount);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setTariffError("Ingresa una tarifa base válida en MXN.");
+      return;
+    }
+    setTariffBusy(true);
+    setTariffError("");
+    try {
+      const summary = await request<RetaTariffSummary>({
+        action: "privileges",
+        rivieraId: rid,
+        operation: "tariff",
+        input: {
+          baseMxn: numeric,
+          cashierPromoApplied: cashierPromo,
+          officialRivieraReta: true,
+        },
+      });
+      setTariff(summary);
+    } catch {
+      setTariff(null);
+      setTariffError(
+        "No se pudo validar el resumen de tarifa. Inténtalo nuevamente.",
+      );
+    } finally {
+      setTariffBusy(false);
+    }
+  }
 
   return (
     <div className="rc29-priv-layout">
@@ -275,9 +381,12 @@ export function Privileges({ view }: { view: View }) {
             </div>
             {[
               ["Check-ins / mes", String(essentialLimit), String(blackLimit)],
+              ["QR, Geo Check-in y copia", "Incluido", "Incluido"],
+              ["Mensajes de clubes", "Incluido", "Incluido"],
+              ["10 % en retas (5.º check-in)", "—", "Incluido"],
               ["Riviera Coaching", "—", "Incluido"],
-              ["Descuentos en retas y torneos", "—", "Incluido"],
-              ["Patrocinadores y eventos", "—", "Incluido"],
+              ["Foto y etiquetas (autoservicio)", "—", "Incluido"],
+              ["Perks por club y comunidad", "Básico", "Ampliado"],
               ["Estadísticas y pase Wallet", "Básico", "Al habilitarse"],
             ].map(([label, ess, blk]) => (
               <div key={label} className="rc29-compare-row">
@@ -292,9 +401,160 @@ export function Privileges({ view }: { view: View }) {
         </details>
       </section>
 
+      <section
+        className="rm-box rc29-reta-benefit"
+        aria-label="Descuento escalonado en retas oficiales"
+      >
+        <div className="rc29-reta-benefit__head">
+          <span className="rm-cap">Retas oficiales Riviera Open</span>
+          <span
+            className={
+              "rc29-reta-status" +
+              (discount.eligible
+                ? " rc29-reta-status--active"
+                : black
+                  ? " rc29-reta-status--locked"
+                  : "")
+            }
+          >
+            {!black
+              ? "Exclusivo BLACK"
+              : discount.eligible
+                ? "Activo · 10 % en retas"
+                : "Bloqueado hasta tu 5.º check-in"}
+          </span>
+        </div>
+
+        {black ? (
+          <>
+            <div className="rc29-reta-benefit__meter">
+              <strong className="rc29-reta-benefit__count">
+                {discount.progress} / {discount.threshold}
+              </strong>
+              <small className="rc29-muted">check-ins en este ciclo</small>
+            </div>
+            <div
+              className="rc29-reta-bar"
+              role="progressbar"
+              aria-label="Progreso para 10 % en retas oficiales"
+              aria-valuemin={0}
+              aria-valuemax={discount.threshold}
+              aria-valuenow={discount.progress}
+            >
+              <span
+                className={
+                  "rc29-reta-bar__fill" +
+                  (discount.eligible ? " rc29-reta-bar__fill--ready" : "")
+                }
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <p className="rc29-muted rc29-reta-benefit__copy">
+              {discount.eligible
+                ? "Aplica 10 % sobre tu participación/asiento en retas oficiales de Riviera Open durante este ciclo. No acumulable con promociones de caja."
+                : `Te ${discount.remainingToUnlock === 1 ? "falta 1 check-in" : `faltan ${discount.remainingToUnlock} check-ins`} en este ciclo para activar 10 % sobre tu lugar en retas oficiales. No acumulable con promociones de caja.`}
+            </p>
+            <details className="rc29-details rc29-details--inline">
+              <summary>Validar resumen de tarifa</summary>
+              <form
+                className="rc29-tariff-form"
+                onSubmit={(e) => void calculateTariff(e)}
+              >
+                <label className="rc29-tariff-field">
+                  <span>Tarifa de tu lugar en reta (MXN)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="50000"
+                    step="0.01"
+                    required
+                    value={baseAmount}
+                    onChange={(e) => {
+                      setBaseAmount(e.target.value);
+                      setTariff(null);
+                      setTariffError("");
+                    }}
+                  />
+                </label>
+                <label className="rc29-tariff-check">
+                  <input
+                    type="checkbox"
+                    checked={cashierPromo}
+                    onChange={(e) => {
+                      setCashierPromo(e.target.checked);
+                      setTariff(null);
+                    }}
+                  />
+                  <span>Ya tiene promoción de caja aplicada</span>
+                </label>
+                <button
+                  type="submit"
+                  className="rc29-ghost-btn"
+                  disabled={tariffBusy}
+                >
+                  {tariffBusy ? "Validando…" : "Calcular tarifa validada"}
+                </button>
+              </form>
+              {tariffError && <small role="alert">{tariffError}</small>}
+              {tariff && (
+                <div className="rc29-tariff-summary" role="status">
+                  <div className="rc29-tariff-row">
+                    <span>Tarifa base (tu lugar)</span>
+                    <b>{formatMxn(tariff.baseMxn)}</b>
+                  </div>
+                  <div className="rc29-tariff-row">
+                    <span>Descuento BLACK ({tariff.discountPercent} %)</span>
+                    <b>
+                      {tariff.applied
+                        ? `−${formatMxn(tariff.discountMxn)}`
+                        : "$0 MXN"}
+                    </b>
+                  </div>
+                  <div className="rc29-tariff-row rc29-tariff-row--total">
+                    <span>Total validado</span>
+                    <strong>{formatMxn(tariff.finalMxn)}</strong>
+                  </div>
+                  <small className="rc29-muted">
+                    {TARIFF_REASONS[tariff.reason]}
+                  </small>
+                </div>
+              )}
+            </details>
+          </>
+        ) : (
+          <p className="rc29-muted rc29-reta-benefit__copy">
+            Con RIVIERA BLACK desbloqueas 10 % sobre tu lugar en retas oficiales
+            al llegar a tu 5.º check-in del ciclo (no acumulable con promociones
+            de caja).
+          </p>
+        )}
+
+        <div className="rc29-reta-benefit__links">
+          {hasCatalog && (
+            <a className="rc29-inline-link" href="#rc29-club-promos">
+              Ver promociones activas del club ↓
+            </a>
+          )}
+          {onOpenClubMessages && (
+            <button
+              type="button"
+              className="rc29-inline-link"
+              onClick={onOpenClubMessages}
+            >
+              Ver promociones y mensajes de clubes →
+            </button>
+          )}
+        </div>
+      </section>
+
       {hasCatalog && (
-        <section className="rm-box rc29-priv-catalog">
-          <span className="rm-cap">Experiencias y alianzas</span>
+        <section
+          id="rc29-club-promos"
+          className="rm-box rc29-priv-catalog"
+        >
+          <span className="rm-cap">
+            Perks por club, comunidades y alianzas
+          </span>
           {error ? (
             <p role="alert">No se pudieron cargar los beneficios.</p>
           ) : (

@@ -11,12 +11,14 @@ import { BlackPayment } from "./BlackPayment";
 import { Privileges } from "./Privileges";
 import { request } from "./client";
 import { NativeSave } from "./NativeSave";
+import { RetaDiscountState, resolveRetaDiscountState } from "./clubPerks";
 import "./membership.css";
 import "./compact.css";
 
 export type Entitlement = {
   arrivals?: {name:string;expires:string}[] | null;
   validations?: {id:string; at:string; name:string}[] | null;
+  retaDiscount?: RetaDiscountState;
   selected: boolean;
   price?: number;
   plan: "ID" | "BLACK";
@@ -138,6 +140,9 @@ export function Membership({
   const [clearFailed, setClearFailed] = useState(false);
   const [page, go] = useState<Tab>(() => /^#mensajes(?:\/|$)/.test(window.location.hash) ? "Mi actividad" : "Mi tarjeta");
   const [invitation, setInvitation] = useState(window.location.hash);
+  const [openClubInbox, setOpenClubInbox] = useState(() =>
+    /^#mensajes(?:\/|$)/.test(window.location.hash),
+  );
   useEffect(() => {
     function openInvitation() {
       if (/^#mensajes(?:\/|$)/.test(window.location.hash)) {
@@ -192,7 +197,14 @@ export function Membership({
   const { state: s, card: c } = view;
   const navigate = (next: Tab) => {
     go(next);
-    if (next !== "Mi actividad") load(undefined);
+    if (next !== "Mi actividad") {
+      load(undefined);
+      setOpenClubInbox(false);
+    }
+  };
+  const openClubMessages = () => {
+    setOpenClubInbox(true);
+    go("Mi actividad");
   };
 
   const [now, tick] = useState(Date.now);
@@ -211,6 +223,7 @@ export function Membership({
           .filter((x): x is string => !!x)
           .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const black = s.plan === "BLACK" && (!expiry || Date.parse(expiry) > now);
+  const retaDiscount = resolveRetaDiscountState(s, now);
   if (!s.selected)
     return (
       <div className="rm rc29">
@@ -315,6 +328,25 @@ export function Membership({
             </div>
             <PadelVisitCounter balance={s} compact />
             {black && (
+              <button
+                type="button"
+                className={
+                  "rc29-card-reta-strip" +
+                  (retaDiscount.eligible ? " rc29-card-reta-strip--active" : "")
+                }
+                onClick={() => navigate("Privileges")}
+              >
+                <span className="rc29-card-reta-strip__label">
+                  {retaDiscount.eligible
+                    ? "Activo · 10 % en retas"
+                    : "Bloqueado hasta tu 5.º check-in"}
+                </span>
+                <span className="rc29-card-reta-strip__count">
+                  {retaDiscount.progress} / {retaDiscount.threshold}
+                </span>
+              </button>
+            )}
+            {black && (
               <small className="rm-expiry">
                 {expiry
                   ? "Vigente hasta el " + date(expiry)
@@ -359,8 +391,21 @@ export function Membership({
               ))}
         </>
       )}
-      {page === "Privileges" && <Privileges key={c.rid + s.plan} view={view} />}
-      {full && <PlayerInbox key={rid + invitation} rid={rid} />}
+      {page === "Privileges" && (
+        <Privileges
+          key={c.rid + s.plan}
+          view={view}
+          onOpenClubMessages={openClubMessages}
+        />
+      )}
+      {full && (
+        <PlayerInbox
+          key={rid + invitation + (openClubInbox ? ":open" : "")}
+          rid={rid}
+          plan={black ? "BLACK" : "ID"}
+          defaultOpen={openClubInbox}
+        />
+      )}
       {full && failed && (
         <p role="alert">
           No pudimos obtener los detalles. Actualiza tu tarjeta.

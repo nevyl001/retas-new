@@ -416,7 +416,7 @@ const web = handler(async (req, res, db) => {
   check(credential, 401, "session");
   if (action === "clubInbox") {
     check(membership.enabled() && credential.selected_at && credential.activated_at, 403);
-    return res.json(await require("./_wallet/inbox").inbox(db, req.body, null, session));
+    return res.json(await require("./_wallet/inbox").inbox(db, req.body, null, session, credential.id));
   }
   if (action === "clearVisitNotices") {
     check(uuid.test(req.body.visit) && credential.selected_at, 403);
@@ -428,7 +428,7 @@ const web = handler(async (req, res, db) => {
   if(action==="messages")return messages(db,req,res,null,session)
   if(action==="privileges"){
     check(credential.selected_at,403);
-    return res.json(await require("./_wallet/privileges").privileges(db,req.body,null,session));
+    return res.json(await require("./_wallet/privileges").privileges(db,req.body,null,session,credential.id));
   }
   if (action === "geo") {
     check(membership.enabled() && credential.selected_at, 403, "inactive");
@@ -489,7 +489,8 @@ const web = handler(async (req, res, db) => {
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
-      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
+      const retaDiscount=require("./_wallet/benefits").evaluateSteppedRetaDiscount(view.state)
+      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);
@@ -511,7 +512,10 @@ const web = handler(async (req, res, db) => {
     }
     return res.json({
       native: require("./_wallet/native").available(),
-      state,
+      state: {
+        ...state,
+        retaDiscount: require("./_wallet/benefits").evaluateSteppedRetaDiscount(state),
+      },
       card: {
         ...card,
         qr: undefined,

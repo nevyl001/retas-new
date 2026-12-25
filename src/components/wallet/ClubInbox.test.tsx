@@ -226,3 +226,87 @@ test("Lista visitas por sede y conserva la selección al paginar, sin habilitar 
     expect.objectContaining({ command: "audience", offset: 20 }),
   );
 });
+
+test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegibilidad) respetando revisión", async () => {
+  api
+    .mockResolvedValueOnce({
+      minimum: 2,
+      players: [{ name: "Alex", rid: "RIV-00000002", visits: 4 }],
+    })
+    .mockResolvedValueOnce({ ok: true, push: "off" });
+
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Alex/ }));
+  fireEvent.click(
+    screen.getByLabelText("Adjuntar perk de sede o comunidad"),
+  );
+  fireEvent.change(screen.getByLabelText("Tipo de perk"), {
+    target: { value: "waitlist_priority" },
+  });
+  fireEvent.change(screen.getByLabelText("Etiqueta corta del perk"), {
+    target: { value: "Prioridad en lista viernes" },
+  });
+  fireEvent.change(screen.getByLabelText("Vigencia del perk"), {
+    target: { value: "2099-12-31" },
+  });
+  fireEvent.change(screen.getByLabelText("Elegibilidad del perk"), {
+    target: { value: "BLACK" },
+  });
+  fireEvent.change(screen.getByLabelText("Invitación para Alex"), {
+    target: { value: "Hola {nombre}, te reservamos lugar prioritario." },
+  });
+  fireEvent.click(screen.getByText("Revisar invitación"));
+  expect(screen.getByText("Prioridad en lista viernes")).toBeVisible();
+  expect(screen.getByText(/Vigente hasta 31 dic 2099/)).toBeVisible();
+  expect(screen.getAllByText("Solo BLACK").length).toBeGreaterThanOrEqual(2);
+
+  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  expect(
+    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+  ).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith({
+    action: "network",
+    operation: "inbox",
+    command: "send",
+    rid: "RIV-00000002",
+    body: "Hola Alex, te reservamos lugar prioritario.",
+    perk: {
+      type: "waitlist_priority",
+      label: "Prioridad en lista viernes",
+      eligibility: "BLACK",
+      until: "2099-12-31",
+    },
+  });
+});
+
+test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para socios ESSENTIAL", async () => {
+  api.mockResolvedValueOnce({
+    clubs: [],
+    messages: [
+      {
+        id: "m-perk",
+        name: "Padelito Warehouse",
+        body: "Presenta tu tarjeta en recepción.",
+        sent_at: "2026-12-24T12:00:00Z",
+        read_at: "2026-12-24T12:05:00Z",
+        perk: {
+          type: "early_access",
+          typeLabel: "Acceso anticipado",
+          label: "Inscripción 24h antes",
+          eligibility: "BLACK",
+          eligibilityLabel: "Solo RIVIERA BLACK",
+          until: "2099-12-31",
+          expired: false,
+          unlocked: false,
+        },
+      },
+    ],
+  });
+
+  render(<PlayerInbox rid="RIV-00000002" plan="ID" defaultOpen />);
+  expect(await screen.findByText("Inscripción 24h antes")).toBeInTheDocument();
+  expect(screen.getByText("Acceso anticipado")).toBeInTheDocument();
+  expect(screen.getByText("Solo BLACK")).toBeInTheDocument();
+  expect(screen.getByText(/Exclusivo RIVIERA BLACK/)).toBeInTheDocument();
+});

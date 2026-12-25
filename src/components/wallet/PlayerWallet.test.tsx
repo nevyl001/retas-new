@@ -192,8 +192,12 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
       /Seguimiento técnico, retroalimentación de partidos y guía de evolución/,
     ),
   ).toBeInTheDocument();
-  expect(screen.getAllByText("Descuentos en retas y torneos").length).toBeGreaterThan(0);
-  expect(screen.getByText("Beneficios con patrocinadores y eventos")).toBeInTheDocument();
+  expect(
+    screen.getByText("10 % de descuento en retas oficiales"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Perks ampliados por club, comunidades y alianzas"),
+  ).toBeInTheDocument();
   expect(
     screen.getByText("Estadísticas completas y pase Wallet (al habilitarse)"),
   ).toBeInTheDocument();
@@ -627,6 +631,8 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     );
     expect(await screen.findByText("Check-ins: 4 / 30")).toBeInTheDocument();
     expect(screen.getByText("26 disponibles")).toBeInTheDocument();
+    expect(screen.getByText("Bloqueado hasta tu 5.º check-in")).toBeInTheDocument();
+    expect(screen.getByText("4 / 5")).toBeInTheDocument();
     expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
     expect(screen.queryByText("Gestionar BLACK por WhatsApp")).toBeNull();
 

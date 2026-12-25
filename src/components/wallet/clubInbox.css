@@ -144,3 +144,103 @@
 @media(min-width: 1120px) {
   .rn-reception .ci-panel .ci-rule { grid-template-columns: 1.3fr 2fr 1fr 1.2fr auto; }
 }
+
+.rn-reception .ci-panel .ci-perk-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  margin-top: 0.9rem;
+  cursor: pointer;
+}
+.rn-reception .ci-panel .ci-perk-toggle input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  flex: none;
+  accent-color: var(--rn-ink);
+}
+.rn-reception .ci-panel .ci-perk-builder {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--ro-radius-md);
+  border: 1px solid var(--rn-border-strong);
+  background: var(--rn-surface-elevated);
+}
+.rn-reception .ci-panel .ci-perk-builder label {
+  margin: 0;
+}
+.rn-reception .ci-panel .ci-perk-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.65rem 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--ro-radius-md);
+  border: 1px solid var(--rn-border-strong);
+  background: var(--rn-surface-elevated);
+}
+.rn-reception .ci-panel .ci-perk-preview span {
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--rn-border-strong);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.rn-reception .ci-panel .ci-perk-preview small {
+  margin: 0;
+  width: 100%;
+}
+
+.rid-wallet--player .rc29 .ci-perk-card {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.55rem 0;
+  padding: 0.72rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+.rid-wallet--player .rc29 .ci-perk-card--expired {
+  opacity: 0.65;
+}
+.rid-wallet--player .rc29 .ci-perk-card--locked {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.rid-wallet--player .rc29 .ci-perk-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.rid-wallet--player .rc29 .ci-perk-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+.rid-wallet--player .rc29 .ci-perk-badge--black {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.13);
+}
+.rid-wallet--player .rc29 .ci-perk-badge--all {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.11);
+  color: var(--rc-emerald);
+}
+.rid-wallet--player .rc29 .ci-perk-card strong {
+  font-size: 0.88rem;
+  color: var(--rc-ink);
+}
+.rid-wallet--player .rc29 .ci-perk-card small {
+  margin-block: 0;
+  font-size: 0.76rem;
+}

@@ -1,6 +1,14 @@
 import React,{useState} from "react"
 import type {Item} from "./Privileges"
 import {request} from "./client"
+import {
+  PERK_ELIGIBILITY_LABELS,
+  PERK_MAX_LABEL_LENGTH,
+  PERK_TYPE_LABELS,
+  PerkEligibility,
+  PerkType,
+  sanitizePerkLabel,
+} from "./clubPerks"
 type Entity={id:string;name:string;category?:string}
 export type Catalog={clubs:Entity[];events:Entity[]}
 type Offer=Item&{enabled:boolean;capacity?:number;published_at:string;event_id?:string;destination?:string;club?:string;views:number;requests:number;uses:number;clicks:number}
@@ -34,6 +42,15 @@ export function PrivilegesAdmin(){
  for(const k of ["title","description","sponsor","category","terms","validation","kind","destination","club","event_id"])row[k]=String(f.get(k)||"").trim()||null
  for(const k of ["amount","capacity","per_player","base_mxn"])row[k]=f.get(k)?Number(f.get(k)):null
  for(const k of ["published_at","starts","ends"])row[k]=new Date(String(f.get(k))).toISOString()
+ const perkLabel=sanitizePerkLabel(String(f.get("perk_label")||""))
+ if(perkLabel){
+  row.perk={
+   type:String(f.get("perk_type")||"courtesy") as PerkType,
+   eligibility:String(f.get("perk_eligibility")||"BLACK") as PerkEligibility,
+   label:perkLabel,
+   until:String(row.ends).slice(0,10),
+  }
+ }
  const logo=await media(f.get("logo") as File,edit?.logo)
  const brand=sponsors[String(row.sponsor)]
  row.logo=logo||(brand?"https://www.rivieraopen.com/img/sponsors/"+brand+".png":null)
@@ -62,6 +79,11 @@ export function PrivilegesAdmin(){
  <label>Evento<select name="event_id" required defaultValue={edit?.event_id||""} disabled={!events.length}><option value="">{events.length?"Seleccionar":"Sin eventos disponibles"}</option>{events.map(c=><option value={c.id} key={c.id}>{c.name} · {c.id.slice(0,6)}</option>)}</select></label>
  {!events.length&&<small role="status">No hay eventos disponibles en {category}. Busca otro nombre o elige otra categoría.</small>}</>}
  <label>Tipo<select name="kind" value={kind} onChange={e=>type(e.target.value)}>{Object.entries(types).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+ <div className="rm-form">
+ <label>Etiqueta corta del perk (opcional)<input name="perk_label" maxLength={PERK_MAX_LABEL_LENGTH} placeholder="Ej. Prioridad en lista o bola cortesía" defaultValue={edit?.perk?.label||""}/></label>
+ <label>Tipo de perk<select name="perk_type" defaultValue={edit?.perk?.type||"courtesy"}>{(Object.keys(PERK_TYPE_LABELS) as PerkType[]).map(k=><option key={k} value={k}>{PERK_TYPE_LABELS[k]}</option>)}</select></label>
+ <label>Elegibilidad del perk<select name="perk_eligibility" defaultValue={edit?.perk?.eligibility||"BLACK"}>{(Object.keys(PERK_ELIGIBILITY_LABELS) as PerkEligibility[]).map(k=><option key={k} value={k}>{PERK_ELIGIBILITY_LABELS[k]}</option>)}</select></label>
+ </div>
  {["fixed","percentage"].includes(kind)&&<><label>Precio base autorizado en MXN<input name="base_mxn" required type="number" min=".01" step=".01" defaultValue={edit?.base_mxn}/></label><label>Descuento {kind==="percentage"?"%":"MXN"}<input required name="amount" type="number" min=".01" step=".01" defaultValue={edit?.amount}/></label></>}
  <label>Descripción<textarea required name="description" defaultValue={edit?.description}/></label>
  <label>Condiciones públicas e instrucciones<textarea required name="terms" defaultValue={edit?.terms}/></label>
@@ -75,7 +97,7 @@ export function PrivilegesAdmin(){
  <button type="submit" value="draft">Guardar borrador</button><button type="submit" value="publish">Publicar según fechas</button><button type="button" onClick={()=>show(false)}>Cancelar</button></form>}
  {rows.map(b=><article key={b.id} className="rm-box">
  <strong>{b.title} · {b.enabled?"Habilitado":"Desactivado"}</strong>
- <small>{b.sponsor} · {b.category} {b.event_id} · {b.views} vistas · {b.clicks} clics · {b.requests} solicitudes · {b.uses} canjes</small>
+ <small>{b.sponsor} · {b.category}{b.perk?" · "+b.perk.label+" ("+(b.perk.eligibility==="ALL"?"Todos":"BLACK")+")":""} {b.event_id} · {b.views} vistas · {b.clicks} clics · {b.requests} solicitudes · {b.uses} canjes</small>
  <button onClick={()=>modify(b)}>Editar beneficio</button><button onClick={()=>void run(async()=>{await call("save",{...b,enabled:!b.enabled});return "Estado actualizado."})}>{b.enabled?"Desactivar":"Activar"}</button>
  </article>)}
  <h3>Historial de canjes</h3>

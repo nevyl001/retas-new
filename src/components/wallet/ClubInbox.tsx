@@ -1,5 +1,21 @@
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
+import {
+  ClubPerk,
+  ClubPerkInput,
+  INBOX_BODY_MAX_LENGTH,
+  PERK_ELIGIBILITY_LABELS,
+  PERK_MAX_LABEL_LENGTH,
+  PERK_TYPE_LABELS,
+  PerkEligibility,
+  PerkType,
+  defaultPerkUntilDate,
+  estimateInboxPerkOverhead,
+  formatIsoDateShort,
+  localMexicoToday,
+  parsePerkTextFallback,
+  sanitizePerkLabel,
+} from "./clubPerks";
 import "./clubInbox.css";
 
 type Player = {
@@ -40,6 +56,7 @@ type Inbox = {
     id: string;
     read_at: string | null;
     sent_at: string;
+    perk?: ClubPerk | null;
   }[];
   push: boolean;
   publicKey: string | null;
@@ -93,6 +110,11 @@ function Composer() {
     reportResults([]);
   }
   const [body, write] = useState("");
+  const [withPerk, setWithPerk] = useState(false);
+  const [perkType, setPerkType] = useState<PerkType>("courtesy");
+  const [perkLabel, setPerkLabel] = useState("");
+  const [perkUntil, setPerkUntil] = useState(() => defaultPerkUntilDate(30));
+  const [perkEligibility, setPerkEligibility] = useState<PerkEligibility>("BLACK");
   const [contact, show] = useState<Contact>();
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
@@ -111,6 +133,23 @@ function Composer() {
       () => audience?.promo_title || "",
     );
   }
+  const cleanPerkLabel = sanitizePerkLabel(perkLabel);
+  const perkDraft: ClubPerkInput | null = withPerk
+    ? {
+        type: perkType,
+        label: cleanPerkLabel,
+        eligibility: perkEligibility,
+        until: perkUntil,
+      }
+    : null;
+  const perkValid =
+    !withPerk ||
+    (cleanPerkLabel.length >= 2 &&
+      cleanPerkLabel.length <= PERK_MAX_LABEL_LENGTH &&
+      /^\d{4}-\d{2}-\d{2}$/.test(perkUntil));
+  const maxBodyLength = perkDraft
+    ? Math.max(40, INBOX_BODY_MAX_LENGTH - estimateInboxPerkOverhead(perkDraft))
+    : INBOX_BODY_MAX_LENGTH;
   async function run(task: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -408,11 +447,12 @@ function Composer() {
                       if (
                         blocked ||
                         !selected.length ||
+                        !perkValid ||
                         selected.some(
                           (p) =>
-                            template(body, p).length > 360 ||
+                            template(body, p).length > maxBodyLength ||
                             !personalize(body, p) ||
-                            personalize(body, p).length > 360,
+                            personalize(body, p).length > maxBodyLength,
                         )
                       )
                         return;
@@ -446,6 +486,7 @@ function Composer() {
                                       minimum: audience?.minimum,
                                     }
                                   : {}),
+                                ...(perkDraft ? { perk: perkDraft } : {}),
                               });
                               if (result.unavailable)
                                 outcome =
@@ -477,7 +518,11 @@ function Composer() {
                           ),
                         );
                         confirm(false);
-                        if (!pending.length) write("");
+                        if (!pending.length) {
+                          write("");
+                          setWithPerk(false);
+                          setPerkLabel("");
+                        }
                         if (!player || pending.length) select(pending);
                         say(
                           "Proceso terminado. Consulta el resultado por Riviera ID.",
@@ -485,12 +530,95 @@ function Composer() {
                       });
                     }}
                   >
+                    <label className="ci-perk-toggle">
+                      <input
+                        type="checkbox"
+                        checked={withPerk}
+                        onChange={(e) => {
+                          setWithPerk(e.target.checked);
+                          confirm(false);
+                          reportResults([]);
+                          say("");
+                        }}
+                      />
+                      <span>Adjuntar perk de sede o comunidad</span>
+                    </label>
+                    {withPerk && (
+                      <div className="ci-perk-builder">
+                        <label>
+                          Tipo de perk
+                          <select
+                            value={perkType}
+                            onChange={(e) => {
+                              setPerkType(e.target.value as PerkType);
+                              confirm(false);
+                            }}
+                          >
+                            {(Object.keys(PERK_TYPE_LABELS) as PerkType[]).map(
+                              (key) => (
+                                <option key={key} value={key}>
+                                  {PERK_TYPE_LABELS[key]}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <label>
+                          Etiqueta corta del perk
+                          <input
+                            required
+                            maxLength={PERK_MAX_LABEL_LENGTH}
+                            placeholder="Ej. Bote de bolas o prioridad en lista"
+                            value={perkLabel}
+                            onChange={(e) => {
+                              setPerkLabel(e.target.value);
+                              confirm(false);
+                            }}
+                          />
+                        </label>
+                        <label>
+                          Vigencia del perk
+                          <input
+                            type="date"
+                            required
+                            min={localMexicoToday()}
+                            value={perkUntil}
+                            onChange={(e) => {
+                              setPerkUntil(e.target.value);
+                              confirm(false);
+                            }}
+                          />
+                        </label>
+                        <label>
+                          Elegibilidad del perk
+                          <select
+                            value={perkEligibility}
+                            onChange={(e) => {
+                              setPerkEligibility(
+                                e.target.value as PerkEligibility,
+                              );
+                              confirm(false);
+                            }}
+                          >
+                            {(
+                              Object.keys(
+                                PERK_ELIGIBILITY_LABELS,
+                              ) as PerkEligibility[]
+                            ).map((tier) => (
+                              <option key={tier} value={tier}>
+                                {PERK_ELIGIBILITY_LABELS[tier]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
                     <label>
                       Invitación para{" "}
                       {player ? player.name : selected.length + " jugadores"}
                       <textarea
                         rows={3}
-                        maxLength={360}
+                        maxLength={maxBodyLength}
                         required
                         placeholder="Hola {nombre}, este viernes disfruta un 10 % de descuento y una bebida."
                         value={body}
@@ -529,10 +657,10 @@ function Composer() {
                     )}
                     <small>
                       Usa {"{nombre}"} y {"{promocion}"} para personalizar cada
-                      mensaje. Hasta 360 caracteres por invitación.
+                      mensaje. Hasta {maxBodyLength} caracteres por invitación.
                     </small>
                     {selected.some(
-                      (p) => personalize(body, p).length > 360,
+                      (p) => personalize(body, p).length > maxBodyLength,
                     ) && (
                       <p role="alert">
                         Acorta el mensaje para que quepan todos los nombres.
@@ -543,6 +671,20 @@ function Composer() {
                         <strong>
                           Vista previa · Cada jugador recibe solo su invitación
                         </strong>
+                        {perkDraft && (
+                          <div className="ci-perk-preview">
+                            <span>{PERK_TYPE_LABELS[perkDraft.type]}</span>
+                            <span>
+                              {perkDraft.eligibility === "ALL"
+                                ? "Todos"
+                                : "Solo BLACK"}
+                            </span>
+                            <strong>{perkDraft.label}</strong>
+                            <small>
+                              Vigente hasta {formatIsoDateShort(perkDraft.until)}
+                            </small>
+                          </div>
+                        )}
                         {selected.map((p) => (
                           <p key={p.rid}>
                             <strong>{p.rid}</strong>
@@ -556,11 +698,12 @@ function Composer() {
                       className="rn-main"
                       disabled={
                         blocked ||
+                        !perkValid ||
                         selected.some(
                           (p) =>
-                            template(body, p).length > 360 ||
+                            template(body, p).length > maxBodyLength ||
                             !personalize(body, p) ||
-                            personalize(body, p).length > 360,
+                            personalize(body, p).length > maxBodyLength,
                         )
                       }
                     >
@@ -660,10 +803,21 @@ function Composer() {
   );
 }
 
-export function PlayerInbox({ rid }: { rid: string }) {
-  const [open, toggle] = useState(() =>
-    /^#mensajes(?:\/|$)/.test(window.location.hash),
+export function PlayerInbox({
+  rid,
+  plan = "ID",
+  defaultOpen = false,
+}: {
+  rid: string;
+  plan?: "ID" | "BLACK";
+  defaultOpen?: boolean;
+}) {
+  const [open, toggle] = useState(
+    () => defaultOpen || /^#mensajes(?:\/|$)/.test(window.location.hash),
   );
+  useEffect(() => {
+    if (defaultOpen) toggle(true);
+  }, [defaultOpen]);
   return (
     <details
       className="rm-box ci-player"
@@ -671,12 +825,12 @@ export function PlayerInbox({ rid }: { rid: string }) {
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>Mensajes de clubes</summary>
-      {open && <InboxContent rid={rid} />}
+      {open && <InboxContent rid={rid} plan={plan} />}
     </details>
   );
 }
 
-function InboxContent({ rid }: { rid: string }) {
+function InboxContent({ rid, plan }: { rid: string; plan: "ID" | "BLACK" }) {
   const [data, set] = useState<Inbox>();
   const target = window.location.hash.split("/")[1];
   const focused = React.useRef(false);
@@ -760,31 +914,73 @@ function InboxContent({ rid }: { rid: string }) {
           {data.messages.length === 0 ? (
             <p>Aquí recibirás invitaciones de los clubes que visites.</p>
           ) : (
-            data.messages.map((m) => (
-              <details
-                key={m.id}
-                id={"invitation-" + m.id}
-                onToggle={(e) => {
-                  if (e.currentTarget.open && !m.read_at)
-                    void change("read", { id: m.id });
-                }}
-              >
-                <summary>
-                  {!m.read_at && "Nuevo · "}
-                  {m.name} · {new Date(m.sent_at).toLocaleDateString("es-MX")}
-                </summary>
-                {m.promo_minimum && (
-                  <strong className="ci-benefit">
-                    Promoción del club · Desde {m.promo_minimum}{" "}
-                    {m.promo_minimum === 1 ? "check-in" : "check-ins"}
-                  </strong>
-                )}
-                <p>{m.body}</p>
-                <button onClick={() => void change("hide", { id: m.id })}>
-                  Descartar
-                </button>
-              </details>
-            ))
+            data.messages.map((m) => {
+              const parsed = m.perk
+                ? { text: m.body, perk: m.perk }
+                : parsePerkTextFallback(m.body, plan);
+              const perk = parsed.perk;
+              const lockedBlack =
+                perk && perk.eligibility === "BLACK" && plan !== "BLACK";
+              return (
+                <details
+                  key={m.id}
+                  id={"invitation-" + m.id}
+                  onToggle={(e) => {
+                    if (e.currentTarget.open && !m.read_at)
+                      void change("read", { id: m.id });
+                  }}
+                >
+                  <summary>
+                    {!m.read_at && "Nuevo · "}
+                    {m.name}
+                    {perk ? " · " + perk.label : ""} ·{" "}
+                    {new Date(m.sent_at).toLocaleDateString("es-MX")}
+                  </summary>
+                  {m.promo_minimum && (
+                    <strong className="ci-benefit">
+                      Promoción del club · Desde {m.promo_minimum}{" "}
+                      {m.promo_minimum === 1 ? "check-in" : "check-ins"}
+                    </strong>
+                  )}
+                  {perk && (
+                    <div
+                      className={
+                        "ci-perk-card" +
+                        (perk.expired ? " ci-perk-card--expired" : "") +
+                        (lockedBlack ? " ci-perk-card--locked" : "")
+                      }
+                    >
+                      <div className="ci-perk-card__badges">
+                        <span className="ci-perk-badge">{perk.typeLabel}</span>
+                        <span
+                          className={
+                            "ci-perk-badge" +
+                            (perk.eligibility === "ALL"
+                              ? " ci-perk-badge--all"
+                              : " ci-perk-badge--black")
+                          }
+                        >
+                          {perk.eligibility === "ALL" ? "Todos" : "Solo BLACK"}
+                        </span>
+                      </div>
+                      <strong>{perk.label}</strong>
+                      <small>
+                        {perk.expired
+                          ? "Vencido el " + formatIsoDateShort(perk.until)
+                          : "Vigente hasta " + formatIsoDateShort(perk.until)}
+                        {lockedBlack
+                          ? " · Exclusivo RIVIERA BLACK (consulta Privileges)"
+                          : ""}
+                      </small>
+                    </div>
+                  )}
+                  <p>{parsed.text}</p>
+                  <button onClick={() => void change("hide", { id: m.id })}>
+                    Descartar
+                  </button>
+                </details>
+              );
+            })
           )}
           <details>
             <summary>Preferencias de invitaciones</summary>

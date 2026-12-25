@@ -1,4 +1,10 @@
 const { check, origin, data, rid, uuid } = require("./core");
+const {
+  encodeInboxPerkMessage,
+  formatInboxEmailBody,
+  hasPerkHeader,
+  parseInboxPerkMessage,
+} = require("./perks");
 function pushKey() {
   return (
     (process.env.RIVIERA_VAPID_PRIVATE_KEY &&
@@ -44,7 +50,7 @@ async function push(sub, player, id) {
     return "failed";
   }
 }
-async function inbox(db, body, actor, session) {
+async function inbox(db, body, actor, session, credentialId = null) {
   const op = actor ? body.command : body.operation;
   const x = {};
   if (actor) {
@@ -84,12 +90,7 @@ async function inbox(db, body, actor, session) {
       check(typeof body.rid === "string" && rid.test(body.rid));
       x.rid = body.rid;
       if (op === "send") {
-        check(
-          typeof body.body === "string" &&
-            body.body.trim() &&
-            body.body.length <= 360,
-        );
-        x.body = body.body.trim();
+        x.body = encodeInboxPerkMessage(body.perk || null, body.body);
         if (x.body.includes("{promocion}")) {
           check(
             uuid.test(body.promo_version) &&
@@ -145,9 +146,35 @@ async function inbox(db, body, actor, session) {
       typeof result.email === "string" &&
         /^[^\s@,;<>]+@[^\s@,;<>]+$/.test(result.email),
     );
-    return { email: result.email, body: result.body };
+    return { email: result.email, body: formatInboxEmailBody(result.body) };
   }
-  if (op === "inbox") return { ...result, publicKey: pushKey() };
+  if (op === "inbox") {
+    const messages = Array.isArray(result.messages) ? result.messages : [];
+    const hasPerks = messages.some((m) => hasPerkHeader(m?.body));
+    let plan = "ID";
+    if (hasPerks && credentialId) {
+      try {
+        const view = await require("./native").compact(db, credentialId);
+        if (view?.state?.plan === "BLACK") plan = "BLACK";
+      } catch {
+        plan = "ID";
+      }
+    }
+    return {
+      ...result,
+      messages: hasPerks
+        ? messages.map((m) => {
+            const parsed = parseInboxPerkMessage(m.body, { plan });
+            return {
+              ...m,
+              body: parsed.body,
+              ...(parsed.perk ? { perk: parsed.perk } : {}),
+            };
+          })
+        : messages,
+      publicKey: pushKey(),
+    };
+  }
   return result;
 }
 module.exports = { inbox, subscription };
