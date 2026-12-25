@@ -174,6 +174,12 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   });
   fireEvent.click(screen.getByRole("button", { name: "Mi actividad" }));
   expect(await screen.findByText("Partidos disputados")).toBeInTheDocument();
+  const inboxHeading = screen.getByText("Mensajes de clubes");
+  const matchesHeading = screen.getByText("Partidos disputados");
+  expect(
+    inboxHeading.compareDocumentPosition(matchesHeading) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(screen.getByText("21")).toBeInTheDocument();
   expect(screen.getByText("Mis notificaciones")).toBeInTheDocument();
   expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();

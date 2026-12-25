@@ -1028,6 +1028,10 @@ export function PlayerInbox({
   const [open, toggle] = useState(
     () => defaultOpen || /^#mensajes(?:\/|$)/.test(window.location.hash),
   );
+  const [summaryMeta, setSummaryMeta] = useState<{
+    unread: number;
+    total: number;
+  } | null>(null);
   useEffect(() => {
     if (defaultOpen) toggle(true);
   }, [defaultOpen]);
@@ -1037,16 +1041,61 @@ export function PlayerInbox({
       open={open}
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
-      <summary>Mensajes de clubes</summary>
-      {open && <InboxContent rid={rid} plan={plan} />}
+      <summary className="ci-player__head">
+        <span className="ci-player__title-group">
+          <span className="ci-player__eyebrow">Bandeja privada</span>
+          <span className="ci-player__title">Mensajes de clubes</span>
+        </span>
+        <span className="ci-player__head-right">
+          {summaryMeta ? (
+            summaryMeta.unread > 0 ? (
+              <span
+                className="ci-unread-pill"
+                aria-label={`${summaryMeta.unread} mensajes sin leer`}
+              >
+                <span className="ci-unread-pill__dot" aria-hidden="true" />
+                {summaryMeta.unread} sin leer
+              </span>
+            ) : (
+              <span className="ci-count-pill">
+                {summaryMeta.total > 0 ? `${summaryMeta.total} · Al día` : "Sin mensajes"}
+              </span>
+            )
+          ) : (
+            <span className="ci-count-pill">{open ? "Abierta" : "Abrir"}</span>
+          )}
+          <span className="ci-chevron" aria-hidden="true" />
+        </span>
+      </summary>
+      {open && (
+        <InboxContent
+          rid={rid}
+          plan={plan}
+          onSummaryChange={setSummaryMeta}
+        />
+      )}
     </details>
   );
 }
 
-function InboxContent({ rid, plan }: { rid: string; plan: "ID" | "BLACK" }) {
+function InboxContent({
+  rid,
+  plan,
+  onSummaryChange,
+}: {
+  rid: string;
+  plan: "ID" | "BLACK";
+  onSummaryChange?: (meta: { unread: number; total: number }) => void;
+}) {
   const [data, set] = useState<Inbox>();
   const target = window.location.hash.split("/")[1];
   const focused = React.useRef(false);
+  const prefsRef = React.useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!data || !onSummaryChange) return;
+    const unread = data.messages.filter((m) => !m.read_at).length;
+    onSummaryChange({ unread, total: data.messages.length });
+  }, [data, onSummaryChange]);
   useEffect(() => {
     if (!data || !target || focused.current) return;
     focused.current = true;
@@ -1120,145 +1169,370 @@ function InboxContent({ rid, plan }: { rid: string; plan: "ID" | "BLACK" }) {
       wait(false);
     }
   }
+  function openMessageById(id: string) {
+    const item = document.getElementById("invitation-" + id);
+    if (item instanceof HTMLDetailsElement) {
+      item.open = true;
+      item.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }
+  }
+  function openPreferences() {
+    if (prefsRef.current) {
+      prefsRef.current.open = true;
+      prefsRef.current.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }
+  }
+  const latest = data?.messages[0];
   return (
-    <div>
+    <div className="ci-player__body">
       {data ? (
         <fieldset disabled={busy}>
+          {latest && (
+            <button
+              type="button"
+              className="ci-latest-jump"
+              onClick={() => openMessageById(latest.id)}
+            >
+              <span className="ci-latest-jump__meta">
+                <span className="ci-latest-jump__kicker">
+                  {!latest.read_at ? "Último mensaje sin leer" : "Último mensaje recibido"}
+                </span>
+                <strong className="ci-latest-jump__club">
+                  {latest.name}
+                  {" · "}
+                  {new Date(latest.sent_at).toLocaleDateString("es-MX")}
+                </strong>
+              </span>
+              <span className="ci-latest-jump__cta">Abrir →</span>
+            </button>
+          )}
           {data.messages.length === 0 ? (
-            <p>Aquí recibirás invitaciones de los clubes que visites.</p>
+            <p className="ci-empty">
+              Aquí recibirás invitaciones y promociones de los clubes que visites.
+            </p>
           ) : (
-            data.messages.map((m) => {
-              const parsed = m.perk
-                ? { text: m.body, perk: m.perk }
-                : parsePerkTextFallback(m.body, plan);
-              const perk = parsed.perk;
-              const lockedBlack =
-                perk && perk.eligibility === "BLACK" && plan !== "BLACK";
-              return (
-                <details
-                  key={m.id}
-                  id={"invitation-" + m.id}
-                  onToggle={(e) => {
-                    if (e.currentTarget.open && !m.read_at)
-                      void change("read", { id: m.id });
-                  }}
-                >
-                  <summary>
-                    {!m.read_at && "Nuevo · "}
-                    {m.name}
-                    {perk ? " · " + perk.label : ""} ·{" "}
-                    {new Date(m.sent_at).toLocaleDateString("es-MX")}
-                  </summary>
-                  {m.promo_minimum && (
-                    <strong className="ci-benefit">
-                      Promoción del club · Desde {m.promo_minimum}{" "}
-                      {m.promo_minimum === 1 ? "check-in" : "check-ins"}
-                    </strong>
-                  )}
-                  {perk && (
-                    <div
-                      className={
-                        "ci-perk-card" +
-                        (perk.expired ? " ci-perk-card--expired" : "") +
-                        (lockedBlack ? " ci-perk-card--locked" : "")
-                      }
-                    >
-                      <div className="ci-perk-card__badges">
-                        <span className="ci-perk-badge">{perk.typeLabel}</span>
-                        <span
+            <div className="ci-msg-list">
+              {data.messages.map((m) => {
+                const parsed = m.perk
+                  ? { text: m.body, perk: m.perk }
+                  : parsePerkTextFallback(m.body, plan);
+                const perk = parsed.perk;
+                const lockedBlack =
+                  perk && perk.eligibility === "BLACK" && plan !== "BLACK";
+                return (
+                  <details
+                    key={m.id}
+                    id={"invitation-" + m.id}
+                    className={
+                      "ci-msg-card" + (!m.read_at ? " ci-msg-card--unread" : "")
+                    }
+                    onToggle={(e) => {
+                      if (e.currentTarget.open && !m.read_at)
+                        void change("read", { id: m.id });
+                    }}
+                  >
+                    <summary className="ci-msg-card__head">
+                      <span className="ci-msg-card__club-row">
+                        <span className="ci-msg-card__identity">
+                          {!m.read_at && (
+                            <span
+                              className="ci-msg-card__unread-dot"
+                              aria-label="Nuevo"
+                            />
+                          )}
+                          <strong className="ci-msg-card__club">{m.name}</strong>
+                        </span>
+                        <span className="ci-msg-card__date-wrap">
+                          <time className="ci-msg-card__date">
+                            {new Date(m.sent_at).toLocaleDateString("es-MX")}
+                          </time>
+                          <span className="ci-chevron" aria-hidden="true" />
+                        </span>
+                      </span>
+                      {(m.promo_minimum || perk) && (
+                        <span className="ci-msg-card__chips">
+                          {m.promo_minimum && (
+                            <span className="ci-threshold-chip">
+                              Desde {m.promo_minimum}{" "}
+                              {m.promo_minimum === 1 ? "check-in" : "check-ins"}
+                            </span>
+                          )}
+                          {perk && (
+                            <span className="ci-threshold-chip ci-threshold-chip--perk">
+                              {perk.label}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </summary>
+                    <div className="ci-msg-card__body">
+                      {m.promo_minimum && (
+                        <strong className="ci-benefit">
+                          Promoción del club · Desde {m.promo_minimum}{" "}
+                          {m.promo_minimum === 1 ? "check-in" : "check-ins"}
+                        </strong>
+                      )}
+                      {perk && (
+                        <div
                           className={
-                            "ci-perk-badge" +
-                            (perk.eligibility === "ALL"
-                              ? " ci-perk-badge--all"
-                              : " ci-perk-badge--black")
+                            "ci-perk-card" +
+                            (perk.expired ? " ci-perk-card--expired" : "") +
+                            (lockedBlack ? " ci-perk-card--locked" : "")
                           }
                         >
-                          {perk.eligibility === "ALL" ? "Todos" : "Solo BLACK"}
-                        </span>
+                          <div className="ci-perk-card__badges">
+                            <span className="ci-perk-badge">{perk.typeLabel}</span>
+                            <span
+                              className={
+                                "ci-perk-badge" +
+                                (perk.eligibility === "ALL"
+                                  ? " ci-perk-badge--all"
+                                  : " ci-perk-badge--black")
+                              }
+                            >
+                              {perk.eligibility === "ALL"
+                                ? "Todos"
+                                : "Solo BLACK"}
+                            </span>
+                          </div>
+                          <strong>{perk.label}</strong>
+                          <small>
+                            {perk.expired
+                              ? "Vencido el " + formatIsoDateShort(perk.until)
+                              : "Vigente hasta " + formatIsoDateShort(perk.until)}
+                            {lockedBlack
+                              ? " · Exclusivo RIVIERA BLACK (consulta Privileges)"
+                              : ""}
+                          </small>
+                        </div>
+                      )}
+                      <p className="ci-msg-card__text">{parsed.text}</p>
+                      <div className="ci-msg-card__actions">
+                        <button
+                          type="button"
+                          className="ci-action-btn"
+                          onClick={() => void change("hide", { id: m.id })}
+                        >
+                          Descartar
+                        </button>
+                        <button
+                          type="button"
+                          className="ci-action-btn ci-action-btn--ghost"
+                          onClick={openPreferences}
+                        >
+                          Preferencias
+                        </button>
                       </div>
-                      <strong>{perk.label}</strong>
-                      <small>
-                        {perk.expired
-                          ? "Vencido el " + formatIsoDateShort(perk.until)
-                          : "Vigente hasta " + formatIsoDateShort(perk.until)}
-                        {lockedBlack
-                          ? " · Exclusivo RIVIERA BLACK (consulta Privileges)"
-                          : ""}
-                      </small>
                     </div>
-                  )}
-                  <p>{parsed.text}</p>
-                  <button onClick={() => void change("hide", { id: m.id })}>
-                    Descartar
-                  </button>
-                </details>
-              );
-            })
+                  </details>
+                );
+              })}
+            </div>
           )}
-          <details>
-            <summary>Preferencias de invitaciones</summary>
-            <small>
-              Puedes desactivar cada club. Hasta 3 invitaciones por semana.
-              Guardamos las 10 últimas visibles durante 30 días.
-            </small>
-            {!data.clubs.length && (
-              <p>Los clubes aparecen después de tu primera visita validada.</p>
-            )}
-            {data.clubs.map((c) => (
-              <div key={c.club} className="ci-choice">
-                <strong>{c.name}</strong>
-                {(["invitations", "email", "phone"] as const).map(
-                  (k) =>
-                    (k === "invitations" || c.invitations) && (
-                      <label key={k}>
+          <details ref={prefsRef} className="ci-prefs-panel">
+            <summary className="ci-prefs-panel__head">
+              <span>Preferencias de invitaciones</span>
+              <span className="ci-chevron" aria-hidden="true" />
+            </summary>
+            <div className="ci-prefs-panel__body">
+              <p className="ci-prefs-note">
+                La primera interacción ocurre en Riviera Card. El correo abre un
+                borrador hasta activar el envío automatizado.
+              </p>
+              <small className="ci-prefs-limits">
+                Máximo 1 por club y 3 totales cada 7 días · 10 últimos visibles
+                durante 30 días.
+              </small>
+              {!data.clubs.length && (
+                <p className="ci-empty">
+                  Los clubes aparecen después de tu primera visita validada.
+                </p>
+              )}
+              <div className="ci-club-pref-list">
+                {data.clubs.map((c) => (
+                  <article key={c.club} className="ci-choice ci-club-pref">
+                    <div className="ci-club-pref__head">
+                      <strong>{c.name}</strong>
+                      <div
+                        className="ci-status-badges"
+                        aria-label={`Estado de canales para ${c.name}`}
+                      >
+                        {!c.invitations ? (
+                          <span className="ci-status-badge ci-status-badge--paused">
+                            Pausado
+                          </span>
+                        ) : !c.email && !c.phone ? (
+                          <span className="ci-status-badge">
+                            Solo en Riviera Card
+                          </span>
+                        ) : (
+                          <>
+                            {c.email && (
+                              <span className="ci-status-badge ci-status-badge--granted">
+                                Correo autorizado
+                              </span>
+                            )}
+                            {c.phone && (
+                              <span className="ci-status-badge ci-status-badge--granted">
+                                Teléfono autorizado
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <label className="ci-switch-row">
+                      <span className="ci-switch-row__copy">
+                        <span className="ci-switch-row__title">
+                          Recibir invitaciones en Riviera Card
+                        </span>
+                        <small className="ci-switch-row__sub">
+                          {c.invitations
+                            ? "Activo · Toca para revocar"
+                            : "Desactivado · Toca para conceder"}
+                        </small>
+                      </span>
+                      <span className="ci-switch-control">
+                        <span className="ci-switch-state" aria-hidden="true">
+                          {c.invitations ? "Revocar" : "Conceder"}
+                        </span>
                         <input
                           type="checkbox"
-                          checked={c[k]}
+                          role="switch"
+                          className="ci-switch-input"
+                          checked={c.invitations}
                           onChange={() =>
-                            void change("preferences", { ...c, [k]: !c[k] })
+                            void change("preferences", {
+                              ...c,
+                              invitations: !c.invitations,
+                            })
                           }
                         />
-                        {k === "invitations"
-                          ? "Recibir invitaciones en Riviera Card"
-                          : k === "email"
-                            ? "Compartir mi correo y permitir una copia"
-                            : "Compartir mi teléfono"}
-                      </label>
-                    ),
-                )}
-                {c.invitations && (
-                  <small>
-                    El club verá solo los datos autorizados cuando leas su
-                    invitación. Puedes retirar el permiso aquí.
+                      </span>
+                    </label>
+
+                    {c.invitations && (
+                      <>
+                        <label className="ci-switch-row">
+                          <span className="ci-switch-row__copy">
+                            <span className="ci-switch-row__title">
+                              Canal de correo
+                            </span>
+                            <small className="ci-switch-row__sub">
+                              {c.email
+                                ? "Correo autorizado · borrador al leer"
+                                : "No compartido · borrador al leer"}
+                            </small>
+                          </span>
+                          <span className="ci-switch-control">
+                            <span
+                              className="ci-switch-state"
+                              aria-hidden="true"
+                            >
+                              {c.email ? "Revocar" : "Conceder"}
+                            </span>
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              className="ci-switch-input"
+                              aria-label={
+                                c.email
+                                  ? `Revocar correo para ${c.name}`
+                                  : `Conceder correo para ${c.name}`
+                              }
+                              checked={c.email}
+                              onChange={() =>
+                                void change("preferences", {
+                                  ...c,
+                                  email: !c.email,
+                                })
+                              }
+                            />
+                          </span>
+                        </label>
+
+                        <label className="ci-switch-row">
+                          <span className="ci-switch-row__copy">
+                            <span className="ci-switch-row__title">
+                              Canal de teléfono
+                            </span>
+                            <small className="ci-switch-row__sub">
+                              {c.phone
+                                ? "Teléfono autorizado tras leer invitación"
+                                : "No compartido"}
+                            </small>
+                          </span>
+                          <span className="ci-switch-control">
+                            <span
+                              className="ci-switch-state"
+                              aria-hidden="true"
+                            >
+                              {c.phone ? "Revocar" : "Conceder"}
+                            </span>
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              className="ci-switch-input"
+                              aria-label={
+                                c.phone
+                                  ? `Revocar teléfono para ${c.name}`
+                                  : `Conceder teléfono para ${c.name}`
+                              }
+                              checked={c.phone}
+                              onChange={() =>
+                                void change("preferences", {
+                                  ...c,
+                                  phone: !c.phone,
+                                })
+                              }
+                            />
+                          </span>
+                        </label>
+                      </>
+                    )}
+                  </article>
+                ))}
+              </div>
+              <div className="ci-push-block">
+                {data.publicKey && (available || data.push) ? (
+                  <button
+                    type="button"
+                    className="ci-action-btn ci-action-btn--full"
+                    onClick={() => void change("push")}
+                  >
+                    {data.push
+                      ? "Desactivar alertas móviles"
+                      : "Activar alertas en este celular"}
+                  </button>
+                ) : data.publicKey &&
+                  window.location.pathname.startsWith("/mi-riviera-card/") ? (
+                  <small className="ci-prefs-limits">
+                    Abre la tarjeta instalada en tu celular para activar alertas
+                    en un navegador compatible.
+                  </small>
+                ) : data.publicKey ? (
+                  <a
+                    className="ci-push-link"
+                    href={"/mi-riviera-card/" + rid + "#mensajes"}
+                  >
+                    Abrir Riviera Card para configurar alertas
+                  </a>
+                ) : (
+                  <small className="ci-prefs-limits">
+                    Alertas móviles aún no disponibles.
                   </small>
                 )}
               </div>
-            ))}
-            {data.publicKey && (available || data.push) ? (
-              <button onClick={() => void change("push")}>
-                {data.push
-                  ? "Desactivar alertas móviles"
-                  : "Activar alertas en este celular"}
-              </button>
-            ) : data.publicKey &&
-              window.location.pathname.startsWith("/mi-riviera-card/") ? (
-              <small>
-                Abre la tarjeta instalada en tu celular para activar alertas en
-                un navegador compatible.
-              </small>
-            ) : data.publicKey ? (
-              <a href={"/mi-riviera-card/" + rid + "#mensajes"}>
-                Abrir Riviera Card para configurar alertas
-              </a>
-            ) : (
-              <small>Alertas móviles aún no disponibles.</small>
-            )}
+            </div>
           </details>
         </fieldset>
       ) : (
-        !status && <p>Consultando mensajes…</p>
+        !status && <p className="ci-empty">Consultando mensajes…</p>
       )}
-      <div role="status">{status}</div>
+      <div className="ci-status-line" role="status">
+        {status}
+      </div>
     </div>
   );
 }
