@@ -286,7 +286,8 @@ body:has(.rpl-boot) {
 @media (max-width: 959px) {
   .rpl-page {
     align-items: flex-start;
-    padding: 32px 24px 36px;
+    padding: calc(40px + env(safe-area-inset-top, 0px)) 24px
+      calc(36px + env(safe-area-inset-bottom, 0px));
   }
 
   .rpl-shell {
@@ -334,7 +335,8 @@ body:has(.rpl-boot) {
 /* Pantallas muy estrechas (320 px): cero desbordamiento horizontal y titular en una línea */
 @media (max-width: 380px) {
   .rpl-page {
-    padding: 24px 20px 28px;
+    padding: calc(32px + env(safe-area-inset-top, 0px)) 20px
+      calc(28px + env(safe-area-inset-bottom, 0px));
   }
 
   .rpl-shell {
@@ -415,4 +417,28 @@ body:has(.rpl-boot) {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+.rpl-back {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #a1a1aa;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rpl-back:hover {
+  color: #ffffff;
+}
+
+.rpl-back:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
 }

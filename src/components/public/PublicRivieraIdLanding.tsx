@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { navigateAppTo } from "../../lib/appRouting";
 import {
@@ -22,7 +28,10 @@ const CONNECTION_ERROR_MESSAGE =
   "No pudimos conectarnos para consultar ese Riviera ID. Verifica tu conexión e intenta nuevamente.";
 const CARD_ID_REQUIRED_MESSAGE =
   "Escribe tu Riviera ID para ingresar a tu Riviera Card.";
+const SPACE_ID_INVALID_MESSAGE =
+  "Escribe un Riviera ID válido, por ejemplo RIV-00000011.";
 const SESSION_RECHECK_MS = 30000;
+const CHROME_COLOR = "#000000";
 
 export function normalizeRivieraIdInput(raw: string): string {
   return raw.trim().toUpperCase();
@@ -40,6 +49,22 @@ export const PublicRivieraIdLanding: React.FC = () => {
   const [sessionRid, setSessionRid] = useState<string | null>(null);
   const [sessionFailed, setSessionFailed] = useState(false);
   const checkedAt = useRef(0);
+  const [mode, setMode] = useState<"profile" | "space">("profile");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]'
+    );
+    const prevTheme = meta?.getAttribute("content") ?? null;
+    root.dataset.chrome = "dark";
+    meta?.setAttribute("content", CHROME_COLOR);
+    return () => {
+      delete root.dataset.chrome;
+      if (meta && prevTheme !== null) meta.setAttribute("content", prevTheme);
+    };
+  }, []);
 
   const checkSession = useCallback(
     async (entry: boolean) => {
@@ -83,13 +108,25 @@ export const PublicRivieraIdLanding: React.FC = () => {
 
   const openCard = () => {
     const typed = normalizeRivieraIdInput(rivieraIdInput);
-    const target = isRivieraId(typed) ? typed : sessionRid ?? lastRid();
-    if (!target) {
-      setErrorMessage(CARD_ID_REQUIRED_MESSAGE);
+    if (!isRivieraId(typed)) {
+      setErrorMessage(typed ? SPACE_ID_INVALID_MESSAGE : CARD_ID_REQUIRED_MESSAGE);
+      inputRef.current?.focus();
       return;
     }
-    openPath(cardPath(target));
+    openPath(cardPath(typed));
   };
+
+  const enterSpaceMode = () => {
+    if (sessionRid) {
+      openPath(cardPath(sessionRid));
+      return;
+    }
+    setErrorMessage(null);
+    setMode("space");
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const space = mode === "space";
 
   if (booting)
     return (
@@ -103,6 +140,10 @@ export const PublicRivieraIdLanding: React.FC = () => {
     e.preventDefault();
     if (loading) return;
     if (sessionRid) {
+      openPath(cardPath(sessionRid));
+      return;
+    }
+    if (space) {
       openCard();
       return;
     }
@@ -172,7 +213,9 @@ export const PublicRivieraIdLanding: React.FC = () => {
                 Riviera Open
               </h1>
               <p className="rpl-subtitle">
-                Ingresa tu Riviera ID para consultar tu perfil y tu ranking.
+                {space
+                  ? "Ingresa tu Riviera ID para entrar a Mi Espacio."
+                  : "Ingresa tu Riviera ID para consultar tu perfil y tu ranking."}
               </p>
             </header>
           </div>
@@ -184,6 +227,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
               </label>
               <input
                 id="riviera-id-input"
+                ref={inputRef}
                 name="rivieraId"
                 type="text"
                 className="rpl-input"
@@ -214,23 +258,45 @@ export const PublicRivieraIdLanding: React.FC = () => {
               )}
             </div>
 
-            {!sessionRid && (
+            {sessionRid || space ? (
               <button
                 type="submit"
                 className="rpl-submit"
                 disabled={loading}
               >
-                {loading ? "Consultando…" : "Ver mi perfil"}
+                Ingresar a Mi Espacio
+              </button>
+            ) : (
+              <>
+                <button
+                  type="submit"
+                  className="rpl-submit"
+                  disabled={loading}
+                >
+                  {loading ? "Consultando…" : "Ver mi perfil"}
+                </button>
+                <button
+                  type="button"
+                  className="rpl-secondary"
+                  disabled={loading}
+                  onClick={enterSpaceMode}
+                >
+                  Ingresar a Mi Espacio
+                </button>
+              </>
+            )}
+            {space && !sessionRid && (
+              <button
+                type="button"
+                className="rpl-back"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setMode("profile");
+                }}
+              >
+                Mejor ver mi perfil público
               </button>
             )}
-            <button
-              type="button"
-              className={sessionRid ? "rpl-submit" : "rpl-secondary"}
-              disabled={loading}
-              onClick={openCard}
-            >
-              Ingresar a Mi Espacio
-            </button>
             {sessionRid && (
               <div className="rpl-session" role="status">
                 <span>Tienes sesión activa como {sessionRid}.</span>

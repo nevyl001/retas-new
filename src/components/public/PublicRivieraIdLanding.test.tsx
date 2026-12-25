@@ -168,19 +168,27 @@ describe("PublicRivieraIdLanding", () => {
     });
   });
 
-  it("keeps Ver mi perfil as the primary action and opens the Riviera Card from the secondary action", async () => {
+  it("Ingresar a Mi Espacio oculta Ver mi perfil y entra con el Riviera ID escrito", async () => {
     await renderLanding();
     const primary = screen.getByRole("button", { name: "Ver mi perfil" });
     expect(primary).toHaveAttribute("type", "submit");
-    const secondary = screen.getByRole("button", { name: "Ingresar a Mi Espacio" });
-    fireEvent.click(secondary);
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar a Mi Espacio" }));
+    expect(screen.queryByRole("button", { name: "Ver mi perfil" })).toBeNull();
+    expect(mockOpenPath).not.toHaveBeenCalled();
+
+    const enter = screen.getByRole("button", { name: "Ingresar a Mi Espacio" });
+    expect(enter).toHaveAttribute("type", "submit");
+    fireEvent.click(enter);
     expect(await screen.findByRole("alert")).toHaveTextContent(/Escribe tu Riviera ID/);
     expect(mockOpenPath).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Riviera ID"), { target: { value: " riv-00000011 " } });
-    fireEvent.click(secondary);
+    fireEvent.click(enter);
     expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000011");
     expect(mockRpc).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mejor ver mi perfil público" }));
+    expect(screen.getByRole("button", { name: "Ver mi perfil" })).toBeInTheDocument();
   });
 
   it("arranque limpio sin sesión ni riviera_last_id muestra el formulario vacío", async () => {
