@@ -1528,8 +1528,8 @@
     position: sticky;
     top: 0;
     z-index: 8;
-    margin: 0 -0.95rem 1rem;
-    padding: calc(1.75rem + env(safe-area-inset-top, 0px)) 0.95rem 1rem;
+    margin: 0 -0.95rem 1.25rem;
+    padding: calc(2.25rem + env(safe-area-inset-top, 0px)) 0.95rem 1.15rem;
     background: rgba(11, 11, 14, 1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
@@ -1560,7 +1560,7 @@
 @media (max-width: 36rem) and (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     .rid-wallet--player dialog[open] .rid-wallet__body > header {
-      padding-top: calc(max(env(safe-area-inset-top, 0px), 54px) + 1.5rem);
+      padding-top: calc(max(env(safe-area-inset-top, 0px), 59px) + 2.25rem);
     }
   }
 }
