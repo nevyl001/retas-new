@@ -29,6 +29,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0212",
     "0213",
     "0213",
+    "0214",
+    "0214",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -162,6 +164,42 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     promo_version: list.promo_version,
   });
   assert.ok(first.id);
+  const history = (actor, before = null, search = null) =>
+    sql("club_invitation_history($1,$2,$3)", actor, before, search);
+  assert.equal(
+    await sql(
+      "has_function_privilege('authenticated','club_invitation_history(uuid,uuid,text)','execute')",
+    ),
+    false,
+  );
+  assert.equal(await history(z), null);
+  assert.equal(await history(a, first.id), null);
+  assert.deepEqual((await history(a, null, "RIV-00000000")).items, []);
+  const sent = await history(a, null, rid);
+  assert.equal(sent.items.length, 1);
+  assert.equal(sent.items[0].id, id);
+  assert.equal(sent.items[0].opened, true);
+  assert.equal(sent.items[0].body, "Hola, 10 % y bebida");
+  assert.equal(sent.items[0].promo_minimum, 2);
+  assert.equal("email" in sent.items[0], false);
+  assert.equal("phone" in sent.items[0], false);
+  const own = await history(b);
+  assert.deepEqual(own.items.map((x) => x.id), [first.id]);
+  assert.equal(own.items[0].opened, false);
+  assert.ok(!(await history(a)).items.some((x) => x.id === first.id));
+  assert.equal(await history(b, id), null);
+  await db.exec(`insert into club_inbox_messages(credential,club,body,sent_at)
+   select credential,club,'Anterior',now()-interval '45 days' from club_inbox_messages cross join generate_series(1,11) where id='${id}'`);
+  const page = await history(a);
+  assert.equal(page.items.length, 10);
+  assert.equal(page.more, true);
+  const rest = await history(a, page.items[9].id);
+  assert.equal(rest.items.length, 2);
+  assert.equal(rest.more, false);
+  assert.equal(
+    new Set([...page.items, ...rest.items].map((x) => x.id)).size,
+    12,
+  );
   await call(null, "read", { id: first.id });
   assert.deepEqual(await call(b, "contact", { rid }), { drafted: false });
   assert.deepEqual(await call(b, "send", send), { limited: true });

@@ -77,7 +77,148 @@ export function ClubInvitations() {
   );
 }
 
+type Delivery = {
+  id: string;
+  rid: string;
+  name: string | null;
+  body: string;
+  sent_at: string;
+  opened: boolean;
+  promo_minimum: number | null;
+};
+type HistoryPage = { items: Delivery[]; more: boolean };
+const dateFormat = new Intl.DateTimeFormat("es-MX", {
+  timeZone: "America/Mexico_City",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+function InvitationHistory() {
+  const [term, edit] = useState("");
+  const [filter, apply] = useState("");
+  const [pages, navigate] = useState<string[]>([]);
+  const [page, setPage] = useState<HistoryPage>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fail(false);
+    setPage(undefined);
+    clubCall<HistoryPage>("history", {
+      search: filter,
+      before: pages[pages.length - 1] ?? null,
+    })
+      .then((data) => {
+        if (!Array.isArray(data?.items)) throw Error();
+        if (live) setPage(data);
+      })
+      .catch(() => {
+        if (live) fail(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [filter, pages, attempt]);
+  function search(value: string) {
+    edit(value);
+    apply(value);
+    navigate([]);
+  }
+  return (
+    <section className="ci-log" aria-label="Historial de invitaciones">
+      <form
+        className="ci-line"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search(term.trim().toUpperCase());
+        }}
+      >
+        <label>
+          Filtrar por Riviera ID
+          <input
+            value={term}
+            placeholder="RIV-00000000"
+            pattern="[Rr][Ii][Vv]-[0-9]{8}"
+            onChange={(e) => edit(e.target.value)}
+          />
+        </label>
+        <button>Buscar</button>
+      </form>
+      {filter && (
+        <button type="button" onClick={() => search("")}>
+          Ver todos
+        </button>
+      )}
+      {failed ? (
+        <p role="alert">
+          No se pudo cargar el historial.{" "}
+          <button onClick={() => retry((n) => n + 1)}>Reintentar</button>
+        </p>
+      ) : !page ? (
+        <p role="status">Consultando envíos…</p>
+      ) : !page.items.length ? (
+        <p>
+          {filter
+            ? "Sin envíos para este Riviera ID."
+            : "Aquí aparecerán las invitaciones enviadas desde esta sede."}
+        </p>
+      ) : (
+        <>
+          <small>Más recientes primero · Hora del centro de México</small>
+          <ol>
+            {page.items.map((item) => (
+              <li key={item.id}>
+                <div className="ci-person">
+                  <strong>{item.name || "Jugador"}</strong>
+                  <span>{item.rid}</span>
+                </div>
+                <div>
+                  {item.promo_minimum && (
+                    <strong>
+                      Promoción · Desde {item.promo_minimum}{" "}
+                      {item.promo_minimum === 1 ? "check-in" : "check-ins"}
+                    </strong>
+                  )}
+                  <p>{item.body}</p>
+                </div>
+                <div className="ci-time">
+                  <time dateTime={item.sent_at}>
+                    {dateFormat.format(new Date(item.sent_at))}
+                  </time>
+                  <span>{item.opened ? "Leída" : "Enviada"}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {(pages.length > 0 || page.more) && (
+            <div className="ci-selection">
+              <button
+                disabled={!pages.length}
+                onClick={() => navigate(pages.slice(0, -1))}
+              >
+                Anterior
+              </button>
+              <span>Página {pages.length + 1}</span>
+              <button
+                disabled={!page.more}
+                onClick={() =>
+                  navigate([...pages, page.items[page.items.length - 1].id])
+                }
+              >
+                Siguiente
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Composer() {
+  const [history, viewHistory] = useState(false);
+  const resultRef = React.useRef<HTMLDivElement>(null);
+  const firstPage = React.useRef<Audience | undefined>(undefined);
+
   const [audience, set] = useState<Audience>();
   const [minimum, edit] = useState("");
   const [title, setTitle] = useState("");
@@ -158,9 +299,7 @@ function Composer() {
       await task();
     } catch {
       show(undefined);
-      say(
-        "No se pudo confirmar la operación. Revisa los permisos y vuelve a consultar.",
-      );
+      say("No se pudo completar la consulta. Vuelve a intentarlo.");
     } finally {
       wait(false);
     }
@@ -170,6 +309,7 @@ function Composer() {
     clubCall<Audience>("audience")
       .then((a) => {
         if (active) {
+          firstPage.current = a;
           hydrate(a);
         }
       })
@@ -221,11 +361,57 @@ function Composer() {
         }),
       );
     }
+    if (!start && (save || !term)) firstPage.current = data;
     hydrate(data);
     if (save) say("Regla guardada para este club.");
   }
+  const switcher = (
+    <div
+      className="ci-switch"
+      role="group"
+      aria-label="Invitaciones de esta sede"
+    >
+      <button
+        type="button"
+        aria-pressed={!history}
+        disabled={busy}
+        onClick={() => viewHistory(false)}
+      >
+        Nueva invitación
+      </button>
+      <button
+        type="button"
+        aria-pressed={history}
+        disabled={busy}
+        onClick={() => viewHistory(true)}
+      >
+        Historial de envíos
+      </button>
+    </div>
+  );
+  if (history)
+    return (
+      <div className="ci-content">
+        {switcher}
+        <InvitationHistory />
+      </div>
+    );
   return (
     <div className="ci-content">
+      {switcher}
+      <div role="status" ref={resultRef} tabIndex={-1} className="ci-result">
+        {busy ? "Procesando…" : status}
+        {!busy && report.length > 0 && (
+          <details open={report.length <= 3}>
+            <summary>Resultado por jugador · {report.length}</summary>
+            <ul>
+              {report.map((row) => (
+                <li key={row}>{row}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
       {audience ? (
         <fieldset disabled={busy}>
           <h3>Promociones del club</h3>
@@ -462,6 +648,7 @@ function Composer() {
                       }
                       void run(async () => {
                         const pending: Player[] = [];
+                        let delivered = 0;
                         const rows: string[] = [];
                         const queue = selected.slice();
                         show(undefined);
@@ -493,7 +680,8 @@ function Composer() {
                                   "Promoción modificada o no disponible · Sin envío";
                               else if (result.limited)
                                 outcome = "Límite semanal · Sin envío";
-                              else if (result.ok)
+                              else if (result.ok) {
+                                delivered++;
                                 outcome =
                                   "En Riviera Card" +
                                   (result.push === "accepted"
@@ -501,14 +689,13 @@ function Composer() {
                                     : result.push === "failed"
                                       ? " · Falló la alerta móvil"
                                       : " · Sin alerta móvil");
-                              else throw Error();
+                              } else throw Error();
                             } catch {
                               pending.push(p);
                               outcome =
                                 "Sin confirmar · Revisa antes de reintentar";
                             }
                             rows.push(p.rid + " · " + outcome);
-                            reportResults([...rows]);
                           }
                         }
                         await Promise.all(
@@ -518,15 +705,49 @@ function Composer() {
                           ),
                         );
                         confirm(false);
+                        reportResults(rows);
+                        select(pending);
                         if (!pending.length) {
                           write("");
                           setWithPerk(false);
                           setPerkLabel("");
+                          setPerkType("courtesy");
+                          setPerkEligibility("BLACK");
+                          setPerkUntil(defaultPerkUntilDate(30));
+                          filter("");
+                          setOffset(0);
+                          setApplied("");
+                          if (
+                            firstPage.current &&
+                            firstPage.current.promo_version ===
+                              audience?.promo_version &&
+                            firstPage.current.minimum === audience?.minimum
+                          )
+                            set(firstPage.current);
+                          else if (applied || offset) {
+                            try {
+                              await query(false, 0, "");
+                            } catch {
+                              set(undefined);
+                              say(
+                                "Consulta el historial para verificar los envíos. Vuelve a abrir esta sección para cargar jugadores.",
+                              );
+                              return;
+                            }
+                          }
                         }
-                        if (!player || pending.length) select(pending);
                         say(
-                          "Proceso terminado. Consulta el resultado por Riviera ID.",
+                          (delivered === 1
+                            ? "1 invitación enviada"
+                            : delivered + " invitaciones enviadas") +
+                            " · " +
+                            (pending.length
+                              ? "Revisa el historial antes de reintentar los envíos sin confirmar."
+                              : delivered === selected.length
+                                ? "Guardado en el historial."
+                                : "Consulta los envíos omitidos."),
                         );
+                        resultRef.current?.focus();
                       });
                     }}
                   >
@@ -790,14 +1011,6 @@ function Composer() {
         </fieldset>
       ) : (
         !status && <p>Consultando jugadores…</p>
-      )}
-      <div role="status">{busy ? "Procesando…" : status}</div>
-      {report.length > 0 && (
-        <ul>
-          {report.map((row) => (
-            <li key={row}>{row}</li>
-          ))}
-        </ul>
       )}
     </div>
   );

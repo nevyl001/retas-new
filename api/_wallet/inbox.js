@@ -54,6 +54,31 @@ async function inbox(db, body, actor, session, credentialId = null) {
   const op = actor ? body.command : body.operation;
   const x = {};
   if (actor) {
+    if (op === "history") {
+      check(
+        body.before == null ||
+          (typeof body.before === "string" && uuid.test(body.before)),
+      );
+      check(
+        !body.search ||
+          (typeof body.search === "string" && rid.test(body.search)),
+      );
+      const page = await data(
+        db.rpc("club_invitation_history", {
+          p_actor: actor,
+          before_id: body.before ?? null,
+          search_rid: body.search || null,
+        }),
+      );
+      check(page, 403, "forbidden");
+      return {
+        more: page.more,
+        items: page.items.map((item) => ({
+          ...item,
+          body: formatInboxEmailBody(item.body),
+        })),
+      };
+    }
     check(["rule", "audience", "send", "contact", "email"].includes(op));
     if (op === "rule") {
       check(

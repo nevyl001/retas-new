@@ -27,6 +27,13 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
   expect(
     await screen.findByText(/RIV-00000002 · En Riviera Card/),
   ).toBeVisible();
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(
+    screen.queryByLabelText("Invitación para Alex"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Mínimo de check-ins en el club")).toHaveValue(
+    2,
+  );
   expect(api).toHaveBeenLastCalledWith({
     action: "network",
     operation: "inbox",
@@ -102,6 +109,8 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
   expect(
     screen.getByText(/RIV-00000001 · En Riviera Card · Falló/),
   ).toBeVisible();
+  expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
+  expect(screen.queryByText(/de 20 seleccionados/)).not.toBeInTheDocument();
   expect(api.mock.calls.slice(2).map(([x]) => [x.rid, x.body])).toEqual([
     ["RIV-00000001", "Hola Ana"],
     ["RIV-00000002", "Hola Eva"],
@@ -278,6 +287,9 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
       until: "2099-12-31",
     },
   });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Alex/ }));
+  expect(screen.getByLabelText("Adjuntar perk de sede o comunidad")).not.toBeChecked();
+  expect(screen.getByLabelText("Invitación para Alex")).toHaveValue("");
 });
 
 test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para socios ESSENTIAL", async () => {
@@ -309,4 +321,51 @@ test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para s
   expect(screen.getByText("Acceso anticipado")).toBeInTheDocument();
   expect(screen.getByText("Solo BLACK")).toBeInTheDocument();
   expect(screen.getByText(/Exclusivo RIVIERA BLACK/)).toBeInTheDocument();
+});
+
+test("Historial por sede bajo demanda y borrador solo para pendientes", async () => {
+  const players = [
+    { rid: "RIV-00000001", name: "Eva", visits: 2 },
+    { rid: "RIV-00000002", name: "Luis", visits: 3 },
+  ];
+  const item = {
+    ...players[0],
+    id: "abc",
+    sent_at: "2026-12-24T17:00:00Z",
+    body: "Hola Eva",
+    opened: true,
+  };
+  api
+    .mockResolvedValueOnce({ minimum: 2, players })
+    .mockResolvedValueOnce({ ok: true })
+    .mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce({ items: [item], more: true })
+    .mockResolvedValueOnce({ items: [], more: false });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  for (const input of await screen.findAllByRole("checkbox"))
+    fireEvent.click(input);
+  fireEvent.change(screen.getByRole("textbox", { name: /Invitación para/ }), {
+    target: { value: "Hola {nombre}" },
+  });
+  fireEvent.click(screen.getByText("Revisar invitación"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
+  expect(await screen.findByLabelText("Invitación para Luis")).toHaveValue(
+    "Hola {nombre}",
+  );
+  expect(screen.getByRole("checkbox", { name: /Eva/ })).not.toBeChecked();
+  expect(api).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByText("Historial de envíos"));
+  expect(await screen.findByText("Hola Eva")).toBeVisible();
+  expect(screen.getByText("Leída")).toBeVisible();
+  fireEvent.click(screen.getByText("Siguiente"));
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: "history", before: "abc" }),
+    ),
+  );
+  fireEvent.click(screen.getByText("Nueva invitación"));
+  expect(screen.getByLabelText("Invitación para Luis")).toHaveValue(
+    "Hola {nombre}",
+  );
 });
