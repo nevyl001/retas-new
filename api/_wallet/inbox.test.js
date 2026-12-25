@@ -33,6 +33,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0214",
     "0215",
     "0215",
+    "0216",
+    "0216",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -313,4 +315,93 @@ test("Push · una falla del proveedor no invalida la entrega interna", async (t)
     null,
   );
   assert.deepEqual(result, { ok: true, push: "failed" });
+});
+
+test("Promociones escalonadas · validación, elegibilidad real, snapshot congelado y canje", async (t) => {
+  const { PGlite } = require("@electric-sql/pglite");
+  const db = new PGlite(),
+    p = randomUUID(),
+    rid = "RIV-12345678",
+    session = "s".repeat(64);
+  t.after(() => db.close());
+  await require("./fixture.cjs")(db, p, rid);
+  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216"]) {
+    if (n === "0190")
+      await db.exec("create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)");
+    if (n === "0196")
+      await db.exec("create schema auth; create function auth.uid() returns uuid language sql as $$select null::uuid$$");
+    if (n === "0197")
+      await db.exec("alter table riviera_jugadores add created_at timestamptz default now(),add legacy_player_id uuid,add legacy_liga_jugador_id uuid;alter table jugador_stats add total_partidos int default 21,add racha_actual int;");
+    const dir = "supabase/migrations/";
+    await db.exec(fs.readFileSync(dir + fs.readdirSync(dir).find((x) => x.startsWith(n + "_")), "utf8"));
+  }
+  await db.exec(`update membership_pilot_control set enabled=true;
+ update riviera_jugadores set organizador_id='${p}',email='test@example.org',telefono='5550000000';
+ insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
+ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  const club = (await db.query("select id from users where id <> $1 limit 1", [p])).rows[0].id;
+  const sql = async (q, ...args) => (await db.query("select " + q + " v", args)).rows[0].v;
+  await sql("wallet_network($1,$2,$3)", p, "settings", { enabled: true, minutes: 60 });
+  await sql("wallet_network($1,$2,$3)", p, "grant", { club, enabled: true });
+  const rpc = (name, args) => ({ rpc: async (fn, a) => ({ data: (await db.query(
+    fn === "club_promo_steps_club"
+      ? "select club_promo_steps_club($1,$2,$3) v"
+      : "select club_inbox_promo($1,$2,$3,$4,$5) v",
+    fn === "club_promo_steps_club" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
+  )).rows[0].v }) });
+  const asClub = (command, extra = {}) => inbox(rpc(), { command, ...extra }, club, null);
+  const asPlayer = () => inbox(rpc(), { operation: "steps", rivieraId: rid }, null, session);
+  const visit = () => db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method)
+ select gen_random_uuid(),id,official_player_key,verified_profile,riviera_id,'${club}','${club}','camera' from wallet_credentials`);
+
+  assert.equal(await sql("has_function_privilege('authenticated','club_promo_steps_club(uuid,text,jsonb)','execute')"), false);
+  for (const bad of [
+    { min_checkins: 0, reward_label: "Bebida", eligibility: "ALL", status: "active" },
+    { min_checkins: 3, reward_label: "", eligibility: "ALL", status: "active" },
+    { min_checkins: 3, reward_label: "{promocion}", eligibility: "ALL", status: "active" },
+    { min_checkins: 3, reward_label: "Bebida", eligibility: "VIP", status: "active" },
+    { min_checkins: 3, reward_label: "Bebida", eligibility: "ALL", status: "draft" },
+    { min_checkins: 3, reward_label: "Bebida", eligibility: "ALL", status: "active", starts_at: "2026-12-10", ends_at: "2026-12-01" },
+  ])
+    await assert.rejects(asClub("saveSteps", { steps: [bad] }));
+  await assert.rejects(asClub("saveSteps", { steps: Array.from({ length: 9 }, (_, i) => ({ min_checkins: i + 1, reward_label: "B", eligibility: "ALL", status: "active" })) }));
+
+  const saved = await asClub("saveSteps", { steps: [
+    { min_checkins: 2, reward_label: "Bebida gratis", eligibility: "ALL", status: "active" },
+    { min_checkins: 3, reward_label: "Reta gratis", eligibility: "BLACK", status: "active" },
+    { min_checkins: 4, reward_label: "Gorra", eligibility: "ALL", status: "paused" },
+  ] });
+  assert.equal(saved.steps.length, 3);
+
+  await visit();
+  let mine = await asPlayer();
+  assert.equal(mine.clubs[0].visits, 1);
+  assert.equal(mine.clubs[0].claims.length, 0, "con 1 visita aún no desbloquea nada");
+  await visit();
+  mine = await asPlayer();
+  assert.equal(mine.plan, "ID");
+  assert.equal(mine.clubs[0].visits, 2);
+  assert.deepEqual(mine.clubs[0].steps.map((x) => x.min_checkins), [2, 3], "los pausados no se muestran");
+  assert.deepEqual(mine.clubs[0].claims.map((x) => x.reward_label), ["Bebida gratis"]);
+
+  await visit();
+  mine = await asPlayer();
+  assert.equal(mine.clubs[0].claims.length, 1, "BLACK no se desbloquea con plan ID");
+  await db.exec(`insert into membership_gifts(player,starts,actor) select official_player_key,now()-interval '1 day','${club}' from wallet_credentials`);
+  mine = await asPlayer();
+  assert.equal(mine.plan, "BLACK");
+  assert.deepEqual(mine.clubs[0].claims.map((x) => x.reward_label).sort(), ["Bebida gratis", "Reta gratis"]);
+
+  const drink = saved.steps.find((x) => x.reward_label === "Bebida gratis");
+  await asClub("saveSteps", { steps: saved.steps.map((x) => x.id === drink.id ? { ...x, reward_label: "Otra cosa" } : x) });
+  mine = await asPlayer();
+  assert.ok(mine.clubs[0].claims.some((x) => x.reward_label === "Bebida gratis"), "el snapshot no cambia al editar");
+
+  const pending = (await asClub("claims")).claims.find((x) => x.reward_label === "Bebida gratis");
+  assert.equal(pending.rid, rid);
+  const redeemed = await asClub("redeem", { claim: pending.id });
+  assert.ok(redeemed.redeemed_at);
+  assert.equal((await asClub("redeem", { claim: pending.id })).redeemed_at, redeemed.redeemed_at, "canje idempotente");
+  await assert.rejects(asClub("redeem", { claim: randomUUID() }));
+  assert.equal((await db.query("select count(*)::int n from rating_historial")).rows[0].n, 0, "las promociones no tocan el rating");
 });

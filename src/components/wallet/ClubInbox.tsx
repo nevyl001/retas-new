@@ -1,4 +1,5 @@
 import { useInvitationAlerts } from "./InvitationAlerts";
+import { ClubPromoSteps } from "./ClubPromotions";
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import { ClubEmblem } from "./clubIdentity";
@@ -74,7 +75,12 @@ export function ClubInvitations() {
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>Invitaciones a jugadores</summary>
-      {open && <Composer />}
+      {open && (
+        <>
+          <Composer />
+          <ClubPromoSteps />
+        </>
+      )}
     </details>
   );
 }
@@ -1159,7 +1165,7 @@ export function PlayerInbox({
             </small>
           )}
         </div>
-        {data && alerts.toggle}
+          {data && alerts.toggle}
       </div>
       {data ? (
         <fieldset disabled={busy}>

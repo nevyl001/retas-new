@@ -1,4 +1,5 @@
 import { HomeInvitations, PlayerInbox } from "./ClubInbox";
+import { ClubCheckinCard, ClubPromotions } from "./ClubPromotions";
 import { InstallCard } from "./InstallCard";
 import { VisitQr } from "./VisitQr";
 import { PadelVisitCounter, type CheckinStamp } from "./PadelVisitCounter";
@@ -128,7 +129,13 @@ const operations: Record<string, string> = {
   remove: "Cortesía retirada",
   select: "Credencial activada",
 };
-const tabs = ["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"] as const;
+const tabs = [
+  "Mi tarjeta",
+  "Mi actividad",
+  "Promociones",
+  "Privileges",
+  "Mi cuenta",
+] as const;
 type Tab = (typeof tabs)[number];
 export function Membership({
   view: base,
@@ -146,7 +153,9 @@ export function Membership({
   const [page, go] = useState<Tab>(() =>
     /^#mensajes(?:\/|$)/.test(window.location.hash)
       ? "Mi actividad"
-      : "Mi tarjeta",
+      : window.location.hash === "#promociones"
+        ? "Promociones"
+        : "Mi tarjeta",
   );
   const [invitation, setInvitation] = useState(window.location.hash);
   const [openClubInbox, setOpenClubInbox] = useState(() =>
@@ -378,7 +387,14 @@ export function Membership({
             key={x}
             type="button"
             aria-pressed={page === x}
-            onClick={() => navigate(x)}
+            onClick={(e) => {
+              navigate(x);
+              e.currentTarget.scrollIntoView?.({
+                inline: "center",
+                block: "nearest",
+                behavior: "smooth",
+              });
+            }}
           >
             {x}
           </button>
@@ -511,6 +527,12 @@ export function Membership({
               </small>
             )}
           </article>
+          <ClubCheckinCard
+            rid={c.rid}
+            plan={black ? "BLACK" : "ID"}
+            refreshKey={s.used + ":" + (s.validations?.[0]?.id || "")}
+            onOpenPromotions={() => navigate("Promociones")}
+          />
           {black && cardActions}
           <CheckinTimeline
             arrivals={s.arrivals}
@@ -529,6 +551,14 @@ export function Membership({
               ))}
         </>
       )}
+      {page === "Promociones" && (
+        <ClubPromotions
+          key={c.rid}
+          rid={c.rid}
+          plan={black ? "BLACK" : "ID"}
+          onOpenMessages={() => openClubMessages(undefined, true)}
+        />
+      )}
       {page === "Privileges" && (
         <Privileges
           key={c.rid + s.plan}
@@ -544,7 +574,7 @@ export function Membership({
           defaultOpen={openClubInbox}
           focusMessageId={inboxFocus?.id}
           focusNonce={inboxFocus?.nonce || 0}
-          onPromotions={() => navigate("Privileges")}
+          onPromotions={() => navigate("Promociones")}
         />
       )}
       {full && failed && (

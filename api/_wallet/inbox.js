@@ -50,6 +50,61 @@ async function push(sub, player, id) {
     return "failed";
   }
 }
+const PROMO_OPS = ["steps", "saveSteps", "claims", "redeem"];
+const PROMO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+function promoDate(value, endOfDay) {
+  if (value === undefined || value === null || value === "") return null;
+  check(typeof value === "string" && PROMO_DATE.test(value));
+  const stamp = new Date(value + (endOfDay ? "T23:59:59-06:00" : "T00:00:00-06:00"));
+  check(!Number.isNaN(stamp.getTime()));
+  return stamp.toISOString();
+}
+// Promociones escalonadas: el servidor valida cada escalón; los canjes ya
+// desbloqueados conservan su snapshot aunque la sede edite la regla.
+async function promoSteps(db, op, x, actor, session, player, body) {
+  if (op === "saveSteps") {
+    check(Array.isArray(body.steps) && body.steps.length <= 8);
+    x.steps = body.steps.map((step) => {
+      const label = typeof step?.reward_label === "string" ? step.reward_label.trim() : "";
+      check(
+        step &&
+          (!step.id || uuid.test(step.id)) &&
+          Number.isInteger(step.min_checkins) &&
+          step.min_checkins >= 1 &&
+          step.min_checkins <= 999 &&
+          label.length >= 1 &&
+          label.length <= 120 &&
+          !/[{}\r\n]/.test(label) &&
+          ["ALL", "BLACK"].includes(step.eligibility) &&
+          ["active", "paused"].includes(step.status),
+      );
+      const starts = promoDate(step.starts_at, false);
+      const ends = promoDate(step.ends_at, true);
+      check(!starts || !ends || ends > starts);
+      return {
+        id: step.id || null,
+        min_checkins: step.min_checkins,
+        reward_label: label,
+        eligibility: step.eligibility,
+        status: step.status,
+        starts_at: starts,
+        ends_at: ends,
+      };
+    });
+  }
+  if (op === "redeem") {
+    check(uuid.test(body.claim));
+    x.claim = body.claim;
+  }
+  if (!actor) {
+    x.sess = session;
+    x.rid = player;
+  }
+  const result = await data(db.rpc("club_promo_steps_club", { p_actor: actor, op, x }));
+  check(result, 403, "forbidden");
+  return result;
+}
+
 async function inbox(db, body, actor, session, credentialId = null) {
   const op = actor ? body.command : body.operation;
   const x = {};
@@ -79,7 +134,10 @@ async function inbox(db, body, actor, session, credentialId = null) {
         })),
       };
     }
-    check(["rule", "audience", "send", "contact", "email"].includes(op));
+    check(
+      ["rule", "audience", "send", "contact", "email", "steps", "saveSteps", "claims", "redeem"].includes(op),
+    );
+    if (PROMO_OPS.includes(op)) return promoSteps(db, op, x, actor, null, null, body);
     if (op === "rule") {
       check(
         Number.isInteger(body.minimum) &&
@@ -129,7 +187,8 @@ async function inbox(db, body, actor, session, credentialId = null) {
       }
     }
   } else {
-    check(["inbox", "accept", "preferences", "read", "hide", "push"].includes(op));
+    check(["inbox", "accept", "preferences", "read", "hide", "push", "steps"].includes(op));
+    if (op === "steps") return promoSteps(db, op, x, null, session, body.rivieraId, body);
     if (op === "preferences") {
       check(uuid.test(body.club));
       x.club = body.club;
