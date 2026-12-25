@@ -129,7 +129,7 @@ async function inbox(db, body, actor, session, credentialId = null) {
       }
     }
   } else {
-    check(["inbox", "preferences", "read", "hide", "push"].includes(op));
+    check(["inbox", "accept", "preferences", "read", "hide", "push"].includes(op));
     if (op === "preferences") {
       check(uuid.test(body.club));
       x.club = body.club;
@@ -142,13 +142,20 @@ async function inbox(db, body, actor, session, credentialId = null) {
       check(pushKey(), 503, "configuration");
       x.subscription = subscription(body.subscription);
     }
-    if (op === "hide" || op === "read") {
+    if (op === "accept" || op === "hide" || op === "read") {
       check(uuid.test(body.id));
       x.id = body.id;
     }
   }
+  if (op === "accept") {
+    const current = await inbox(db, { ...body, operation: "inbox" }, null, session, credentialId);
+    const message = current.messages.find((item) => item.id === x.id);
+    check(message && (!message.perk || message.perk.unlocked), 403, "unavailable");
+  }
   const result = await data(
-    db.rpc("club_inbox_promo", {
+    !actor && (op === "inbox" || op === "accept")
+      ? db.rpc("club_inbox_card", { sess: session, rid: body.rivieraId, op, x })
+      : db.rpc("club_inbox_promo", {
       p_actor: actor,
       sess: session,
       rid: actor ? null : body.rivieraId,

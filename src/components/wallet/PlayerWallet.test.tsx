@@ -629,6 +629,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       .mockReset()
       .mockResolvedValueOnce({ active: true, hasSession: true })
       .mockResolvedValueOnce(blackView)
+      .mockResolvedValueOnce({ messages: [] })
       .mockResolvedValueOnce({ items: [] });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 

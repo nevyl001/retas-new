@@ -458,7 +458,7 @@ export function ActivityPanel({
                   </small>
                   {!v.voided_at && v.next_at && (
                     <small className="rn-row__next">
-                      Próximo check-in desde {when(v.next_at, v.zone)}
+                      Próximo check-in desde {when(v.next_at)}
                     </small>
                   )}
                 </span>
@@ -690,7 +690,7 @@ export default function ClubNetwork({
             {!isRivieraOwnAccountName(club.name) && <h2>{club.name}</h2>}
             <small>
               {club.qr === false ? "Escáner desactivado" : "Recepción habilitada"}{" "}
-              · Una visita cada 24 h por club
+              · Una visita diaria por club · Desde las 00:01 del centro de México
             </small>
           </div>
           <span
@@ -722,7 +722,7 @@ export default function ClubNetwork({
           </summary>
           {!standalone && (
             <p>
-              {club.name} · Una visita cada 24 h por club
+              {club.name} · Una visita diaria por club · Desde las 00:01 del centro de México
             </p>
           )}
           {club.qr === false && <p>Escáner QR desactivado en este club.</p>}
@@ -876,7 +876,7 @@ export function MasterNetwork() {
             {!data.allowed && (
               <p>Red bloqueada por configuración del servidor.</p>
             )}
-            <p>Una visita por jugador cada 24 horas en cada club.</p>
+            <p>Una visita diaria por jugador y club. El siguiente check-in se habilita a las 00:01 del día siguiente, hora del centro de México.</p>
             <button
               disabled={!data.allowed || data.settings.enabled}
               onClick={() => void run("settings", true)}

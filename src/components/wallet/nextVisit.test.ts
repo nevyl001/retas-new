@@ -13,3 +13,8 @@ test("anuncia el siguiente check-in en la zona horaria del club", () => {
   expect(nextVisit(null)).toBe("Ya registraste una visita en este club. Espera el intervalo indicado por recepción.");
   expect(nextVisit({}, true)).toBe("Ya hay una visita dentro del intervalo permitido.");
 });
+
+test("el corte diario se indica a las 00:01 del centro de México", () => {
+  expect(nextVisit({ serverAt: "2026-12-24T21:39:00Z", nextAt: "2026-12-25T06:01:00Z", scope: "club" }))
+    .toContain("mañana a las 00:01");
+});

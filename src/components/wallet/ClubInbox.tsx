@@ -54,6 +54,7 @@ type Inbox = {
     promo_minimum?: number;
     id: string;
     read_at: string | null;
+    accepted_at?: string;
     sent_at: string;
     perk?: ClubPerk | null;
   }[];
@@ -83,6 +84,7 @@ type Delivery = {
   body: string;
   sent_at: string;
   opened: boolean;
+  accepted_at?: string;
   promo_minimum: number | null;
 };
 type HistoryPage = { items: Delivery[]; more: boolean };
@@ -183,7 +185,7 @@ function InvitationHistory() {
                   <time dateTime={item.sent_at}>
                     {dateFormat.format(new Date(item.sent_at))}
                   </time>
-                  <span>{item.opened ? "Leída" : "Enviada"}</span>
+                  <span>{item.accepted_at ? "Le interesa" : item.opened ? "Leída" : "Enviada"}</span>
                 </div>
               </li>
             ))}
@@ -1232,6 +1234,7 @@ function InboxContent({
                             />
                           )}
                           <strong className="ci-msg-card__club">{m.name}</strong>
+                          {m.accepted_at && <small>Me interesa ✓</small>}
                         </span>
                         <span className="ci-msg-card__date-wrap">
                           <time className="ci-msg-card__date">
@@ -1353,5 +1356,75 @@ function InboxContent({
         {status}
       </div>
     </div>
+  );
+}
+
+export function HomeInvitations({ rid, plan, onInbox }: {
+  rid: string;
+  plan: "BLACK" | "ID";
+  onInbox: () => void;
+}) {
+  const [messages, setMessages] = useState<Inbox["messages"]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    let current = true;
+    async function refresh() {
+      if (document.hidden || busy) return;
+      try {
+        const data = await request<Inbox>({ action: "clubInbox", rivieraId: rid, operation: "inbox" });
+        if (current && Array.isArray(data?.messages)) {
+          setMessages(data.messages.filter(m => !m.accepted_at));
+        }
+      } catch {
+        if (current) setMessages([]);
+      }
+    }
+    void refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      current = false;
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [rid, busy]);
+
+  const message = messages[0];
+  if (!message && !notice) return null;
+  async function respond(operation: "accept" | "hide") {
+    setBusy(true);
+    try {
+      const result = await request<{ accepted_at?: string }>({
+        action: "clubInbox", rivieraId: rid, operation, id: message.id,
+      });
+      if (operation === "accept" && !result?.accepted_at) throw new Error();
+      setMessages(items => items.filter(m => m.id !== message.id));
+      setNotice(operation === "accept" ? "Interés registrado en " + message.name + ". Sin reserva automática." : "");
+    } catch {
+      setNotice("No pudimos confirmar tu respuesta. Revisa tus mensajes.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const perk = message?.perk;
+  return (
+    <section className="ci-home" aria-label="Invitaciones de clubes">
+      <header>
+        <strong>Invitaciones{messages.length > 1 && " · " + messages.length}</strong>
+        <button type="button" onClick={onInbox}>Ver mensajes →</button>
+      </header>
+      {notice && <small role="status">{notice}</small>}
+      {message && <>
+        <h3>{message.name}</h3>
+        {perk && <small>{perk.label} · Hasta el {formatIsoDateShort(perk.until)}</small>}
+        <p>{message.body}</p>
+        <footer>
+          <button type="button" disabled={busy} onClick={() => respond("hide")}>Descartar</button>
+          <button type="button" className="rc29-primary-btn" disabled={busy || (!!perk && !perk.unlocked)}
+            onClick={() => respond("accept")}>
+            {perk?.expired ? "Vencida" : perk?.eligibility === "BLACK" && plan !== "BLACK" ? "Solo BLACK" : "Me interesa"}
+          </button>
+        </footer>
+      </>}
+    </section>
   );
 }

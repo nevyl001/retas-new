@@ -1,4 +1,4 @@
-import { PlayerInbox } from "./ClubInbox";
+import { HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { InstallCard } from "./InstallCard";
 import { VisitQr } from "./VisitQr";
 import { PadelVisitCounter } from "./PadelVisitCounter";
@@ -355,6 +355,7 @@ export function Membership({
               </small>
             )}
           </article>
+          <HomeInvitations key={c.rid} rid={c.rid} plan={black ? "BLACK" : "ID"} onInbox={openClubMessages} />
           <div className="rc29-card-actions">
             <GeoCheckin
               key={
@@ -362,7 +363,7 @@ export function Membership({
                 ":" +
                 (s.validations?.[0]?.id || "") +
                 ":" +
-                (s.arrivals?.length || 0)
+                (s.arrivals?.length || 0) + ":" + clubDay.format(now - 60000)
               }
               rid={c.rid}
               remaining={s.remaining}
@@ -631,3 +632,6 @@ export function Membership({
     </div>
   );
 }
+
+// Refresh transient GPS feedback when the daily window changes, including on resume.
+const clubDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Mexico_City" });

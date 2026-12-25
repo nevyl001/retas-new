@@ -618,3 +618,27 @@
   .rn-reception .ci-panel .ci-log :is(.ci-person,.ci-time) { flex-direction: column; justify-content: flex-start; }
   .rn-reception .ci-panel .ci-log .ci-time { text-align: right; }
 }
+
+.rid-wallet--player .rc29 .ci-home {
+  display: grid;
+  gap: .5rem;
+  padding: .75rem 1rem 1rem;
+  margin-block: .75rem;
+  border: 1px solid var(--rc-border);
+  border-radius: var(--ro-radius-md);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rc29 .ci-home :is(header,footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.rid-wallet--player .rc29 .ci-home :is(h3,p,button) { margin: 0; }
+.rid-wallet--player .rc29 .ci-home p { white-space: pre-line; line-height: 1.45; }
+.rid-wallet--player .rc29 .ci-home :is(header,small) { font-size: .85rem; color: var(--rc-muted); }
+.rid-wallet--player .rc29 .ci-home button { width: auto; min-height: 44px; }
+.rid-wallet--player .rc29 .ci-home header button { background: transparent; border: none; padding: 0; color: var(--rc-ink); }
+.rid-wallet--player .rc29 .ci-home footer button { flex: 1; }

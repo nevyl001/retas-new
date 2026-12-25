@@ -31,6 +31,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0213",
     "0214",
     "0214",
+    "0215",
+    "0215",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -61,6 +63,10 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
  update riviera_jugadores set organizador_id='${p}',email='test@example.org',telefono='5550000000';
  insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
  select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  for (const hour of ["15:39", "23:59", "00:01"]) {
+    assert.equal(await sql("wallet_next_club_day($1) = '2027-01-01 00:01-06'::timestamptz",
+      "2026-12-31 " + hour + "-06"), true);
+  }
   const network = (op, x) => sql("wallet_network($1,$2,$3)", p, op, x);
   await network("settings", { enabled: true, minutes: 60 });
   for (const club of [a, b]) await network("grant", { club, enabled: true });
@@ -216,7 +222,15 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     `update wallet_visits set voided_at=now(),voided_by='${a}' where club='${a}'`,
   );
   assert.equal(await call(a, "contact", { rid }), null);
+  const card = (op, key = session) => sql("club_inbox_card($1,$2,$3,$4)", key, rid, op, { id });
+  assert.equal(await card("accept", "invalid"), null);
+  const accepted = await card("accept");
+  assert.ok(accepted.accepted_at);
+  assert.deepEqual(await card("accept"), accepted);
+  assert.equal((await card("inbox")).messages[0].accepted_at, accepted.accepted_at);
+  assert.equal((await history(a)).items[0].accepted_at, accepted.accepted_at);
   await call(null, "hide", { id });
+  assert.equal(await card("accept"), null);
   assert.deepEqual((await call(null, "inbox")).messages, []);
   await db.exec("update wallet_credentials set revoked_at=now()");
   assert.equal(await call(null, "inbox"), null);

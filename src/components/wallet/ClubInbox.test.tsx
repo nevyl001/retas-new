@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ClubInvitations, PlayerInbox } from "./ClubInbox";
+import { ClubInvitations, HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { request } from "./client";
 jest.mock("./client", () => ({ request: jest.fn() }));
 const api = request as jest.Mock;
@@ -437,4 +437,17 @@ test("Muestra indicador de no leídos y acceso directo al último mensaje recibi
   expect(screen.getByText("Desde 2 check-ins")).toBeVisible();
   expect(screen.getByRole("button", { name: "Descartar" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Preferencias" })).toBeNull();
+});
+
+test("Inicio muestra una invitación y comunica el interés solo al club correspondiente", async () => {
+  const message = { id: "a", name: "Club Norte", body: "Cancha al 10 %" };
+  api.mockResolvedValueOnce({ messages: [message] })
+    .mockResolvedValueOnce({ accepted_at: "2026-12-25" })
+    .mockResolvedValue({ messages: [{ ...message, accepted_at: "2026-12-25" }] });
+  render(<HomeInvitations rid="RIV-00000002" plan="ID" onInbox={jest.fn()} />);
+  expect(await screen.findByText(message.body)).toBeVisible();
+  fireEvent.click(screen.getByText("Me interesa"));
+  expect(await screen.findByRole("status")).toHaveTextContent("Interés registrado en Club Norte");
+  expect(api).toHaveBeenCalledWith({ action: "clubInbox", rivieraId: "RIV-00000002", operation: "accept", id: "a" });
+  expect(screen.queryByText(message.body)).toBeNull();
 });

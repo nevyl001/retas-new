@@ -56,6 +56,11 @@ export function formatUnlockWindow(payload: Retry | null): {
       : date.format(next) === date.format(server + 86400000)
         ? "mañana"
         : "el " + date.format(next);
+  if (!network && new Intl.DateTimeFormat("es-MX", {
+    timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(next) === "00:01") {
+    return { unlockLabel: day + " a las 00:01 · Hora del centro de México", network };
+  }
   const time = new Intl.DateTimeFormat("es-MX", {
     timeZone,
     hour: "numeric",

@@ -218,6 +218,21 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   assert.equal(await sql("wallet_clear_notices($1,$2,$3)",session,rid,second.id),true);
   assert.equal((await card()).validations,null);
   assert.equal((await desk(x)).total,1);
+  // Exercise the new rule on both channels without changing historical fixtures.
+  await db.exec("begin");
+  for (const file of ["0211_club_inbox","0212_club_promotions","0213_club_visitors","0214_club_invitation_history","0215_club_day"]) {
+    const migration = fs.readFileSync("supabase/migrations/" + file + ".sql","utf8");
+    await db.exec(migration.replace(/^begin;/i,"").replace(/commit;\s*$/i,""));
+  }
+  const dailyCutoff = (await desk(x)).rows[0].next_at;
+  assert.equal(Date.parse((await qr()).nextAt), Date.parse(dailyCutoff));
+  await assert.rejects(fresh(), e => Date.parse(e.retry.nextAt) === Date.parse(dailyCutoff));
+  await db.exec(`update wallet_visits set visited_at=(((now() at time zone 'America/Mexico_City' - interval '1 minute')::date - 1)
+    + time '15:39') at time zone 'America/Mexico_City'`);
+  assert.ok((await fresh()).pending);
+  assert.ok((await approve(x, (await desk(x)).pending[0].id)).id);
+  assert.equal((await qr()).error,"duplicate");
+  await db.exec("rollback");
   const seedVisits = n => db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method,plan)
     select gen_random_uuid(),credential,player_key,profile_id,riviera_id,'${z}','${z}','gps',plan
     from (select * from wallet_visits limit 1) v cross join generate_series(1,${n})`);
