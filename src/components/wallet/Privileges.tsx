@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { request } from "./client";
 import { BlackPayment } from "./BlackPayment";
+import { NativeSave } from "./NativeSave";
 import type { View } from "./Membership";
 import {
   ClubPerk,
@@ -276,22 +277,37 @@ export function Privileges({
   }, [rid, offset, minute]);
 
   const blackBenefits: { title: string; desc?: string }[] = [
-    { title: `${blackLimit} check-ins mensuales` },
+    {
+      title: `${blackLimit} check-ins/mes`,
+      desc: `Frente a ${essentialLimit}/mes en ESSENTIAL.`,
+    },
     {
       title: "Riviera Coaching",
       desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución.",
     },
     {
-      title: "10 % de descuento en retas oficiales",
-      desc: "Desde tu 5.º check-in del ciclo · no acumulable.",
+      title: "10 % en retas desde el 5.º check-in",
+      desc: "Aplica sobre tu lugar en retas oficiales · no acumulable.",
     },
     {
-      title: "Foto y etiquetas en tu tarjeta",
-      desc: "Autoservicio exclusivo BLACK.",
+      title: "Estadísticas y evolución",
+      desc: "Tendencia de rating, racha, efectividad, modalidades y rivalidades.",
     },
-    { title: "Perks ampliados por club, comunidades y alianzas" },
-    { title: "Estadísticas completas y pase Wallet (al habilitarse)" },
+    {
+      title: "Perks ampliados",
+      desc: "Beneficios por club, comunidades, alianzas y tarjeta personalizada.",
+    },
   ];
+
+  const walletProviders = view.nativeWallet?.providers ?? view.native;
+  const walletStatus =
+    view.nativeWallet?.status ??
+    (walletProviders?.apple || walletProviders?.google
+      ? "ready"
+      : "not_configured");
+  const walletEnabled =
+    walletStatus === "ready" &&
+    Boolean(walletProviders?.apple || walletProviders?.google);
 
   const hasCatalog = error || (items !== undefined && items.length > 0);
   const pct = Math.min(100, Math.round((discount.progress / discount.threshold) * 100));
@@ -381,13 +397,13 @@ export function Privileges({
             </div>
             {[
               ["Check-ins / mes", String(essentialLimit), String(blackLimit)],
-              ["QR, Geo Check-in y copia", "Incluido", "Incluido"],
-              ["Mensajes de clubes", "Incluido", "Incluido"],
-              ["10 % en retas (5.º check-in)", "—", "Incluido"],
               ["Riviera Coaching", "—", "Incluido"],
+              ["10 % en retas (5.º check-in)", "—", "Incluido"],
+              ["Estadísticas y evolución", "Básico", "Completo"],
+              ["Perks ampliados", "Básico", "Ampliado"],
               ["Foto y etiquetas (autoservicio)", "—", "Incluido"],
-              ["Perks por club y comunidad", "Básico", "Ampliado"],
-              ["Estadísticas y pase Wallet", "Básico", "Al habilitarse"],
+              ["QR y Geo Check-in", "Incluido", "Incluido"],
+              ["Mensajes de clubes", "Incluido", "Incluido"],
             ].map(([label, ess, blk]) => (
               <div key={label} className="rc29-compare-row">
                 <span>{label}</span>
@@ -545,6 +561,44 @@ export function Privileges({
             </button>
           )}
         </div>
+      </section>
+
+      <section
+        className="rm-box rc29-wallet-pass"
+        aria-label="Pase Wallet"
+      >
+        <div className="rc29-wallet-pass__head">
+          <span className="rm-cap">Pase Wallet</span>
+          <span
+            className={
+              "rc29-wallet-pass__badge" +
+              (walletEnabled ? " rc29-wallet-pass__badge--ready" : "")
+            }
+          >
+            {walletEnabled ? "Disponible" : "Próximamente"}
+          </span>
+        </div>
+        {walletEnabled ? (
+          black ? (
+            <div className="rc29-wallet-pass__actions">
+              <p className="rc29-muted rc29-wallet-pass__copy">
+                Agrega tu Riviera Card a Apple Wallet o Google Wallet desde este
+                dispositivo.
+              </p>
+              <NativeSave view={view} />
+            </div>
+          ) : (
+            <p className="rc29-muted rc29-wallet-pass__copy">
+              Apple Wallet y Google Wallet están habilitados para socios RIVIERA
+              BLACK.
+            </p>
+          )
+        ) : (
+          <p className="rc29-muted rc29-wallet-pass__copy">
+            Próximamente · Se habilitará al activarse. Tu tarjeta web, QR y Geo
+            Check-in operan con normalidad.
+          </p>
+        )}
       </section>
 
       {hasCatalog && (

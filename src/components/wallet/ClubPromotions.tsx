@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { request } from "./client";
+import { ClubEmblem } from "./clubIdentity";
 
 export type PromoStep = {
   id: string;
@@ -114,11 +115,11 @@ export function ClubPromotions({
     );
   return (
     <section className="rc29-promos" aria-label="Promociones">
-      <header className="rc29-promos__head">
+      <div className="rc29-promos__head">
         <span className="rm-cap">Riviera Network</span>
         <h3>Promociones</h3>
         <p>Beneficios de cada sede según tus check-ins. Se canjean en el club.</p>
-      </header>
+      </div>
       {catalog.clubs.length === 0 && (
         <div className="rm-box rc29-promos__empty">
           <p>Aún no hay promociones activas en las sedes que has visitado.</p>
@@ -129,29 +130,41 @@ export function ClubPromotions({
         return (
           <article key={club.club} className="rm-box rc29-promo-club">
             <div className="rc29-promo-club__head">
-              <div>
-                <strong>{club.name}</strong>
-                <small>Último check-in {shortDate.format(new Date(club.last_visit))}</small>
+              <div className="rc29-promo-club__id">
+                <ClubEmblem name={club.name} size="sm" />
+                <div className="rc29-promo-club__title">
+                  <strong>{club.name}</strong>
+                  <small>Último check-in {shortDate.format(new Date(club.last_visit))}</small>
+                </div>
               </div>
-              <span className="rc29-promo-club__count">
-                {club.visits}
-                <small> check-ins</small>
-              </span>
+              <div className="rc29-promo-club__count" aria-label={checkins(club.visits)}>
+                <b>{club.visits}</b>
+                <small>{club.visits === 1 ? "check-in" : "check-ins"}</small>
+              </div>
             </div>
             <p className={"rc29-promo-club__headline rc29-promo-club__headline--" + headline.kind}>
-              {headline.text}
+              {headline.kind === "ready" && (
+                <span className="rc29-promo-club__check" aria-hidden="true">✓</span>
+              )}
+              <span>{headline.text}</span>
             </p>
             <ol className="rc29-promo-steps">
               {club.steps.map((step) => {
                 const state = stepState(club, step, plan);
                 return (
                   <li key={step.id} className={"rc29-promo-step rc29-promo-step--" + state.tone}>
-                    <span className="rc29-promo-step__min">{checkins(step.min_checkins)}</span>
-                    <span className="rc29-promo-step__label">
-                      {step.reward_label}
-                      {step.eligibility === "BLACK" && <em> · BLACK</em>}
-                      {step.ends_at && <small>Hasta {shortDate.format(new Date(step.ends_at))}</small>}
-                    </span>
+                    <div className="rc29-promo-step__info">
+                      <span className="rc29-promo-step__label">
+                        {step.reward_label}
+                        {step.eligibility === "BLACK" && <em> · BLACK</em>}
+                      </span>
+                      <span className="rc29-promo-step__meta">
+                        <span className="rc29-promo-step__min">{checkins(step.min_checkins)}</span>
+                        {step.ends_at && (
+                          <small> · Hasta {shortDate.format(new Date(step.ends_at))}</small>
+                        )}
+                      </span>
+                    </div>
                     <span className="rc29-promo-step__state">{state.label}</span>
                   </li>
                 );
@@ -160,15 +173,26 @@ export function ClubPromotions({
                 .filter((c) => !c.step || !club.steps.some((s) => s.id === c.step))
                 .map((c) => (
                   <li key={c.id} className="rc29-promo-step rc29-promo-step--ready">
-                    <span className="rc29-promo-step__min">{checkins(c.min_checkins)}</span>
-                    <span className="rc29-promo-step__label">{c.reward_label}</span>
+                    <div className="rc29-promo-step__info">
+                      <span className="rc29-promo-step__label">{c.reward_label}</span>
+                      <span className="rc29-promo-step__meta">
+                        <span className="rc29-promo-step__min">{checkins(c.min_checkins)}</span>
+                      </span>
+                    </div>
                     <span className="rc29-promo-step__state">
                       {c.redeemed_at ? "Canjeada" : "Desbloqueada"}
                     </span>
                   </li>
                 ))}
             </ol>
-            <button type="button" className="rc29-promo-club__cta" onClick={onOpenMessages}>
+            <button
+              type="button"
+              className={
+                "rc29-promo-club__cta" +
+                (headline.kind === "ready" ? " rc29-promo-club__cta--ready" : "")
+              }
+              onClick={onOpenMessages}
+            >
               {headline.kind === "ready"
                 ? "Canjear en sede · ver mensajes →"
                 : "Ver mensajes del club →"}
@@ -195,37 +219,36 @@ const dayInput = (iso?: string | null) =>
     ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(iso))
     : "";
 
-/** La regla de invitación y los escalones canjeables conservan sus contratos propios. */
-export function ClubPromoSteps({ children, summary }: {
-  children: React.ReactNode;
-  summary: string;
+const inboxCall = <T,>(command: string, args = {}) =>
+  request<T>({ action: "network", operation: "inbox", command, ...args });
+
+/** Recepción: una sola tabla de escalones de promoción. */
+export function ClubPromoSteps({
+  onSaved,
+}: {
+  onSaved?: (steps: StepDraft[]) => void | Promise<void>;
 }) {
-  const call = <T,>(command: string, args = {}) =>
-    request<T>({ action: "network", operation: "inbox", command, ...args });
   const [steps, setSteps] = useState<StepDraft[]>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const load = async () => {
-    const data = await call<{ steps: (PromoStep & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
-    setSteps(
-      data.steps.map((s) => ({
-        id: s.id,
-        min_checkins: String(s.min_checkins),
-        reward_label: s.reward_label,
-        eligibility: s.eligibility,
-        status: s.status,
-        starts_at: dayInput(s.starts_at),
-        ends_at: dayInput(s.ends_at),
-      })),
-    );
-
+    const data = await inboxCall<{ steps: (PromoStep & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
+    const next = data.steps.map((s) => ({
+      id: s.id,
+      min_checkins: String(s.min_checkins),
+      reward_label: s.reward_label,
+      eligibility: s.eligibility,
+      status: s.status,
+      starts_at: dayInput(s.starts_at),
+      ends_at: dayInput(s.ends_at),
+    }));
+    setSteps(next);
+    return next;
   };
-  const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!open || steps) return;
     load().catch(() => setStatus("No se pudieron cargar los escalones."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, []);
   const edit = (index: number, patch: Partial<StepDraft>) =>
     setSteps((prev) => prev?.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   async function run(task: () => Promise<void>) {
@@ -241,39 +264,44 @@ export function ClubPromoSteps({ children, summary }: {
     }
   }
   return (
-    <details
-      className="ci-block ci-steps"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
-      <summary><strong>Reglas de promoción</strong><span>{summary}</span></summary>
-      {children}
-      {open && !steps && !status && <small>Cargando escalones…</small>}
+    <div className="ci-steps" aria-label="Escalones de promoción">
       {steps && (
         <fieldset disabled={busy}>
+          <div className="ci-step ci-step--head" aria-hidden="true">
+            <span>Check-ins</span>
+            <span>Beneficio</span>
+            <span>Plan</span>
+            <span>Estado</span>
+            <span>Vigencia</span>
+            <span>Acción</span>
+          </div>
           {steps.map((step, i) => (
-            <div className="ci-rule" key={step.id || "nuevo-" + i}>
+            <div className="ci-step" key={step.id || "nuevo-" + i}>
               <label>
-                Check-ins
+                <span className="ci-step__label">Check-ins</span>
                 <input
                   type="number"
                   min={1}
                   max={999}
+                  aria-label="Check-ins"
                   value={step.min_checkins}
                   onChange={(e) => edit(i, { min_checkins: e.target.value })}
                 />
               </label>
               <label>
-                Beneficio
+                <span className="ci-step__label">Beneficio</span>
                 <input
                   maxLength={120}
+                  aria-label="Beneficio"
                   value={step.reward_label}
                   placeholder="Bebida gratis"
                   onChange={(e) => edit(i, { reward_label: e.target.value })}
                 />
               </label>
               <label>
-                Plan
+                <span className="ci-step__label">Plan</span>
                 <select
+                  aria-label="Plan"
                   value={step.eligibility}
                   onChange={(e) => edit(i, { eligibility: e.target.value as StepDraft["eligibility"] })}
                 >
@@ -282,8 +310,9 @@ export function ClubPromoSteps({ children, summary }: {
                 </select>
               </label>
               <label>
-                Estado
+                <span className="ci-step__label">Estado</span>
                 <select
+                  aria-label="Estado"
                   value={step.status}
                   onChange={(e) => edit(i, { status: e.target.value as StepDraft["status"] })}
                 >
@@ -291,12 +320,25 @@ export function ClubPromoSteps({ children, summary }: {
                   <option value="paused">Pausada</option>
                 </select>
               </label>
-              <div className="ci-period">
-                <label>Desde
-                  <input type="date" value={step.starts_at} onChange={(e) => edit(i, { starts_at: e.target.value })} />
+              <div className="ci-step__dates">
+                <span className="ci-step__label">Vigencia</span>
+                <label>
+                  <span className="ci-vh">Desde</span>
+                  <input
+                    type="date"
+                    aria-label="Desde"
+                    value={step.starts_at}
+                    onChange={(e) => edit(i, { starts_at: e.target.value })}
+                  />
                 </label>
-                <label>Hasta
-                  <input type="date" value={step.ends_at} onChange={(e) => edit(i, { ends_at: e.target.value })} />
+                <label>
+                  <span className="ci-vh">Hasta</span>
+                  <input
+                    type="date"
+                    aria-label="Hasta"
+                    value={step.ends_at}
+                    onChange={(e) => edit(i, { ends_at: e.target.value })}
+                  />
                 </label>
               </div>
               <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
@@ -322,7 +364,7 @@ export function ClubPromoSteps({ children, summary }: {
               type="button"
               onClick={() =>
                 void run(async () => {
-                  await call("saveSteps", {
+                  await inboxCall("saveSteps", {
                     steps: steps.map((s) => ({
                       ...(s.id ? { id: s.id } : {}),
                       min_checkins: Number(s.min_checkins),
@@ -333,63 +375,72 @@ export function ClubPromoSteps({ children, summary }: {
                       ends_at: s.ends_at || null,
                     })),
                   });
-                  await load();
+                  const saved = await load();
+                  await onSaved?.(saved);
                   setStatus("Escalones guardados.");
                 })
               }
             >
-              Guardar escalones
+              Guardar
             </button>
           </div>
         </fieldset>
       )}
       {status && <small role="status">{status}</small>}
-    </details>
+    </div>
   );
 }
 
-export function PendingClaims() {
-  const [claims, setClaims] = useState<ClubClaim[]>();
+/** Canjes desbloqueados, al pie del panel de invitaciones. */
+export function ClubPromoClaims() {
+  const [claims, setClaims] = useState<ClubClaim[]>([]);
   const [busy, setBusy] = useState(false);
-  const [status, say] = useState("");
+  const [status, setStatus] = useState("");
+  const load = async () => {
+    setClaims((await inboxCall<{ claims: ClubClaim[] }>("claims")).claims);
+  };
   useEffect(() => {
-    let live = true;
-    request<{ claims: ClubClaim[] }>({ action: "network", operation: "inbox", command: "claims" })
-      .then(({ claims }) => {
-        if (live) setClaims(claims.filter(c => !c.redeemed_at));
-      })
-      .catch(() => { if (live) say("No se pudieron cargar los canjes."); });
-    return () => { live = false; };
+    load().catch(() => setStatus("No se pudieron cargar los canjes."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  async function redeem(c: ClubClaim) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await request({ action: "network", operation: "inbox", command: "redeem", claim: c.id });
-      setClaims(list => list?.filter(item => item.id !== c.id));
-      say("Canje registrado · " + c.rid);
-    } catch {
-      say("No se pudo confirmar el canje. Inténtalo de nuevo.");
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <section className="ci-redemptions" aria-label="Canjes pendientes">
-      <h3>Canjes pendientes{claims && " · " + claims.length}</h3>
-      {status && <small role="status">{status}</small>}
-      {!claims && !status && <small>Consultando canjes…</small>}
-      {claims && claims.length > 0 && (
-        <ul className="ci-claims">
-          {claims.map(c => (
+    <section className="ci-card ci-claims-card" aria-label="Canjes pendientes">
+      <h3>Canjes pendientes</h3>
+      {claims.length === 0 && !status && <p>Sin canjes pendientes en esta sede.</p>}
+      {claims.length > 0 && (
+        <ul className="ci-claims" aria-label="Beneficios desbloqueados">
+          {claims.map((c) => (
             <li key={c.id}>
-              <b>{c.rid}</b>
-              <span>{c.reward_label} · {checkins(c.min_checkins)}</span>
-              <button type="button" disabled={busy} onClick={() => void redeem(c)}>Marcar canje</button>
+              <span>
+                <b>{c.rid}</b>
+                <small>
+                  {c.reward_label} · {checkins(c.min_checkins)}
+                </small>
+              </span>
+              {c.redeemed_at ? (
+                <small>Canjeada {shortDate.format(new Date(c.redeemed_at))}</small>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (busy) return;
+                    setBusy(true);
+                    setStatus("");
+                    void inboxCall("redeem", { claim: c.id })
+                      .then(() => load())
+                      .catch(() => setStatus("No se pudo marcar el canje."))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Marcar canje
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {status && <small role="status">{status}</small>}
     </section>
   );
 }
@@ -414,9 +465,12 @@ export function ClubCheckinCard({
   return (
     <section className="rm-box rc29-venue-card" aria-label={"Check-ins en " + club.name}>
       <div className="rc29-venue-card__head">
-        <div>
-          <span className="rm-cap">Sede activa</span>
-          <strong>{club.name}</strong>
+        <div className="rc29-venue-card__id">
+          <ClubEmblem name={club.name} size="sm" />
+          <div>
+            <span className="rm-cap">Sede activa</span>
+            <strong>{club.name}</strong>
+          </div>
         </div>
         <span className="rc29-venue-card__count">
           {club.visits} <small>/ {goal}</small>

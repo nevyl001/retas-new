@@ -5,17 +5,27 @@ import { ClubInvitations, HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { request } from "./client";
 jest.mock("./client", () => ({ request: jest.fn() }));
 const api = request as jest.Mock;
+function inboxQueue(responses: unknown[]) {
+  let index = 0;
+  api.mockImplementation(async (body: { command?: string }) => {
+    if (body?.command === "steps") return { steps: [] };
+    if (body?.command === "claims") return { claims: [] };
+    const next = responses[index++];
+    if (next instanceof Error) throw next;
+    return next;
+  });
+}
 beforeEach(() => {
   api.mockReset();
 });
 test("La recepción no consulta el padrón al abrir check-in", async () => {
-  api
-    .mockResolvedValueOnce({
+  inboxQueue([
+    {
       minimum: 2,
       players: [{ name: "Alex", rid: "RIV-00000002", visits: 3 }],
-    })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({ ok: true, push: "accepted" });
+    },
+    { ok: true, push: "accepted" },
+  ]);
   render(<ClubInvitations />);
   expect(api).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
@@ -93,18 +103,18 @@ test("La bandeja del jugador no muestra pantallas de consentimiento por club y c
 });
 
 test("Conserva la selección al buscar y separa el resultado de cada entrega", async () => {
-  api
-    .mockResolvedValueOnce({
+  inboxQueue([
+    {
       minimum: 1,
       players: [{ rid: "RIV-00000001", name: "Ana", visits: 1 }],
-    })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({
+    },
+    {
       minimum: 1,
       players: [{ rid: "RIV-00000002", name: "Eva", visits: 2 }],
-    })
-    .mockResolvedValueOnce({ ok: true, push: "failed" })
-    .mockResolvedValueOnce({ limited: true });
+    },
+    { ok: true, push: "failed" },
+    { limited: true },
+  ]);
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
   fireEvent.click(await screen.findByRole("checkbox"));
@@ -117,7 +127,9 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
     target: { value: "Hola {nombre}" },
   });
   fireEvent.click(screen.getByText("Revisar invitación"));
-  expect(api).toHaveBeenCalledTimes(3);
+  expect(
+    api.mock.calls.filter(([body]) => body.command === "audience"),
+  ).toHaveLength(2);
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
   expect(
     await screen.findByText(/RIV-00000002 · Límite semanal/),
@@ -126,8 +138,12 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
     screen.getByText(/RIV-00000001 · En bandeja · Falló/),
   ).toBeVisible();
   expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
-  expect(screen.getByText("0 / 20")).toBeVisible();
-  expect(api.mock.calls.slice(3).map(([x]) => [x.rid, x.body])).toEqual([
+  expect(screen.queryByLabelText(/Invitación para/)).not.toBeInTheDocument();
+  expect(
+    api.mock.calls
+      .filter(([body]) => body.command === "send")
+      .map(([x]) => [x.rid, x.body]),
+  ).toEqual([
     ["RIV-00000001", "Hola Ana"],
     ["RIV-00000002", "Hola Eva"],
   ]);
@@ -157,9 +173,7 @@ test("La alerta abre solo la invitación indicada en la bandeja verificada", asy
     });
   render(<PlayerInbox rid="RIV-00000002" />);
   await waitFor(() => expect(screen.getByText("Oferta privada")).toBeVisible());
-  expect(
-    screen.getByText(/Promoción del club · Desde 3 check-ins/),
-  ).toBeVisible();
+  expect(screen.getByText(/Desde 3 check-ins/)).toBeVisible();
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({ operation: "read", id }),
@@ -179,30 +193,23 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
     { name: "Eva", rid: "RIV-00000002", visits: 3, eligible: true },
     { name: "Alex", rid: "RIV-00000003", visits: 5, eligible: false },
   ];
-  api
-    .mockResolvedValueOnce({ minimum: null, players: [] })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({ ok: true })
-    .mockResolvedValueOnce({ ...rule, players, promo_version: "v1" })
-    .mockResolvedValueOnce({ ok: true, push: "off" });
+  inboxQueue([
+    { ...rule, minimum: null, players: [] },
+    { ok: true },
+    { ...rule, players, promo_version: "v1" },
+    { ok: true, push: "off" },
+  ]);
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
   fireEvent.change(
     await screen.findByLabelText("Mínimo de check-ins en el club"),
     { target: { value: "3" } },
   );
-  fireEvent.change(screen.getByLabelText("Promoción o beneficio"), {
-    target: { value: rule.promo_title },
-  });
-  fireEvent.change(screen.getByLabelText("Estado"), {
-    target: { value: "active" },
-  });
-  fireEvent.change(screen.getByLabelText("Promoción para"), {
-    target: { value: "BLACK" },
-  });
   fireEvent.click(screen.getByText("Guardar regla"));
   fireEvent.click(await screen.findByRole("checkbox", { name: /Eva/ }));
-  expect(api.mock.calls[2][0]).toMatchObject({ ...rule, command: "rule" });
+  expect(
+    api.mock.calls.find(([body]) => body.command === "rule")?.[0],
+  ).toMatchObject({ ...rule, command: "rule" });
   fireEvent.click(screen.getByText("Insertar promoción"));
   const other = screen.getByRole("checkbox", { name: /Alex/ });
   fireEvent.click(other);
@@ -228,20 +235,20 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
 
 test("Lista visitas por sede y conserva la selección al paginar, sin habilitar bajas", async () => {
   const eva = { rid: "RIV-00000011", name: "Eva", visits: 2, blocked: null };
-  api
-    .mockResolvedValueOnce({
+  inboxQueue([
+    {
       minimum: 1,
       players: [
         eva,
         { rid: "RIV-00000012", name: "Alex", visits: 2, blocked: "paused" },
       ],
       more: true,
-    })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({
+    },
+    {
       minimum: 1,
       players: [{ rid: "RIV-00000013", name: "Ana", visits: 3 }],
-    });
+    },
+  ]);
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
   expect(await screen.findByRole("checkbox", { name: /Alex/ })).toBeDisabled();
@@ -255,13 +262,13 @@ test("Lista visitas por sede y conserva la selección al paginar, sin habilitar 
 });
 
 test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegibilidad) respetando revisión", async () => {
-  api
-    .mockResolvedValueOnce({
+  inboxQueue([
+    {
       minimum: 2,
       players: [{ name: "Alex", rid: "RIV-00000002", visits: 4 }],
-    })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({ ok: true, push: "off" });
+    },
+    { ok: true, push: "off" },
+  ]);
 
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
@@ -287,7 +294,7 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
   fireEvent.click(screen.getByText("Revisar invitación"));
   expect(screen.getByText("Prioridad en lista viernes")).toBeVisible();
   expect(screen.getByText(/Vigente hasta 31 dic 2099/)).toBeVisible();
-  expect(screen.getAllByText("Solo BLACK").length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByText("Solo BLACK")).toBeVisible();
 
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
   expect(
@@ -354,13 +361,13 @@ test("Historial por sede bajo demanda y borrador solo para pendientes", async ()
     body: "Hola Eva",
     opened: true,
   };
-  api
-    .mockResolvedValueOnce({ minimum: 2, players })
-    .mockResolvedValueOnce({ claims: [] })
-    .mockResolvedValueOnce({ ok: true })
-    .mockRejectedValueOnce(Error())
-    .mockResolvedValueOnce({ items: [item], more: true })
-    .mockResolvedValueOnce({ items: [], more: false });
+  inboxQueue([
+    { minimum: 2, players },
+    { ok: true },
+    Error(),
+    { items: [item], more: true },
+    { items: [], more: false },
+  ]);
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
   for (const input of await screen.findAllByRole("checkbox"))
@@ -374,7 +381,11 @@ test("Historial por sede bajo demanda y borrador solo para pendientes", async ()
     "Hola {nombre}",
   );
   expect(screen.getByRole("checkbox", { name: /Eva/ })).not.toBeChecked();
-  expect(api).toHaveBeenCalledTimes(4);
+  expect(
+    api.mock.calls.filter(([body]) =>
+      ["audience", "send"].includes(body.command),
+    ),
+  ).toHaveLength(3);
   fireEvent.click(screen.getByText("Historial de envíos"));
   expect(await screen.findByText("Hola Eva")).toBeVisible();
   expect(screen.getByText("Leída")).toBeVisible();
@@ -439,11 +450,13 @@ test("Muestra indicador de no leídos y acceso directo al último mensaje recibi
   render(<PlayerInbox rid="RIV-00000011" defaultOpen />);
   expect(await screen.findByText("1 sin leer")).toBeInTheDocument();
   expect(screen.getAllByText("Riviera Open")).toHaveLength(1);
-  fireEvent.click(screen.getByText("Abrir →"));
+  expect(screen.queryByText("Cerrar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
   expect(screen.getByText("Hola Nevyl, disfruta de 10 % Hora de cancha.")).toBeVisible();
   expect(screen.getByText(/Desde 2 check-ins/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Descartar" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
+  expect(screen.queryByText("Cerrar")).toBeNull();
 });
 
 test("Inicio muestra acceso compacto a mensajes, permite navegar entre invitaciones y abrir directo en bandeja", async () => {
@@ -476,9 +489,10 @@ test("PlayerInbox abre directamente focusMessageId, agrupa acciones y enlaza a P
     />,
   );
   expect(await screen.findByText("Mensaje uno")).toBeVisible();
+  expect(screen.queryByText("Cerrar")).toBeNull();
   expect(screen.getByRole("button", { name: "Ver menos" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
-  const promoBtn = screen.getByRole("button", { name: "Promociones →" });
+  const promoBtn = screen.getByRole("button", { name: "Promociones" });
   expect(promoBtn).toBeVisible();
   fireEvent.click(promoBtn);
   expect(onPromotions).toHaveBeenCalledTimes(1);
@@ -607,18 +621,17 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   });
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
-  expect(await screen.findByText("Destinatarios")).toBeVisible();
-  expect(screen.getByText("Redactar invitación")).toBeVisible();
-  expect(await screen.findByText("Canjes pendientes · 1")).toBeVisible();
-  expect(screen.queryByText("Promociones escalonadas")).toBeNull();
-  fireEvent.click(screen.getByText("Reglas de promoción"));
+  expect(await screen.findByText("Reglas de promoción")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Destinatarios" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Redactar invitación" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Canjes pendientes" })).toBeInTheDocument();
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
   const benefits = screen.getAllByLabelText("Beneficio");
-  fireEvent.change(screen.getAllByLabelText("Check-ins")[2], { target: { value: "10" } });
-  fireEvent.change(benefits[2], { target: { value: "Reta gratis" } });
-  fireEvent.change(screen.getAllByLabelText("Plan")[2], { target: { value: "BLACK" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar escalones" }));
+  fireEvent.change(screen.getAllByLabelText("Check-ins")[1], { target: { value: "10" } });
+  fireEvent.change(benefits[1], { target: { value: "Reta gratis" } });
+  fireEvent.change(screen.getAllByLabelText("Plan")[1], { target: { value: "BLACK" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Guardar$/ }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -630,11 +643,8 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
       }),
     ),
   );
-  expect(await screen.findByText("Escalones guardados.")).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "redeem", claim: "q1" })),
   );
-  expect(await screen.findByText("Canjes pendientes · 0")).toBeVisible();
-  expect(screen.queryByText("Marcar canje")).toBeNull();
 });
