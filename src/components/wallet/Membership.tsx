@@ -288,13 +288,38 @@ export function Membership({
     c.courtPosition ? { label: "Posición", value: c.courtPosition } : null,
     c.rating != null ? { label: "Rating", value: c.rating.toFixed(2) } : null,
     c.age != null ? { label: "Edad", value: `${c.age} años` } : null,
-    c.registration?.name
-      ? { label: "Club de registro", value: c.registration.name }
-      : null,
     c.registration?.position != null
       ? { label: "Ranking en el club", value: `#${c.registration.position}` }
       : null,
+    c.registration?.name
+      ? { label: "Club de registro", value: c.registration.name }
+      : null,
   ].filter((item): item is { label: string; value: string } => item !== null);
+  const cardActions = (
+    <div className="rc29-card-actions">
+      <GeoCheckin
+        key={
+          c.rid +
+          ":" +
+          (s.validations?.[0]?.id || "") +
+          ":" +
+          (s.arrivals?.length || 0) +
+          ":" +
+          clubDay.format(now - 60000)
+        }
+        rid={c.rid}
+        remaining={s.remaining}
+        refresh={() => run("view")}
+      />
+      {s.remaining > 0 && (
+        <VisitQr
+          key={c.rid + ":" + s.used + ":" + s.reset}
+          rid={c.rid}
+          refresh={() => run("view")}
+        />
+      )}
+    </div>
+  );
   return (
     <div className="rm rc29">
       <nav aria-label="Riviera Card">
@@ -372,16 +397,25 @@ export function Membership({
               </div>
             </div>
             {basicFacts.length > 0 && (
-              <dl className="rc29-basics" aria-label="Datos básicos">
-                {basicFacts.map((fact) => (
-                  <div key={fact.label} className="rc29-basics__item">
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="rc29-basics-block">
+                <span className="rc29-basics__eyebrow">Datos básicos</span>
+                <dl className="rc29-basics" aria-label="Datos básicos">
+                  {basicFacts.map((fact) => (
+                    <div key={fact.label} className="rc29-basics__item">
+                      <dt>{fact.label}</dt>
+                      <dd>{fact.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             )}
             <PadelVisitCounter balance={s} compact />
+            {!black && (
+              <small className="rc29-essential-reset">
+                Reinicia {date(s.reset + "T12:00:00Z")}
+              </small>
+            )}
+            {!black && cardActions}
             {black && (
               <button
                 type="button"
@@ -427,27 +461,7 @@ export function Membership({
               </small>
             )}
           </article>
-          <div className="rc29-card-actions">
-            <GeoCheckin
-              key={
-                c.rid +
-                ":" +
-                (s.validations?.[0]?.id || "") +
-                ":" +
-                (s.arrivals?.length || 0) + ":" + clubDay.format(now - 60000)
-              }
-              rid={c.rid}
-              remaining={s.remaining}
-              refresh={() => run("view")}
-            />
-            {s.remaining > 0 && (
-              <VisitQr
-                key={c.rid + ":" + s.used + ":" + s.reset}
-                rid={c.rid}
-                refresh={() => run("view")}
-              />
-            )}
-          </div>
+          {black && cardActions}
           {s.arrivals?.map((item) => (
             <small role="status" className="rc29-arrival-note" key={item.expires}>
               {item.name} · Pendiente de validación por el club (30 min)
@@ -479,6 +493,7 @@ export function Membership({
           defaultOpen={openClubInbox}
           focusMessageId={inboxFocus?.id}
           focusNonce={inboxFocus?.nonce || 0}
+          onPromotions={() => navigate("Privileges")}
         />
       )}
       {full && failed && (

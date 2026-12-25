@@ -782,10 +782,13 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(basics).toHaveTextContent("3.45");
     expect(basics).toHaveTextContent("Edad");
     expect(basics).toHaveTextContent("29 años");
-    expect(basics).toHaveTextContent("Club de registro");
-    expect(basics).toHaveTextContent("Riviera Open");
     expect(basics).toHaveTextContent("Ranking en el club");
     expect(basics).toHaveTextContent("#12");
+    expect(basics).toHaveTextContent("Club de registro");
+    expect(basics).toHaveTextContent("Riviera Open");
+    expect(
+      screen.getByLabelText("Credencial Riviera ESSENTIAL"),
+    ).toHaveClass("rm-essential");
 
     // Acceso rápido desde Mi tarjeta abre directamente la bandeja/mensaje en Mi actividad
     const topStrip = await screen.findByRole("button", {
@@ -803,6 +806,12 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(within(summary).queryByText(/disponibles/i)).toBeNull();
     expect(screen.queryByText(/ACTIVIDAD RECIENTE/i)).toBeNull();
     expect(screen.queryByLabelText("Evolución y estadísticas BLACK")).toBeNull();
+
+    // Promociones desde la barra de bandeja lleva directo a Privileges
+    fireEvent.click(screen.getByRole("button", { name: "Promociones →" }));
+    expect(
+      await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
+    ).toBeInTheDocument();
   });
 
   test("BLACK presenta evolución, tendencia de rating, formatos, dúos y accesos directos de Privileges", async () => {

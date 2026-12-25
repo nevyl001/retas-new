@@ -455,13 +455,27 @@ test("Inicio muestra acceso compacto a mensajes, permite navegar entre invitacio
   expect(onInbox).toHaveBeenCalledWith("a", true);
 });
 
-test("PlayerInbox abre directamente focusMessageId y permite saltar al siguiente mensaje sin perder el foco", async () => {
+test("PlayerInbox abre directamente focusMessageId, agrupa acciones y enlaza a Promociones sin perder foco", async () => {
   const m1 = { id: "m-1", name: "Riviera Open", body: "Mensaje uno", sent_at: "2026-12-25T12:00:00Z", read_at: "2026-12-25T12:05:00Z" };
   const m2 = { id: "m-2", name: "Hack Pádel", body: "Mensaje dos", sent_at: "2026-12-24T12:00:00Z", read_at: "2026-12-24T12:05:00Z" };
+  const onPromotions = jest.fn();
   api.mockResolvedValueOnce({ messages: [m1, m2], push: false });
-  render(<PlayerInbox rid="RIV-00000011" defaultOpen focusMessageId="m-1" focusNonce={1} />);
+  render(
+    <PlayerInbox
+      rid="RIV-00000011"
+      defaultOpen
+      focusMessageId="m-1"
+      focusNonce={1}
+      onPromotions={onPromotions}
+    />,
+  );
   expect(await screen.findByText("Mensaje uno")).toBeVisible();
   expect(screen.getByRole("button", { name: "Ver menos" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
+  const promoBtn = screen.getByRole("button", { name: "Promociones →" });
+  expect(promoBtn).toBeVisible();
+  fireEvent.click(promoBtn);
+  expect(onPromotions).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Siguiente →" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Siguiente →" }));
   expect(screen.getByText("Mensaje dos")).toBeInTheDocument();

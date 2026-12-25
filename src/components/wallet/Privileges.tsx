@@ -279,15 +279,15 @@ export function Privileges({
     { title: `${blackLimit} check-ins mensuales` },
     {
       title: "Riviera Coaching",
-      desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución para subir de nivel.",
+      desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución.",
     },
     {
       title: "10 % de descuento en retas oficiales",
-      desc: "Se activa desde tu 5.º check-in del ciclo sobre tu lugar (no acumulable con promociones de caja).",
+      desc: "Desde tu 5.º check-in del ciclo · no acumulable.",
     },
     {
       title: "Foto y etiquetas en tu tarjeta",
-      desc: "Autoservicio de identidad visual exclusivo BLACK.",
+      desc: "Autoservicio exclusivo BLACK.",
     },
     { title: "Perks ampliados por club, comunidades y alianzas" },
     { title: "Estadísticas completas y pase Wallet (al habilitarse)" },
@@ -551,9 +551,10 @@ export function Privileges({
         <section
           id="rc29-club-promos"
           className="rm-box rc29-priv-catalog"
+          aria-label="Promociones"
         >
           <span className="rm-cap">
-            Perks por club, comunidades y alianzas
+            Promociones · Perks por club, comunidades y alianzas
           </span>
           {error ? (
             <p role="alert">No se pudieron cargar los beneficios.</p>

@@ -1024,12 +1024,14 @@ export function PlayerInbox({
   defaultOpen = false,
   focusMessageId,
   focusNonce = 0,
+  onPromotions,
 }: {
   rid: string;
   plan?: "ID" | "BLACK";
   defaultOpen?: boolean;
   focusMessageId?: string;
   focusNonce?: number;
+  onPromotions?: () => void;
 }) {
   const [data, set] = useState<Inbox>();
   const hashTarget = window.location.hash.match(/^#mensajes\/(.+)$/)?.[1];
@@ -1243,19 +1245,32 @@ export function PlayerInbox({
             </div>
           )}
           <div className="ci-tools">
-            <button
-              type="button"
-              aria-expanded={prefs}
-              onClick={() => {
-                alerts.promptOnce();
-                showPrefs(!prefs);
-              }}
-            >
-              Preferencias
-            </button>
+            <div className="ci-tools__group">
+              <button
+                type="button"
+                className="ci-tool-pill"
+                aria-expanded={prefs}
+                onClick={() => {
+                  alerts.promptOnce();
+                  showPrefs(!prefs);
+                }}
+              >
+                Preferencias
+              </button>
+              {onPromotions && (
+                <button
+                  type="button"
+                  className="ci-tool-pill"
+                  onClick={onPromotions}
+                >
+                  Promociones →
+                </button>
+              )}
+            </div>
             {data.messages.length > 1 && (
               <button
                 type="button"
+                className="ci-tool-pill ci-tool-pill--accent"
                 aria-expanded={all}
                 onClick={() => {
                   alerts.promptOnce();
@@ -1376,18 +1391,26 @@ export function HomeInvitations({
           }
           onClick={() => onInbox(primaryTarget.id, allMessages.length > 1)}
         >
-          <span className="ci-home-strip__left">
-            {unread.length > 0 && (
-              <span className="ci-home-strip__dot" aria-hidden="true" />
-            )}
-            <span className="ci-home-strip__label">
-              Mensajes de clubes ·{" "}
-              {unread.length > 0
-                ? `${unread.length} sin leer`
-                : allMessages.length === 1
-                  ? "1 mensaje"
-                  : `${allMessages.length} mensajes`}
+          <span className="ci-home-strip__copy">
+            <span className="ci-home-strip__top">
+              {unread.length > 0 && (
+                <span className="ci-home-strip__dot" aria-hidden="true" />
+              )}
+              <span className="ci-home-strip__label">
+                Mensajes de clubes ·{" "}
+                {unread.length > 0
+                  ? `${unread.length} sin leer`
+                  : allMessages.length === 1
+                    ? "1 mensaje"
+                    : `${allMessages.length} mensajes`}
+              </span>
             </span>
+            <small className="ci-home-strip__sub">
+              {primaryTarget.name}
+              {primaryTarget.sent_at
+                ? ` · ${messageDate.format(new Date(primaryTarget.sent_at))}`
+                : ""}
+            </small>
           </span>
           <span className="ci-home-strip__cta">Abrir →</span>
         </button>
