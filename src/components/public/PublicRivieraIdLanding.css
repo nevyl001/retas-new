@@ -1,6 +1,14 @@
 /* Entrada pública por Riviera ID — Identidad oficial Riviera Open (negro, blanco y grafito)
    Estilos estrictamente encapsulados en .rpl-* para preservar /login, dashboard y branding de clubes. */
 
+html:has(.rpl-page),
+body:has(.rpl-page),
+html:has(.rpl-boot),
+body:has(.rpl-boot) {
+  background-color: #000000;
+  color-scheme: dark;
+}
+
 .rpl-page {
   min-height: 100vh;
   min-height: 100dvh;
@@ -11,7 +19,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(32px, 5vw, 56px) clamp(20px, 5vw, 64px);
+  padding: calc(clamp(32px, 5vw, 56px) + env(safe-area-inset-top, 0px)) clamp(20px, 5vw, 64px) calc(clamp(32px, 5vw, 56px) + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;

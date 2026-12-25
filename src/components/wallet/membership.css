@@ -187,10 +187,16 @@
 .rid-pilot-screen > a {
   color: inherit;
 }
+html:has(.rid-pilot-screen--card),
+body:has(.rid-pilot-screen--card) {
+  background: rgba(9, 9, 11, 1);
+  color-scheme: dark;
+}
 .rid-pilot-screen--card {
   min-height: 100dvh;
   background: rgba(9, 9, 11, 1);
   color: rgba(250, 250, 250, 0.96);
+  padding-top: calc(clamp(1rem, 4vw, 2rem) + env(safe-area-inset-top, 0px));
   padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
 }
 .rid-pilot-screen--card .rid-pilot-screen__brand {

@@ -321,6 +321,7 @@
 }
 .rid-wallet--player .rid-wallet__body {
   padding: clamp(1rem, 4vw, 1.4rem);
+  padding-top: calc(clamp(1rem, 4vw, 1.4rem) + env(safe-area-inset-top, 0px));
   padding-bottom: calc(1.35rem + env(safe-area-inset-bottom, 0px));
 }
 .rid-wallet--player .rid-wallet__body header {
