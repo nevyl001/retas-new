@@ -16,6 +16,68 @@ jest.mock("./session", () => ({
   openPath: jest.fn(),
 }));
 const api = request as jest.Mock;
+// Cola propia: las consultas de promociones por sede responden aparte y no consumen
+// las respuestas encoladas por cada prueba.
+type Queued = { ok: true; v: unknown } | { ok: false; e: unknown };
+const queued: Queued[] = [];
+let fallbackResponse: unknown = { items: [] };
+let routeImplementation = false;
+const promoCatalog: { plan: string; clubs: unknown[] } = { plan: "ID", clubs: [] };
+const isSteps = (b: { action?: string; operation?: string }) =>
+  b?.action === "clubInbox" && b?.operation === "steps";
+const routedMock = () => {
+  queued.length = 0;
+  fallbackResponse = { items: [] };
+  routeImplementation = false;
+  api.mockReset().mockImplementation((b) => {
+    if (isSteps(b)) return Promise.resolve(promoCatalog);
+    if (!routeImplementation && queued.length) {
+      const next = queued.shift() as Queued;
+      return next.ok ? Promise.resolve(next.v) : Promise.reject(next.e);
+    }
+    return Promise.resolve(fallbackResponse);
+  });
+  const q = {
+    mockResolvedValue(v: unknown) {
+      fallbackResponse = v;
+      return q;
+    },
+    mockResolvedValueOnce(v: unknown) {
+      queued.push({ ok: true, v });
+      return q;
+    },
+    mockRejectedValueOnce(e: unknown) {
+      queued.push({ ok: false, e });
+      return q;
+    },
+    mockImplementation(fn: (b: { action: string; operation?: string }) => unknown) {
+      routeImplementation = true;
+      api.mockImplementation((b) => (isSteps(b) ? Promise.resolve(promoCatalog) : fn(b)));
+      return q;
+    },
+  };
+  return q;
+};
+// Encola respuestas sin reiniciar (equivale al antiguo api.mockResolvedValueOnce).
+const enqueueMock = () => routedMockPeek();
+function routedMockPeek() {
+  const q = {
+    mockResolvedValue(v: unknown) {
+      fallbackResponse = v;
+      return q;
+    },
+    mockResolvedValueOnce(v: unknown) {
+      queued.push({ ok: true, v });
+      return q;
+    },
+    mockRejectedValueOnce(e: unknown) {
+      queued.push({ ok: false, e });
+      return q;
+    },
+  };
+  return q;
+}
+
 const rivieraId = "RIV-11223344";
 const state: Entitlement = {
   selected: true,price:99,
@@ -51,7 +113,7 @@ const view = {
 };
 
 beforeEach(() => {
-  api.mockReset().mockResolvedValue({items:[]}).mockResolvedValueOnce({ active: false });
+  routedMock().mockResolvedValue({items:[]}).mockResolvedValueOnce({ active: false });
   HTMLDialogElement.prototype.scrollTo = jest.fn();
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
@@ -59,7 +121,7 @@ beforeEach(() => {
 });
 
 test("solo revela la tarjeta tras validar el código y evita botones sin configuración", async () => {
-  api
+  enqueueMock()
     .mockRejectedValueOnce(new Error("Se requiere un nuevo código de acceso."))
     .mockResolvedValueOnce({ ok: true, accepted: true })
     .mockResolvedValueOnce({ ok: true })
@@ -91,7 +153,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   expect(screen.getByText("✓ Verificada")).toBeInTheDocument();
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Riviera Card" })).toBeInTheDocument();
-  for (const tab of ["Mi tarjeta", "Mi actividad", "Privileges", "Mi cuenta"])
+  for (const tab of ["Mi tarjeta", "Mi actividad", "Promociones", "Privileges", "Mi cuenta"])
     expect(screen.getByRole("button", { name: tab })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Realizar check-in" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeInTheDocument();
@@ -104,7 +166,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
 });
 
 test("descarta una respuesta de otra identidad", async () => {
-  api.mockResolvedValueOnce(view);
+  enqueueMock().mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId="RIV-44444444" />);
   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
   expect(await screen.findByText(/no corresponde/)).toBeInTheDocument();
@@ -124,7 +186,7 @@ test("avisos según fecha en México y cortesía indefinida", () => {
   ).not.toContain("próxima a vencer");
 });
 test("la elección y la orden pendiente no simulan BLACK y mantienen cada pestaña limpia", async () => {
-  api.mockResolvedValueOnce({
+  enqueueMock().mockResolvedValueOnce({
     ...view,
     state: {
       ...state,
@@ -157,9 +219,9 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 
-  api.mockResolvedValueOnce({ messages: [], push: false });
+  enqueueMock().mockResolvedValueOnce({ messages: [], push: false });
   // Mi actividad contiene el contador, partidos disputados, Mis notificaciones (incluidos avisos) y Consultar mis visitas
-  api.mockResolvedValueOnce({
+  enqueueMock().mockResolvedValueOnce({
     ...view,
     state: {
       ...state,
@@ -244,7 +306,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
 });
 test("actualiza la fotografía y el QR web", async () => {
   const photo = "data:image/jpeg;base64,dGVzdA==";
-  api
+  enqueueMock()
     .mockResolvedValueOnce({
       ...view,
       state:{...state,plan:"BLACK"},card: {
@@ -271,12 +333,12 @@ test("actualiza la fotografía y el QR web", async () => {
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
 test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", async () => {
-  api.mockResolvedValueOnce({ ...view, card: { ...view.card, qr: undefined, deadline: undefined } });
+  enqueueMock().mockResolvedValueOnce({ ...view, card: { ...view.card, qr: undefined, deadline: undefined } });
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
-  api.mockResolvedValueOnce({ qr: "RO2.prueba", deadline: Date.now() + 90000 });
+  enqueueMock().mockResolvedValueOnce({ qr: "RO2.prueba", deadline: Date.now() + 90000 });
   fireEvent.click(screen.getByRole("button", { name: "Mostrar mi QR" }));
   expect(await screen.findByTitle("QR temporal de check-in")).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith({ action: "refreshQr", rivieraId });
@@ -285,7 +347,7 @@ test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", 
   expect(screen.getByRole("button", { name: "Mostrar mi QR" })).toBeEnabled();
 });
 test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
-  api
+  enqueueMock()
     .mockRejectedValueOnce(new Error("Sesión"))
     .mockResolvedValueOnce({ ok: true, accepted: true })
     .mockResolvedValueOnce({ ok: true })
@@ -320,7 +382,7 @@ test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
 });
 
 test("un pedido sin emisión no entrega QR, conserva la referencia y no activa BLACK", async () => {
-  api.mockResolvedValueOnce({
+  enqueueMock().mockResolvedValueOnce({
     ...view,
     state: { ...state, selected: false, pending: "SOL-ABC" },
   });
@@ -336,7 +398,7 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
 test("en piloto sin cobros no se muestran enlaces de pago", async () => {
-  api.mockResolvedValueOnce({
+  enqueueMock().mockResolvedValueOnce({
     ...view,
     state: { ...state, selected: false, payments: false },
   });
@@ -352,10 +414,10 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
 test.each(["mismatch", "provider", "legacy"])(
   "no muestra el código sin aceptación explícita (%s)",
   async (scenario) => {
-    api.mockRejectedValueOnce(new Error("Sesión requerida"));
-    if (scenario === "legacy") api.mockResolvedValueOnce({ ok: true });
+    enqueueMock().mockRejectedValueOnce(new Error("Sesión requerida"));
+    if (scenario === "legacy") enqueueMock().mockResolvedValueOnce({ ok: true });
     else
-      api.mockRejectedValueOnce(
+      enqueueMock().mockRejectedValueOnce(
         scenario === "mismatch"
           ? new IdentityMismatch()
           : new Error("Envío temporalmente indisponible"),
@@ -392,7 +454,7 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
  try{
    Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
    window.fetch=jest.fn().mockResolvedValue({ok:false})
-   api.mockResolvedValueOnce({...view,state:{...state,plan:"BLACK"},native:{google:true,apple:false}})
+   enqueueMock().mockResolvedValueOnce({...view,state:{...state,plan:"BLACK"},native:{google:true,apple:false}})
    render(<PlayerWallet rivieraId={rivieraId}/>)
    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"))
    const btn=await screen.findByRole("button",{name:"Añadir a Google Wallet"})
@@ -411,7 +473,7 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
 
 async function openCard(response:object){
  Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
- api.mockResolvedValueOnce(response)
+ enqueueMock().mockResolvedValueOnce(response)
  render(<PlayerWallet rivieraId={rivieraId}/>)
  fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
 }
@@ -476,9 +538,7 @@ describe("Wallet tras confirmar datos y titularidad",()=>{
 
 describe("arranque inteligente y sesión", () => {
   test("avisa si la sesión activa pertenece a otro Riviera ID sin mostrar sus datos", async () => {
-    api
-      .mockReset()
-      .mockResolvedValueOnce({ active: true, hasSession: false })
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: false })
       .mockResolvedValueOnce({ active: true, rivieraId: "RIV-99990000" });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     expect(await screen.findByText("Tienes sesión activa como RIV-99990000.")).toBeInTheDocument();
@@ -490,9 +550,7 @@ describe("arranque inteligente y sesión", () => {
   });
 
   test("con error de red al verificar la sesión ofrece reintentar", async () => {
-    api
-      .mockReset()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    routedMock().mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce({ active: true, hasSession: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
@@ -503,7 +561,7 @@ describe("arranque inteligente y sesión", () => {
   test("usa el texto de ingreso y avisa del navegador interno de WhatsApp", async () => {
     const ua = jest.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone) WhatsApp/2.24");
     try {
-      api.mockReset().mockResolvedValueOnce({ active: true, hasSession: false }).mockResolvedValue({ active: false });
+      routedMock().mockResolvedValueOnce({ active: true, hasSession: false }).mockResolvedValue({ active: false });
       render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
       fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
       expect(await screen.findByRole("heading", { name: "Ingresar a Mi Espacio" })).toBeInTheDocument();
@@ -516,7 +574,7 @@ describe("arranque inteligente y sesión", () => {
 
   test("guarda solo el Riviera ID tras abrir la tarjeta", async () => {
     window.localStorage.clear();
-    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
     expect(await screen.findByText(view.card.name)).toBeInTheDocument();
@@ -533,7 +591,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
 
   test("no muestra Usar otro Riviera ID ni en la ficha ni dentro de Mi cuenta", async () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
-    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     expect(await screen.findByText("Activa")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Usar otro Riviera ID/ })).toBeNull();
@@ -545,7 +603,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
 
   test("Cerrar sesión revoca la sesión, limpia persistencia local y regresa al estado limpio en modal", async () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
-    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view).mockResolvedValue({ ok: true });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
@@ -559,7 +617,8 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
 
   test("Cerrar sesión desde /mi-riviera-card (shortcut) revoca sesión, limpia persistencia y vuelve a /", async () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
-    api.mockReset().mockImplementation(async ({ action }) => {
+    routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
+      if (isSteps({ action, operation })) return promoCatalog;
       if (action === "status") return { active: true, hasSession: true };
       if (action === "compact") return view;
       return { ok: true };
@@ -577,7 +636,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
 
 describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
   test("variant='editorial' aplica diseño oscuro y abre OTP al instante sin pedir compact cuando hasSession es false", async () => {
-    api.mockReset().mockResolvedValueOnce({ active: true, hasSession: false });
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: false });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
     const region = screen.getByRole("region", { name: "Riviera ID Digital" });
@@ -601,9 +660,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
   });
 
   test("cuando hasSession es true carga la tarjeta directamente al abrir", async () => {
-    api
-      .mockReset()
-      .mockResolvedValueOnce({ active: true, hasSession: true })
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true })
       .mockResolvedValueOnce(view);
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
@@ -628,9 +685,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
         paidEnd: "2030-06-01T00:00:00Z",
       },
     };
-    api
-      .mockReset()
-      .mockResolvedValueOnce({ active: true, hasSession: true })
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true })
       .mockResolvedValueOnce(blackView)
       .mockResolvedValueOnce({ messages: [] })
       .mockResolvedValueOnce({ items: [] });
@@ -684,7 +739,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     });
 
     try {
-      api.mockReset().mockResolvedValueOnce({ active: true, hasSession: true });
+      routedMock().mockResolvedValueOnce({ active: true, hasSession: true });
       render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
 
       fireEvent.click(
@@ -761,11 +816,13 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       ],
       push: false,
     };
-    api.mockReset().mockImplementation(async ({ action, operation }) => {
+    routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
+      if (isSteps({ action, operation })) return promoCatalog;
       if (action === "status") return { active: true, hasSession: true };
       if (action === "compact" || action === "view") return essentialWithBasics;
       if (action === "clubInbox") {
         if (operation === "read") return { ok: true };
+        if (operation === "steps") return { plan: "ID", clubs: [] };
         return inboxResponse;
       }
       return { items: [] };
@@ -807,10 +864,10 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(screen.queryByText(/ACTIVIDAD RECIENTE/i)).toBeNull();
     expect(screen.queryByLabelText("Evolución y estadísticas BLACK")).toBeNull();
 
-    // Promociones desde la barra de bandeja lleva directo a Privileges
+    // Promociones desde la bandeja abre la pestaña Promociones por sede
     fireEvent.click(screen.getByRole("button", { name: "Promociones →" }));
     expect(
-      await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
+      await screen.findByRole("region", { name: "Promociones" }),
     ).toBeInTheDocument();
   });
 
@@ -845,10 +902,14 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
         ],
       },
     };
-    api.mockReset().mockImplementation(async ({ action }) => {
+    routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
+      if (isSteps({ action, operation })) return promoCatalog;
       if (action === "status") return { active: true, hasSession: true };
       if (action === "compact" || action === "view") return blackRichView;
-      if (action === "clubInbox") return { messages: [], push: false };
+      if (action === "clubInbox")
+        return operation === "steps"
+          ? { plan: "BLACK", clubs: [] }
+          : { messages: [], push: false };
       return { items: [] };
     });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
@@ -898,7 +959,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       dispatchEvent: jest.fn(),
     }));
     try {
-      api.mockReset();
+      enqueueMock();
       render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
       expect(
         screen.getByRole("heading", { name: "Ábrela desde tu celular" }),
@@ -913,4 +974,47 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       window.matchMedia = origMatchMedia;
     }
   });
+});
+
+test("Promociones agrupa escalones por sede y la card muestra hitos de la sede activa", async () => {
+  promoCatalog.plan = "ID";
+  promoCatalog.clubs = [
+    {
+      club: "c1",
+      name: "Padelito Warehouse",
+      visits: 4,
+      last_visit: "2026-12-24T18:00:00Z",
+      steps: [
+        { id: "s3", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL" },
+        { id: "s5", min_checkins: 5, reward_label: "50 % de descuento en reta", eligibility: "ALL" },
+        { id: "s10", min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK" },
+      ],
+      claims: [
+        { id: "q3", step: "s3", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL", unlocked_at: "2026-12-20T18:00:00Z", redeemed_at: null },
+      ],
+    },
+  ];
+  try {
+    enqueueMock()
+      .mockResolvedValueOnce(view)
+      .mockResolvedValue({ messages: [], push: false, clubs: [] });
+    render(<PlayerWallet rivieraId={rivieraId} />);
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    const venue = await screen.findByRole("region", { name: "Check-ins en Padelito Warehouse" });
+    expect(within(venue).getByText("Desbloqueado · Bebida gratis")).toBeInTheDocument();
+    expect(within(venue).getByText(/50 % de descuento en reta/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    const promos = await screen.findByRole("region", { name: "Promociones" });
+    expect(within(promos).getByText("Padelito Warehouse")).toBeInTheDocument();
+    expect(within(promos).getByText("Te faltan 1")).toBeInTheDocument();
+    expect(within(promos).getByText("Solo BLACK")).toBeInTheDocument();
+    expect(within(promos).getByText("Desbloqueada")).toBeInTheDocument();
+    fireEvent.click(within(promos).getByRole("button", { name: /Canjear en sede/ }));
+    expect(await screen.findByRole("region", { name: "Mensajes de clubes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Promociones →" }));
+    expect(await screen.findByRole("region", { name: "Promociones" })).toBeInTheDocument();
+  } finally {
+    promoCatalog.plan = "ID";
+    promoCatalog.clubs = [];
+  }
 });

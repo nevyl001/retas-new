@@ -530,3 +530,22 @@
 .rid-wallet--player .rc29 .ci-home button { width: auto; min-height: 40px; }
 .rid-wallet--player .rc29 .ci-home header button { background: transparent; border: none; padding: 0 0.2rem; color: var(--rc-ink); font-size: 0.8rem; }
 .rid-wallet--player .rc29 .ci-home footer button { flex: 1; min-height: 44px; }
+
+/* Recepción: escalones de promoción y canjes (solo panel del club). */
+.rn-reception .ci-panel .ci-steps { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--rn-border-strong); }
+.rn-reception .ci-panel .ci-steps > summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
+.rn-reception .ci-panel .ci-step {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem 0.7rem;
+  align-items: end;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rn-border-strong);
+}
+.rn-reception .ci-panel .ci-step label { margin: 0; }
+.rn-reception .ci-panel .ci-steps__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.8rem; }
+.rn-reception .ci-panel .ci-claims { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.rn-reception .ci-panel .ci-claims li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 0.85rem; }
+@media (max-width: 520px) {
+  .rn-reception .ci-panel .ci-step { grid-template-columns: minmax(0, 1fr); }
+}

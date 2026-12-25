@@ -581,3 +581,47 @@ test("En iPhone sin Riviera Card instalada explica cómo recibir avisos y conser
     localStorage.clear();
   }
 });
+
+test("Recepción configura varios escalones de promoción y marca canjes en sede", async () => {
+  api.mockImplementation(async ({ command }) => {
+    if (command === "audience") return { minimum: 2, players: [] };
+    if (command === "steps")
+      return {
+        steps: [
+          { id: "11111111-1111-4111-8111-111111111111", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL", status: "active" },
+        ],
+      };
+    if (command === "claims")
+      return {
+        claims: [
+          { id: "q1", rid: "RIV-00000011", name: "Nevyl", reward_label: "Bebida gratis", min_checkins: 3, eligibility: "ALL", unlocked_at: "2026-12-20", redeemed_at: null },
+        ],
+      };
+    return { ok: true };
+  });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  fireEvent.click(await screen.findByText("Promociones escalonadas"));
+  expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
+  const benefits = screen.getAllByLabelText("Beneficio");
+  fireEvent.change(screen.getAllByLabelText("Check-ins")[1], { target: { value: "10" } });
+  fireEvent.change(benefits[1], { target: { value: "Reta gratis" } });
+  fireEvent.change(screen.getAllByLabelText("Para")[1], { target: { value: "BLACK" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar escalones" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "saveSteps",
+        steps: [
+          expect.objectContaining({ min_checkins: 3, reward_label: "Bebida gratis" }),
+          expect.objectContaining({ min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK" }),
+        ],
+      }),
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "redeem", claim: "q1" })),
+  );
+});
