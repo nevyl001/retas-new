@@ -1524,10 +1524,25 @@
     position: sticky;
     top: 0;
     z-index: 8;
-    margin: 0 -0.95rem 0.9rem;
-    padding: calc(1.25rem + env(safe-area-inset-top, 0px)) 0.95rem 0.85rem;
+    margin: 0 -0.95rem 1rem;
+    padding: calc(1.75rem + env(safe-area-inset-top, 0px)) 0.95rem 1rem;
     background: rgba(11, 11, 14, 1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .rid-wallet--player dialog[open] .rid-dialog-mark {
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+    border-radius: 10px;
+  }
+  .rid-wallet--player dialog[open] .rid-dialog-title {
+    gap: 0.75rem;
+  }
+  .rid-wallet--player dialog[open] .rid-dialog-close {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
   .rid-wallet--player .rc29 .rc-offer {
     flex-direction: column;
@@ -1541,7 +1556,7 @@
 @media (max-width: 36rem) and (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     .rid-wallet--player dialog[open] .rid-wallet__body > header {
-      padding-top: calc(max(env(safe-area-inset-top, 0px), 54px) + 0.95rem);
+      padding-top: calc(max(env(safe-area-inset-top, 0px), 54px) + 1.5rem);
     }
   }
 }

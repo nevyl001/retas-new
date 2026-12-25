@@ -474,9 +474,12 @@ export default function PlayerWallet({
                   aria-hidden="true"
                   className="rid-dialog-mark"
                 />
-                <strong id="rid-title">
-                  {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
-                </strong>
+                <span className="rid-dialog-heading">
+                  <span className="rid-dialog-brand">Riviera Open</span>
+                  <strong id="rid-title">
+                    {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
+                  </strong>
+                </span>
               </span>
               <button
                 type="button"
