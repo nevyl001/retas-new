@@ -1,5 +1,5 @@
 import { useInvitationAlerts } from "./InvitationAlerts";
-import { ClubPromoSteps } from "./ClubPromotions";
+import { ClubPromoClaims, ClubPromoSteps } from "./ClubPromotions";
 import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import { ClubEmblem } from "./clubIdentity";
@@ -75,12 +75,7 @@ export function ClubInvitations() {
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>Invitaciones a jugadores</summary>
-      {open && (
-        <>
-          <Composer />
-          <ClubPromoSteps />
-        </>
-      )}
+      {open && <Composer />}
     </details>
   );
 }
@@ -374,6 +369,27 @@ function Composer() {
     hydrate(data);
     if (save) say("Regla guardada para este club.");
   }
+  async function syncPromo(
+    steps: {
+      reward_label: string;
+      eligibility: "ALL" | "BLACK";
+      status: "active" | "paused";
+      min_checkins: string;
+    }[],
+  ) {
+    if (!audience?.minimum) return;
+    const primary = steps
+      .filter((step) => step.status === "active" && step.reward_label.trim())
+      .sort((a, b) => Number(a.min_checkins) - Number(b.min_checkins))[0];
+    if (!primary) return;
+    await clubCall("rule", {
+      minimum: audience.minimum,
+      promo_title: primary.reward_label.trim(),
+      promo_active: true,
+      eligibility: primary.eligibility,
+    });
+    hydrate(await clubCall<Audience>("audience"));
+  }
   const switcher = (
     <div
       className="ci-switch"
@@ -422,85 +438,45 @@ function Composer() {
         )}
       </div>
       {audience ? (
-        <fieldset disabled={busy}>
-          <h3>Promociones del club</h3>
-          <form
-            className="ci-rule"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(() => query(true));
-            }}
-          >
-            <label>
-              Mínimo de check-ins en el club
-              <input
-                type="number"
-                required
-                min={1}
-                max={999}
-                value={minimum}
-                onChange={(e) => edit(e.target.value)}
-              />
-            </label>
-            <label>
-              Promoción o beneficio
-              <input
-                required={active}
-                maxLength={120}
-                pattern={"[^\\{\\}]*"}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="10 % en cancha + bebida de cortesía"
-              />
-            </label>
-            <label>
-              Estado
-              <select
-                value={active ? "active" : "paused"}
-                onChange={(e) => setActive(e.target.value === "active")}
-              >
-                <option value="paused">Pausada</option>
-                <option value="active">Activa</option>
-              </select>
-            </label>
-            <label>
-              Promoción para
-              <select
-                value={eligibility}
-                onChange={(e) => setEligibility(e.target.value)}
-              >
-                <option value="ALL">Todos los planes</option>
-                <option value="BLACK">Solo BLACK</option>
-              </select>
-            </label>
-            <button disabled={!changed || (active && !title.trim())}>
-              Guardar regla
-            </button>
-          </form>
-          {title.trim() && Number(minimum) >= 1 && (
-            <p className="ci-benefit">
-              {changed ? "Vista previa" : active ? "Activa" : "Pausada"} ·{" "}
-              {eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"} · A
-              partir de {minimum}{" "}
-              {Number(minimum) === 1 ? "check-in" : "check-ins"} en este club,
-              tienes {title.trim()}.
+        <fieldset disabled={busy} className="ci-stack">
+          <details className="ci-card" open>
+            <summary>Reglas de promoción</summary>
+            <p className="ci-rule-summary">
+              {audience.minimum
+                ? `Invitar desde ${audience.minimum} ${audience.minimum === 1 ? "check-in" : "check-ins"}`
+                : "Guarda el mínimo para invitar"}
+              {audience.promo_active && audience.promo_title
+                ? ` · ${audience.promo_title} · ${audience.eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"}`
+                : " · Sin promoción de mensaje activa"}
+              {" · BLACK conserva el 10 % desde el 5.º check-in y Riviera Coaching."}
             </p>
-          )}
-          <small>
-            El mínimo se aplica a las invitaciones de esta sede. Pausar el
-            beneficio permite seguir enviando mensajes normales.
-          </small>
-          <small>
-            BLACK conserva el 10 % en retas oficiales a partir del 5.º check-in
-            y Riviera Coaching.
-          </small>
-          <section aria-label="Visitantes de la sede">
+            <form
+              className="ci-rule"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => query(true));
+              }}
+            >
+              <label>
+                Mínimo de check-ins en el club
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={999}
+                  value={minimum}
+                  onChange={(e) => edit(e.target.value)}
+                />
+              </label>
+              <button disabled={!changed || (active && !title.trim())}>
+                Guardar regla
+              </button>
+            </form>
+            <ClubPromoSteps onSaved={(steps) => syncPromo(steps)} />
+          </details>
+          <section className="ci-card" aria-label="Destinatarios">
+            <h3>Destinatarios</h3>
             <fieldset disabled={changed}>
-              <h3>Jugadores con check-in</h3>
-              <small>
-                Una invitación por jugador cada 7 días en esta sede. Hasta 20
-                seleccionados por envío.
-              </small>
               {(!audience.minimum || changed) && (
                 <p>Guarda la regla para seleccionar jugadores.</p>
               )}
@@ -521,6 +497,9 @@ function Composer() {
                   />
                 </label>
                 <button disabled={changed}>Buscar</button>
+                <span className="ci-count" aria-live="polite">
+                  {selected.length} / 20
+                </span>
               </form>
               <div className="ci-selection">
                 {applied && (
@@ -596,14 +575,16 @@ function Composer() {
                       <span>
                         <strong>{p.name}</strong>
                         <small>
-                          {p.rid} · {p.visits}{" "}
-                          {p.visits === 1 ? "visita" : "visitas"}
+                          {p.rid}
                           {reason
                             ? " · " + reason
                             : p.eligible === false
                               ? " · Sin promoción BLACK"
                               : ""}
                         </small>
+                      </span>
+                      <span className="ci-visits">
+                        {p.visits} {p.visits === 1 ? "visita" : "visitas"}
                       </span>
                     </label>
                   );
@@ -619,7 +600,7 @@ function Composer() {
               {!changed && selected.length > 0 && (
                 <>
                   <div className="ci-selection">
-                    <strong>{selected.length} de 20 seleccionados</strong>
+                    <strong>{selected.length} / 20</strong>
                     {selected.map((p) => (
                       <button
                         type="button"
@@ -636,6 +617,85 @@ function Composer() {
                       Limpiar selección
                     </button>
                   </div>
+                </>
+              )}
+              {player && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void run(async () =>
+                        show(
+                          await clubCall<Contact>("contact", {
+                            rid: player.rid,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Consultar contacto autorizado
+                  </button>
+                  {contact && (
+                    <div>
+                      {contact.locked ? (
+                        <p>
+                          Requiere una invitación leída y vigente en Riviera
+                          Card.
+                        </p>
+                      ) : (
+                        <>
+                          <p>Correo · {contact.email || "No disponible"}</p>
+                          <p>Teléfono · {contact.phone || "No disponible"}</p>
+                          {contact.email && !contact.drafted && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void run(async () => {
+                                  const draft = await clubCall<{
+                                    email: string;
+                                    body: string;
+                                  }>("email", { rid: player.rid });
+                                  show(undefined);
+                                  if (!draft.email) throw Error();
+                                  const subject = encodeURIComponent(
+                                    "Tu invitación en Riviera Open",
+                                  );
+                                  window.location.href =
+                                    "mailto:" +
+                                    encodeURIComponent(draft.email).replace(
+                                      "%40",
+                                      "@",
+                                    ) +
+                                    "?subject=" +
+                                    subject +
+                                    "&body=" +
+                                    encodeURIComponent(draft.body);
+                                  say(
+                                    "Borrador preparado. Revisa y confirma el envío en tu aplicación de correo.",
+                                  );
+                                })
+                              }
+                            >
+                              Preparar copia en mi correo
+                            </button>
+                          )}
+                          {contact.drafted && (
+                            <small>
+                              Ya se preparó una copia de esta invitación.
+                            </small>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </fieldset>
+          </section>
+          <section className="ci-card" aria-label="Redactar invitación">
+            <h3>Redactar invitación</h3>
+            <fieldset disabled={changed}>
+              {!changed && selected.length > 0 ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -942,78 +1002,8 @@ function Composer() {
                         : "Revisar invitación"}
                     </button>
                   </form>
-                </>
-              )}
-              {player && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void run(async () =>
-                        show(
-                          await clubCall<Contact>("contact", {
-                            rid: player.rid,
-                          }),
-                        ),
-                      )
-                    }
-                  >
-                    Consultar contacto autorizado
-                  </button>
-                  {contact && (
-                    <div>
-                      {contact.locked ? (
-                        <p>
-                          Requiere una invitación leída y vigente en Riviera
-                          Card.
-                        </p>
-                      ) : (
-                        <>
-                          <p>Correo · {contact.email || "No disponible"}</p>
-                          <p>Teléfono · {contact.phone || "No disponible"}</p>
-                          {contact.email && !contact.drafted && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void run(async () => {
-                                  const draft = await clubCall<{
-                                    email: string;
-                                    body: string;
-                                  }>("email", { rid: player.rid });
-                                  show(undefined);
-                                  if (!draft.email) throw Error();
-                                  const subject = encodeURIComponent(
-                                    "Tu invitación en Riviera Open",
-                                  );
-                                  window.location.href =
-                                    "mailto:" +
-                                    encodeURIComponent(draft.email).replace(
-                                      "%40",
-                                      "@",
-                                    ) +
-                                    "?subject=" +
-                                    subject +
-                                    "&body=" +
-                                    encodeURIComponent(draft.body);
-                                  say(
-                                    "Borrador preparado. Revisa y confirma el envío en tu aplicación de correo.",
-                                  );
-                                })
-                              }
-                            >
-                              Preparar copia en mi correo
-                            </button>
-                          )}
-                          {contact.drafted && (
-                            <small>
-                              Ya se preparó una copia de esta invitación.
-                            </small>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </>
+              ) : (
+                <p>Selecciona destinatarios para redactar.</p>
               )}
             </fieldset>
           </section>
@@ -1021,6 +1011,7 @@ function Composer() {
       ) : (
         !status && <p>Consultando jugadores…</p>
       )}
+      {audience && <ClubPromoClaims />}
     </div>
   );
 }

@@ -399,6 +399,8 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
 
   const pending = (await asClub("claims")).claims.find((x) => x.reward_label === "Bebida gratis");
   assert.equal(pending.rid, rid);
+  assert.equal(pending.min_checkins, 2);
+  assert.equal(pending.reward_label, "Bebida gratis");
   const redeemed = await asClub("redeem", { claim: pending.id });
   assert.ok(redeemed.redeemed_at);
   assert.equal((await asClub("redeem", { claim: pending.id })).redeemed_at, redeemed.redeemed_at, "canje idempotente");
