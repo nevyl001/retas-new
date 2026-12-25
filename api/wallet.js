@@ -245,6 +245,45 @@ async function admin(db, req, res) {
   return res.json({ ok: true });
 }
 
+async function readPlayerBasics(db, profileId) {
+  if (!profileId || typeof db?.from !== "function") return null;
+  try {
+    const { data: row, error } = await db
+      .from("riviera_jugadores")
+      .select("en_cancha,rating,edad")
+      .eq("id", profileId)
+      .eq("estado", "activo")
+      .maybeSingle();
+    if (error || !row) return null;
+    const rawPos =
+      typeof row.en_cancha === "string"
+        ? row.en_cancha.trim().toLowerCase()
+        : "";
+    const courtPosition =
+      rawPos === "reves" ? "Revés" : rawPos === "drive" ? "Drive" : null;
+    const ratingNum =
+      row.rating != null && Number.isFinite(Number(row.rating))
+        ? Number(Number(row.rating).toFixed(2))
+        : null;
+    const ageNum =
+      row.edad != null &&
+      Number.isFinite(Number(row.edad)) &&
+      Number(row.edad) > 0
+        ? Math.trunc(Number(row.edad))
+        : null;
+    return {
+      ...(courtPosition ? { courtPosition } : {}),
+      ...(ratingNum != null ? { rating: ratingNum } : {}),
+      ...(ageNum != null ? { age: ageNum } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const credentialSelect =
+  "id,riviera_id,created_at,activated_at,revoked_at,selected_at,session_until,verified_profile";
+
 const web = handler(async (req, res, db) => {
   if (req.method === "POST" && req.body?.action === "worker") {
     check(membership.legacy() || Object.values(require("./_wallet/native").available()).some(Boolean), 404);
@@ -402,11 +441,7 @@ const web = handler(async (req, res, db) => {
   const credential = await data(
     db
       .from("wallet_credentials")
-      .select(
-        membership.enabled()
-          ? "id,riviera_id,created_at,activated_at,revoked_at,selected_at,session_until"
-          : fields,
-      )
+      .select(membership.enabled() ? credentialSelect : fields)
       .eq("riviera_id", rivieraId)
       .eq("session_hash", session)
       .gt("session_until", new Date().toISOString())
@@ -488,9 +523,10 @@ const web = handler(async (req, res, db) => {
       if(!credential.selected_at)await membership.member(db,session,rivieraId,"view")
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
+      const basics=await readPlayerBasics(db,credential.verified_profile)
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
       const retaDiscount=require("./_wallet/benefits").evaluateSteppedRetaDiscount(view.state)
-      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...view.card,qr:undefined}})
+      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);
@@ -505,6 +541,8 @@ const web = handler(async (req, res, db) => {
       summary.matches=totals.partidosGanados+totals.partidosPerdidos+totals.partidosEmpatados;
     }
     let card={...summary,url:process.env.WALLET_ORIGIN+"/ranking/jugador/"+rivieraId};
+    const basics=await readPlayerBasics(db,credential.verified_profile);
+    if(basics) card={...basics,...card};
     if(state.plan==="BLACK"){
       const full=await profile(db,credential.id,true);
       check(full && full.rid===rivieraId,403);

@@ -62,11 +62,34 @@
 }
 .rid-wallet--player .rc29 .ci-player .ci-count {
   font-size: .7rem;
-  padding: .1rem .45rem;
+  padding: .1rem .48rem;
   border-radius: 1rem;
   color: var(--rc-muted);
   background: var(--rc-surface-elevated);
   border: 1px solid var(--rc-border);
+}
+.rid-wallet--player .rc29 .ci-player .ci-count--unread {
+  color: var(--rc-emerald);
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.32);
+  font-weight: 650;
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding-top: 0.25rem;
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-nav__btn {
+  color: var(--rc-ink);
+  font-weight: 600;
 }
 .rid-wallet--player .rc29 .ci-player button {
   min-height: 44px;
@@ -113,6 +136,7 @@
   margin: 0;
   padding: 0;
   border-radius: 0;
+  scroll-margin-top: 6.5rem;
 }
 .rid-wallet--player .rc29 .ci-player .ci-msg-card__head {
   display: grid;
@@ -369,16 +393,72 @@
   .rn-reception .ci-panel .ci-log .ci-time { text-align: right; }
 }
 
+.rid-wallet--player .rc29 .ci-home-wrap {
+  display: grid;
+  gap: 0.55rem;
+}
+.rid-wallet--player .rc29 .ci-home-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(14, 14, 18, 1);
+  color: var(--rc-ink);
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.rid-wallet--player .rc29 .ci-home-strip:hover {
+  background: rgba(24, 24, 30, 0.96);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.rid-wallet--player .rc29 .ci-home-strip--unread {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.rid-wallet--player .rc29 .ci-home-strip__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .ci-home-strip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--rc-emerald);
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .ci-home-strip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rid-wallet--player .rc29 .ci-home-strip__cta {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgba(250, 250, 250, 0.9);
+  white-space: nowrap;
+}
 .rid-wallet--player .rc29 .ci-home {
   display: grid;
   gap: .5rem;
   padding: .75rem 1rem 1rem;
-  margin-block: .75rem;
-  border: 1px solid var(--rc-border);
-  border-radius: var(--ro-radius-md);
-  background: var(--rc-surface);
+  margin-block: 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: rgba(14, 14, 18, 1);
   color: var(--rc-ink);
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 .rid-wallet--player .rc29 .ci-home :is(header,footer) {
   display: flex;
@@ -386,9 +466,16 @@
   justify-content: space-between;
   gap: .5rem;
 }
+.rid-wallet--player .rc29 .ci-home__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
 .rid-wallet--player .rc29 .ci-home :is(h3,p,button) { margin: 0; }
-.rid-wallet--player .rc29 .ci-home p { white-space: pre-line; line-height: 1.45; }
-.rid-wallet--player .rc29 .ci-home :is(header,small) { font-size: .85rem; color: var(--rc-muted); }
-.rid-wallet--player .rc29 .ci-home button { width: auto; min-height: 44px; }
-.rid-wallet--player .rc29 .ci-home header button { background: transparent; border: none; padding: 0; color: var(--rc-ink); }
-.rid-wallet--player .rc29 .ci-home footer button { flex: 1; }
+.rid-wallet--player .rc29 .ci-home p { white-space: pre-line; line-height: 1.45; font-size: 0.86rem; }
+.rid-wallet--player .rc29 .ci-home :is(header,small) { font-size: .8rem; color: var(--rc-muted); }
+.rid-wallet--player .rc29 .ci-home header strong { color: var(--rc-ink); font-size: 0.86rem; }
+.rid-wallet--player .rc29 .ci-home button { width: auto; min-height: 40px; }
+.rid-wallet--player .rc29 .ci-home header button { background: transparent; border: none; padding: 0 0.2rem; color: var(--rc-ink); font-size: 0.8rem; }
+.rid-wallet--player .rc29 .ci-home footer button { flex: 1; min-height: 44px; }

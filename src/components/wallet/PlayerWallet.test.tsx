@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { notices, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
@@ -728,6 +728,152 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
         value: origClipboard,
       });
     }
+  });
+
+  test("ESSENTIAL muestra datos básicos disponibles sin relleno, sin duplicar bolitas en Mi actividad y sin eyebrow redundante", async () => {
+    const essentialWithBasics = {
+      ...view,
+      card: {
+        ...view.card,
+        courtPosition: "Revés",
+        rating: 3.45,
+        age: 29,
+        registration: { name: "Riviera Open", position: 12 },
+        matches: 42,
+      },
+      state: {
+        ...state,
+        validations: [
+          { id: "v-1", at: "2030-02-01T10:00:00Z", name: "Riviera Open" },
+        ],
+      },
+    };
+    const inboxResponse = {
+      messages: [
+        {
+          id: "msg-home",
+          name: "Riviera Open",
+          body: "Invitación de prueba",
+          sent_at: "2030-02-01T12:00:00Z",
+          read_at: null,
+          accepted_at: "2030-02-01T12:01:00Z",
+        },
+      ],
+      push: false,
+    };
+    api.mockReset().mockImplementation(async ({ action, operation }) => {
+      if (action === "status") return { active: true, hasSession: true };
+      if (action === "compact" || action === "view") return essentialWithBasics;
+      if (action === "clubInbox") {
+        if (operation === "read") return { ok: true };
+        return inboxResponse;
+      }
+      return { items: [] };
+    });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
+    );
+
+    const basics = await screen.findByLabelText("Datos básicos");
+    expect(basics).toHaveTextContent("Posición");
+    expect(basics).toHaveTextContent("Revés");
+    expect(basics).toHaveTextContent("Rating");
+    expect(basics).toHaveTextContent("3.45");
+    expect(basics).toHaveTextContent("Edad");
+    expect(basics).toHaveTextContent("29 años");
+    expect(basics).toHaveTextContent("Club de registro");
+    expect(basics).toHaveTextContent("Riviera Open");
+    expect(basics).toHaveTextContent("Ranking en el club");
+    expect(basics).toHaveTextContent("#12");
+
+    // Acceso rápido desde Mi tarjeta abre directamente la bandeja/mensaje en Mi actividad
+    const topStrip = await screen.findByRole("button", {
+      name: /Mensajes de clubes · 1 sin leer/,
+    });
+    fireEvent.click(topStrip);
+
+    const summary = await screen.findByRole("region", {
+      name: "Resumen de actividad",
+    });
+    expect(summary).toHaveTextContent("Check-ins: 8 / 10");
+    expect(summary).toHaveTextContent("Partidos disputados");
+    expect(summary).toHaveTextContent("42");
+    expect(within(summary).queryByRole("img")).toBeNull();
+    expect(within(summary).queryByText(/disponibles/i)).toBeNull();
+    expect(screen.queryByText(/ACTIVIDAD RECIENTE/i)).toBeNull();
+    expect(screen.queryByLabelText("Evolución y estadísticas BLACK")).toBeNull();
+  });
+
+  test("BLACK presenta evolución, tendencia de rating, formatos, dúos y accesos directos de Privileges", async () => {
+    const blackRichView = {
+      ...view,
+      state: {
+        ...state,
+        plan: "BLACK" as const,
+        quota: 30,
+        used: 6,
+        remaining: 24,
+        paidEnd: "2030-06-01T00:00:00Z",
+        trend: [
+          { fecha: "2030-01-10T12:00:00Z", rating_antes: 3.1, rating_despues: 3.22 },
+          { fecha: "2030-01-24T12:00:00Z", rating_antes: 3.22, rating_despues: 3.45 },
+        ],
+      },
+      card: {
+        ...view.card,
+        courtPosition: "Drive",
+        rating: 3.45,
+        age: 31,
+        registration: { name: "Padelito Warehouse", position: 3 },
+        matches: 48,
+        streak: 4,
+        stats: { matches: 48, wins: 34, losses: 14, rate: 71 },
+        formats: { events: 18, retas: 22, leagues: 12, americans: 8, tournaments: 6, titles: 2 },
+        duos: [
+          { kind: "Compañeros", name: "Carlos R.", wins: 9, games: 12 },
+          { kind: "Rivalidades", name: "Diego M.", wins: 4, games: 7 },
+        ],
+      },
+    };
+    api.mockReset().mockImplementation(async ({ action }) => {
+      if (action === "status") return { active: true, hasSession: true };
+      if (action === "compact" || action === "view") return blackRichView;
+      if (action === "clubInbox") return { messages: [], push: false };
+      return { items: [] };
+    });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
+    );
+
+    const evoShortcut = await screen.findByRole("button", {
+      name: "Evolución y stats →",
+    });
+    expect(
+      screen.getByRole("button", { name: "Riviera Coaching →" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(evoShortcut);
+
+    const proPanel = await screen.findByRole("region", {
+      name: "Evolución y estadísticas BLACK",
+    });
+    expect(proPanel).toHaveTextContent("71%");
+    expect(proPanel).toHaveTextContent("+4");
+    expect(proPanel).toHaveTextContent("Tendencia de rating");
+    expect(proPanel).toHaveTextContent("+0.35");
+    expect(proPanel).toHaveTextContent("Retas");
+    expect(proPanel).toHaveTextContent("22");
+    expect(proPanel).toHaveTextContent("Compañeros y rivalidades");
+    expect(proPanel).toHaveTextContent("10 % en retas · Activo");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Riviera Coaching →" }),
+    );
+    expect(
+      await screen.findByText(/Descuento escalonado en retas oficiales|Retas oficiales Riviera Open/),
+    ).toBeInTheDocument();
   });
 
   test("en escritorio (>= 1024px) entrando directo a /mi-riviera-card/<RIV> enlaza directo al perfil público", () => {

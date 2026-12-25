@@ -37,6 +37,9 @@ export type WalletCard = {
   ranking: string | null;
   level: string | null;
   branch: string | null;
+  courtPosition?: string | null;
+  rating?: number | null;
+  age?: number | null;
   photo: string | null;
   color: string;
   qr: string;

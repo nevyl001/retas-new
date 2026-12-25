@@ -1022,27 +1022,41 @@ export function PlayerInbox({
   rid,
   plan = "ID",
   defaultOpen = false,
+  focusMessageId,
+  focusNonce = 0,
 }: {
   rid: string;
   plan?: "ID" | "BLACK";
   defaultOpen?: boolean;
+  focusMessageId?: string;
+  focusNonce?: number;
 }) {
   const [data, set] = useState<Inbox>();
-  const target = window.location.hash.match(/^#mensajes\/(.+)$/)?.[1];
-  const focused = React.useRef(false);
+  const hashTarget = window.location.hash.match(/^#mensajes\/(.+)$/)?.[1];
+  const target = focusMessageId || hashTarget;
+  const focusedKey = React.useRef("");
   const [all, showAll] = useState(defaultOpen || !!target);
   const [prefs, showPrefs] = useState(false);
   const alerts = useInvitationAlerts(rid, data?.publicKey, data?.push);
-  const unread = data?.messages.filter(m => !m.read_at).length || 0;
+  const unread = data?.messages.filter((m) => !m.read_at).length || 0;
   useEffect(() => {
-    if (!data || !target || focused.current) return;
-    focused.current = true;
+    if (defaultOpen || target) showAll(true);
+  }, [defaultOpen, target, focusNonce]);
+  useEffect(() => {
+    if (!data || !target) return;
+    const key = `${target}:${focusNonce}`;
+    if (focusedKey.current === key) return;
+    focusedKey.current = key;
     const item = document.getElementById("invitation-" + target);
     if (item instanceof HTMLDetailsElement) {
       item.open = true;
-      item.scrollIntoView?.({ block: "center" });
-    } else say("Esta invitación ya no está disponible.");
-  }, [data, target]);
+      item.scrollIntoView?.({ block: "nearest" });
+      const summary = item.querySelector("summary");
+      if (summary instanceof HTMLElement) summary.focus?.({ preventScroll: true });
+    } else if (hashTarget) {
+      say("Esta invitación ya no está disponible.");
+    }
+  }, [data, target, hashTarget, focusNonce, all]);
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
   const call = <T,>(operation: string, args = {}) =>
@@ -1080,30 +1094,51 @@ export function PlayerInbox({
       wait(false);
     }
   }
+  function jumpToMessage(nextId: string) {
+    showAll(true);
+    window.requestAnimationFrame(() => {
+      const item = document.getElementById("invitation-" + nextId);
+      if (item instanceof HTMLDetailsElement) {
+        item.open = true;
+        item.scrollIntoView?.({ block: "nearest" });
+        const summary = item.querySelector("summary");
+        if (summary instanceof HTMLElement)
+          summary.focus?.({ preventScroll: true });
+      }
+    });
+  }
+  const visibleMessages = data ? data.messages.slice(0, all ? undefined : 1) : [];
   return (
     <section className="rm-box ci-player" aria-label="Mensajes de clubes">
       <div className="ci-heading">
         <div>
           <strong>Mensajes de clubes</strong>
-          {data && <small className="ci-count">{unread} sin leer</small>}
+          {data && (
+            <small
+              className={"ci-count" + (unread > 0 ? " ci-count--unread" : "")}
+            >
+              {unread} sin leer
+            </small>
+          )}
         </div>
         {data && alerts.toggle}
       </div>
       {data ? (
         <fieldset disabled={busy}>
           {data.messages.length === 0 ? (
-            <p className="ci-empty">
-              Aún no tienes invitaciones.
-            </p>
+            <p className="ci-empty">Aún no tienes invitaciones.</p>
           ) : (
             <div className="ci-msg-list" onClickCapture={alerts.promptOnce}>
-              {data.messages.slice(0, all ? undefined : 1).map((m) => {
+              {visibleMessages.map((m, idx) => {
                 const parsed = m.perk
                   ? { text: m.body, perk: m.perk }
                   : parsePerkTextFallback(m.body, plan);
                 const perk = parsed.perk;
                 const lockedBlack =
                   perk && perk.eligibility === "BLACK" && plan !== "BLACK";
+                const prevMsg = idx > 0 ? data.messages[idx - 1] : null;
+                const nextMsg =
+                  idx + 1 < data.messages.length ? data.messages[idx + 1] : null;
                 return (
                   <details
                     key={m.id}
@@ -1118,7 +1153,9 @@ export function PlayerInbox({
                   >
                     <summary className="ci-msg-card__head">
                       <strong>{m.name}</strong>
-                      <time dateTime={m.sent_at}>{messageDate.format(new Date(m.sent_at))}</time>
+                      <time dateTime={m.sent_at}>
+                        {messageDate.format(new Date(m.sent_at))}
+                      </time>
                       <span className="ci-open">Abrir →</span>
                       <span className="ci-close">Cerrar</span>
                     </summary>
@@ -1139,7 +1176,9 @@ export function PlayerInbox({
                           }
                         >
                           <div className="ci-perk-card__badges">
-                            <span className="ci-perk-badge">{perk.typeLabel}</span>
+                            <span className="ci-perk-badge">
+                              {perk.typeLabel}
+                            </span>
                             <span
                               className={
                                 "ci-perk-badge" +
@@ -1157,7 +1196,8 @@ export function PlayerInbox({
                           <small>
                             {perk.expired
                               ? "Vencido el " + formatIsoDateShort(perk.until)
-                              : "Vigente hasta " + formatIsoDateShort(perk.until)}
+                              : "Vigente hasta " +
+                                formatIsoDateShort(perk.until)}
                             {lockedBlack
                               ? " · Exclusivo RIVIERA BLACK (consulta Privileges)"
                               : ""}
@@ -1173,6 +1213,28 @@ export function PlayerInbox({
                         >
                           Descartar
                         </button>
+                        {data.messages.length > 1 && (
+                          <div className="ci-msg-nav">
+                            {prevMsg && (
+                              <button
+                                type="button"
+                                className="ci-msg-nav__btn"
+                                onClick={() => jumpToMessage(prevMsg.id)}
+                              >
+                                ← Anterior
+                              </button>
+                            )}
+                            {nextMsg && (
+                              <button
+                                type="button"
+                                className="ci-msg-nav__btn"
+                                onClick={() => jumpToMessage(nextMsg.id)}
+                              >
+                                Siguiente →
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </details>
@@ -1181,15 +1243,27 @@ export function PlayerInbox({
             </div>
           )}
           <div className="ci-tools">
-            <button type="button" aria-expanded={prefs} onClick={() => {
-              alerts.promptOnce();
-              showPrefs(!prefs);
-            }}>Preferencias</button>
-            {data.messages.length > 1 && (
-              <button type="button" aria-expanded={all} onClick={() => {
+            <button
+              type="button"
+              aria-expanded={prefs}
+              onClick={() => {
                 alerts.promptOnce();
-                showAll(!all);
-              }}>{all ? "Ver menos" : "Ver todas (" + data.messages.length + ")"}</button>
+                showPrefs(!prefs);
+              }}
+            >
+              Preferencias
+            </button>
+            {data.messages.length > 1 && (
+              <button
+                type="button"
+                aria-expanded={all}
+                onClick={() => {
+                  alerts.promptOnce();
+                  showAll(!all);
+                }}
+              >
+                {all ? "Ver menos" : "Ver todas (" + data.messages.length + ")"}
+              </button>
             )}
           </div>
           {prefs && alerts.preferences}
@@ -1197,21 +1271,30 @@ export function PlayerInbox({
       ) : (
         !status && <p className="ci-empty">Consultando mensajes…</p>
       )}
-      {(status || alerts.error) && <small role="status">{status || alerts.error}</small>}
+      {(status || alerts.error) && (
+        <small role="status">{status || alerts.error}</small>
+      )}
     </section>
   );
 }
 
 const messageDate = new Intl.DateTimeFormat("es-MX", {
-  day: "numeric", month: "short", timeZone: "America/Mexico_City",
+  day: "numeric",
+  month: "short",
+  timeZone: "America/Mexico_City",
 });
 
-export function HomeInvitations({ rid, plan, onInbox }: {
+export function HomeInvitations({
+  rid,
+  plan,
+  onInbox,
+}: {
   rid: string;
   plan: "BLACK" | "ID";
-  onInbox: () => void;
+  onInbox: (messageId?: string, expandAll?: boolean) => void;
 }) {
-  const [messages, setMessages] = useState<Inbox["messages"]>([]);
+  const [allMessages, setAllMessages] = useState<Inbox["messages"]>([]);
+  const [activeIdx, setActiveIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -1219,12 +1302,16 @@ export function HomeInvitations({ rid, plan, onInbox }: {
     async function refresh() {
       if (document.hidden || busy) return;
       try {
-        const data = await request<Inbox>({ action: "clubInbox", rivieraId: rid, operation: "inbox" });
+        const data = await request<Inbox>({
+          action: "clubInbox",
+          rivieraId: rid,
+          operation: "inbox",
+        });
         if (current && Array.isArray(data?.messages)) {
-          setMessages(data.messages.filter(m => !m.accepted_at));
+          setAllMessages(data.messages);
         }
       } catch {
-        if (current) setMessages([]);
+        if (current) setAllMessages([]);
       }
     }
     void refresh();
@@ -1235,43 +1322,154 @@ export function HomeInvitations({ rid, plan, onInbox }: {
     };
   }, [rid, busy]);
 
-  const message = messages[0];
-  if (!message && !notice) return null;
+  const pending = allMessages.filter((m) => !m.accepted_at);
+  const safeIdx = pending.length ? Math.min(activeIdx, pending.length - 1) : 0;
+  const message = pending[safeIdx];
+  const unread = allMessages.filter((m) => !m.read_at);
+  const primaryTarget = unread[0] || allMessages[0];
+
+  if (!allMessages.length && !notice) return null;
+
   async function respond(operation: "accept" | "hide") {
+    if (!message) return;
     setBusy(true);
     try {
       const result = await request<{ accepted_at?: string }>({
-        action: "clubInbox", rivieraId: rid, operation, id: message.id,
+        action: "clubInbox",
+        rivieraId: rid,
+        operation,
+        id: message.id,
       });
       if (operation === "accept" && !result?.accepted_at) throw new Error();
-      setMessages(items => items.filter(m => m.id !== message.id));
-      setNotice(operation === "accept" ? "Interés registrado en " + message.name + ". Sin reserva automática." : "");
+      setAllMessages((items) =>
+        operation === "hide"
+          ? items.filter((m) => m.id !== message.id)
+          : items.map((m) =>
+              m.id === message.id
+                ? { ...m, accepted_at: result?.accepted_at || "now" }
+                : m,
+            ),
+      );
+      setNotice(
+        operation === "accept"
+          ? "Interés registrado en " +
+              message.name +
+              ". Sin reserva automática."
+          : "",
+      );
     } catch {
       setNotice("No pudimos confirmar tu respuesta. Revisa tus mensajes.");
     } finally {
       setBusy(false);
     }
   }
+
   const perk = message?.perk;
   return (
-    <section className="ci-home" aria-label="Invitaciones de clubes">
-      <header>
-        <strong>Invitaciones{messages.length > 1 && " · " + messages.length}</strong>
-        <button type="button" onClick={onInbox}>Ver mensajes →</button>
-      </header>
-      {notice && <small role="status">{notice}</small>}
-      {message && <>
-        <h3>{message.name}</h3>
-        {perk && <small>{perk.label} · Hasta el {formatIsoDateShort(perk.until)}</small>}
-        <p>{message.body}</p>
-        <footer>
-          <button type="button" disabled={busy} onClick={() => respond("hide")}>Descartar</button>
-          <button type="button" className="rc29-primary-btn" disabled={busy || (!!perk && !perk.unlocked)}
-            onClick={() => respond("accept")}>
-            {perk?.expired ? "Vencida" : perk?.eligibility === "BLACK" && plan !== "BLACK" ? "Solo BLACK" : "Me interesa"}
-          </button>
-        </footer>
-      </>}
-    </section>
+    <div className="ci-home-wrap">
+      {primaryTarget && (
+        <button
+          type="button"
+          className={
+            "ci-home-strip" +
+            (unread.length > 0 ? " ci-home-strip--unread" : "")
+          }
+          onClick={() => onInbox(primaryTarget.id, allMessages.length > 1)}
+        >
+          <span className="ci-home-strip__left">
+            {unread.length > 0 && (
+              <span className="ci-home-strip__dot" aria-hidden="true" />
+            )}
+            <span className="ci-home-strip__label">
+              Mensajes de clubes ·{" "}
+              {unread.length > 0
+                ? `${unread.length} sin leer`
+                : allMessages.length === 1
+                  ? "1 mensaje"
+                  : `${allMessages.length} mensajes`}
+            </span>
+          </span>
+          <span className="ci-home-strip__cta">Abrir →</span>
+        </button>
+      )}
+      {(message || notice) && (
+        <section className="ci-home" aria-label="Invitaciones de clubes">
+          <header>
+            <strong>
+              {message ? message.name : "Invitaciones"}
+              {pending.length > 1 && ` · ${safeIdx + 1}/${pending.length}`}
+            </strong>
+            <div className="ci-home__nav">
+              {pending.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Invitación anterior"
+                    onClick={() =>
+                      setActiveIdx(
+                        (i) => (i - 1 + pending.length) % pending.length,
+                      )
+                    }
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Siguiente invitación"
+                    onClick={() =>
+                      setActiveIdx((i) => (i + 1) % pending.length)
+                    }
+                  >
+                    ›
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onInbox(message?.id || primaryTarget?.id, allMessages.length > 1)
+                }
+              >
+                {allMessages.length > 1
+                  ? `Ver todas (${allMessages.length})`
+                  : "Ver mensajes →"}
+              </button>
+            </div>
+          </header>
+          {notice && <small role="status">{notice}</small>}
+          {message && (
+            <>
+              {perk && (
+                <small>
+                  {perk.label} · Hasta el {formatIsoDateShort(perk.until)}
+                </small>
+              )}
+              <p>{message.body}</p>
+              <footer>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => respond("hide")}
+                >
+                  Descartar
+                </button>
+                <button
+                  type="button"
+                  className="rc29-primary-btn"
+                  disabled={busy || (!!perk && !perk.unlocked)}
+                  onClick={() => respond("accept")}
+                >
+                  {perk?.expired
+                    ? "Vencida"
+                    : perk?.eligibility === "BLACK" && plan !== "BLACK"
+                      ? "Solo BLACK"
+                      : "Me interesa"}
+                </button>
+              </footer>
+            </>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

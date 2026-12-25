@@ -138,15 +138,26 @@ export function Membership({
   onClose?: () => void;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
-  const [page, go] = useState<Tab>(() => /^#mensajes(?:\/|$)/.test(window.location.hash) ? "Mi actividad" : "Mi tarjeta");
+  const [page, go] = useState<Tab>(() =>
+    /^#mensajes(?:\/|$)/.test(window.location.hash)
+      ? "Mi actividad"
+      : "Mi tarjeta",
+  );
   const [invitation, setInvitation] = useState(window.location.hash);
   const [openClubInbox, setOpenClubInbox] = useState(() =>
     /^#mensajes(?:\/|$)/.test(window.location.hash),
   );
+  const [inboxFocus, setInboxFocus] = useState<{
+    id?: string;
+    nonce: number;
+  } | null>(null);
+  const [focusProStats, setFocusProStats] = useState(false);
+  const proStatsRef = React.useRef<HTMLElement>(null);
   useEffect(() => {
     function openInvitation() {
       if (/^#mensajes(?:\/|$)/.test(window.location.hash)) {
         setInvitation(window.location.hash);
+        setOpenClubInbox(true);
         go("Mi actividad");
       }
     }
@@ -200,12 +211,28 @@ export function Membership({
     if (next !== "Mi actividad") {
       load(undefined);
       setOpenClubInbox(false);
+      setInboxFocus(null);
+      setFocusProStats(false);
     }
   };
-  const openClubMessages = () => {
-    setOpenClubInbox(true);
+  const openClubMessages = (messageId?: string, expandAll = false) => {
+    setOpenClubInbox(expandAll || !messageId);
+    setInboxFocus({ id: messageId, nonce: Date.now() });
+    setFocusProStats(false);
     go("Mi actividad");
   };
+  const openBlackEvolution = () => {
+    setOpenClubInbox(false);
+    setInboxFocus(null);
+    setFocusProStats(true);
+    go("Mi actividad");
+  };
+  useEffect(() => {
+    if (page === "Mi actividad" && detail && focusProStats && proStatsRef.current) {
+      proStatsRef.current.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      setFocusProStats(false);
+    }
+  }, [page, detail, focusProStats]);
 
   const [now, tick] = useState(Date.now);
   const [photoBroken, setPhotoBroken] = useState(false);
@@ -257,6 +284,17 @@ export function Membership({
     );
   const notifCount = (s.validations?.length || 0) + (s.notices?.length || 0);
   const hasNotifications = notifCount > 0;
+  const basicFacts = [
+    c.courtPosition ? { label: "Posición", value: c.courtPosition } : null,
+    c.rating != null ? { label: "Rating", value: c.rating.toFixed(2) } : null,
+    c.age != null ? { label: "Edad", value: `${c.age} años` } : null,
+    c.registration?.name
+      ? { label: "Club de registro", value: c.registration.name }
+      : null,
+    c.registration?.position != null
+      ? { label: "Ranking en el club", value: `#${c.registration.position}` }
+      : null,
+  ].filter((item): item is { label: string; value: string } => item !== null);
   return (
     <div className="rm rc29">
       <nav aria-label="Riviera Card">
@@ -273,6 +311,12 @@ export function Membership({
       </nav>
       {page === "Mi tarjeta" && (
         <>
+          <HomeInvitations
+            key={c.rid}
+            rid={c.rid}
+            plan={black ? "BLACK" : "ID"}
+            onInbox={openClubMessages}
+          />
           <article
             aria-label={"Credencial Riviera " + (black ? "BLACK" : "ESSENTIAL")}
             className={
@@ -327,6 +371,16 @@ export function Membership({
                 <small className="rm-verified">✓ Verificada</small>
               </div>
             </div>
+            {basicFacts.length > 0 && (
+              <dl className="rc29-basics" aria-label="Datos básicos">
+                {basicFacts.map((fact) => (
+                  <div key={fact.label} className="rc29-basics__item">
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <PadelVisitCounter balance={s} compact />
             {black && (
               <button
@@ -348,6 +402,24 @@ export function Membership({
               </button>
             )}
             {black && (
+              <div className="rc29-black-shortcuts">
+                <button
+                  type="button"
+                  className="rc29-black-shortcut"
+                  onClick={openBlackEvolution}
+                >
+                  Evolución y stats →
+                </button>
+                <button
+                  type="button"
+                  className="rc29-black-shortcut"
+                  onClick={() => navigate("Privileges")}
+                >
+                  Riviera Coaching →
+                </button>
+              </div>
+            )}
+            {black && (
               <small className="rm-expiry">
                 {expiry
                   ? "Vigente hasta el " + date(expiry)
@@ -355,7 +427,6 @@ export function Membership({
               </small>
             )}
           </article>
-          <HomeInvitations key={c.rid} rid={c.rid} plan={black ? "BLACK" : "ID"} onInbox={openClubMessages} />
           <div className="rc29-card-actions">
             <GeoCheckin
               key={
@@ -402,10 +473,12 @@ export function Membership({
       )}
       {full && (
         <PlayerInbox
-          key={rid + invitation + (openClubInbox ? ":open" : "")}
+          key={rid + invitation}
           rid={rid}
           plan={black ? "BLACK" : "ID"}
           defaultOpen={openClubInbox}
+          focusMessageId={inboxFocus?.id}
+          focusNonce={inboxFocus?.nonce || 0}
         />
       )}
       {full && failed && (
@@ -420,23 +493,165 @@ export function Membership({
       )}
       {page === "Mi actividad" && detail && (
         <>
-          <section className="rm-box rc29-activity-counter" aria-label="Resumen de actividad">
-            <PadelVisitCounter balance={s} compact />
-            <small className="rc29-muted">
-              Reinicio el {date(s.reset + "T12:00:00Z")}
-            </small>
-            <div className="rm-split">
-              <span>Partidos disputados</span>
-              <strong>{c.matches ?? "Sin datos"}</strong>
+          <section
+            className="rm-box rc29-activity-counter"
+            aria-label="Resumen de actividad"
+          >
+            <div className="rc29-activity-grid">
+              <div className="rc29-activity-metric">
+                <span className="rc29-activity-metric__label">
+                  Check-ins: {s.used} / {s.quota}
+                </span>
+                <small className="rc29-muted">
+                  {s.remaining} disp. · Reinicio {date(s.reset + "T12:00:00Z")}
+                </small>
+              </div>
+              <div className="rc29-activity-metric rc29-activity-metric--right">
+                <span className="rc29-activity-metric__label">
+                  Partidos disputados
+                </span>
+                <strong className="rc29-activity-metric__val">
+                  {c.matches ?? "Sin datos"}
+                </strong>
+              </div>
             </div>
           </section>
+          {black && (
+            <section
+              ref={proStatsRef}
+              className="rm-box rc29-black-pro"
+              aria-label="Evolución y estadísticas BLACK"
+            >
+              <div className="rc29-black-pro__head">
+                <div className="rc29-black-pro__title-group">
+                  <span className="rm-cap">Riviera BLACK · Rendimiento</span>
+                  <h4>Evolución y estadísticas</h4>
+                </div>
+                <button
+                  type="button"
+                  className="rc29-inline-link"
+                  onClick={() => navigate("Privileges")}
+                >
+                  Privileges →
+                </button>
+              </div>
+
+              {c.stats ? (
+                <div className="rc29-pro-kpis">
+                  <div className="rc29-pro-kpi">
+                    <span>Partidos</span>
+                    <b>{c.stats.matches}</b>
+                  </div>
+                  <div className="rc29-pro-kpi">
+                    <span>Victorias</span>
+                    <b>{c.stats.wins}</b>
+                  </div>
+                  <div className="rc29-pro-kpi">
+                    <span>Efectividad</span>
+                    <b>{c.stats.rate == null ? "—" : `${c.stats.rate}%`}</b>
+                  </div>
+                  <div className="rc29-pro-kpi">
+                    <span>Racha</span>
+                    <b
+                      className={
+                        c.streak != null && c.streak > 0
+                          ? "rc29-pro-kpi--positive"
+                          : undefined
+                      }
+                    >
+                      {c.streak == null
+                        ? "—"
+                        : c.streak > 0
+                          ? `+${c.streak}`
+                          : String(c.streak)}
+                    </b>
+                  </div>
+                  {c.stats.losses != null && (
+                    <div className="rc29-pro-kpi">
+                      <span>Derrotas</span>
+                      <b>{c.stats.losses}</b>
+                    </div>
+                  )}
+                  {c.formats?.events != null && (
+                    <div className="rc29-pro-kpi">
+                      <span>Eventos</span>
+                      <b>{c.formats.events}</b>
+                    </div>
+                  )}
+                  {!!c.formats?.titles && (
+                    <div className="rc29-pro-kpi">
+                      <span>Títulos</span>
+                      <b>{c.formats.titles}</b>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="rc29-muted">Sin partidos registrados todavía.</p>
+              )}
+
+              {!!s.trend?.length && <RatingEvolution trend={s.trend} />}
+
+              {c.formats && (
+                <div
+                  className="rc29-format-pills"
+                  aria-label="Partidos por modalidad"
+                >
+                  <span><em>Retas</em><b>{c.formats.retas}</b></span>
+                  <span><em>Ligas</em><b>{c.formats.leagues}</b></span>
+                  <span><em>Americanos</em><b>{c.formats.americans}</b></span>
+                  <span><em>Torneos</em><b>{c.formats.tournaments}</b></span>
+                </div>
+              )}
+
+              {!!c.duos?.length && (
+                <details className="rc29-details rc29-details--inline">
+                  <summary>Compañeros y rivalidades</summary>
+                  <div className="rc29-duos-wrap">
+                    {["Compañeros", "Rivalidades"].map((kind) =>
+                      c.duos?.some((x) => x.kind === kind) ? (
+                        <div key={kind} className="rc29-duo-group">
+                          <span className="rm-cap">{kind}</span>
+                          {c.duos
+                            .filter((x) => x.kind === kind)
+                            .map((x, i) => (
+                              <div key={i} className="rc29-duo-row">
+                                <strong>{x.name}</strong>
+                                <span>
+                                  {x.games} PJ · {x.wins} V
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      ) : null,
+                    )}
+                  </div>
+                </details>
+              )}
+
+              <div className="rc29-pro-footer">
+                <button
+                  type="button"
+                  className="rc29-pro-chip"
+                  onClick={() => navigate("Privileges")}
+                >
+                  {retaDiscount.eligible
+                    ? "10 % en retas · Activo"
+                    : `10 % en retas · ${retaDiscount.progress}/${retaDiscount.threshold}`}
+                </button>
+                <button
+                  type="button"
+                  className="rc29-pro-chip"
+                  onClick={() => navigate("Privileges")}
+                >
+                  Riviera Coaching →
+                </button>
+              </div>
+            </section>
+          )}
           {(s.notifications || !!s.validations?.length) && (
             <details className="rm-box rc29-details rc29-notifs">
               <summary className="rc29-accordion__head">
-                <span className="rc29-accordion__title-group">
-                  <span className="rc29-accordion__eyebrow">Actividad reciente</span>
-                  <span className="rc29-accordion__title">Mis notificaciones</span>
-                </span>
+                <span className="rc29-accordion__title">Mis notificaciones</span>
                 <span className="rc29-accordion__right">
                   {notifCount > 0 && (
                     <span className="rc29-accordion__pill">{notifCount}</span>
@@ -508,64 +723,6 @@ export function Membership({
             </details>
           )}
           <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
-          {black && (
-            <details className="rm-box rc29-details">
-              <summary>Estadísticas completas</summary>
-              {c.stats ? (
-                <div className="rm-stats">
-                  {Object.entries({
-                    Partidos: c.stats.matches,
-                    Victorias: c.stats.wins,
-                    Derrotas: c.stats.losses,
-                    Efectividad:
-                      c.stats.rate == null ? "—" : c.stats.rate + "%",
-                    Participaciones: c.formats?.events,
-                    Títulos: c.formats?.titles || undefined,
-                  }).map(
-                    ([k, v]) =>
-                      v != null && (
-                        <div key={k}>
-                          <span>{k}</span>
-                          <b>{v}</b>
-                        </div>
-                      ),
-                  )}
-                </div>
-              ) : (
-                <p className="rc29-muted">Sin partidos registrados.</p>
-              )}
-              {c.formats && (
-                <p className="rc29-muted">
-                  Retas {c.formats.retas} · Ligas {c.formats.leagues} ·
-                  Americanos {c.formats.americans} · Torneos{" "}
-                  {c.formats.tournaments}
-                </p>
-              )}
-              {!!s.trend?.length &&
-                s.trend.map((r, i) => (
-                  <p key={i} className="rc29-notice-row">
-                    {date(r.fecha)} · {r.rating_antes} → {r.rating_despues}
-                  </p>
-                ))}
-              {c.streak != null && (
-                <p className="rc29-muted">Racha deportiva · {c.streak}</p>
-              )}
-              {["Compañeros", "Rivalidades"].map((kind) =>
-                c.duos?.some((x) => x.kind === kind) ? (
-                  <div key={kind} className="rc29-duo-group">
-                    <span className="rm-cap">{kind}</span>
-                    {c.duos
-                      .filter((x) => x.kind === kind)
-                      .map((x, i) => (
-                        <p key={i} className="rc29-notice-row">
-                          {x.name} · {x.games} partidos · {x.wins} victorias
-                        </p>
-                      ))}
-                  </div>
-                ) : null,
-              )}
-            </details>
-          )}
         </>
       )}
       {page === "Mi cuenta" && (
@@ -633,3 +790,114 @@ export function Membership({
 
 // Refresh transient GPS feedback when the daily window changes, including on resume.
 const clubDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Mexico_City" });
+
+function RatingEvolution({
+  trend,
+}: {
+  trend: Array<{ fecha: string; rating_antes: number; rating_despues: number }>;
+}) {
+  const ordered = [...trend].sort(
+    (a, b) => Date.parse(a.fecha) - Date.parse(b.fecha),
+  );
+  const series = [
+    ordered[0].rating_antes,
+    ...ordered.map((r) => r.rating_despues),
+  ];
+  const minVal = Math.min(...series);
+  const maxVal = Math.max(...series);
+  const span = Math.max(0.05, maxVal - minVal);
+  const width = 240;
+  const height = 52;
+  const padX = 6;
+  const padY = 7;
+  const points = series.map((val, idx) => {
+    const x =
+      series.length === 1
+        ? width / 2
+        : padX + (idx / (series.length - 1)) * (width - padX * 2);
+    const y =
+      height - padY - ((val - minVal) / span) * (height - padY * 2);
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), val };
+  });
+  const polyline = points.map((p) => `${p.x},${p.y}`).join(" ");
+  const lastPoint = points[points.length - 1];
+  const netDelta = Number(
+    (ordered[ordered.length - 1].rating_despues - ordered[0].rating_antes).toFixed(2),
+  );
+  const latest = ordered[ordered.length - 1].rating_despues;
+  return (
+    <div className="rc29-trend-card" aria-label="Tendencia de rating">
+      <div className="rc29-trend-card__head">
+        <div>
+          <span className="rc29-trend-card__label">Tendencia de rating</span>
+          <strong className="rc29-trend-card__value">{latest.toFixed(2)}</strong>
+        </div>
+        <span
+          className={
+            "rc29-trend-delta" +
+            (netDelta > 0
+              ? " rc29-trend-delta--up"
+              : netDelta < 0
+                ? " rc29-trend-delta--down"
+                : "")
+          }
+        >
+          {netDelta > 0 ? `+${netDelta.toFixed(2)}` : netDelta.toFixed(2)}
+        </span>
+      </div>
+      <svg
+        className="rc29-sparkline"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`Evolución de rating de ${ordered[0].rating_antes.toFixed(2)} a ${latest.toFixed(2)}`}
+      >
+        <polyline
+          fill="none"
+          stroke={
+            netDelta >= 0
+              ? "rgba(52, 211, 153, 0.9)"
+              : "rgba(255, 255, 255, 0.72)"
+          }
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={polyline}
+        />
+        <circle
+          cx={lastPoint.x}
+          cy={lastPoint.y}
+          r="3.2"
+          fill={
+            netDelta >= 0
+              ? "rgba(52, 211, 153, 1)"
+              : "rgba(250, 250, 250, 0.95)"
+          }
+        />
+      </svg>
+      <details className="rc29-details rc29-details--inline">
+        <summary>Historial de rating ({ordered.length})</summary>
+        <div className="rc29-trend-history">
+          {[...ordered].reverse().map((r, i) => {
+            const stepDelta = Number((r.rating_despues - r.rating_antes).toFixed(2));
+            return (
+              <div key={i} className="rc29-trend-row">
+                <span className="rc29-trend-row__date">{date(r.fecha)}</span>
+                <span className="rc29-trend-row__vals">
+                  {r.rating_antes.toFixed(2)} → {r.rating_despues.toFixed(2)}
+                </span>
+                <span
+                  className={
+                    "rc29-trend-row__delta" +
+                    (stepDelta > 0 ? " rc29-trend-row__delta--up" : "")
+                  }
+                >
+                  {stepDelta > 0 ? `+${stepDelta.toFixed(2)}` : stepDelta.toFixed(2)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </details>
+    </div>
+  );
+}
