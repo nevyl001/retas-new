@@ -152,6 +152,9 @@
 .rn-reception .ci-panel .ci-content { max-width: none; }
 .rn-reception .ci-panel .ci-content fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
 .rn-reception .ci-panel .ci-line { max-width: 36rem; }
+@media(max-width: 520px) {
+  .rn-reception .ci-panel .ci-line { grid-template-columns: minmax(0,1fr); }
+}
 .rn-reception .ci-panel .ci-players {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));
