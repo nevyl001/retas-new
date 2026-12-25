@@ -176,8 +176,11 @@
   cursor: pointer;
   transition: background-color 150ms ease;
 }
-.rid-wallet--player .rc29-desktop-gate__primary:hover {
+.rid-wallet.rid-wallet--player .rc29-desktop-gate .rc29-desktop-gate__primary:hover,
+.rid-wallet.rid-wallet--player .rc29-desktop-gate .rc29-desktop-gate__primary:focus-visible {
   background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.88);
+  color: rgba(9, 9, 11, 0.98);
 }
 .rid-wallet--player .rc29-desktop-gate__copy-btn {
   display: inline-flex;
@@ -195,8 +198,9 @@
   cursor: pointer;
   transition: color 150ms ease, background-color 150ms ease;
 }
-.rid-wallet--player .rc29-desktop-gate__copy-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
+.rid-wallet.rid-wallet--player .rc29-desktop-gate .rc29-desktop-gate__copy-btn:hover,
+.rid-wallet.rid-wallet--player .rc29-desktop-gate .rc29-desktop-gate__copy-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.96);
 }
 .rc29-desktop-gate__sr {
