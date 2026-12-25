@@ -1,9 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "./client";
+import { isStandalone } from "./session";
 
 function supported() {
   return window.location.pathname.startsWith("/mi-riviera-card/") &&
     !!window.PushManager && !!window.Notification && !!navigator.serviceWorker;
+}
+
+function iosBrowser() {
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return ios && !isStandalone();
 }
 
 function stored(key: string) {
@@ -95,6 +102,8 @@ export function useInvitationAlerts(rid: string, publicKey?: string | null, push
         "Recibes las invitaciones en Riviera Card."}
       {enabled && !window.location.pathname.startsWith("/mi-riviera-card/") ?
         <a href={"/mi-riviera-card/" + rid + "#mensajes"}>Abrir tarjeta para configurar alertas →</a> :
+        enabled && !supported() && iosBrowser() ?
+          <span>En iPhone, los avisos llegan solo con Riviera Card en tu pantalla de inicio: toca Compartir → Agregar a inicio.</span> :
         enabled && supported() && Notification.permission === "denied" ?
           <span>Permite las notificaciones en los ajustes del dispositivo.</span> :
           enabled && supported() && publicKey && !linked &&

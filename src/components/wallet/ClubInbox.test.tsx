@@ -512,3 +512,31 @@ test.each(["default", "denied", "granted"] as const)(
     }
   },
 );
+
+test("En iPhone sin Riviera Card instalada explica cómo recibir avisos y conserva la bandeja", async () => {
+  const rid = "RIV-00000056";
+  const agent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
+  });
+  window.history.replaceState(null, "", "/mi-riviera-card/" + rid);
+  localStorage.clear();
+  try {
+    api.mockResolvedValue({
+      publicKey: "key", push: false,
+      messages: [{ id: "one", name: "Club Sur", sent_at: "2026-12-24", body: "Oferta" }],
+    });
+    render(<PlayerInbox rid={rid} />);
+    expect(await screen.findByText("Club Sur")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Alertas" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByText("Preferencias"));
+    expect(screen.getByText(/Compartir → Agregar a inicio/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Activar en este celular" })).toBeNull();
+  } finally {
+    if (agent) Object.defineProperty(window.navigator, "userAgent", agent);
+    else Reflect.deleteProperty(window.navigator, "userAgent");
+    window.history.replaceState(null, "", "/");
+    localStorage.clear();
+  }
+});
