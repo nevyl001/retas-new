@@ -26,6 +26,8 @@
   gap: 0.85rem;
   color: var(--rc-ink);
   font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Vista de escritorio (>= 1024px) — "Ábrela desde tu celular" */
@@ -1298,10 +1300,23 @@
     border-radius: 0;
     border: 0;
     box-sizing: border-box;
-    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    padding: 0;
+    overflow-x: hidden;
+  }
+  .rid-wallet--player dialog .rid-wallet__body:has(.rc29) {
+    padding-top: 0;
+    padding-inline: 0.95rem;
+    padding-bottom: calc(1.6rem + env(safe-area-inset-bottom, 0px));
+    overflow-x: clip;
   }
   .rid-wallet--player .rid-wallet__body header {
-    margin-bottom: 0.7rem;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    margin: 0 -0.95rem 0.75rem;
+    padding: calc(0.72rem + env(safe-area-inset-top, 0px)) 0.95rem 0.72rem;
+    background: rgba(11, 11, 14, 1);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
   .rid-wallet--player .rc29 .rc-offer {
     flex-direction: column;
