@@ -255,7 +255,8 @@ export function Membership({
         </button>
       </div>
     );
-  const hasNotifications = Boolean(s.notices?.length || s.validations?.length);
+  const notifCount = (s.validations?.length || 0) + (s.notices?.length || 0);
+  const hasNotifications = notifCount > 0;
   return (
     <div className="rm rc29">
       <nav aria-label="Riviera Card">
@@ -431,48 +432,80 @@ export function Membership({
             </div>
           </section>
           {(s.notifications || !!s.validations?.length) && (
-            <details className="rm-box rc29-details">
-              <summary>Mis notificaciones</summary>
-              {!!s.validations?.length && (
-                <div className="rc29-validation-list">
-                  {s.validations.map((item) => (
-                    <p key={item.id} className="rc29-notice-row">
-                      ✓ Check-in validado · {item.name} · {date(item.at)}
-                    </p>
-                  ))}
-                  <button
-                    type="button"
-                    className="rc29-inline-link"
-                    disabled={busy}
-                    onClick={async () => {
-                      try {
-                        setClearFailed(false);
-                        await request({
-                          action: "clearVisitNotices",
-                          rivieraId: rid,
-                          visit: s.validations?.[0]?.id,
-                        });
-                        run("view");
-                      } catch {
-                        setClearFailed(true);
-                      }
-                    }}
-                  >
-                    Borrar avisos
-                  </button>
-                  {clearFailed && (
-                    <small role="alert">No pudimos borrar los avisos.</small>
+            <details className="rm-box rc29-details rc29-notifs">
+              <summary className="rc29-accordion__head">
+                <span className="rc29-accordion__title-group">
+                  <span className="rc29-accordion__eyebrow">Actividad reciente</span>
+                  <span className="rc29-accordion__title">Mis notificaciones</span>
+                </span>
+                <span className="rc29-accordion__right">
+                  {notifCount > 0 && (
+                    <span className="rc29-accordion__pill">{notifCount}</span>
                   )}
-                </div>
-              )}
-              {s.notices?.map((n, i) => (
-                <p key={i} className="rc29-notice-row">
-                  {date(n.at)} · {operations[n.op] || n.op}
-                </p>
-              ))}
-              {!hasNotifications && (
-                <small className="rc29-muted">Sin avisos recientes.</small>
-              )}
+                  <span className="rc29-chevron" aria-hidden="true" />
+                </span>
+              </summary>
+              <div className="rc29-accordion__body">
+                {!!s.validations?.length && (
+                  <div className="rc29-validation-list">
+                    {s.validations.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rc29-notif-item rc29-notif-item--verified"
+                      >
+                        <span
+                          className="rc29-notif-item__dot"
+                          aria-hidden="true"
+                        />
+                        <p className="rc29-notice-row">
+                          ✓ Check-in validado · {item.name} · {date(item.at)}
+                        </p>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="rc29-notif-clear"
+                      disabled={busy}
+                      onClick={async () => {
+                        try {
+                          setClearFailed(false);
+                          await request({
+                            action: "clearVisitNotices",
+                            rivieraId: rid,
+                            visit: s.validations?.[0]?.id,
+                          });
+                          run("view");
+                        } catch {
+                          setClearFailed(true);
+                        }
+                      }}
+                    >
+                      Borrar avisos
+                    </button>
+                    {clearFailed && (
+                      <small role="alert">No pudimos borrar los avisos.</small>
+                    )}
+                  </div>
+                )}
+                {!!s.notices?.length && (
+                  <div className="rc29-notif-feed">
+                    {s.notices.map((n, i) => (
+                      <div key={i} className="rc29-notif-item">
+                        <span
+                          className="rc29-notif-item__dot rc29-notif-item__dot--muted"
+                          aria-hidden="true"
+                        />
+                        <p className="rc29-notice-row">
+                          {date(n.at)} · {operations[n.op] || n.op}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!hasNotifications && (
+                  <small className="rc29-muted">Sin avisos recientes.</small>
+                )}
+              </div>
             </details>
           )}
           <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />

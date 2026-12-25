@@ -1162,20 +1162,189 @@
   color: var(--rc-emerald);
 }
 
-/* Detalles y actividad de red dentro del modal del jugador */
+/* Detalles, notificaciones y actividad de red unificados (sin triángulos nativos ▶) */
+.rid-wallet--player .rc29 details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.rid-wallet--player .rc29 details > summary::-webkit-details-marker {
+  display: none;
+}
 .rid-wallet--player .rc29 .rc29-details {
   border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 .rid-wallet--player .rc29 .rc29-details.rm-box {
-  border-top: 1px solid var(--rc-border);
+  background: rgba(14, 14, 18, 1);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+.rid-wallet--player .rc29 .rc29-details.rm-box:not(.rc29-notifs) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.92rem 1rem;
+  min-height: 52px;
+  box-sizing: border-box;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--rc-ink);
+}
+.rid-wallet--player .rc29 .rc29-details--inline > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  min-height: 44px;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: var(--rc-ink);
+}
+.rid-wallet--player .rc29 .rc29-details:not(.rc29-notifs) > summary::after,
+.rid-wallet--player .rc29 details.rid-network > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.75px solid rgba(255, 255, 255, 0.55);
+  border-bottom: 1.75px solid rgba(255, 255, 255, 0.55);
+  transform: rotate(-45deg);
+  transition: transform 160ms ease, border-color 160ms ease;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-details:not(.rc29-notifs)[open] > summary::after,
+.rid-wallet--player .rc29 details.rid-network[open] > summary::after {
+  transform: rotate(45deg);
+  border-color: rgba(255, 255, 255, 0.88);
+}
+.rid-wallet--player .rc29 .rc29-details.rm-box:not(.rc29-notifs)[open] > :not(summary) {
+  margin-inline: 1rem;
+}
+.rid-wallet--player .rc29 .rc29-details.rm-box:not(.rc29-notifs)[open] > :last-child {
+  margin-bottom: 0.95rem;
 }
 .rid-wallet--player .rc29 .rc29-details--inline {
   padding-top: 0.25rem;
 }
-.rid-wallet--player .rc29 details summary {
+.rid-wallet--player .rc29 .rc29-accordion__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.92rem 1rem;
+  min-height: 54px;
+  box-sizing: border-box;
+}
+.rid-wallet--player .rc29 .rc29-accordion__title-group {
+  display: grid;
+  gap: 0.14rem;
+  min-width: 0;
+}
+.rid-wallet--player .rc29 .rc29-accordion__eyebrow {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  line-height: 1.2;
+}
+.rid-wallet--player .rc29 .rc29-accordion__title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: rgba(250, 250, 250, 0.97);
+  line-height: 1.25;
+}
+.rid-wallet--player .rc29 .rc29-accordion__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-accordion__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(250, 250, 250, 0.88);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1.75px solid rgba(255, 255, 255, 0.55);
+  border-bottom: 1.75px solid rgba(255, 255, 255, 0.55);
+  transform: rotate(-45deg);
+  transition: transform 160ms ease, border-color 160ms ease;
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 details[open] > summary .rc29-chevron {
+  transform: rotate(45deg);
+  border-color: rgba(255, 255, 255, 0.88);
+}
+.rid-wallet--player .rc29 .rc29-accordion__body {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem 1rem 0.95rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rid-wallet--player .rc29 .rc29-notif-feed {
+  display: grid;
+  gap: 0.45rem;
+}
+.rid-wallet--player .rc29 .rc29-notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.rid-wallet--player .rc29 .rc29-notif-item--verified {
+  border-color: rgba(52, 211, 153, 0.2);
+  background: rgba(52, 211, 153, 0.06);
+}
+.rid-wallet--player .rc29 .rc29-notif-item__dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 0.38rem;
+  border-radius: 999px;
+  background: var(--rc-emerald);
+  flex-shrink: 0;
+}
+.rid-wallet--player .rc29 .rc29-notif-item__dot--muted {
+  background: rgba(255, 255, 255, 0.36);
+}
+.rid-wallet--player .rc29 .rc29-notif-item .rc29-notice-row {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: rgba(250, 250, 250, 0.9);
+}
+.rid-wallet--player .rc29 .rc29-notif-clear {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0.38rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(250, 250, 250, 0.86);
+  font-size: 0.78rem;
   font-weight: 650;
-  color: var(--rc-ink);
-  padding: 0.4rem 0;
+  cursor: pointer;
+}
+.rid-wallet--player .rc29 .rc29-notif-clear:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
 }
 .rid-wallet--player .rc29 .rm-stats {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1192,17 +1361,35 @@
 }
 .rid-wallet--player .rc29 .rid-network {
   --rn-ink: var(--rc-ink);
-  --rn-paper: var(--rc-surface);
-  --rid-line: var(--rc-border);
-  padding: 0.95rem 1.05rem;
-  border: 1px solid var(--rc-border);
-  border-radius: 18px;
-  background: var(--rc-surface);
+  --rn-paper: rgba(14, 14, 18, 1);
+  --rid-line: rgba(255, 255, 255, 0.08);
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: rgba(14, 14, 18, 1);
+  overflow: hidden;
 }
-.rid-wallet--player .rc29 .rid-network summary {
-  padding: 0.25rem 0;
-  font-size: 0.9rem;
+.rid-wallet--player .rc29 details.rid-network {
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+.rid-wallet--player .rc29 details.rid-network > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.92rem 1rem;
+  min-height: 52px;
+  box-sizing: border-box;
+  font-size: 0.92rem;
+  font-weight: 650;
   letter-spacing: -0.01em;
+  color: rgba(250, 250, 250, 0.96);
+}
+.rid-wallet--player .rc29 details.rid-network[open] > :not(summary) {
+  margin-inline: 1rem;
+}
+.rid-wallet--player .rc29 details.rid-network[open] > :last-child {
+  margin-bottom: 0.95rem;
 }
 .rid-wallet--player .rc29 .rid-network h3 {
   font-size: 0.68rem;
@@ -1291,30 +1478,54 @@
 }
 
 @media (max-width: 36rem) {
+  html:has(.rid-wallet--player dialog[open]),
+  body:has(.rid-wallet--player dialog[open]),
+  html:has(.rid-pilot-screen--card),
+  body:has(.rid-pilot-screen--card) {
+    background: rgba(11, 11, 14, 1);
+    color-scheme: dark;
+  }
   .rid-wallet--player dialog[open],
   .rid-wallet--player dialog[open]:has(.rc29) {
+    position: fixed;
+    inset: 0;
+    margin: 0;
     width: 100%;
     max-width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
+    height: 100%;
+    min-height: 100dvh;
+    max-height: none;
     border-radius: 0;
     border: 0;
     box-sizing: border-box;
     padding: 0;
+    background: rgba(11, 11, 14, 1);
+    box-shadow: none;
     overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
+  .rid-wallet--player dialog[open]::backdrop {
+    background: rgba(11, 11, 14, 1);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .rid-wallet--player dialog .rid-wallet__body,
   .rid-wallet--player dialog .rid-wallet__body:has(.rc29) {
+    min-height: 100%;
+    box-sizing: border-box;
     padding-top: 0;
     padding-inline: 0.95rem;
-    padding-bottom: calc(1.6rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
+    background: rgba(11, 11, 14, 1);
     overflow-x: clip;
   }
   .rid-wallet--player .rid-wallet__body header {
     position: sticky;
     top: 0;
-    z-index: 4;
-    margin: 0 -0.95rem 0.75rem;
-    padding: calc(0.72rem + env(safe-area-inset-top, 0px)) 0.95rem 0.72rem;
+    z-index: 8;
+    margin: 0 -0.95rem 0.85rem;
+    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.95rem 0.78rem;
     background: rgba(11, 11, 14, 1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }

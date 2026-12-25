@@ -182,6 +182,23 @@ export default function PlayerWallet({
     }
   }, [open]);
   useEffect(() => {
+    if (desktop || (!open && !shortcut)) return;
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    const prevTheme = meta?.getAttribute("content") ?? null;
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+    if (meta) meta.setAttribute("content", "#0B0B0E");
+    document.documentElement.style.backgroundColor = "#0B0B0E";
+    document.body.style.backgroundColor = "#0B0B0E";
+    return () => {
+      if (meta && prevTheme !== null) meta.setAttribute("content", prevTheme);
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
+    };
+  }, [desktop, open, shortcut]);
+  useEffect(() => {
     if (!cooldown) return;
     const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
     return () => clearTimeout(timer);
@@ -545,7 +562,7 @@ export default function PlayerWallet({
                       <small>
                         Al activar tu Riviera Card aceptas los{" "}
                         <a href="/privacidad-terminos" target="_blank" rel="noopener noreferrer">términos y el aviso de privacidad</a>{" "}
-                        y recibir avisos e invitaciones de los clubes que visites. Puedes desactivar las invitaciones por club en Mi actividad. Las alertas del celular son opcionales.
+                        y recibir avisos e invitaciones de los clubes que visites. Las alertas del celular son opcionales.
                       </small>
                     )}
                     {inApp && (

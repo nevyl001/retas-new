@@ -42,67 +42,52 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
     body: "Nos vemos en la cancha",
   });
 });
-test("El jugador acepta invitaciones sin compartir correo ni teléfono y ve estados claros por canal", async () => {
-  const club = {
-    club: "a",
-    name: "Club Uno",
-    invitations: false,
-    email: false,
-    phone: false,
-  };
+test("La bandeja del jugador no muestra pantallas de consentimiento por club y conserva alertas móviles limpias", async () => {
   api
-    .mockResolvedValueOnce({ clubs: [club], messages: [] })
-    .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({
-      clubs: [{ ...club, invitations: true }],
+      clubs: [
+        {
+          club: "a",
+          name: "Club Uno",
+          invitations: true,
+          email: false,
+          phone: false,
+        },
+      ],
       messages: [],
+      push: true,
+      publicKey: "BElTestKey",
     })
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({
-      clubs: [{ ...club, invitations: true, email: true, phone: true }],
+      clubs: [],
       messages: [],
+      push: false,
+      publicKey: "BElTestKey",
     });
   render(<PlayerInbox rid="RIV-00000002" />);
   expect(api).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Mensajes de clubes"));
-  fireEvent.click(await screen.findByText("Preferencias de invitaciones"));
   expect(
-    screen.getByText(
-      /La primera interacción ocurre en Riviera Card\. El correo abre un borrador hasta activar el envío automatizado\./,
-    ),
+    await screen.findByText(/Aquí recibirás invitaciones y promociones/),
   ).toBeVisible();
-  fireEvent.click(
-    screen.getByLabelText(/Recibir invitaciones en Riviera Card/),
-  );
-  await waitFor(() =>
-    expect(screen.getByText("Solo en Riviera Card")).toBeVisible(),
-  );
-  expect(
-    screen.getByRole("switch", { name: "Conceder teléfono para Club Uno" }),
-  ).not.toBeChecked();
-  expect(api.mock.calls[1][0]).toMatchObject({
-    action: "clubInbox",
-    operation: "preferences",
-    club: "a",
-    invitations: true,
-    email: false,
-    phone: false,
-  });
-
-  // Al autorizar correo/teléfono muestra badges explícitos y opción de revocar (cero ambigüedad)
-  fireEvent.click(
-    screen.getByRole("switch", { name: "Conceder correo para Club Uno" }),
-  );
-  expect(await screen.findByText("Correo autorizado")).toBeVisible();
-  expect(screen.getByText("Teléfono autorizado")).toBeVisible();
-  expect(
-    screen.getByRole("switch", { name: "Revocar correo para Club Uno" }),
-  ).toBeChecked();
-  expect(
-    screen.getByRole("switch", { name: "Revocar teléfono para Club Uno" }),
-  ).toBeChecked();
+  expect(screen.queryByText(/Preferencias de invitaciones/i)).toBeNull();
+  expect(screen.queryByText(/Canal de correo/i)).toBeNull();
+  expect(screen.queryByText(/Canal de teléfono/i)).toBeNull();
+  expect(screen.queryByText(/Solo en Riviera Card/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi correo/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi teléfono/i)).toBeNull();
+  expect(screen.getByText("Alertas en este celular")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "clubInbox",
+        rivieraId: "RIV-00000002",
+        operation: "push",
+      }),
+    ),
+  );
 });
 
 test("Conserva la selección al buscar y separa el resultado de cada entrega", async () => {
@@ -451,5 +436,5 @@ test("Muestra indicador de no leídos y acceso directo al último mensaje recibi
   expect(screen.getByText("Hola Nevyl, disfruta de 10 % Hora de cancha.")).toBeVisible();
   expect(screen.getByText("Desde 2 check-ins")).toBeVisible();
   expect(screen.getByRole("button", { name: "Descartar" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Preferencias" })).toBeNull();
 });

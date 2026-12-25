@@ -43,7 +43,14 @@ const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
 
 function renderApp(): void {
   if (pilotScreen) {
-    if (cardPath) prepareCard(cardPath[1]);
+    if (cardPath) {
+      prepareCard(cardPath[1]);
+      document.documentElement.style.backgroundColor = "#0B0B0E";
+      document.body.style.backgroundColor = "#0B0B0E";
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", "#0B0B0E");
+    }
     const Screen = React.lazy(() => import("./components/wallet/PilotScreen"));
     document.title = cardPath ? "Mi Riviera Card" : "Riviera Network";
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content",document.title);

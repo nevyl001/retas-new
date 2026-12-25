@@ -569,6 +569,7 @@ module.exports = function wallet(req, res) {
       name: "Riviera Card", short_name: "Riviera Card", lang: "es-MX",
       id: "/mi-riviera-card/" + card, start_url: "/mi-riviera-card/" + card,
       scope: "/mi-riviera-card/", display: "standalone",
+      theme_color: "#0B0B0E", background_color: "#0B0B0E",
       icons: [192, 512].map(n => ({ src: "/icon-" + n + "x" + n + ".png", sizes: n + "x" + n, type: "image/png" })),
     }));
   }

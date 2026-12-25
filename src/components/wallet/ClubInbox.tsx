@@ -40,15 +40,14 @@ type Contact = {
   phone?: string;
   drafted?: boolean;
 };
-type Preferences = {
-  club: string;
-  name: string;
-  invitations: boolean;
-  email: boolean;
-  phone: boolean;
-};
 type Inbox = {
-  clubs: Preferences[];
+  clubs?: {
+    club: string;
+    name: string;
+    invitations: boolean;
+    email: boolean;
+    phone: boolean;
+  }[];
   messages: {
     name: string;
     body: string;
@@ -1090,7 +1089,6 @@ function InboxContent({
   const [data, set] = useState<Inbox>();
   const target = window.location.hash.split("/")[1];
   const focused = React.useRef(false);
-  const prefsRef = React.useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!data || !onSummaryChange) return;
     const unread = data.messages.filter((m) => !m.read_at).length;
@@ -1118,8 +1116,7 @@ function InboxContent({
         operation: "inbox",
       })
         .then((v) => {
-          if (!Array.isArray(v?.messages) || !Array.isArray(v?.clubs))
-            throw new Error();
+          if (!Array.isArray(v?.messages)) throw new Error();
           if (live) set(v);
         })
         .catch(() => {
@@ -1161,8 +1158,8 @@ function InboxContent({
       }
       await call(operation, args);
       set(await call<Inbox>("inbox"));
-      if (operation === "preferences" || operation === "push")
-        say("Preferencias guardadas.");
+      if (operation === "push")
+        say(data?.push ? "Alertas desactivadas." : "Alertas activadas.");
     } catch {
       say("No se pudo confirmar el cambio. Vuelve a abrir Mi actividad.");
     } finally {
@@ -1174,12 +1171,6 @@ function InboxContent({
     if (item instanceof HTMLDetailsElement) {
       item.open = true;
       item.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-    }
-  }
-  function openPreferences() {
-    if (prefsRef.current) {
-      prefsRef.current.open = true;
-      prefsRef.current.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     }
   }
   const latest = data?.messages[0];
@@ -1315,13 +1306,6 @@ function InboxContent({
                         >
                           Descartar
                         </button>
-                        <button
-                          type="button"
-                          className="ci-action-btn ci-action-btn--ghost"
-                          onClick={openPreferences}
-                        >
-                          Preferencias
-                        </button>
                       </div>
                     </div>
                   </details>
@@ -1329,203 +1313,38 @@ function InboxContent({
               })}
             </div>
           )}
-          <details ref={prefsRef} className="ci-prefs-panel">
-            <summary className="ci-prefs-panel__head">
-              <span>Preferencias de invitaciones</span>
-              <span className="ci-chevron" aria-hidden="true" />
-            </summary>
-            <div className="ci-prefs-panel__body">
-              <p className="ci-prefs-note">
-                La primera interacción ocurre en Riviera Card. El correo abre un
-                borrador hasta activar el envío automatizado.
-              </p>
-              <small className="ci-prefs-limits">
-                Máximo 1 por club y 3 totales cada 7 días · 10 últimos visibles
-                durante 30 días.
-              </small>
-              {!data.clubs.length && (
-                <p className="ci-empty">
-                  Los clubes aparecen después de tu primera visita validada.
-                </p>
-              )}
-              <div className="ci-club-pref-list">
-                {data.clubs.map((c) => (
-                  <article key={c.club} className="ci-choice ci-club-pref">
-                    <div className="ci-club-pref__head">
-                      <strong>{c.name}</strong>
-                      <div
-                        className="ci-status-badges"
-                        aria-label={`Estado de canales para ${c.name}`}
-                      >
-                        {!c.invitations ? (
-                          <span className="ci-status-badge ci-status-badge--paused">
-                            Pausado
-                          </span>
-                        ) : !c.email && !c.phone ? (
-                          <span className="ci-status-badge">
-                            Solo en Riviera Card
-                          </span>
-                        ) : (
-                          <>
-                            {c.email && (
-                              <span className="ci-status-badge ci-status-badge--granted">
-                                Correo autorizado
-                              </span>
-                            )}
-                            {c.phone && (
-                              <span className="ci-status-badge ci-status-badge--granted">
-                                Teléfono autorizado
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <label className="ci-switch-row">
-                      <span className="ci-switch-row__copy">
-                        <span className="ci-switch-row__title">
-                          Recibir invitaciones en Riviera Card
-                        </span>
-                        <small className="ci-switch-row__sub">
-                          {c.invitations
-                            ? "Activo · Toca para revocar"
-                            : "Desactivado · Toca para conceder"}
-                        </small>
-                      </span>
-                      <span className="ci-switch-control">
-                        <span className="ci-switch-state" aria-hidden="true">
-                          {c.invitations ? "Revocar" : "Conceder"}
-                        </span>
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          className="ci-switch-input"
-                          checked={c.invitations}
-                          onChange={() =>
-                            void change("preferences", {
-                              ...c,
-                              invitations: !c.invitations,
-                            })
-                          }
-                        />
-                      </span>
-                    </label>
-
-                    {c.invitations && (
-                      <>
-                        <label className="ci-switch-row">
-                          <span className="ci-switch-row__copy">
-                            <span className="ci-switch-row__title">
-                              Canal de correo
-                            </span>
-                            <small className="ci-switch-row__sub">
-                              {c.email
-                                ? "Correo autorizado · borrador al leer"
-                                : "No compartido · borrador al leer"}
-                            </small>
-                          </span>
-                          <span className="ci-switch-control">
-                            <span
-                              className="ci-switch-state"
-                              aria-hidden="true"
-                            >
-                              {c.email ? "Revocar" : "Conceder"}
-                            </span>
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              className="ci-switch-input"
-                              aria-label={
-                                c.email
-                                  ? `Revocar correo para ${c.name}`
-                                  : `Conceder correo para ${c.name}`
-                              }
-                              checked={c.email}
-                              onChange={() =>
-                                void change("preferences", {
-                                  ...c,
-                                  email: !c.email,
-                                })
-                              }
-                            />
-                          </span>
-                        </label>
-
-                        <label className="ci-switch-row">
-                          <span className="ci-switch-row__copy">
-                            <span className="ci-switch-row__title">
-                              Canal de teléfono
-                            </span>
-                            <small className="ci-switch-row__sub">
-                              {c.phone
-                                ? "Teléfono autorizado tras leer invitación"
-                                : "No compartido"}
-                            </small>
-                          </span>
-                          <span className="ci-switch-control">
-                            <span
-                              className="ci-switch-state"
-                              aria-hidden="true"
-                            >
-                              {c.phone ? "Revocar" : "Conceder"}
-                            </span>
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              className="ci-switch-input"
-                              aria-label={
-                                c.phone
-                                  ? `Revocar teléfono para ${c.name}`
-                                  : `Conceder teléfono para ${c.name}`
-                              }
-                              checked={c.phone}
-                              onChange={() =>
-                                void change("preferences", {
-                                  ...c,
-                                  phone: !c.phone,
-                                })
-                              }
-                            />
-                          </span>
-                        </label>
-                      </>
-                    )}
-                  </article>
-                ))}
+          {data.publicKey && (available || data.push) ? (
+            <div className="ci-push-row">
+              <div className="ci-push-row__copy">
+                <span className="ci-push-row__title">Alertas en este celular</span>
+                <small className="ci-push-row__sub">
+                  {data.push
+                    ? "Activadas para invitaciones de clubes"
+                    : "Recibe un aviso cuando llegue una invitación"}
+                </small>
               </div>
-              <div className="ci-push-block">
-                {data.publicKey && (available || data.push) ? (
-                  <button
-                    type="button"
-                    className="ci-action-btn ci-action-btn--full"
-                    onClick={() => void change("push")}
-                  >
-                    {data.push
-                      ? "Desactivar alertas móviles"
-                      : "Activar alertas en este celular"}
-                  </button>
-                ) : data.publicKey &&
-                  window.location.pathname.startsWith("/mi-riviera-card/") ? (
-                  <small className="ci-prefs-limits">
-                    Abre la tarjeta instalada en tu celular para activar alertas
-                    en un navegador compatible.
-                  </small>
-                ) : data.publicKey ? (
-                  <a
-                    className="ci-push-link"
-                    href={"/mi-riviera-card/" + rid + "#mensajes"}
-                  >
-                    Abrir Riviera Card para configurar alertas
-                  </a>
-                ) : (
-                  <small className="ci-prefs-limits">
-                    Alertas móviles aún no disponibles.
-                  </small>
-                )}
-              </div>
+              <button
+                type="button"
+                className={
+                  "ci-action-btn" +
+                  (data.push ? " ci-action-btn--ghost" : "")
+                }
+                onClick={() => void change("push")}
+              >
+                {data.push ? "Desactivar" : "Activar"}
+              </button>
             </div>
-          </details>
+          ) : data.publicKey &&
+            !window.location.pathname.startsWith("/mi-riviera-card/") ? (
+            <div className="ci-push-row">
+              <a
+                className="ci-push-link"
+                href={"/mi-riviera-card/" + rid + "#mensajes"}
+              >
+                Activar alertas en tu celular →
+              </a>
+            </div>
+          ) : null}
         </fieldset>
       ) : (
         !status && <p className="ci-empty">Consultando mensajes…</p>
