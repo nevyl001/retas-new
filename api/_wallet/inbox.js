@@ -56,6 +56,19 @@ async function inbox(db, body, actor, session) {
           body.minimum <= 999,
       );
       x.minimum = body.minimum;
+      if (body.promo_title !== undefined) {
+        check(
+          typeof body.promo_title === "string" &&
+            body.promo_title.length <= 120 &&
+            !/[{}\r\n]/.test(body.promo_title) &&
+            typeof body.promo_active === "boolean" &&
+            (!body.promo_active || body.promo_title.trim()) &&
+            ["ALL", "BLACK"].includes(body.eligibility),
+        );
+        x.promo_title = body.promo_title.trim();
+        x.promo_active = body.promo_active;
+        x.eligibility = body.eligibility;
+      }
     } else if (op === "audience") {
       check(!body.search || rid.test(body.search));
       x.search = body.search || "";
@@ -69,6 +82,16 @@ async function inbox(db, body, actor, session) {
             body.body.length <= 360,
         );
         x.body = body.body.trim();
+        if (x.body.includes("{promocion}")) {
+          check(
+            uuid.test(body.promo_version) &&
+              Number.isInteger(body.minimum) &&
+              body.minimum >= 1 &&
+              body.minimum <= 999,
+          );
+          x.promo_version = body.promo_version;
+          x.minimum = body.minimum;
+        }
       }
     }
   } else {
@@ -91,7 +114,7 @@ async function inbox(db, body, actor, session) {
     }
   }
   const result = await data(
-    db.rpc("club_inbox", {
+    db.rpc("club_inbox_promo", {
       p_actor: actor,
       sess: session,
       rid: actor ? null : body.rivieraId,
@@ -101,8 +124,12 @@ async function inbox(db, body, actor, session) {
   );
   check(result, 403, "forbidden");
   if (op === "send") {
+    if (result.unavailable) return { unavailable: true };
     if (result.limited) return { limited: true };
-    return { ok: true, push: await push(result.subscription, x.rid, result.id) };
+    return {
+      ok: true,
+      push: await push(result.subscription, x.rid, result.id),
+    };
   }
   if (op === "email") {
     if (result.locked) return { locked: true };

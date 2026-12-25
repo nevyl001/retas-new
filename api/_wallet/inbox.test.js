@@ -25,6 +25,8 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     "0209",
     "0210",
     "0211",
+    "0212",
+    "0212",
   ]) {
     if (n === "0190")
       await db.exec(
@@ -60,7 +62,7 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
   for (const club of [a, b]) await network("grant", { club, enabled: true });
   const call = (actor, op, x = {}) =>
     sql(
-      "club_inbox($1,$2,$3,$4,$5)",
+      "club_inbox_promo($1,$2,$3,$4,$5)",
       actor,
       actor ? null : session,
       actor ? null : rid,
@@ -69,7 +71,7 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
     );
   assert.equal(
     await sql(
-      "has_function_privilege('authenticated','club_inbox(uuid,text,text,text,jsonb)','execute')",
+      "has_function_privilege('authenticated','club_inbox_promo(uuid,text,text,text,jsonb)','execute')",
     ),
     false,
   );
@@ -89,11 +91,45 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
   assert.equal((await call(a, "audience")).players.length, 1);
   assert.equal((await call(b, "audience")).players.length, 0);
   assert.deepEqual(await call(a, "contact", { rid }), { locked: true });
-  const { id } = await call(a, "send", send);
+  const promo = {
+    minimum: 2,
+    promo_title: "10 % y bebida",
+    promo_active: true,
+    eligibility: "BLACK",
+  };
+  await call(a, "rule", promo);
+  const audience = await call(a, "audience");
+  assert.equal(audience.players[0].eligible, false);
+  assert.equal((await call(b, "audience")).promo_title, undefined);
+  const offer = {
+    rid,
+    body: "Hola, {promocion}",
+    minimum: 2,
+    promo_version: audience.promo_version,
+  };
+  assert.deepEqual(await call(a, "send", offer), { unavailable: true });
+  await db.exec(`insert into membership_gifts(player,starts,actor)
+    select official_player_key,now()-interval '1 day','${a}' from wallet_credentials`);
+  assert.equal((await call(a, "audience")).players[0].eligible, true);
+  await call(a, "rule", { ...promo, promo_active: false });
+  assert.deepEqual(await call(a, "send", offer), { unavailable: true });
+  await call(a, "rule", promo);
+  assert.deepEqual(await call(a, "send", offer), { unavailable: true });
+  offer.promo_version = (await call(a, "audience")).promo_version;
+  const { id } = await call(a, "send", offer);
+  await call(a, "rule", {
+    ...promo,
+    promo_title: "Otra oferta",
+    promo_active: false,
+  });
+  assert.equal((await call(null, "inbox")).messages[0].promo_minimum, 2);
   assert.ok(id);
   assert.deepEqual(await call(a, "send", send), { limited: true });
   assert.deepEqual(await call(a, "email", { rid }), { locked: true });
-  assert.equal((await call(null, "inbox")).messages[0].body, send.body);
+  assert.equal(
+    (await call(null, "inbox")).messages[0].body,
+    "Hola, 10 % y bebida",
+  );
   await call(null, "read", { id });
   assert.deepEqual(await call(a, "contact", { rid }), {
     email: "test@example.org",
@@ -155,9 +191,15 @@ test("Alertas · el aviso es privado y abre solamente la tarjeta local", async (
   }
   assert.deepEqual(opened, ["/mi-riviera-card/RIV-12345678#mensajes"]);
   const id = "11111111-2222-4444-aaaa-123456789abc";
-  listeners.push({...event,data:{json:()=>({id,rid:"RIV-12345678"})}});
-  listeners.notificationclick({...event,notification:{close:()=>{},data:alerts[1].options.data}});
-  assert.equal(opened[1],"/mi-riviera-card/RIV-12345678#mensajes/"+id);
+  listeners.push({
+    ...event,
+    data: { json: () => ({ id, rid: "RIV-12345678" }) },
+  });
+  listeners.notificationclick({
+    ...event,
+    notification: { close: () => {}, data: alerts[1].options.data },
+  });
+  assert.equal(opened[1], "/mi-riviera-card/RIV-12345678#mensajes/" + id);
 });
 test("Push · una falla del proveedor no invalida la entrega interna", async (t) => {
   const original = { ...process.env };

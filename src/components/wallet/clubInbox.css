@@ -114,3 +114,33 @@
 .rn-reception .ci-panel .ci-selection { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
 .rn-reception .ci-panel .ci-selection button { margin:0; white-space:normal; }
 .rn-reception .ci-panel .ci-preview { max-height:16rem; overflow:auto; margin-block:1rem; white-space:pre-wrap; }
+
+.rn-reception .ci-panel .ci-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  align-items: end;
+}
+.rn-reception .ci-panel .ci-content .ci-rule label,
+.rn-reception .ci-panel .ci-rule button { margin: 0; }
+.rn-reception .ci-panel .ci-rule button { min-height: 46px; }
+.rn-reception .ci-panel .ci-benefit {
+  background: var(--rn-surface-elevated);
+  color: var(--rn-ink);
+  border-radius: var(--ro-radius-md);
+  padding: .85rem 1rem;
+}
+.rid-wallet--player .rc29 .ci-player .ci-benefit {
+  display: inline-block;
+  font-size: .88rem;
+  margin-top: .75rem;
+  border: 1px solid var(--rc-border-strong);
+  border-radius: var(--ro-radius-md);
+  padding: .35rem .65rem;
+}
+@media(min-width: 680px) {
+  .rn-reception .ci-panel .ci-rule { grid-template-columns: 1fr 2fr; }
+}
+@media(min-width: 1120px) {
+  .rn-reception .ci-panel .ci-rule { grid-template-columns: 1.3fr 2fr 1fr 1.2fr auto; }
+}

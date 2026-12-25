@@ -118,6 +118,7 @@ test("La alerta abre solo la invitación indicada en la bandeja verificada", asy
         id,
         name: "Club",
         body: "Oferta privada",
+        promo_minimum: 3,
         sent_at: new Date().toISOString(),
       },
     ],
@@ -131,10 +132,70 @@ test("La alerta abre solo la invitación indicada en la bandeja verificada", asy
     });
   render(<PlayerInbox rid="RIV-00000002" />);
   await waitFor(() => expect(screen.getByText("Oferta privada")).toBeVisible());
+  expect(
+    screen.getByText(/Promoción del club · Desde 3 check-ins/),
+  ).toBeVisible();
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({ operation: "read", id }),
     ),
   );
   window.history.replaceState(null, "", "/");
+});
+
+test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () => {
+  const rule = {
+    minimum: 3,
+    promo_title: "Bebida de cortesía",
+    promo_active: true,
+    eligibility: "BLACK",
+  };
+  const players = [
+    { name: "Eva", rid: "RIV-00000002", visits: 3, eligible: true },
+    { name: "Alex", rid: "RIV-00000003", visits: 5, eligible: false },
+  ];
+  api
+    .mockResolvedValueOnce({ minimum: null, players: [] })
+    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ...rule, players, promo_version: "v1" })
+    .mockResolvedValueOnce({ ok: true, push: "off" });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  fireEvent.change(
+    await screen.findByLabelText("Mínimo de check-ins en el club"),
+    { target: { value: "3" } },
+  );
+  fireEvent.change(screen.getByLabelText("Promoción o beneficio"), {
+    target: { value: rule.promo_title },
+  });
+  fireEvent.change(screen.getByLabelText("Estado"), {
+    target: { value: "active" },
+  });
+  fireEvent.change(screen.getByLabelText("Promoción para"), {
+    target: { value: "BLACK" },
+  });
+  fireEvent.click(screen.getByText("Guardar regla"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Eva/ }));
+  expect(api.mock.calls[1][0]).toMatchObject({ ...rule, command: "rule" });
+  fireEvent.click(screen.getByText("Insertar promoción"));
+  const other = screen.getByRole("checkbox", { name: /Alex/ });
+  fireEvent.click(other);
+  expect(screen.getByText("Revisar invitación")).toBeDisabled();
+  fireEvent.click(other);
+  fireEvent.click(screen.getByText("Revisar invitación"));
+  expect(
+    screen.getByText(/Hola Eva, disfruta de Bebida de cortesía/),
+  ).toBeVisible();
+  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  expect(
+    await screen.findByText(/RIV-00000002 · En Riviera Card/),
+  ).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      command: "send",
+      minimum: 3,
+      promo_version: "v1",
+      body: "Hola Eva, disfruta de {promocion}.",
+    }),
+  );
 });

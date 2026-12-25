@@ -2,8 +2,15 @@ import React, { useState, useEffect } from "react";
 import { request } from "./client";
 import "./clubInbox.css";
 
-type Player = { rid: string; name: string; visits: number };
-type Audience = { minimum: number | null; players: Player[] };
+type Player = { rid: string; name: string; visits: number; eligible?: boolean };
+type Audience = {
+  minimum: number | null;
+  players: Player[];
+  promo_title?: string;
+  promo_active?: boolean;
+  eligibility?: string;
+  promo_version?: string;
+};
 type Contact = {
   locked?: boolean;
   email?: string;
@@ -22,6 +29,7 @@ type Inbox = {
   messages: {
     name: string;
     body: string;
+    promo_minimum?: number;
     id: string;
     read_at: string | null;
     sent_at: string;
@@ -48,6 +56,21 @@ export function ClubInvitations() {
 function Composer() {
   const [audience, set] = useState<Audience>();
   const [minimum, edit] = useState("");
+  const [title, setTitle] = useState("");
+  const [active, setActive] = useState(false);
+  const [eligibility, setEligibility] = useState("ALL");
+  function hydrate(a: Audience) {
+    set(a);
+    edit(String(a.minimum || ""));
+    setTitle(a.promo_title || "");
+    setActive(!!a.promo_active);
+    setEligibility(a.eligibility || "ALL");
+  }
+  const changed =
+    Number(minimum) !== audience?.minimum ||
+    title.trim() !== (audience?.promo_title || "") ||
+    active !== !!audience?.promo_active ||
+    eligibility !== (audience?.eligibility || "ALL");
   const [search, filter] = useState("");
   const [selected, select] = useState<Player[]>([]);
   const player = selected.length === 1 ? selected[0] : undefined;
@@ -60,13 +83,25 @@ function Composer() {
     say("");
     reportResults([]);
   }
-  function personalize(text: string, p: Player) {
-    return text.trim().replace(/\{nombre\}/g, () => p.name);
-  }
   const [body, write] = useState("");
   const [contact, show] = useState<Contact>();
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
+  const promo = body.includes("{promocion}");
+  const blocked =
+    promo &&
+    (!audience?.promo_active ||
+      !audience.promo_version ||
+      selected.some((p) => p.eligible === false));
+  function template(text: string, p: Player) {
+    return text.trim().replace(/\{nombre\}/g, () => p.name);
+  }
+  function personalize(text: string, p: Player) {
+    return template(text, p).replace(
+      /\{promocion\}/g,
+      () => audience?.promo_title || "",
+    );
+  }
   async function run(task: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -87,8 +122,7 @@ function Composer() {
     clubCall<Audience>("audience")
       .then((a) => {
         if (active) {
-          set(a);
-          edit(String(a.minimum || ""));
+          hydrate(a);
         }
       })
       .catch(() => {
@@ -105,29 +139,42 @@ function Composer() {
     if (save) choose([]);
     confirm(false);
     show(undefined);
-    if (save) await clubCall("rule", { minimum: Number(minimum) });
+    if (save)
+      await clubCall("rule", {
+        minimum: Number(minimum),
+        promo_title: title.trim(),
+        promo_active: active,
+        eligibility,
+      });
     const data = await clubCall<Audience>("audience", {
       search: save ? "" : search.trim().toUpperCase(),
     });
     if (save) filter("");
-    if (data.minimum !== audience?.minimum) choose([]);
-    set(data);
-    edit(String(data.minimum || ""));
-    if (save) say("Mínimo guardado para este club.");
+    if (
+      save ||
+      data.minimum !== audience?.minimum ||
+      data.promo_version !== audience?.promo_version
+    ) {
+      choose([]);
+      write("");
+    }
+    hydrate(data);
+    if (save) say("Regla guardada para este club.");
   }
   return (
     <div className="ci-content">
       {audience ? (
         <fieldset disabled={busy}>
+          <h3>Promociones del club</h3>
           <form
-            className="ci-line"
+            className="ci-rule"
             onSubmit={(e) => {
               e.preventDefault();
               void run(() => query(true));
             }}
           >
             <label>
-              Visitas válidas en este club
+              Mínimo de check-ins en el club
               <input
                 type="number"
                 required
@@ -137,15 +184,63 @@ function Composer() {
                 onChange={(e) => edit(e.target.value)}
               />
             </label>
-            <button disabled={Number(minimum) === audience.minimum}>
-              Guardar mínimo
+            <label>
+              Promoción o beneficio
+              <input
+                required={active}
+                maxLength={120}
+                pattern={"[^\\{\\}]*"}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="10 % en cancha + bebida de cortesía"
+              />
+            </label>
+            <label>
+              Estado
+              <select
+                value={active ? "active" : "paused"}
+                onChange={(e) => setActive(e.target.value === "active")}
+              >
+                <option value="paused">Pausada</option>
+                <option value="active">Activa</option>
+              </select>
+            </label>
+            <label>
+              Promoción para
+              <select
+                value={eligibility}
+                onChange={(e) => setEligibility(e.target.value)}
+              >
+                <option value="ALL">Todos los planes</option>
+                <option value="BLACK">Solo BLACK</option>
+              </select>
+            </label>
+            <button disabled={!changed || (active && !title.trim())}>
+              Guardar regla
             </button>
           </form>
+          {title.trim() && Number(minimum) >= 1 && (
+            <p className="ci-benefit">
+              {changed ? "Vista previa" : active ? "Activa" : "Pausada"} ·{" "}
+              {eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"} · A
+              partir de {minimum}{" "}
+              {Number(minimum) === 1 ? "check-in" : "check-ins"} en este club,
+              tienes {title.trim()}.
+            </p>
+          )}
+          <small>
+            El mínimo se aplica a las invitaciones de esta sede. Pausar el
+            beneficio permite seguir enviando mensajes normales.
+          </small>
+          <small>
+            BLACK conserva el 10 % en retas oficiales a partir del 5.º check-in
+            y Riviera Coaching.
+          </small>
           <small>
             Solo aparecen jugadores que aceptan invitaciones y cumplen el
             mínimo. Una por jugador cada 7 días.
           </small>
-          {audience.minimum && Number(minimum) === audience.minimum && (
+          {audience.minimum && !changed && (
             <>
               <form
                 className="ci-line"
@@ -191,6 +286,7 @@ function Composer() {
                         <small>
                           {p.rid} · {p.visits}{" "}
                           {p.visits === 1 ? "visita" : "visitas"}
+                          {p.eligible === false && " · Sin promoción BLACK"}
                         </small>
                       </span>
                     </label>
@@ -227,9 +323,11 @@ function Composer() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (
+                        blocked ||
                         !selected.length ||
                         selected.some(
                           (p) =>
+                            template(body, p).length > 360 ||
                             !personalize(body, p) ||
                             personalize(body, p).length > 360,
                         )
@@ -253,13 +351,23 @@ function Composer() {
                             try {
                               const result = await clubCall<{
                                 ok?: boolean;
+                                unavailable?: boolean;
                                 limited?: boolean;
                                 push?: string;
                               }>("send", {
                                 rid: p.rid,
-                                body: personalize(body, p),
+                                body: template(body, p),
+                                ...(promo
+                                  ? {
+                                      promo_version: audience?.promo_version,
+                                      minimum: audience?.minimum,
+                                    }
+                                  : {}),
                               });
-                              if (result.limited)
+                              if (result.unavailable)
+                                outcome =
+                                  "Promoción modificada o no disponible · Sin envío";
+                              else if (result.limited)
                                 outcome = "Límite semanal · Sin envío";
                               else if (result.ok)
                                 outcome =
@@ -311,9 +419,34 @@ function Composer() {
                         }}
                       />
                     </label>
+                    {audience.promo_active && (
+                      <button
+                        type="button"
+                        disabled={promo || body.length > 348}
+                        onClick={() => {
+                          write(
+                            body.trim()
+                              ? body.trim() + " {promocion}"
+                              : "Hola {nombre}, disfruta de {promocion}.",
+                          );
+                          confirm(false);
+                          say("");
+                          reportResults([]);
+                        }}
+                      >
+                        Insertar promoción
+                      </button>
+                    )}
+                    {blocked && (
+                      <p role="alert">
+                        {audience.promo_active
+                          ? "Retira a los jugadores sin promoción BLACK o elimina {promocion}."
+                          : "Activa el beneficio o elimina {promocion}."}
+                      </p>
+                    )}
                     <small>
-                      Usa {"{nombre}"} para personalizar cada mensaje. Hasta 360
-                      caracteres por invitación.
+                      Usa {"{nombre}"} y {"{promocion}"} para personalizar cada
+                      mensaje. Hasta 360 caracteres por invitación.
                     </small>
                     {selected.some(
                       (p) => personalize(body, p).length > 360,
@@ -338,11 +471,15 @@ function Composer() {
                     )}
                     <button
                       className="rn-main"
-                      disabled={selected.some(
-                        (p) =>
-                          !personalize(body, p) ||
-                          personalize(body, p).length > 360,
-                      )}
+                      disabled={
+                        blocked ||
+                        selected.some(
+                          (p) =>
+                            template(body, p).length > 360 ||
+                            !personalize(body, p) ||
+                            personalize(body, p).length > 360,
+                        )
+                      }
                     >
                       {review
                         ? "Enviar a Riviera Card · " + selected.length
@@ -553,6 +690,12 @@ function InboxContent({ rid }: { rid: string }) {
                   {!m.read_at && "Nuevo · "}
                   {m.name} · {new Date(m.sent_at).toLocaleDateString("es-MX")}
                 </summary>
+                {m.promo_minimum && (
+                  <strong className="ci-benefit">
+                    Promoción del club · Desde {m.promo_minimum}{" "}
+                    {m.promo_minimum === 1 ? "check-in" : "check-ins"}
+                  </strong>
+                )}
                 <p>{m.body}</p>
                 <button onClick={() => void change("hide", { id: m.id })}>
                   Descartar
