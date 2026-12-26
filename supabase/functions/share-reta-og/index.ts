@@ -22,7 +22,7 @@ const MODULE = "share-reta-og";
 const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com/icon-512x512.png";
 const RIVIERA_TITLE = "Riviera Open — Tu Riviera ID";
 const RIVIERA_DESC =
-  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
 const APP_ORIGIN =
   Deno.env.get("PUBLIC_APP_ORIGIN") || "https://appriviera.rivieraopen.com";
 

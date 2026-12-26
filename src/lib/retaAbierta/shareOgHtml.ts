@@ -13,7 +13,7 @@ export const RIVIERA_OG_IMAGE =
   "https://appriviera.rivieraopen.com/icon-512x512.png";
 export const RIVIERA_OG_TITLE = "Riviera Open — Tu Riviera ID";
 export const RIVIERA_OG_DESCRIPTION =
-  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
 
 export type ShareOgBrand = {
   premiumBrandingEnabled: boolean;

@@ -317,7 +317,7 @@
   background: var(--rc-ink);
 }
 .rid-wallet--player .rc29 .ci-player button[aria-checked=true] span {
-  background: var(--rc-emerald);
+  background: var(--rc-paper);
 }
 .rid-wallet--player .rc29 .ci-player button[aria-checked=true] span::before {
   margin-left: auto;
@@ -939,3 +939,23 @@
 }
 .rn-reception .ci-panel .ci-step .ci-step__link input { width: 100%; min-width: 0; }
 .rn-reception .ci-panel .ci-step .ci-step__link [role="alert"] { font-weight: 600; }
+
+.rid-wallet--player .rc29 .ci-player .ci-msg-card {
+  border-left: 2px solid color-mix(in srgb, var(--rc-invitation) 50%, transparent);
+  padding-left: 0.8rem;
+}
+.rid-wallet--player .rc29 .ci-player button.ci-promo-link {
+  background: var(--rc-paper);
+  color: var(--rc-panel);
+  font-weight: 700;
+}
+.rid-wallet--player .rc29 .ci-player button.ci-action-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--rc-muted);
+}
+.rid-wallet--player .rc29 .ci-player .ci-msg-card__actions-main:has(.ci-promo-link) .ci-action-btn--primary {
+  background: transparent;
+  border-color: var(--rc-divider);
+  color: var(--rc-ink);
+}

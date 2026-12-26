@@ -9,7 +9,7 @@
 
 const FALLBACK_TITLE = "Riviera Open — Tu Riviera ID";
 const FALLBACK_DESCRIPTION =
-  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
 
 function escapeHtml(s) {
   return String(s)

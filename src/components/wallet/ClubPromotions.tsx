@@ -236,12 +236,12 @@ export function ClubPromotions({
         const { perk } = offer;
         const locked = perk.eligibility === "BLACK" && (plan !== "BLACK" || !perk.unlocked);
         return (
-          <article className="rm-box rc29-promo-club" key={offer.id}>
+          <article className="rm-box rc29-promo-club rc29-promo-club--personal" key={offer.id}>
             <strong>{offer.name} · Invitación personal</strong>
             <div className={"rc29-promo-step rc29-promo-step--" + (locked ? "black" : "ready")}>
               <div className="rc29-promo-step__info">
                 <span className="rc29-promo-step__meta">
-                  {perk.eligibility === "BLACK" && <em>Solo BLACK</em>}
+                  {perk.eligibility === "BLACK" && <em className="rc29-black-pill">Solo BLACK</em>}
                   Hasta {shortDate.format(new Date(perk.until + "T12:00:00Z"))}
                 </span>
                 <span className="rc29-promo-step__label">{perk.label}</span>
@@ -280,7 +280,7 @@ export function ClubPromotions({
                     <div className="rc29-promo-step__info">
                       <span className="rc29-promo-step__meta">
                         <span className="rc29-promo-step__min">{checkins(step.min_checkins)}</span>
-                        <em>{step.eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"}</em>
+                        <em className={step.eligibility === "BLACK" ? "rc29-black-pill" : undefined}>{step.eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"}</em>
                         {stepStartsLater(step) && step.starts_at && (
                           <small>Desde {shortDate.format(new Date(step.starts_at))}</small>
                         )}

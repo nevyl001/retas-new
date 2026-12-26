@@ -386,6 +386,7 @@ export function Membership({
         {tabs.map((x) => (
           <button
             key={x}
+            title={x === "Mi tarjeta" ? "Mi tarjeta de Riviera Privileges" : undefined}
             type="button"
             aria-pressed={page === x}
             onClick={(e) => {
@@ -568,51 +569,56 @@ export function Membership({
         />
       )}
       {full && (
-        <PlayerInbox
-          key={rid + invitation}
-          rid={rid}
-          plan={black ? "BLACK" : "ID"}
-          defaultOpen={openClubInbox}
-          focusMessageId={inboxFocus?.id}
-          focusNonce={inboxFocus?.nonce || 0}
-          onPromotions={() => navigate("Promociones")}
-        />
+        <div className="rc29-activity-top">
+          <PlayerInbox
+            key={rid + invitation}
+            rid={rid}
+            plan={black ? "BLACK" : "ID"}
+            defaultOpen={openClubInbox}
+            focusMessageId={inboxFocus?.id}
+            focusNonce={inboxFocus?.nonce || 0}
+            onPromotions={() => navigate("Promociones")}
+          />
+          {failed && (
+            <p role="alert">
+              No pudimos obtener los detalles. Actualiza tu tarjeta.
+            </p>
+          )}
+          {!detail && !failed && (
+            <p className="rc29-loading" role="status">
+              Cargando detalles…
+            </p>
+          )}
+          {detail && (
+            <section
+              className="rm-box rc29-activity-counter"
+              aria-label="Resumen de actividad"
+            >
+              <div className="rc29-activity-grid">
+                <div className="rc29-activity-metric">
+                  <span className="rc29-activity-metric__label">
+                    Check-ins: {s.used} / {s.quota}
+                  </span>
+                  <progress className="rc29-usage" aria-label="Check-ins utilizados" value={s.used} max={s.quota} />
+                  <small className="rc29-muted">
+                    {s.remaining} disp. · Reinicio {date(s.reset + "T12:00:00Z")}
+                  </small>
+                </div>
+                <div className="rc29-activity-metric rc29-activity-metric--right">
+                  <span className="rc29-activity-metric__label">
+                    Partidos disputados
+                  </span>
+                  <strong className="rc29-activity-metric__val">
+                    {c.matches ?? "Sin datos"}
+                  </strong>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       )}
-      {full && failed && (
-        <p role="alert">
-          No pudimos obtener los detalles. Actualiza tu tarjeta.
-        </p>
-      )}
-      {full && !detail && !failed && (
-        <p className="rc29-loading" role="status">
-          Cargando detalles…
-        </p>
-      )}
-      {page === "Mi actividad" && detail && (
+      {full && detail && (
         <>
-          <section
-            className="rm-box rc29-activity-counter"
-            aria-label="Resumen de actividad"
-          >
-            <div className="rc29-activity-grid">
-              <div className="rc29-activity-metric">
-                <span className="rc29-activity-metric__label">
-                  Check-ins: {s.used} / {s.quota}
-                </span>
-                <small className="rc29-muted">
-                  {s.remaining} disp. · Reinicio {date(s.reset + "T12:00:00Z")}
-                </small>
-              </div>
-              <div className="rc29-activity-metric rc29-activity-metric--right">
-                <span className="rc29-activity-metric__label">
-                  Partidos disputados
-                </span>
-                <strong className="rc29-activity-metric__val">
-                  {c.matches ?? "Sin datos"}
-                </strong>
-              </div>
-            </div>
-          </section>
           {black && (
             <section
               ref={proStatsRef}
@@ -745,81 +751,83 @@ export function Membership({
               </div>
             </section>
           )}
-          {(s.notifications || !!s.validations?.length) && (
-            <details className="rm-box rc29-details rc29-notifs">
-              <summary className="rc29-accordion__head">
-                <span className="rc29-accordion__title">Mis notificaciones</span>
-                <span className="rc29-accordion__right">
-                  {notifCount > 0 && (
-                    <span className="rc29-accordion__pill">{notifCount}</span>
-                  )}
-                  <span className="rc29-chevron" aria-hidden="true" />
-                </span>
-              </summary>
-              <div className="rc29-accordion__body">
-                {!!s.validations?.length && (
-                  <div className="rc29-validation-list">
-                    {s.validations.map((item) => (
-                      <div
-                        key={item.id}
-                        className="rc29-notif-item rc29-notif-item--verified"
-                      >
-                        <span
-                          className="rc29-notif-item__dot"
-                          aria-hidden="true"
-                        />
-                        <p className="rc29-notice-row">
-                          ✓ Check-in validado · {item.name} · {date(item.at)}
-                        </p>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      className="rc29-notif-clear"
-                      disabled={busy}
-                      onClick={async () => {
-                        try {
-                          setClearFailed(false);
-                          await request({
-                            action: "clearVisitNotices",
-                            rivieraId: rid,
-                            visit: s.validations?.[0]?.id,
-                          });
-                          run("view");
-                        } catch {
-                          setClearFailed(true);
-                        }
-                      }}
-                    >
-                      Borrar avisos
-                    </button>
-                    {clearFailed && (
-                      <small role="alert">No pudimos borrar los avisos.</small>
+          <div className="rc29-activity-history">
+            {(s.notifications || !!s.validations?.length) && (
+              <details className="rm-box rc29-details rc29-notifs">
+                <summary className="rc29-accordion__head">
+                  <span className="rc29-accordion__title">Mis notificaciones</span>
+                  <span className="rc29-accordion__right">
+                    {notifCount > 0 && (
+                      <span className="rc29-accordion__pill">{notifCount}</span>
                     )}
-                  </div>
-                )}
-                {!!s.notices?.length && (
-                  <div className="rc29-notif-feed">
-                    {s.notices.map((n, i) => (
-                      <div key={i} className="rc29-notif-item">
-                        <span
-                          className="rc29-notif-item__dot rc29-notif-item__dot--muted"
-                          aria-hidden="true"
-                        />
-                        <p className="rc29-notice-row">
-                          {date(n.at)} · {operations[n.op] || n.op}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {!hasNotifications && (
-                  <small className="rc29-muted">Sin avisos recientes.</small>
-                )}
-              </div>
-            </details>
-          )}
-          <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
+                    <span className="rc29-chevron" aria-hidden="true" />
+                  </span>
+                </summary>
+                <div className="rc29-accordion__body">
+                  {!!s.validations?.length && (
+                    <div className="rc29-validation-list">
+                      {s.validations.map((item) => (
+                        <div
+                          key={item.id}
+                          className="rc29-notif-item rc29-notif-item--verified"
+                        >
+                          <span
+                            className="rc29-notif-item__dot"
+                            aria-hidden="true"
+                          />
+                          <p className="rc29-notice-row">
+                            ✓ Check-in validado · {item.name} · {date(item.at)}
+                          </p>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className="rc29-notif-clear"
+                        disabled={busy}
+                        onClick={async () => {
+                          try {
+                            setClearFailed(false);
+                            await request({
+                              action: "clearVisitNotices",
+                              rivieraId: rid,
+                              visit: s.validations?.[0]?.id,
+                            });
+                            run("view");
+                          } catch {
+                            setClearFailed(true);
+                          }
+                        }}
+                      >
+                        Borrar avisos
+                      </button>
+                      {clearFailed && (
+                        <small role="alert">No pudimos borrar los avisos.</small>
+                      )}
+                    </div>
+                  )}
+                  {!!s.notices?.length && (
+                    <div className="rc29-notif-feed">
+                      {s.notices.map((n, i) => (
+                        <div key={i} className="rc29-notif-item">
+                          <span
+                            className="rc29-notif-item__dot rc29-notif-item__dot--muted"
+                            aria-hidden="true"
+                          />
+                          <p className="rc29-notice-row">
+                            {date(n.at)} · {operations[n.op] || n.op}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {!hasNotifications && (
+                    <small className="rc29-muted">Sin avisos recientes.</small>
+                  )}
+                </div>
+              </details>
+            )}
+            <ActivityPanel key={"activity-" + c.rid} scope="player" rid={c.rid} />
+          </div>
         </>
       )}
       {page === "Mi cuenta" && (

@@ -49,7 +49,7 @@ describe("share-reta-og HTML + URL", () => {
     });
     expect(RIVIERA_OG_TITLE).toBe("Riviera Open — Tu Riviera ID");
     expect(RIVIERA_OG_DESCRIPTION).toBe(
-      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar."
+      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar."
     );
     expect(html).not.toContain(RIVIERA_OG_IMAGE);
     expect(html).not.toMatch(/og:image/);

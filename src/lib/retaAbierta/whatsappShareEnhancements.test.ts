@@ -192,7 +192,7 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
   it("uses synchronized Option 2 fallback metadata in api/share-og.js without emojis or Wallet claims", async () => {
     const expectedTitle = "Riviera Open — Tu Riviera ID";
     const expectedDescription =
-      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
 
     expect(shareOg.buildConvocatoriaOgMeta(null)).toEqual({
       title: expectedTitle,

@@ -163,7 +163,7 @@ describe("index.html y scripts de PWA", () => {
     expect(html.indexOf("pwa-scope.js")).toBeLessThan(html.indexOf("static/js") === -1 ? html.length : html.indexOf("/static/js"));
     expect(RIVIERA_PUBLIC_TITLE).toBe("Riviera Open — Tu Riviera ID");
     expect(RIVIERA_PUBLIC_DESCRIPTION).toBe(
-      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar."
+      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar."
     );
     expect(html).toContain(`<title>${RIVIERA_PUBLIC_TITLE}</title>`);
     expect(html).toContain(`property="og:title" content="${RIVIERA_PUBLIC_TITLE}"`);

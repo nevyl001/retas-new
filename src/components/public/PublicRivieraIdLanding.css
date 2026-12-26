@@ -544,3 +544,40 @@ body:has(.rpl-boot) {
   outline: 2px solid #ffffff;
   outline-offset: 3px;
 }
+
+/* Portada de Riviera ID */
+.rpl-page {
+  --rpl-night: #060608;
+  --rpl-paper: #faf7f0;
+  --rpl-panel: #0e0e12;
+  background: var(--rpl-night);
+  color: var(--rpl-paper);
+}
+.rpl-page .rpl-title {
+  font: 750 clamp(2.35rem, 9vw, 3.75rem)/1.06 "Manrope", system-ui, sans-serif;
+  letter-spacing: -0.055em;
+  white-space: normal;
+  color: inherit;
+}
+.rpl-page .rpl-tagline {
+  margin: 0 0 0.6rem;
+  font: italic 1.25rem/1.35 Georgia, serif;
+  color: var(--rpl-paper);
+}
+.rpl-page .rpl-input {
+  background: var(--rpl-panel);
+  border-radius: 12px;
+}
+.rpl-page .rpl-submit {
+  background: var(--rpl-paper);
+  color: var(--rpl-night);
+  border-radius: 12px;
+}
+.rpl-page .rpl-submit:hover {
+  background: white;
+}
+@media (max-width: 520px) {
+  .rpl-page .rpl-visual {
+    display: none;
+  }
+}

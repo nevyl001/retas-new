@@ -132,7 +132,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
   if (booting)
     return (
       <main className="rpl-boot" role="status" aria-live="polite">
-        <img src="/logo-riviera.png" alt="" width={44} height={44} />
+        <img src="/riviera-open-isotipo-white.png" alt="" width={44} height={44} />
         <span>Cargando Riviera Privileges…</span>
       </main>
     );
@@ -202,7 +202,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
         <section className="rpl-content" aria-labelledby="rpl-heading">
           <div className="rpl-brand-block">
             <img
-              src="/logo-riviera.png"
+              src="/riviera-open-isotipo-white.png"
               alt="Riviera Open"
               className="rpl-logo"
               width={52}
@@ -213,6 +213,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
               <h1 id="rpl-heading" className="rpl-title">
                 Riviera Open
               </h1>
+              <p className="rpl-tagline">Elevando el nivel del pádel.</p>
               <p className="rpl-subtitle">
                 {space
                   ? "Ingresa tu Riviera ID para entrar a Mi Espacio."

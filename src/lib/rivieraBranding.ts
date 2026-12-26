@@ -24,7 +24,7 @@ export {
  */
 export const RIVIERA_PUBLIC_TITLE = "Riviera Open — Tu Riviera ID";
 export const RIVIERA_PUBLIC_DESCRIPTION =
-  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
 
 export const RIVIERA_SOCIAL_HANDLE = "@rivieraopen";
 

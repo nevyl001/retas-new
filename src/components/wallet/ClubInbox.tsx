@@ -1241,7 +1241,9 @@ export function PlayerInbox({
                             (perk.expired ? " ci-perk-inline--expired" : "")
                           }
                         >
-                          <strong>{perk.label}</strong>
+                          {!parsed.text.toLocaleLowerCase("es-MX").includes(perk.label.toLocaleLowerCase("es-MX")) && (
+                            <strong>{perk.label}</strong>
+                          )}
                           <small>
                             {perk.expired
                               ? "Vencido el " + formatIsoDateShort(perk.until)
@@ -1274,7 +1276,7 @@ export function PlayerInbox({
                         {isSingleUnified && onPromotions && hasPromo && (
                           <button
                             type="button"
-                            className="ci-action-btn"
+                            className="ci-action-btn ci-promo-link"
                             onClick={onPromotions}
                           >
                             Promociones
@@ -1346,7 +1348,7 @@ export function PlayerInbox({
                 {onPromotions && (
                   <button
                     type="button"
-                    className="ci-tool-pill"
+                    className="ci-tool-pill ci-promo-link"
                     onClick={onPromotions}
                   >
                     Promociones

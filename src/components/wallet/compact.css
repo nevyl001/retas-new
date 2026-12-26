@@ -2840,14 +2840,12 @@
   white-space: nowrap;
 }
 .rid-wallet--player .rc29 .rc29-promo-step--ready .rc29-promo-step__state {
-  color: var(--rc-emerald);
-  background: rgba(52, 211, 153, 0.12);
-  border-color: rgba(52, 211, 153, 0.34);
+  color: var(--rc-unlocked);
 }
 .rid-wallet--player .rc29 .rc29-promo-step--black .rc29-promo-step__state {
-  color: rgba(255, 255, 255, 0.92);
-  border-color: rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--rc-locked);
+  border-color: var(--rc-locked-line);
+  background: var(--rc-panel);
 }
 .rid-wallet--player .rc29 .rc29-promo-club__cta {
   display: grid;
@@ -2991,4 +2989,89 @@
   border-color: rgba(52, 211, 153, 0.34);
   background: rgba(52, 211, 153, 0.09);
   color: var(--rc-emerald);
+}
+
+/* Riviera Privileges · estados del jugador */
+.rid-wallet--player .rc29 {
+  --rc-paper: #faf7f0;
+  --rc-panel: #0e0e12;
+  --rc-invitation: #d4af37;
+  --rc-progress: #c88a5b;
+  --rc-unlocked: #80cfb2;
+  --rc-locked: #8b92a0;
+  --rc-locked-line: #525866;
+  --rc-divider: color-mix(in srgb, var(--rc-ink) 12%, transparent);
+}
+.rid-wallet--player .rc29 .rc29-promos .rc29-promo-club--personal {
+  background: color-mix(in srgb, var(--rc-invitation) 8%, var(--rc-panel));
+  border-color: color-mix(in srgb, var(--rc-invitation) 36%, transparent);
+}
+.rid-wallet--player .rc29 .rc29-promo-club--personal > strong,
+.rid-wallet--player .rc29 .rc29-promo-step__meta .rc29-black-pill {
+  color: color-mix(in srgb, var(--rc-invitation) 45%, var(--rc-paper));
+}
+.rid-wallet--player .rc29 .rc29-promo-step__meta .rc29-black-pill {
+  background: color-mix(in srgb, var(--rc-invitation) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rc-invitation) 30%, transparent);
+  border-radius: 999px;
+  font-style: normal;
+  padding: 0.16rem 0.48rem;
+  white-space: nowrap;
+}
+.rid-wallet--player .rc29 .rc29-promo-step--wait .rc29-promo-step__state {
+  color: var(--rc-progress);
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-promo-step--wait .rc29-promo-step__state,
+.rid-wallet--player .rc29 .rc29-promo-step--ready .rc29-promo-step__state {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+.rid-wallet--player .rc29 .rc29-promos button.rc29-promo-club__cta {
+  background: var(--rc-paper);
+  color: var(--rc-panel);
+}
+.rid-wallet--player .rc29 .rc29-activity-top,
+.rid-wallet--player .rc29 .rc29-activity-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.rid-wallet--player .rc29 .rc29-activity-counter {
+  order: -1;
+}
+.rid-wallet--player .rc29 .rc29-usage {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  margin: 0.3rem 0;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--rc-divider);
+}
+.rid-wallet--player .rc29 .rc29-usage::-webkit-progress-bar {
+  background: transparent;
+}
+.rid-wallet--player .rc29 .rc29-usage::-webkit-progress-value {
+  background: var(--rc-paper);
+}
+.rid-wallet--player .rc29 .rc29-usage::-moz-progress-bar {
+  background: var(--rc-paper);
+}
+.rid-wallet--player .rc29 .rc29-activity-history {
+  gap: 0;
+  border-radius: 16px;
+  background: var(--rc-panel);
+  border: 1px solid var(--rc-divider);
+}
+.rid-wallet--player .rc29 .rc29-activity-history > details:is(.rc29-notifs, .rid-network) {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.rid-wallet--player .rc29 .rc29-activity-history > details + details {
+  border-top: 1px solid var(--rc-divider);
 }
