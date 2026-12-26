@@ -338,6 +338,10 @@ body:has(.rpl-boot) {
     gap: 14px;
   }
 
+  .rpl-install {
+    max-width: 100%;
+  }
+
   .rpl-visual {
     padding-top: 4px;
   }
@@ -412,7 +416,10 @@ body:has(.rpl-boot) {
 
 .rpl-install {
   width: 100%;
+  max-width: 400px;
   margin-top: -16px;
+  display: flex;
+  justify-content: center;
 }
 
 .rpl-install-btn {
@@ -448,8 +455,10 @@ body:has(.rpl-boot) {
 
 .rpl-install-done {
   margin: 0;
+  width: 100%;
   color: #a1a1aa;
   font-size: 0.8125rem;
+  text-align: center;
 }
 
 .rpl-install-sheet {
