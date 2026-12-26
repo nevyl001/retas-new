@@ -216,3 +216,22 @@ test("sin destino de canje muestra aviso en lugar de navegar a actividad", async
   expect(await screen.findByText(/WhatsApp no disponible/)).toBeVisible();
   expect(screen.queryByRole("link")).toBeNull();
 });
+
+test("dos promociones usan enlaces distintos y solo la tercera usa el respaldo", async () => {
+  const first = "https://wa.me/525551234567?text=Agua%20gratis";
+  const second = "https://api.whatsapp.com/send?phone=525558765432&ref=sede";
+  const steps = [first, second, null].map((redeem_whatsapp_url, i) => ({
+    id: String(i), min_checkins: i + 1, reward_label: ["Agua", "Pista", "Bolas"][i],
+    eligibility: "ALL", status: "unlocked", redeem_whatsapp_url,
+  }));
+  api.mockResolvedValue({ plan: "ID", clubs: [{ ...club, visits: 3, whatsapp: "525550000000", steps }] });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  const links = await screen.findAllByRole("link", { name: "Canjear por WhatsApp" });
+  expect(links).toHaveLength(3);
+  expect(links[0]).toHaveAttribute("href", first);
+  const message = (label: string) => encodeURIComponent(
+    "Quiero canjear esta promoción de Padelito Warehouse: " + label + " (Riviera ID: RIV-00000011).",
+  );
+  expect(links[1]).toHaveAttribute("href", second + "&text=" + message("Pista"));
+  expect(links[2]).toHaveAttribute("href", "https://wa.me/525550000000?text=" + message("Bolas"));
+});

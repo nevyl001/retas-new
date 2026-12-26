@@ -340,7 +340,8 @@ export function ClubPromoSteps({
 }) {
   const [validateLinks, setValidateLinks] = useState(false);
   const [whatsapp, setWhatsapp] = useState("");
-  const [redemption, setRedemption] = useState("");
+  // 0220 saves both channels together. Retain the independent invitation setting.
+  const invitationChannel = React.useRef("");
   const savedSteps = React.useRef<StepDraft[]>([]);
   const [steps, setSteps] = useState<StepDraft[]>();
   const [busy, setBusy] = useState(false);
@@ -358,7 +359,7 @@ export function ClubPromoSteps({
       ends_at: dayInput(s.ends_at),
     }));
     setWhatsapp(data.whatsapp || "");
-    setRedemption(data.redemption_whatsapp || "");
+    invitationChannel.current = data.redemption_whatsapp || "";
     savedSteps.current = next;
     setSteps(next);
     return next;
@@ -388,9 +389,6 @@ export function ClubPromoSteps({
           <div className="ci-channels">
             <label>WhatsApp del club
               <input maxLength={512} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+52 55 1234 5678" />
-            </label>
-            <label>WhatsApp de invitaciones personalizadas
-              <input maxLength={512} value={redemption} onChange={e => setRedemption(e.target.value)} placeholder="https://wa.me/…" />
             </label>
           </div>
           <small>Cada escalón puede tener su propio enlace. Si lo dejas vacío, se usará el WhatsApp del club.</small>
@@ -478,7 +476,7 @@ export function ClubPromoSteps({
                   aria-invalid={validateLinks && invalidLink(step)}
                   value={step.redeem_whatsapp_url || ""}
                   onChange={e => edit(i, { redeem_whatsapp_url: e.target.value })}
-                  placeholder="https://wa.me/…"
+                  placeholder="https://wa.me/..."
                   autoCapitalize="none"
                   spellCheck={false}
                 />
@@ -512,7 +510,7 @@ export function ClubPromoSteps({
                     JSON.stringify(items, (key, value) => key === "redeem_whatsapp_url" ? undefined : value);
                   const rulesChanged = rules(steps) !== rules(savedSteps.current);
                   await inboxCall("saveSteps", {
-                    whatsapp, redemption_whatsapp: redemption,
+                    whatsapp, redemption_whatsapp: invitationChannel.current,
                     steps: steps.map((s) => ({
                       ...(s.id ? { id: s.id } : {}),
                       redeem_whatsapp_url: normalizeRedeemUrl(s.redeem_whatsapp_url),

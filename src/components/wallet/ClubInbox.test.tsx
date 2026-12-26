@@ -640,6 +640,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
     if (command === "steps" && savedSteps) return { steps: savedSteps };
     if (command === "steps")
       return {
+        redemption_whatsapp: "525559999999",
         steps: [
           { id: "11111111-1111-4111-8111-111111111111", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL", status: "active" },
         ],
@@ -664,7 +665,8 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   expect(screen.getByRole("region", { name: "Reglas de promoción" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Canjes pendientes" })).toBeNull();
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("WhatsApp de invitaciones personalizadas"), { target: { value: "https://wa.me/525551234567" } });
+  expect(screen.queryByLabelText(/Enlace de WhatsApp de canje|WhatsApp de invitaciones personalizadas/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("WhatsApp del club"), { target: { value: "https://wa.me/525551234567" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
   const links = screen.getAllByLabelText("Link WhatsApp de esta promo");
   expect(links).toHaveLength(2);
@@ -681,7 +683,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
-        command: "saveSteps", redemption_whatsapp: "https://wa.me/525551234567",
+        command: "saveSteps", whatsapp: "https://wa.me/525551234567", redemption_whatsapp: "525559999999",
         steps: [
           expect.objectContaining({ min_checkins: 3, reward_label: "Bebida gratis" }),
           expect.objectContaining({ min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK", redeem_whatsapp_url: "https://chat.whatsapp.com/CourtABC" }),

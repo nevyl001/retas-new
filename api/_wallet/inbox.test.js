@@ -463,7 +463,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     [group, "https://wa.me/525559876543", "https://wa.me/message/ABCD"]);
 
   await visit();
-  for (const invalid of [["javascript", "alert(1)"].join(":"), "https://wa.me.evil.com/12345678", "http://wa.me/12345678", "https://api.whatsapp.com/send?phone=bad"]) {
+  for (const invalid of [["javascript", "alert(1)"].join(":"), "data:text/plain,test", "file:///tmp/test", "https://wa.me.evil.com/12345678", "http://wa.me/12345678", "https://api.whatsapp.com/send?phone=bad"]) {
     await assert.rejects(asClub("saveSteps", { steps: [{ ...saved.steps[0], redeem_whatsapp_url: invalid }] }));
     await assert.rejects(asClub("saveSteps", { steps: saved.steps, whatsapp: invalid, redemption_whatsapp: "" }));
   }

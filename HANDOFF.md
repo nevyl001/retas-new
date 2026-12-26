@@ -1,10 +1,10 @@
 # Cursor · WhatsApp por escalón
 
-Trabaja en la rama `codex/club-day` del worktree indicado abajo. Base `6e8823eb`. Los commits `a5523f59`, `42bf5334` y `c414bb39` contienen todo el cambio funcional. El último commit de documentación se identifica con `git rev-parse HEAD`.
+Trabaja en la rama `codex/club-day` del worktree indicado abajo. Base `6e8823eb`. La cabecera solo muestra WhatsApp del club y cada escalón tiene un campo propio. El último commit se identifica con `git rev-parse HEAD`.
 
 ## Archivos y comportamiento
 
-- `supabase/migrations/0222_club_promo_links.sql` añade la URL por ID de escalón y la RPC `club_promo_links` para service_role. Se probó dos veces en la misma base local. No está aplicada en remoto.
+- `supabase/migrations/0222_club_promo_links.sql` añade la URL por ID de escalón y la RPC `club_promo_links` para service_role. Se probó dos veces en la misma base local. El usuario la aplicó. Se verificaron columna y permisos de la RPC en remoto. La versión 0222 no figura en el historial.
 - `api/_wallet/inbox.js` y `src/lib/redeemWhatsapp.js` validan y normalizan. Un campo omitido conserva el destino y null lo borra.
 - `src/components/wallet/ClubPromotions.tsx` y `clubInbox.css` contienen el editor y los enlaces de Riviera Card. El enlace del escalón tiene prioridad sobre WhatsApp del club. El canal de invitaciones personalizadas queda separado. Los grupos, enlaces de mensaje y enlaces con text conservan su destino. El canje real sigue requiriendo confirmación en sede.
 - Pruebas en `api/_wallet/inbox.test.js` y `src/components/wallet/{ClubInbox,ClubPromotions,PlayerWallet}.test.tsx`.
@@ -30,12 +30,14 @@ NODE_PATH reutiliza dependencias locales de este Mac. En un checkout nuevo insta
 
 ## Pendiente de autorización
 
-No publicar la API antes de instalar 0222. Verificar que la versión siga libre y que el proyecto sea el correcto. Solo con aprobación explícita para la base remota ejecutar desde este worktree lo siguiente.
+No repetir el SQL. Antes de registrar 0222, comparar la función remota con la migración local. Solo con autorización explícita ejecutar desde este worktree lo siguiente.
 
 ```sh
 supabase link --project-ref giswxhmjgjepoobdoljb
 supabase migration list --linked
-supabase db query --linked -f supabase/migrations/0222_club_promo_links.sql && supabase migration repair 0222 --status applied --linked
+supabase db query --linked "select pg_get_functiondef('public.club_promo_links(uuid,text,jsonb)'::regprocedure)"
+# Solo si coincide y todavía falta el registro
+supabase migration repair 0222 --status applied --linked
 supabase db query --linked "select rolname, has_function_privilege(rolname,'public.club_promo_links(uuid,text,jsonb)','execute') from pg_roles where rolname in ('anon','authenticated','service_role')"
 ```
 
@@ -43,4 +45,4 @@ Solo service_role debe tener permiso de las tres cuentas. La publicación requie
 
 ## Resultado local
 
-Typecheck, ESLint con cero advertencias, test:wallet (68), Jest de Wallet (116), Jest completo (3461 aprobadas y 121 omitidas) y build correctos. Chromium y WebKit con datos simulados a 390 × 844, tema base y personalizado, sin desbordamiento horizontal. Se verificó el href exacto sin abrir WhatsApp ni enviar mensajes.
+Typecheck, ESLint con cero advertencias, test:wallet (68), Jest de Wallet (117), Jest completo (3462 aprobadas y 121 omitidas) y build correctos. Chromium y WebKit con datos simulados a 390 × 844, tema base y personalizado, sin desbordamiento horizontal. Se verificó el href exacto sin abrir WhatsApp ni enviar mensajes.

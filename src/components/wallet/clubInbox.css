@@ -921,9 +921,8 @@
 }
 
 .rn-reception .ci-panel .ci-channels {
-  display: grid;
-  gap: 12px 16px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  width: min(100%, 28rem);
+  min-width: 0;
 }
 .rn-reception .ci-panel .ci-channels label { min-width: 0; }
 .rn-reception .ci-panel .ci-revoke {
