@@ -471,6 +471,8 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal((await asPlayer()).clubs[0].whatsapp, "525551234567");
   await asClub("saveSteps", { steps: saved.steps, whatsapp: "https://wa.me/525551234567",
     redemption_whatsapp: "https://api.whatsapp.com/send?phone=525559999999&text=old" });
+  assert.equal((await asPlayer()).clubs[0].whatsapp, "525551234567");
+  assert.equal((await asClub("steps")).steps[2].redeem_whatsapp_url, null);
   await asClub("rule", { minimum: 1 });
   const offer = { rid: " " + rid.toLowerCase(), body: "Hola Ana, disfruta de {promocion}.",
     perk: { type: "courtesy", eligibility: "BLACK", until: "2099-12-01", label: "Cancha gratis" } };

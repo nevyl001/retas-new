@@ -51,7 +51,7 @@ begin
 
   -- Only attach destinations to unlocked benefits on the authenticated card.
   return result || jsonb_build_object('clubs',coalesce((
-    select jsonb_agg(venue || jsonb_build_object('whatsapp',coalesce(c.whatsapp,c.redemption_whatsapp)) ||
+    select jsonb_agg(venue || jsonb_build_object('whatsapp',c.whatsapp) ||
       (select jsonb_object_agg(kind,coalesce((
         select jsonb_agg(e || jsonb_build_object('redeem_whatsapp_url',s.redeem_whatsapp_url) order by pos)
         from jsonb_array_elements(venue->kind) with ordinality a(e,pos)
