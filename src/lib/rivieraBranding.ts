@@ -19,10 +19,12 @@ export {
 };
 
 /**
- * Descripción unificada: enlaces compartidos (OG), manifest y cabeceras públicas.
+ * Título y descripción unificados: enlaces compartidos (OG/WhatsApp), manifest y cabeceras públicas.
  * Debe coincidir con `public/index.html` y `public/manifest.json`.
  */
-export const RIVIERA_PUBLIC_DESCRIPTION = `${RIVIERA_APP_TAGLINE} Crea retas y torneos de pádel, gestiona jugadores, estadísticas en tiempo real y enlaces públicos.`;
+export const RIVIERA_PUBLIC_TITLE = "Riviera Open — Tu Riviera ID";
+export const RIVIERA_PUBLIC_DESCRIPTION =
+  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
 
 export const RIVIERA_SOCIAL_HANDLE = "@rivieraopen";
 

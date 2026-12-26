@@ -20,9 +20,9 @@ import { newCorrelationId, logWarn } from "../_shared/logger.ts";
 
 const MODULE = "share-reta-og";
 const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com/icon-512x512.png";
-const RIVIERA_TITLE = "RivieraApp — Retas y torneos de pádel";
+const RIVIERA_TITLE = "Riviera Open — Tu Riviera ID";
 const RIVIERA_DESC =
-  "Organiza. Juega. Compite. Crea retas y torneos de pádel.";
+  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
 const APP_ORIGIN =
   Deno.env.get("PUBLIC_APP_ORIGIN") || "https://appriviera.rivieraopen.com";
 
@@ -53,7 +53,9 @@ function htmlPage(opts: {
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(opts.title)}</title>
+  <meta name="description" content="${escapeHtml(opts.description)}" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Riviera Open" />
   <meta property="og:title" content="${escapeHtml(opts.title)}" />
   <meta property="og:description" content="${escapeHtml(opts.description)}" />
   <meta property="og:url" content="${escapeHtml(opts.canonical)}" />

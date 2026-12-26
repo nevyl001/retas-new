@@ -2,6 +2,7 @@ import {
   buildShareRetaOgHtml,
   resolveShareOgImage,
   shouldExposeShareOg,
+  RIVIERA_OG_DESCRIPTION,
   RIVIERA_OG_IMAGE,
   RIVIERA_OG_TITLE,
 } from "./shareOgHtml";
@@ -39,15 +40,29 @@ describe("share-reta-og HTML + URL", () => {
     expect(html).toMatch(/Abrir convocatoria/);
   });
 
-  it("26. HTML básico contiene metadatos Riviera sin banner", () => {
+  it("26. HTML básico contiene metadatos Riviera (Opción 2) sin banner", () => {
     const html = buildShareRetaOgHtml({
       ...basePayload,
-      title: RIVIERA_OG_TITLE,
+      title: "",
+      description: "",
       brand: { premiumBrandingEnabled: false, brandingKey: null },
     });
+    expect(RIVIERA_OG_TITLE).toBe("Riviera Open — Tu Riviera ID");
+    expect(RIVIERA_OG_DESCRIPTION).toBe(
+      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar."
+    );
     expect(html).not.toContain(RIVIERA_OG_IMAGE);
     expect(html).not.toMatch(/og:image/);
-    expect(html).toMatch(/RivieraApp/);
+    expect(html).toContain(`<title>${RIVIERA_OG_TITLE}</title>`);
+    expect(html).toContain(`property="og:title" content="${RIVIERA_OG_TITLE}"`);
+    expect(html).toContain(
+      `property="og:description" content="${RIVIERA_OG_DESCRIPTION}"`
+    );
+    expect(html).toContain(`name="twitter:title" content="${RIVIERA_OG_TITLE}"`);
+    expect(html).toContain(
+      `name="twitter:description" content="${RIVIERA_OG_DESCRIPTION}"`
+    );
+    expect(html).not.toMatch(/Apple Wallet|Google Wallet/i);
     expect(html).not.toMatch(/branding\//);
   });
 

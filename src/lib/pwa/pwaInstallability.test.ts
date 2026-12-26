@@ -2,6 +2,10 @@ import { runInNewContext } from "vm";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { syncPwaInstallabilityForSession } from "./pwaInstallability";
+import {
+  RIVIERA_PUBLIC_DESCRIPTION,
+  RIVIERA_PUBLIC_TITLE,
+} from "../rivieraBranding";
 
 const HOME = "/";
 const PUBLIC_LIGA = "/public/liga/abc";
@@ -141,6 +145,9 @@ describe("index.html y scripts de PWA", () => {
     resolve(__dirname, "../../../public/index.html"),
     "utf8"
   );
+  const manifest = JSON.parse(
+    readFileSync(resolve(__dirname, "../../../public/manifest.json"), "utf8")
+  ) as { name: string; description: string };
   const scope = readFileSync(
     resolve(__dirname, "../../../public/pwa-scope.js"),
     "utf8"
@@ -154,12 +161,34 @@ describe("index.html y scripts de PWA", () => {
     expect(html).not.toMatch(/rel=["']manifest["']/);
     expect(html.indexOf("pwa-scope.js")).toBeGreaterThan(-1);
     expect(html.indexOf("pwa-scope.js")).toBeLessThan(html.indexOf("static/js") === -1 ? html.length : html.indexOf("/static/js"));
-    expect(html).toMatch(/<title>Riviera Open — Retas y torneos de pádel<\/title>/);
-    expect(html).toMatch(/name="description"/);
-    expect(html).toMatch(/property="og:title"/);
-    expect(html).toMatch(/property="og:description"/);
+    expect(RIVIERA_PUBLIC_TITLE).toBe("Riviera Open — Tu Riviera ID");
+    expect(RIVIERA_PUBLIC_DESCRIPTION).toBe(
+      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar."
+    );
+    expect(html).toContain(`<title>${RIVIERA_PUBLIC_TITLE}</title>`);
+    expect(html).toContain(`property="og:title" content="${RIVIERA_PUBLIC_TITLE}"`);
+    expect(html).toContain(`property="twitter:title" content="${RIVIERA_PUBLIC_TITLE}"`);
+    expect(html).toMatch(
+      new RegExp(
+        `name="description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
+      )
+    );
+    expect(html).toMatch(
+      new RegExp(
+        `property="og:description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
+      )
+    );
+    expect(html).toMatch(
+      new RegExp(
+        `property="twitter:description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
+      )
+    );
     expect(html).toMatch(/property="twitter:card" content="summary"/);
     expect(html).toMatch(/rel="icon"/);
+    expect(html).toContain("apple-touch-icon-180.png");
+    expect(html).not.toMatch(/Apple Wallet|Google Wallet/i);
+    expect(manifest.name).toBe(RIVIERA_PUBLIC_TITLE);
+    expect(manifest.description).toBe(RIVIERA_PUBLIC_DESCRIPTION);
     expect(html).not.toMatch(/sw-unregister\.js/);
   });
 

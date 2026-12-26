@@ -11,9 +11,9 @@
 
 export const RIVIERA_OG_IMAGE =
   "https://appriviera.rivieraopen.com/icon-512x512.png";
-export const RIVIERA_OG_TITLE = "RivieraApp — Retas y torneos de pádel";
+export const RIVIERA_OG_TITLE = "Riviera Open — Tu Riviera ID";
 export const RIVIERA_OG_DESCRIPTION =
-  "Organiza. Juega. Compite. Crea retas y torneos de pádel.";
+  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
 
 export type ShareOgBrand = {
   premiumBrandingEnabled: boolean;
@@ -90,7 +90,9 @@ export function buildShareRetaOgHtml(payload: ShareOgPayload): string {
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Riviera Open" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:url" content="${escapeHtml(payload.canonicalUrl)}" />

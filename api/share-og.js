@@ -7,9 +7,9 @@
  * sede, inscritos y lugares disponibles consultados en vivo desde Supabase.
  */
 
-const FALLBACK_TITLE = "Convocatoria · Juega en Riviera Open";
+const FALLBACK_TITLE = "Riviera Open — Tu Riviera ID";
 const FALLBACK_DESCRIPTION =
-  "Todos los juegos cuentan. Sube tu ranking y rating — abre el enlace y únete.";
+  "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
 
 function escapeHtml(s) {
   return String(s)
@@ -172,7 +172,9 @@ async function shareOg(req, res) {
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Riviera Open" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:url" content="${escapeHtml(canonical)}" />
@@ -200,4 +202,6 @@ async function shareOg(req, res) {
 }
 
 shareOg.buildConvocatoriaOgMeta = buildConvocatoriaOgMeta;
+shareOg.FALLBACK_TITLE = FALLBACK_TITLE;
+shareOg.FALLBACK_DESCRIPTION = FALLBACK_DESCRIPTION;
 module.exports = shareOg;

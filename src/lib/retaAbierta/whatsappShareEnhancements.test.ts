@@ -188,4 +188,60 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
       "Padelito Warehouse · 3/8 jugadores inscritos · 5 lugares disponibles"
     );
   });
+
+  it("uses synchronized Option 2 fallback metadata in api/share-og.js without emojis or Wallet claims", async () => {
+    const expectedTitle = "Riviera Open — Tu Riviera ID";
+    const expectedDescription =
+      "Cada partido suma. Identidad deportiva, evolución de nivel y clubes conectados en un solo lugar.";
+
+    expect(shareOg.buildConvocatoriaOgMeta(null)).toEqual({
+      title: expectedTitle,
+      description: expectedDescription,
+    });
+    expect(shareOg.buildConvocatoriaOgMeta({ ok: false })).toEqual({
+      title: expectedTitle,
+      description: expectedDescription,
+    });
+
+    const prevUrl = process.env.REACT_APP_SUPABASE_URL;
+    const prevKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    delete process.env.REACT_APP_SUPABASE_URL;
+    delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+
+    let body = "";
+    const headers: Record<string, string> = {};
+    const res = {
+      statusCode: 0,
+      setHeader(name: string, value: string) {
+        headers[name.toLowerCase()] = value;
+      },
+      end(chunk: string) {
+        body = chunk;
+      },
+    };
+
+    try {
+      await shareOg(
+        {
+          query: { slug: "ra-demo" },
+          headers: { host: "appriviera.rivieraopen.com" },
+        },
+        res
+      );
+    } finally {
+      if (prevUrl !== undefined) process.env.REACT_APP_SUPABASE_URL = prevUrl;
+      if (prevKey !== undefined) process.env.REACT_APP_SUPABASE_ANON_KEY = prevKey;
+    }
+
+    expect(res.statusCode).toBe(200);
+    expect(headers["content-type"]).toContain("text/html");
+    expect(body).toContain(`<title>${expectedTitle}</title>`);
+    expect(body).toContain(`name="description" content="${expectedDescription}"`);
+    expect(body).toContain(`property="og:title" content="${expectedTitle}"`);
+    expect(body).toContain(`property="og:description" content="${expectedDescription}"`);
+    expect(body).toContain(`name="twitter:title" content="${expectedTitle}"`);
+    expect(body).toContain(`name="twitter:description" content="${expectedDescription}"`);
+    expect(body).not.toMatch(/og:image/);
+    expect(body).not.toMatch(/Apple Wallet|Google Wallet/i);
+  });
 });
