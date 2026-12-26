@@ -723,3 +723,19 @@ test("Eliminar envío exige confirmación y vuelve a consultar el historial", as
   expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "revoke", id: item.id }));
   expect(screen.queryByText("Hola Eva")).toBeNull();
 });
+
+test("pausar el último escalón retira la promoción del redactor", async () => {
+  let status = "active";
+  api.mockImplementation(async ({ command, steps }) => {
+    if (command === "steps") return { steps: [{ id: "1", min_checkins: 2, reward_label: "Bebida", eligibility: "ALL", status }] };
+    if (command === "saveSteps") status = steps[0].status;
+    if (command === "audience") return { minimum: 1, promo_active: true, promo_title: "Bebida", players: [] };
+    return { ok: true };
+  });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+  fireEvent.change(await screen.findByLabelText("Estado"), { target: { value: "paused" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+  await screen.findByText("Escalones guardados.");
+  expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "rule", minimum: 1, promo_active: false, promo_title: "" }));
+});

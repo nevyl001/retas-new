@@ -866,6 +866,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     ).toHaveClass("rm-essential");
 
     // Insignia de club en check-in y detalle interactivo (Club · Fecha · Estado)
+    expect(screen.getByRole("button", { name: /Check-in 8: Sede sin identificar/ })).toBeVisible();
     const padelitoStamp = screen.getByRole("button", {
       name: /Check-in 1: Padelito Warehouse/,
     });

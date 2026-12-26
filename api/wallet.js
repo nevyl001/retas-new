@@ -306,7 +306,7 @@ async function readCycleCheckins(db, session, rivieraId, used) {
         id: row.id,
         at: row.visited_at || null,
         name:
-          (typeof row.name === "string" && row.name.trim()) || "Riviera Open",
+          typeof row.name === "string" ? row.name.trim() : "",
         method: row.method || null,
       }));
   } catch {

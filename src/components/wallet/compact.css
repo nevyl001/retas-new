@@ -215,7 +215,7 @@
   border: 0;
 }
 
-/* Navegación segmentada 4 pestañas */
+/* Navegación de Riviera Card */
 .rid-wallet--player .rc29 nav {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -235,9 +235,7 @@
   border-radius: 10px;
   background: transparent;
   color: var(--rc-muted);
-  transition:
-    background-color 150ms ease,
-    color 150ms ease;
+  transition: none;
 }
 .rid-wallet--player .rc29 nav button:hover:not([aria-pressed="true"]) {
   background: rgba(255, 255, 255, 0.06);
@@ -2681,8 +2679,8 @@
   display: none;
 }
 .rid-wallet--player .rc29 nav button {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 0 auto;
+  min-width: max-content;
   white-space: nowrap;
   min-height: 36px;
   padding: 0.42rem 0.28rem;

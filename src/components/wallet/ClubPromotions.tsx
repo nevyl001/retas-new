@@ -332,6 +332,7 @@ export function ClubPromoSteps({
 }) {
   const [whatsapp, setWhatsapp] = useState("");
   const [redemption, setRedemption] = useState("");
+  const savedSteps = React.useRef<StepDraft[]>([]);
   const [steps, setSteps] = useState<StepDraft[]>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -348,6 +349,7 @@ export function ClubPromoSteps({
     }));
     setWhatsapp(data.whatsapp || "");
     setRedemption(data.redemption_whatsapp || "");
+    savedSteps.current = next;
     setSteps(next);
     return next;
   };
@@ -479,6 +481,7 @@ export function ClubPromoSteps({
               type="button"
               onClick={() =>
                 void run(async () => {
+                  const rulesChanged = JSON.stringify(steps) !== JSON.stringify(savedSteps.current);
                   await inboxCall("saveSteps", {
                     whatsapp, redemption_whatsapp: redemption,
                     steps: steps.map((s) => ({
@@ -493,7 +496,7 @@ export function ClubPromoSteps({
                   });
                   const saved = await load();
                   notifyPromoRefresh();
-                  await onSaved?.(saved);
+                  if (rulesChanged) await onSaved?.(saved);
                   setStatus("Escalones guardados.");
                 })
               }

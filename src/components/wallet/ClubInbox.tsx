@@ -90,14 +90,13 @@ export function ClubInvitations() {
     const primary = steps
       .filter((step) => step.status === "active" && step.reward_label.trim())
       .sort((a, b) => Number(a.min_checkins) - Number(b.min_checkins))[0];
-    if (!primary) return;
     const audience = await clubCall<Audience>("audience");
-    if (!audience.minimum) return;
+    if (!audience.minimum || (!primary && !audience.promo_active)) return;
     await clubCall("rule", {
       minimum: audience.minimum,
-      promo_title: primary.reward_label.trim(),
-      promo_active: true,
-      eligibility: primary.eligibility,
+      promo_title: primary?.reward_label.trim() || "",
+      promo_active: !!primary,
+      eligibility: primary?.eligibility || "ALL",
     });
     refreshInvitations(version => version + 1);
   }

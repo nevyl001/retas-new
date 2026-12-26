@@ -102,7 +102,7 @@ export function PadelVisitCounter({
 
           const usedOrder = index - avail;
           const stamp = stamps[usedOrder];
-          const clubName = stamp?.name?.trim() || "Riviera Open";
+          const clubName = stamp?.name?.trim() || "Sede sin identificar";
           const formattedDate =
             stamp?.at && Number.isFinite(Date.parse(stamp.at))
               ? stampDate.format(new Date(stamp.at))
@@ -127,10 +127,9 @@ export function PadelVisitCounter({
               }
             >
               <ClubEmblem
-                name={stamp?.name}
+                name={stamp?.name?.trim() || "—"}
                 logo={stamp?.logo}
                 size="xs"
-                preferFallbackIcon={!stamp?.name}
               />
             </button>
           );
@@ -141,13 +140,12 @@ export function PadelVisitCounter({
         <div className="rv-stamp-detail" aria-label="Detalle del check-in">
           <div className="rv-stamp-detail__main">
             <ClubEmblem
-              name={activeStamp?.name}
+              name={activeStamp?.name?.trim() || "—"}
               logo={activeStamp?.logo}
               size="sm"
-              preferFallbackIcon={!activeStamp?.name}
             />
             <div className="rv-stamp-detail__meta">
-              <strong>{activeStamp?.name || "Riviera Open"}</strong>
+              <strong>{activeStamp?.name?.trim() || "Sede sin identificar"}</strong>
               <span>
                 {activeStamp?.at && Number.isFinite(Date.parse(activeStamp.at))
                   ? `${stampDate.format(new Date(activeStamp.at))} · ${formatStatusLabel(activeStamp.method)}`
