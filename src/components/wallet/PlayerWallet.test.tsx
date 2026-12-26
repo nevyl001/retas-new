@@ -1061,7 +1061,7 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
       visits: 4,
       last_visit: "2026-12-24T18:00:00Z",
       steps: [
-        { id: "s3", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL" },
+        { id: "s3", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL", redeem_whatsapp_url: "https://wa.me/525559876543" },
         { id: "s5", min_checkins: 5, reward_label: "50 % de descuento en reta", eligibility: "ALL" },
         { id: "s10", min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK" },
       ],
@@ -1087,7 +1087,7 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
     const link = within(promos).getByRole("link", { name: "Canjear por WhatsApp" });
     const url = new URL(link.getAttribute("href")!);
-    expect(url.origin + url.pathname).toBe("https://wa.me/525551234567");
+    expect(url.origin + url.pathname).toBe("https://wa.me/525559876543");
     expect(url.searchParams.get("text")).toBe("Quiero canjear esta promoción de Padelito Warehouse: Bebida gratis (Riviera ID: " + rivieraId + ").");
     expect(within(promos).getByText("Hora de cortesía")).toBeVisible();
     expect(within(promos).getAllByText("Bloqueada")).toHaveLength(2);

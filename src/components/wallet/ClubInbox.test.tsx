@@ -633,8 +633,11 @@ test("En iPhone sin Riviera Card instalada explica cómo recibir avisos y conser
 });
 
 test("Recepción configura varios escalones de promoción y marca canjes en sede", async () => {
-  api.mockImplementation(async ({ command }) => {
+  let savedSteps: unknown[] | undefined;
+  api.mockImplementation(async ({ command, steps }) => {
+    if (command === "saveSteps") savedSteps = steps;
     if (command === "audience") return { minimum: 2, players: [] };
+    if (command === "steps" && savedSteps) return { steps: savedSteps };
     if (command === "steps")
       return {
         steps: [
@@ -661,8 +664,15 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   expect(screen.getByRole("region", { name: "Reglas de promoción" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Canjes pendientes" })).toBeNull();
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Enlace de WhatsApp de canje"), { target: { value: "https://wa.me/525551234567" } });
+  fireEvent.change(screen.getByLabelText("WhatsApp de invitaciones personalizadas"), { target: { value: "https://wa.me/525551234567" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
+  const links = screen.getAllByLabelText("Link WhatsApp de esta promo");
+  expect(links).toHaveLength(2);
+  fireEvent.change(links[1], { target: { value: ["javascript", "alert(1)"].join(":") } });
+  fireEvent.click(screen.getByRole("button", { name: /^Guardar$/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/HTTPS de WhatsApp/);
+  expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ command: "saveSteps" }));
+  fireEvent.change(links[1], { target: { value: "https://chat.whatsapp.com/CourtABC" } });
   const benefits = screen.getAllByLabelText("Beneficio");
   fireEvent.change(screen.getAllByLabelText("Check-ins")[1], { target: { value: "10" } });
   fireEvent.change(benefits[1], { target: { value: "Reta gratis" } });
@@ -674,12 +684,15 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
         command: "saveSteps", redemption_whatsapp: "https://wa.me/525551234567",
         steps: [
           expect.objectContaining({ min_checkins: 3, reward_label: "Bebida gratis" }),
-          expect.objectContaining({ min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK" }),
+          expect.objectContaining({ min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK", redeem_whatsapp_url: "https://chat.whatsapp.com/CourtABC" }),
         ],
       }),
     ),
   );
   await screen.findByText("Escalones guardados.");
+  const reloaded = screen.getAllByLabelText("Link WhatsApp de esta promo");
+  expect(reloaded[0]).toHaveValue("");
+  expect(reloaded[1]).toHaveValue("https://chat.whatsapp.com/CourtABC");
   fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
   expect(screen.queryByRole("region", { name: "Reglas de promoción" })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));

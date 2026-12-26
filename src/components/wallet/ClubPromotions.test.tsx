@@ -191,3 +191,28 @@ test("una invitación revocada desaparece y se cierra solo su aviso", async () =
     else Reflect.deleteProperty(navigator, "serviceWorker");
   }
 });
+
+test.each([
+  "https://wa.me/525551234567?text=Promo%20VIP&ref=A",
+  "https://wa.me/message/ABC123",
+  "https://chat.whatsapp.com/GrupoVIP?mode=invite",
+  "https://api.whatsapp.com/send?phone=525551234567&text=Hola+club",
+  null,
+])("canje directo conserva el enlace %s y usa el club solo si falta", async own => {
+  api.mockResolvedValue({ plan: "ID", clubs: [{ ...club, whatsapp: "525550000000",
+    steps: [{ id: "one", status: "unlocked", eligibility: "ALL", min_checkins: 1,
+      reward_label: "Agua", redeem_whatsapp_url: own }],
+  }] });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  const href = (await screen.findByRole("link", { name: "Canjear por WhatsApp" })).getAttribute("href");
+  expect(href).toEqual(own || expect.stringMatching(/^https:\/\/wa\.me\/525550000000\?text=/));
+});
+
+test("sin destino de canje muestra aviso en lugar de navegar a actividad", async () => {
+  api.mockResolvedValue({ plan: "ID", clubs: [{ ...club, steps: [
+    { id: "one", status: "unlocked", eligibility: "ALL", min_checkins: 1, reward_label: "Agua" },
+  ] }] });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  expect(await screen.findByText(/WhatsApp no disponible/)).toBeVisible();
+  expect(screen.queryByRole("link")).toBeNull();
+});

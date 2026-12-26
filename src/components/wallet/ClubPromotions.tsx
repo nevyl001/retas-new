@@ -1,8 +1,10 @@
+import { normalizeRedeemUrl, redeemHref } from "../../lib/redeemWhatsapp";
 import React, { useEffect, useState } from "react";
 import { request } from "./client";
 import { ClubEmblem } from "./clubIdentity";
 
 export type PromoStep = {
+  redeem_whatsapp_url?: string | null;
   id: string;
   min_checkins: number;
   reward_label: string;
@@ -14,6 +16,7 @@ export type PromoStep = {
   ends_at?: string | null;
 };
 export type PromoClaim = {
+  redeem_whatsapp_url?: string | null;
   id: string;
   step: string | null;
   min_checkins: number;
@@ -181,18 +184,19 @@ export function ClubPromotions({
   onPrivileges: () => void;
 }) {
   const { catalog, failed } = useClubPromotions(rid);
-  function action(club: Pick<PromoClub, "name" | "whatsapp">, label: string, tone: string) {
+  function action(club: Pick<PromoClub, "name" | "whatsapp">, label: string, tone: string, own?: string | null) {
     if (tone === "black") return (
       <button type="button" className="rc29-promo-club__cta" onClick={onPrivileges}>
         Quiero acceder a esta promoción
       </button>
     );
     if (tone !== "ready") return null;
-    if (!club.whatsapp || !/^[1-9]\d{7,14}$/.test(club.whatsapp)) return <small>Pídelo en caja</small>;
     const text = "Quiero canjear esta promoción de " + club.name + ": " + label + " (Riviera ID: " + rid + ").";
+    const href = redeemHref(own, club.whatsapp, text);
+    if (!href) return <small>WhatsApp no disponible. Pídelo en caja.</small>;
     return (
       <a className="rc29-promo-club__cta rc29-promo-club__cta--ready"
-        href={"https://wa.me/" + club.whatsapp + "?text=" + encodeURIComponent(text)}
+        href={href}
         target="_blank" rel="noopener noreferrer">Canjear por WhatsApp</a>
     );
   }
@@ -276,7 +280,7 @@ export function ClubPromotions({
                       <CycleReceipt club={club} step={step} />
                     </div>
                     <span className="rc29-promo-step__state">{state.label}</span>
-                    {action(club, step.reward_label, state.tone)}
+                    {action(club, step.reward_label, state.tone, step.redeem_whatsapp_url)}
                   </li>
                 );
               })}
@@ -294,7 +298,7 @@ export function ClubPromotions({
                       <span className="rc29-promo-step__state">
                         {c.redeemed_at ? "Beneficio adquirido" : locked ? "Bloqueada" : "Desbloqueado"}
                       </span>
-                      {action(club, c.reward_label, tone)}
+                      {action(club, c.reward_label, tone, c.redeem_whatsapp_url)}
                     </li>
                   );
                 })}
@@ -307,6 +311,7 @@ export function ClubPromotions({
 }
 
 type StepDraft = {
+  redeem_whatsapp_url?: string | null;
   id?: string;
   min_checkins: string;
   reward_label: string;
@@ -315,6 +320,9 @@ type StepDraft = {
   starts_at: string;
   ends_at: string;
 };
+const invalidLink = (step: StepDraft) =>
+  Boolean(step.redeem_whatsapp_url?.trim() && !normalizeRedeemUrl(step.redeem_whatsapp_url));
+
 type ClubClaim = PromoClaim & { rid: string };
 const dayInput = (iso?: string | null) =>
   iso
@@ -330,6 +338,7 @@ export function ClubPromoSteps({
 }: {
   onSaved?: (steps: StepDraft[]) => void | Promise<void>;
 }) {
+  const [validateLinks, setValidateLinks] = useState(false);
   const [whatsapp, setWhatsapp] = useState("");
   const [redemption, setRedemption] = useState("");
   const savedSteps = React.useRef<StepDraft[]>([]);
@@ -340,6 +349,7 @@ export function ClubPromoSteps({
     const data = await inboxCall<{ whatsapp?: string; redemption_whatsapp?: string; steps: (Omit<PromoStep, "status"> & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
     const next = data.steps.map((s) => ({
       id: s.id,
+      redeem_whatsapp_url: s.redeem_whatsapp_url || "",
       min_checkins: String(s.min_checkins),
       reward_label: s.reward_label,
       eligibility: s.eligibility,
@@ -379,11 +389,11 @@ export function ClubPromoSteps({
             <label>WhatsApp del club
               <input maxLength={512} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+52 55 1234 5678" />
             </label>
-            <label>Enlace de WhatsApp de canje
+            <label>WhatsApp de invitaciones personalizadas
               <input maxLength={512} value={redemption} onChange={e => setRedemption(e.target.value)} placeholder="https://wa.me/…" />
             </label>
           </div>
-          <small>Usa un número internacional o enlace de WhatsApp. Si dejas el canje vacío, se usará el del club.</small>
+          <small>Cada escalón puede tener su propio enlace. Si lo dejas vacío, se usará el WhatsApp del club.</small>
           {steps.length > 0 && <div className="ci-step ci-step--head" aria-hidden="true">
             <span>Check-ins</span>
             <span>Beneficio</span>
@@ -461,6 +471,21 @@ export function ClubPromoSteps({
               <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
                 Quitar
               </button>
+              <label className="ci-step__link">
+                Link WhatsApp de esta promo
+                <input
+                  aria-label="Link WhatsApp de esta promo"
+                  aria-invalid={validateLinks && invalidLink(step)}
+                  value={step.redeem_whatsapp_url || ""}
+                  onChange={e => edit(i, { redeem_whatsapp_url: e.target.value })}
+                  placeholder="https://wa.me/…"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                {validateLinks && invalidLink(step) && (
+                  <small role="alert">Usa un enlace HTTPS de WhatsApp o un número internacional.</small>
+                )}
+              </label>
             </div>
           ))}
           <div className="ci-steps__actions">
@@ -481,11 +506,16 @@ export function ClubPromoSteps({
               type="button"
               onClick={() =>
                 void run(async () => {
-                  const rulesChanged = JSON.stringify(steps) !== JSON.stringify(savedSteps.current);
+                  setValidateLinks(true);
+                  if (steps.some(invalidLink)) return;
+                  const rules = (items: StepDraft[]) =>
+                    JSON.stringify(items, (key, value) => key === "redeem_whatsapp_url" ? undefined : value);
+                  const rulesChanged = rules(steps) !== rules(savedSteps.current);
                   await inboxCall("saveSteps", {
                     whatsapp, redemption_whatsapp: redemption,
                     steps: steps.map((s) => ({
                       ...(s.id ? { id: s.id } : {}),
+                      redeem_whatsapp_url: normalizeRedeemUrl(s.redeem_whatsapp_url),
                       min_checkins: Number(s.min_checkins),
                       reward_label: s.reward_label.trim(),
                       eligibility: s.eligibility,
