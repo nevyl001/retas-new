@@ -209,6 +209,18 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   expect(screen.getByText("Exclusivo BLACK")).toBeInTheDocument();
   expect(screen.getByText("QR y Geo Check-in")).toBeInTheDocument();
   expect(screen.getByText("Foto y etiquetas")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Comparar ESSENTIAL vs BLACK"));
+  const comparison = within(screen.getByRole("table", { name: "Planes Riviera Privileges" }));
+  for (const [label, essential, black] of [
+    ["Promociones e invitaciones Solo BLACK", "—", "Incluido"],
+    ["Progreso por sede", "Básico", "Incluido"],
+    ["Riviera Cam", "Estándar", "Estándar"],
+    ["Insignia BLACK en Riviera ID", "—", "Incluido"],
+  ]) {
+    expect(comparison.getByRole("row", {
+      name: [label, essential, black].join(" "),
+    })).toBeVisible();
+  }
 
   const benefitsList = screen.getByRole("list", {
     name: "Beneficios RIVIERA BLACK",

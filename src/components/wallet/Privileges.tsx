@@ -276,27 +276,66 @@ export function Privileges({
     };
   }, [rid, offset, minute]);
 
-  const blackBenefits: { title: string; desc?: string }[] = [
+  const benefits = [
     {
+      label: "Check-ins / mes",
+      essential: String(essentialLimit),
+      black: String(blackLimit),
       title: `${blackLimit} check-ins/mes`,
       desc: `Frente a ${essentialLimit}/mes en ESSENTIAL.`,
     },
     {
-      title: "Riviera Coaching",
+      label: "Riviera Coaching",
+      essential: "—",
+      black: "Incluido",
       desc: "Seguimiento técnico, retroalimentación de partidos y guía de evolución.",
     },
     {
+      label: "10 % en retas (5.º check-in)",
+      essential: "—",
+      black: "Incluido",
       title: "10 % en retas desde el 5.º check-in",
       desc: "Aplica sobre tu lugar en retas oficiales · no acumulable.",
     },
     {
-      title: "Estadísticas y evolución",
+      label: "Estadísticas y evolución",
+      essential: "Básico",
+      black: "Completo",
       desc: "Tendencia de rating, racha, efectividad, modalidades y rivalidades.",
     },
     {
-      title: "Perks ampliados",
+      label: "Perks ampliados",
+      essential: "Básico",
+      black: "Ampliado",
       desc: "Beneficios por club, comunidades, alianzas y tarjeta personalizada.",
     },
+    {
+      label: "Promociones e invitaciones Solo BLACK",
+      essential: "—",
+      black: "Incluido",
+      desc: "Accede a los beneficios exclusivos que ofrece cada club.",
+    },
+    {
+      label: "Progreso por sede",
+      essential: "Básico",
+      black: "Incluido",
+      desc: "Cada club lleva su propio conteo de visitas para cada promoción.",
+    },
+    {
+      label: "Riviera Cam",
+      essential: "Estándar",
+      black: "Estándar",
+      desc: "Guarda y descarga videos de tus puntos en las sedes con cámaras habilitadas.",
+    },
+    {
+      label: "Insignia BLACK en Riviera ID",
+      essential: "—",
+      black: "Incluido",
+      desc: "Tu credencial identifica tu membresía activa.",
+    },
+    { label: "Foto y etiquetas", essential: "—", black: "Incluido" },
+    { label: "QR y Geo Check-in", essential: "Incluido", black: "Incluido" },
+    { label: "Mensajes de clubes", essential: "Incluido", black: "Incluido" },
   ];
 
   const walletFlagEnabled =
@@ -368,13 +407,13 @@ export function Privileges({
         </div>
 
         <ul className="rc29-priv-list" aria-label="Beneficios RIVIERA BLACK">
-          {blackBenefits.map((benefit) => (
-            <li key={benefit.title} className="rc29-priv-list__item">
+          {benefits.filter((benefit) => benefit.desc).map((benefit) => (
+            <li key={benefit.label} className="rc29-priv-list__item">
               <span className="rc29-priv-list__check" aria-hidden="true">
                 ✓
               </span>
               <span className="rc29-priv-list__content">
-                <span className="rc29-priv-list__title">{benefit.title}</span>
+                <span className="rc29-priv-list__title">{benefit.title ?? benefit.label}</span>
                 {benefit.desc && (
                   <small className="rc29-priv-list__desc">{benefit.desc}</small>
                 )}
@@ -393,27 +432,18 @@ export function Privileges({
 
         <details className="rc29-details rc29-details--inline">
           <summary>Comparar ESSENTIAL vs BLACK</summary>
-          <div className="rc29-compare-table">
-            <div className="rc29-compare-row rc29-compare-row--head">
-              <span>Beneficio</span>
-              <span>ESSENTIAL</span>
-              <span>BLACK</span>
+          <div className="rc29-compare-table" role="table" aria-label="Planes Riviera Privileges">
+            <div role="row" className="rc29-compare-row rc29-compare-row--head">
+              <span role="columnheader">Beneficio</span>
+              <span role="columnheader">ESSENTIAL</span>
+              <span role="columnheader">BLACK</span>
             </div>
-            {[
-              ["Check-ins / mes", String(essentialLimit), String(blackLimit)],
-              ["Riviera Coaching", "—", "Incluido"],
-              ["10 % en retas (5.º check-in)", "—", "Incluido"],
-              ["Estadísticas y evolución", "Básico", "Completo"],
-              ["Perks ampliados", "Básico", "Ampliado"],
-              ["Foto y etiquetas", "—", "Incluido"],
-              ["QR y Geo Check-in", "Incluido", "Incluido"],
-              ["Mensajes de clubes", "Incluido", "Incluido"],
-            ].map(([label, ess, blk]) => (
-              <div key={label} className="rc29-compare-row">
-                <span>{label}</span>
-                <span className="rc29-compare-val">{ess}</span>
-                <span className="rc29-compare-val rc29-compare-val--black">
-                  {blk}
+            {benefits.map(({ label, essential, black: blackValue }) => (
+              <div role="row" key={label} className="rc29-compare-row">
+                <span role="rowheader">{label}</span>
+                <span role="cell" className="rc29-compare-val">{essential}</span>
+                <span role="cell" className="rc29-compare-val rc29-compare-val--black">
+                  {blackValue}
                 </span>
               </div>
             ))}
