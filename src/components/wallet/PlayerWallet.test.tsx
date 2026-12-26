@@ -1078,8 +1078,8 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const promos = await screen.findByRole("region", { name: "Promociones" });
     expect(within(promos).getByText("Padelito Warehouse")).toBeInTheDocument();
-    expect(within(promos).getByText("4 / 5")).toBeInTheDocument();
-    expect(within(promos).getByText("Solo BLACK")).toBeInTheDocument();
+    expect(within(promos).getByText("4/5")).toBeInTheDocument();
+    expect(within(promos).getAllByText("Solo BLACK").length).toBeGreaterThan(0);
     expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
     fireEvent.click(within(promos).getByRole("button", { name: /Canjear en sede/ }));
     const inbox = await screen.findByRole("region", { name: "Mensajes de clubes" });
@@ -1107,13 +1107,75 @@ test("El canje reinicia solo la bebida y conserva las visitas y el avance del ot
     fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
     const card = await screen.findByRole("region", { name: "Check-ins en Club Norte" });
     expect(within(card).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
-    expect(within(card).getByText("4 / 5")).toBeVisible();
+    expect(within(card).getByText("4/5")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const panel = await screen.findByRole("region", { name: "Promociones" });
     expect(await within(panel).findByText(/Beneficio adquirido · 24/)).toBeVisible();
     expect(within(panel).getByText("4 check-ins acumulados")).toBeVisible();
     expect(within(panel).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
     expect(within(panel).queryByText("Desbloqueado")).toBeNull();
+  } finally {
+    promoCatalog.clubs = [];
+  }
+});
+
+test("Promociones vuelve a pedir los escalones al abrir la pestaña y Mi tarjeta no duplica el mensaje", async () => {
+  promoCatalog.plan = "ID";
+  promoCatalog.clubs = [{
+    club: "c-padelito",
+    name: "Padelito Warehouse",
+    visits: 1,
+    last_visit: "2026-12-23T18:00:00Z",
+    steps: [],
+    claims: [],
+  }];
+  try {
+    routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
+      if (isSteps({ action, operation })) return promoCatalog;
+      if (action === "status") return { active: true, hasSession: true };
+      if (action === "compact" || action === "view") return view;
+      if (action === "clubInbox")
+        return {
+          messages: [{
+            id: "m-home",
+            name: "Padelito Warehouse",
+            body: "Hola Nevyl tiene un descuento por ser cliente frecuente usalo!",
+            sent_at: "2026-12-25T18:00:00Z",
+            read_at: null,
+          }],
+          push: false,
+        };
+      return { items: [] };
+    });
+    render(<PlayerWallet rivieraId={rivieraId} />);
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    expect(await screen.findByRole("button", { name: /Mensajes de clubes · 1 sin leer/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Invitaciones de clubes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Me interesa" })).toBeNull();
+    expect(screen.queryByText("Hola Nevyl tiene un descuento por ser cliente frecuente usalo!")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    const promos = await screen.findByRole("region", { name: "Promociones" });
+    expect(within(promos).getByText("Padelito Warehouse")).toBeVisible();
+    expect(within(promos).queryByText("Bebida Gratis")).toBeNull();
+
+    promoCatalog.clubs = [{
+      club: "c-padelito",
+      name: "Padelito Warehouse",
+      visits: 1,
+      last_visit: "2026-12-23T18:00:00Z",
+      steps: [
+        { id: "s2", min_checkins: 2, reward_label: "Bebida Gratis", eligibility: "ALL", checkins: 1, status: "locked" },
+        { id: "s5", min_checkins: 5, reward_label: "50% Descuento 1 hora cancha", eligibility: "ALL", checkins: 1, status: "locked" },
+      ],
+      claims: [],
+    }];
+    fireEvent.click(screen.getByRole("button", { name: "Mi tarjeta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    const refreshed = await screen.findByRole("region", { name: "Promociones" });
+    expect(await within(refreshed).findByText("Bebida Gratis")).toBeVisible();
+    expect(within(refreshed).getByText("1/2")).toBeVisible();
+    expect(within(refreshed).getByText("1/5")).toBeVisible();
   } finally {
     promoCatalog.clubs = [];
   }

@@ -10,6 +10,8 @@ import {
   PERK_ELIGIBILITY_LABELS,
   PERK_MAX_LABEL_LENGTH,
   PERK_TYPE_LABELS,
+  inboxPerkBadge,
+  perkPlanLabel,
   PerkEligibility,
   PerkType,
   defaultPerkUntilDate,
@@ -1006,11 +1008,7 @@ function Composer({ version }: { version: number }) {
                         {perkDraft && (
                           <div className="ci-perk-preview">
                             <span>{PERK_TYPE_LABELS[perkDraft.type]}</span>
-                            <span>
-                              {perkDraft.eligibility === "ALL"
-                                ? "Todos"
-                                : "Solo BLACK"}
-                            </span>
+                            <span>{perkPlanLabel(perkDraft.eligibility)}</span>
                             <strong>{perkDraft.label}</strong>
                             <small>
                               Vigente hasta {formatIsoDateShort(perkDraft.until)}
@@ -1265,9 +1263,7 @@ export function PlayerInbox({
                                     : " ci-perk-badge--black")
                                 }
                               >
-                                {perk.eligibility === "ALL"
-                                  ? "Todos"
-                                  : "Solo BLACK"}
+                                {inboxPerkBadge(perk.eligibility)}
                               </span>
                             </>
                           )}
@@ -1435,7 +1431,6 @@ const messageDate = new Intl.DateTimeFormat("es-MX", {
 
 export function HomeInvitations({
   rid,
-  plan,
   onInbox,
 }: {
   rid: string;
@@ -1443,13 +1438,10 @@ export function HomeInvitations({
   onInbox: (messageId?: string, expandAll?: boolean) => void;
 }) {
   const [allMessages, setAllMessages] = useState<Inbox["messages"]>([]);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
   useEffect(() => {
     let current = true;
     async function refresh() {
-      if (document.hidden || busy) return;
+      if (document.hidden) return;
       try {
         const data = await request<Inbox>({
           action: "clubInbox",
@@ -1469,51 +1461,13 @@ export function HomeInvitations({
       current = false;
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [rid, busy]);
+  }, [rid]);
 
-  const pending = allMessages.filter((m) => !m.accepted_at);
-  const safeIdx = pending.length ? Math.min(activeIdx, pending.length - 1) : 0;
-  const message = pending[safeIdx];
   const unread = allMessages.filter((m) => !m.read_at);
   const primaryTarget = unread[0] || allMessages[0];
 
-  if (!allMessages.length && !notice) return null;
+  if (!allMessages.length) return null;
 
-  async function respond(operation: "accept" | "hide") {
-    if (!message) return;
-    setBusy(true);
-    try {
-      const result = await request<{ accepted_at?: string }>({
-        action: "clubInbox",
-        rivieraId: rid,
-        operation,
-        id: message.id,
-      });
-      if (operation === "accept" && !result?.accepted_at) throw new Error();
-      setAllMessages((items) =>
-        operation === "hide"
-          ? items.filter((m) => m.id !== message.id)
-          : items.map((m) =>
-              m.id === message.id
-                ? { ...m, accepted_at: result?.accepted_at || "now" }
-                : m,
-            ),
-      );
-      setNotice(
-        operation === "accept"
-          ? "Interés registrado en " +
-              message.name +
-              ". Sin reserva automática."
-          : "",
-      );
-    } catch {
-      setNotice("No pudimos confirmar tu respuesta. Revisa tus mensajes.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const perk = message?.perk;
   return (
     <div className="ci-home-wrap">
       {primaryTarget && (
@@ -1533,12 +1487,7 @@ export function HomeInvitations({
                   <span className="ci-home-strip__dot" aria-hidden="true" />
                 )}
                 <span className="ci-home-strip__label">
-                  Mensajes de clubes ·{" "}
-                  {unread.length > 0
-                    ? `${unread.length} sin leer`
-                    : allMessages.length === 1
-                      ? "1 mensaje"
-                      : `${allMessages.length} mensajes`}
+                  Mensajes de clubes · {unread.length} sin leer
                 </span>
               </span>
               <small className="ci-home-strip__sub">
@@ -1546,92 +1495,11 @@ export function HomeInvitations({
                 {primaryTarget.sent_at
                   ? ` · ${messageDate.format(new Date(primaryTarget.sent_at))}`
                   : ""}
-                {primaryTarget.promo_minimum
-                  ? ` · Desde ${primaryTarget.promo_minimum} ${primaryTarget.promo_minimum === 1 ? "check-in" : "check-ins"}`
-                  : ""}
               </small>
             </span>
           </span>
-          <span className="ci-home-strip__cta">Abrir</span>
+          <span className="ci-home-strip__cta">Abrir →</span>
         </button>
-      )}
-      {(message || notice) && (
-        <section className="ci-home" aria-label="Invitaciones de clubes">
-          <header>
-            <strong>
-              {message ? message.name : "Invitaciones"}
-              {pending.length > 1 && ` · ${safeIdx + 1}/${pending.length}`}
-            </strong>
-            <div className="ci-home__nav">
-              {pending.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Invitación anterior"
-                    onClick={() =>
-                      setActiveIdx(
-                        (i) => (i - 1 + pending.length) % pending.length,
-                      )
-                    }
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Siguiente invitación"
-                    onClick={() =>
-                      setActiveIdx((i) => (i + 1) % pending.length)
-                    }
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  onInbox(message?.id || primaryTarget?.id, allMessages.length > 1)
-                }
-              >
-                {allMessages.length > 1
-                  ? `Ver todas (${allMessages.length})`
-                  : "Ver mensajes →"}
-              </button>
-            </div>
-          </header>
-          {notice && <small role="status">{notice}</small>}
-          {message && (
-            <>
-              {perk && (
-                <small>
-                  {perk.label} · Hasta el {formatIsoDateShort(perk.until)}
-                </small>
-              )}
-              <p>{message.body}</p>
-              <footer>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => respond("hide")}
-                >
-                  Descartar
-                </button>
-                <button
-                  type="button"
-                  className="rc29-primary-btn"
-                  disabled={busy || (!!perk && !perk.unlocked)}
-                  onClick={() => respond("accept")}
-                >
-                  {perk?.expired
-                    ? "Vencida"
-                    : perk?.eligibility === "BLACK" && plan !== "BLACK"
-                      ? "Solo BLACK"
-                      : "Me interesa"}
-                </button>
-              </footer>
-            </>
-          )}
-        </section>
       )}
     </div>
   );

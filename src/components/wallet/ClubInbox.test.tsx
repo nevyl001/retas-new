@@ -318,6 +318,32 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
   expect(screen.getByLabelText("Invitación para Alex")).toHaveValue("");
 });
 
+test("Mensajes de clubes nombra la elegibilidad abierta como Para ti", async () => {
+  api.mockResolvedValueOnce({
+    clubs: [],
+    messages: [{
+      id: "m-all",
+      name: "Padelito Warehouse",
+      body: "Hola Nevyl tiene un descuento por ser cliente frecuente usalo!",
+      sent_at: "2026-12-25T12:00:00Z",
+      read_at: null,
+      perk: {
+        type: "courtesy",
+        typeLabel: "Cortesía",
+        label: "1 Hora Cancha antes de las 5pm",
+        eligibility: "ALL",
+        eligibilityLabel: "Todos · ESSENTIAL y BLACK",
+        until: "2027-01-26",
+        expired: false,
+        unlocked: true,
+      },
+    }],
+  });
+  render(<PlayerInbox rid="RIV-00000002" plan="ID" defaultOpen />);
+  expect(await screen.findByText("Para ti")).toBeInTheDocument();
+  expect(screen.queryByText("Todos")).toBeNull();
+});
+
 test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para socios ESSENTIAL", async () => {
   api.mockResolvedValueOnce({
     clubs: [],
@@ -467,9 +493,10 @@ test("Inicio muestra acceso compacto a mensajes, permite navegar entre invitacio
   render(<HomeInvitations rid="RIV-00000002" plan="ID" onInbox={onInbox} />);
   const strip = await screen.findByRole("button", { name: /Mensajes de clubes · 2 sin leer/ });
   expect(strip).toBeVisible();
-  expect(screen.getByText(m1.body)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Siguiente invitación" }));
-  expect(screen.getByText(m2.body)).toBeVisible();
+  expect(screen.queryByText(m1.body)).toBeNull();
+  expect(screen.queryByText("Me interesa")).toBeNull();
+  expect(screen.queryByText("Descartar")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Invitaciones de clubes" })).toBeNull();
   fireEvent.click(strip);
   expect(onInbox).toHaveBeenCalledWith("a", true);
 });
@@ -501,17 +528,19 @@ test("PlayerInbox abre directamente focusMessageId, agrupa acciones y enlaza a P
   expect(screen.getByText("Mensaje dos")).toBeInTheDocument();
 });
 
-test("Inicio muestra una invitación y comunica el interés solo al club correspondiente", async () => {
-  const message = { id: "a", name: "Club Norte", body: "Cancha al 10 %" };
-  api.mockResolvedValueOnce({ messages: [message] })
-    .mockResolvedValueOnce({ accepted_at: "2026-12-25" })
-    .mockResolvedValue({ messages: [{ ...message, accepted_at: "2026-12-25" }] });
-  render(<HomeInvitations rid="RIV-00000002" plan="ID" onInbox={jest.fn()} />);
-  expect(await screen.findByText(message.body)).toBeVisible();
-  fireEvent.click(screen.getByText("Me interesa"));
-  expect(await screen.findByRole("status")).toHaveTextContent("Interés registrado en Club Norte");
-  expect(api).toHaveBeenCalledWith({ action: "clubInbox", rivieraId: "RIV-00000002", operation: "accept", id: "a" });
+test("Inicio deja solo la fila compacta de mensajes y no repite la invitación", async () => {
+  const message = { id: "a", name: "Padelito Warehouse", body: "Cancha al 10 %", sent_at: "2026-12-25T18:00:00Z", read_at: null };
+  const onInbox = jest.fn();
+  api.mockResolvedValueOnce({ messages: [message] });
+  render(<HomeInvitations rid="RIV-00000002" plan="ID" onInbox={onInbox} />);
+  const strip = await screen.findByRole("button", { name: /Mensajes de clubes · 1 sin leer/ });
+  expect(strip).toHaveTextContent("Padelito Warehouse");
+  expect(strip).toHaveTextContent("Abrir");
   expect(screen.queryByText(message.body)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Me interesa" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+  fireEvent.click(strip);
+  expect(onInbox).toHaveBeenCalledWith("a", false);
 });
 
 test.each(["default", "denied", "granted"] as const)(

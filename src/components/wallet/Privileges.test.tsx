@@ -235,7 +235,7 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   ).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Promociones" })).toBeInTheDocument();
   expect(screen.getByText("Bola y calentamiento")).toBeInTheDocument();
-  expect(screen.getByText("Todos")).toBeInTheDocument();
+  expect(screen.getByText("Todos los planes")).toBeInTheDocument();
   expect(screen.getByText("Bote de bolas cortesía")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: /Ver promociones activas del club/ }),

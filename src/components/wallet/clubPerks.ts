@@ -74,6 +74,14 @@ export const PERK_ELIGIBILITY_LABELS: Record<PerkEligibility, string> = {
   ALL: "Todos · ESSENTIAL y BLACK",
 };
 
+export function perkPlanLabel(eligibility: PerkEligibility | "ALL" | "BLACK") {
+  return eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes";
+}
+
+export function inboxPerkBadge(eligibility: PerkEligibility | "ALL" | "BLACK") {
+  return eligibility === "BLACK" ? "Solo BLACK" : "Para ti";
+}
+
 const PERK_HEADER_RE =
   /^\[ROPERK\|([a-z_]+)\|(BLACK|ALL)\|(\d{4}-\d{2}-\d{2})\|([^|[\]\r\n]{1,48})\](?:\r?\n)?([\s\S]*)$/;
 

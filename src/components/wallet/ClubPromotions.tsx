@@ -10,6 +10,7 @@ export type PromoStep = {
   checkins?: number;
   cycle_index?: number;
   status?: "locked" | "unlocked";
+  starts_at?: string | null;
   ends_at?: string | null;
 };
 export type PromoClaim = {
@@ -39,6 +40,26 @@ const shortDate = new Intl.DateTimeFormat("es-MX", {
   timeZone: "America/Mexico_City",
 });
 
+export const PROMO_REFRESH_EVENT = "riviera-promo-refresh";
+
+export function notifyPromoRefresh() {
+  window.dispatchEvent(new Event(PROMO_REFRESH_EVENT));
+}
+
+function stepIsVigente(step: PromoStep, now = Date.now()) {
+  if (step.ends_at) {
+    const ends = Date.parse(step.ends_at);
+    if (Number.isFinite(ends) && ends <= now) return false;
+  }
+  return true;
+}
+
+function stepStartsLater(step: PromoStep, now = Date.now()) {
+  if (!step.starts_at) return false;
+  const starts = Date.parse(step.starts_at);
+  return Number.isFinite(starts) && starts > now;
+}
+
 export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
   const [catalog, setCatalog] = useState<PromoCatalog>();
   const [failed, setFailed] = useState(false);
@@ -53,17 +74,29 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
           if (!live || current !== version) return;
           if (!Array.isArray(v?.clubs)) throw new Error();
           setFailed(false);
-          setCatalog(v);
+          setCatalog({
+            ...v,
+            clubs: v.clubs.map((club) => ({
+              ...club,
+              steps: (club.steps || []).filter((step) => stepIsVigente(step)),
+            })),
+          });
         })
         .catch(() => live && current === version && setFailed(true));
     };
     refresh();
     const visible = () => { if (!document.hidden) refresh(); };
     document.addEventListener("visibilitychange", visible);
-    const timer = window.setInterval(visible, 60000);
+    window.addEventListener("focus", visible);
+    window.addEventListener("pageshow", visible);
+    window.addEventListener(PROMO_REFRESH_EVENT, refresh);
+    const timer = window.setInterval(visible, 8000);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("focus", visible);
+      window.removeEventListener("pageshow", visible);
+      window.removeEventListener(PROMO_REFRESH_EVENT, refresh);
       live = false;
     };
   }, [rid, refreshKey]);
@@ -98,12 +131,12 @@ export function promoHeadline(club: PromoClub, plan: string) {
 
 function stepState(club: PromoClub, step: PromoStep, plan: string) {
   const claim = club.claims.find((c) => c.step === step.id);
-  if (step.status === "unlocked" || (claim && !claim.redeemed_at))
+  if (!stepStartsLater(step) && (step.status === "unlocked" || (claim && !claim.redeemed_at)))
     return { tone: "ready", label: "Desbloqueado" };
   if (step.eligibility === "BLACK" && plan !== "BLACK")
     return { tone: "black", label: "Solo BLACK" };
   const count = step.checkins ?? club.visits;
-  return { tone: "wait", label: count + " / " + step.min_checkins };
+  return { tone: "wait", label: count + "/" + step.min_checkins };
 }
 
 function CycleReceipt({ club, step }: { club: PromoClub; step: PromoStep }) {
@@ -176,9 +209,12 @@ export function ClubPromotions({
                     <div className="rc29-promo-step__info">
                       <span className="rc29-promo-step__meta">
                         <span className="rc29-promo-step__min">{checkins(step.min_checkins)}</span>
-                        {step.eligibility === "BLACK" && <em> · BLACK</em>}
+                        <em>{step.eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"}</em>
+                        {stepStartsLater(step) && step.starts_at && (
+                          <small>Desde {shortDate.format(new Date(step.starts_at))}</small>
+                        )}
                         {step.ends_at && (
-                          <small> · Hasta {shortDate.format(new Date(step.ends_at))}</small>
+                          <small>Vigente hasta {shortDate.format(new Date(step.ends_at))}</small>
                         )}
                       </span>
                       <span className="rc29-promo-step__label">
@@ -202,7 +238,7 @@ export function ClubPromotions({
                       <span className="rc29-promo-step__label">{c.reward_label}</span>
                     </div>
                     <span className="rc29-promo-step__state">
-                      {c.redeemed_at ? "Beneficio adquirido · " + shortDate.format(new Date(c.redeemed_at)) : "Desbloqueado"}
+                      {c.redeemed_at ? "Beneficio adquirido" : "Desbloqueado"}
                     </span>
                   </li>
                 ))}
@@ -398,6 +434,7 @@ export function ClubPromoSteps({
                     })),
                   });
                   const saved = await load();
+                  notifyPromoRefresh();
                   await onSaved?.(saved);
                   setStatus("Escalones guardados.");
                 })

@@ -405,7 +405,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     session = "s".repeat(64);
   t.after(() => db.close());
   await require("./fixture.cjs")(db, p, rid);
-  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218"]) {
+  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218","0219"]) {
     if (n === "0190")
       await db.exec("create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)");
     if (n === "0196")
@@ -533,4 +533,16 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal((await asClub("redeem", { claim: pending.id })).redeemed_at, redeemed.redeemed_at, "canje idempotente");
   await assert.rejects(asClub("redeem", { claim: randomUUID() }));
   assert.equal((await db.query("select count(*)::int n from rating_historial")).rows[0].n, 0, "las promociones no tocan el rating");
+
+  const mexicoDay = (offset) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + offset * 86400000));
+  await otherClub("saveSteps", { steps: [{
+    min_checkins: 1, reward_label: "Gorra", status: "active", eligibility: "ALL",
+    starts_at: mexicoDay(1), ends_at: mexicoDay(4),
+  }] });
+  const upcoming = (await asPlayer()).clubs.find((v) => v.club === other);
+  assert.equal(upcoming.steps[0].reward_label, "Gorra", "el jugador ve el escalón activo aunque la vigencia empiece después");
+  assert.equal(upcoming.steps[0].status, "locked");
+  assert.equal(upcoming.claims.some((claim) => claim.reward_label === "Gorra"), false, "no se desbloquea antes de starts_at");
+  await db.exec(`update club_promo_steps set starts_at=now()-interval '2 days', ends_at=now()-interval '1 hour' where club='${other}'`);
+  assert.equal(((await asPlayer()).clubs.find((v) => v.club === other)?.steps || []).length, 0, "un escalón vencido no se muestra");
 });

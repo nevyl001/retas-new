@@ -1,0 +1,168 @@
+import "@testing-library/jest-dom";
+import React from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { ClubPromotions } from "./ClubPromotions";
+import { request } from "./client";
+
+jest.mock("./client", () => ({
+  ...jest.requireActual("./client"),
+  request: jest.fn(),
+}));
+
+const api = request as jest.Mock;
+
+const club = {
+  club: "c-padelito",
+  name: "Padelito Warehouse",
+  visits: 1,
+  last_visit: "2026-12-23T18:00:00Z",
+  claims: [],
+  steps: [] as unknown[],
+};
+
+beforeEach(() => {
+  api.mockReset();
+  club.steps = [];
+  club.visits = 1;
+  club.claims = [];
+});
+
+test("Promociones refresca escalones nuevos del club y cruza los check-ins del ciclo", async () => {
+  api.mockImplementation(async (body: { operation?: string }) => {
+    if (body.operation === "steps") return { plan: "ID", clubs: [{ ...club, steps: club.steps }] };
+    return { messages: [] };
+  });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  expect(await screen.findByText("Padelito Warehouse")).toBeVisible();
+  expect(screen.queryByText("Bebida Gratis")).toBeNull();
+
+  club.steps = [
+    {
+      id: "s2",
+      min_checkins: 2,
+      reward_label: "Bebida Gratis",
+      eligibility: "ALL",
+      checkins: 1,
+      status: "locked",
+      ends_at: "2027-01-26T05:59:59.000Z",
+    },
+    {
+      id: "s5",
+      min_checkins: 5,
+      reward_label: "50% Descuento 1 hora cancha",
+      eligibility: "ALL",
+      checkins: 1,
+      status: "locked",
+    },
+    {
+      id: "s-old",
+      min_checkins: 1,
+      reward_label: "Promo vencida",
+      eligibility: "ALL",
+      checkins: 1,
+      status: "locked",
+      ends_at: "2026-01-01T05:59:59.000Z",
+    },
+    {
+      id: "s-soon",
+      min_checkins: 4,
+      reward_label: "Gorra del club",
+      eligibility: "ALL",
+      checkins: 1,
+      status: "locked",
+      starts_at: "2099-01-02T06:00:00.000Z",
+      ends_at: "2099-01-31T05:59:59.000Z",
+    },
+    {
+      id: "s-black",
+      min_checkins: 3,
+      reward_label: "Reta BLACK",
+      eligibility: "BLACK",
+      checkins: 1,
+      status: "locked",
+    },
+  ];
+
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+  expect(await screen.findByText("Bebida Gratis")).toBeVisible();
+  expect(screen.getByText("50% Descuento 1 hora cancha")).toBeVisible();
+  expect(screen.getByText("Gorra del club")).toBeVisible();
+  expect(screen.getByText("1/2")).toBeVisible();
+  expect(screen.getByText("1/5")).toBeVisible();
+  expect(screen.getByText("1/4")).toBeVisible();
+  expect(screen.getByText("2 check-ins")).toBeVisible();
+  expect(screen.getAllByText("Solo BLACK").length).toBeGreaterThan(0);
+  expect(screen.getByText(/Desde 2/)).toBeVisible();
+  expect(screen.getAllByText("Todos los planes").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Promo vencida")).toBeNull();
+  await waitFor(() => expect(api.mock.calls.filter(([body]) => body.operation === "steps").length).toBeGreaterThan(1));
+});
+
+test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", async () => {
+  api.mockImplementation(async (body: { operation?: string }) => {
+    if (body.operation === "steps")
+      return {
+        plan: "ID",
+        clubs: [{
+          ...club,
+          visits: 2,
+          steps: [{
+            id: "s2",
+            min_checkins: 2,
+            reward_label: "Bebida Gratis",
+            eligibility: "ALL",
+            checkins: 2,
+            status: "unlocked",
+          }],
+          claims: [{
+            id: "q2",
+            step: "s2",
+            min_checkins: 2,
+            reward_label: "Bebida Gratis",
+            eligibility: "ALL",
+            unlocked_at: "2026-12-25T18:00:00Z",
+            redeemed_at: null,
+          }],
+        }],
+      };
+    return { messages: [] };
+  });
+  const view = render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  expect(await screen.findByText("Desbloqueado")).toBeVisible();
+  view.unmount();
+
+  api.mockImplementation(async (body: { operation?: string }) => {
+    if (body.operation === "steps")
+      return {
+        plan: "ID",
+        clubs: [{
+          ...club,
+          visits: 2,
+          steps: [{
+            id: "s2",
+            min_checkins: 2,
+            reward_label: "Bebida Gratis",
+            eligibility: "ALL",
+            checkins: 0,
+            status: "locked",
+          }],
+          claims: [{
+            id: "q2",
+            step: "s2",
+            min_checkins: 2,
+            reward_label: "Bebida Gratis",
+            eligibility: "ALL",
+            unlocked_at: "2026-12-20T18:00:00Z",
+            redeemed_at: "2026-12-24T19:00:00Z",
+          }],
+        }],
+      };
+    return { messages: [] };
+  });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  expect(await screen.findByText(/Beneficio adquirido/)).toBeVisible();
+  expect(screen.getByText("0/2")).toBeVisible();
+});

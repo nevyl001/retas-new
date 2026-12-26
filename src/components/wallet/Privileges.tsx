@@ -131,7 +131,7 @@ function Offer({
                 : " rc29-perk-pill--black")
             }
           >
-            {perk.eligibility === "ALL" ? "Todos" : "Solo BLACK"}
+            {perk.eligibility === "ALL" ? "Todos los planes" : "Solo BLACK"}
           </span>
           {perk.label && perk.label !== perk.typeLabel && (
             <span className="rc29-perk-pill rc29-perk-pill--label">
