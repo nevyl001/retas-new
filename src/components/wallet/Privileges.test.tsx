@@ -208,7 +208,7 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
 
   expect(screen.getByText("Exclusivo BLACK")).toBeInTheDocument();
   expect(screen.getByText("QR y Geo Check-in")).toBeInTheDocument();
-  expect(screen.getByText("Foto y etiquetas (autoservicio)")).toBeInTheDocument();
+  expect(screen.getByText("Foto y etiquetas")).toBeInTheDocument();
 
   const benefitsList = screen.getByRole("list", {
     name: "Beneficios RIVIERA BLACK",

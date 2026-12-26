@@ -581,3 +581,14 @@ body:has(.rpl-boot) {
     display: none;
   }
 }
+
+.rpl-page .rpl-secondary {
+  height: 44px;
+  color: color-mix(in srgb, var(--rpl-paper) 76%, var(--rpl-night));
+  font-size: 0.9rem;
+  border-color: transparent;
+}
+.rpl-page .rpl-secondary:hover:not(:disabled) {
+  color: var(--rpl-paper);
+  background: var(--rpl-panel);
+}

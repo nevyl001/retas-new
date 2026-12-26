@@ -1165,6 +1165,9 @@ export function PlayerInbox({
                   ? { text: m.body, perk: m.perk }
                   : parsePerkTextFallback(m.body, plan);
                 const perk = parsed.perk;
+                const showPerkTitle = perk && !parsed.text
+                  .toLocaleLowerCase("es-MX")
+                  .includes(perk.label.toLocaleLowerCase("es-MX"));
                 const lockedBlack =
                   perk && perk.eligibility === "BLACK" && plan !== "BLACK";
                 const prevMsg = idx > 0 ? data.messages[idx - 1] : null;
@@ -1198,31 +1201,23 @@ export function PlayerInbox({
                         <time dateTime={m.sent_at}>
                           {messageDate.format(new Date(m.sent_at))}
                         </time>
+                        {perk && (
+                          <>
+                            <span className="ci-msg-card__sep" aria-hidden="true">·</span>
+                            <span className={"ci-perk-badge ci-perk-badge--" +
+                              (perk.eligibility === "ALL" ? "all" : "black")}>
+                              {inboxPerkBadge(perk.eligibility)}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      {(m.promo_minimum || perk || m.accepted_at) && (
+                      {(m.promo_minimum || m.accepted_at) && (
                         <div className="ci-msg-card__tags">
                           {m.promo_minimum && (
                             <span className="ci-promo-badge">
                               Desde {m.promo_minimum}{" "}
                               {m.promo_minimum === 1 ? "check-in" : "check-ins"}
                             </span>
-                          )}
-                          {perk && (
-                            <>
-                              <span className="ci-perk-badge">
-                                {perk.typeLabel}
-                              </span>
-                              <span
-                                className={
-                                  "ci-perk-badge" +
-                                  (perk.eligibility === "ALL"
-                                    ? " ci-perk-badge--all"
-                                    : " ci-perk-badge--black")
-                                }
-                              >
-                                {inboxPerkBadge(perk.eligibility)}
-                              </span>
-                            </>
                           )}
                           {m.accepted_at && (
                             <span className="ci-accepted-tag">
@@ -1241,10 +1236,10 @@ export function PlayerInbox({
                             (perk.expired ? " ci-perk-inline--expired" : "")
                           }
                         >
-                          {!parsed.text.toLocaleLowerCase("es-MX").includes(perk.label.toLocaleLowerCase("es-MX")) && (
-                            <strong>{perk.label}</strong>
-                          )}
+                          <strong>{showPerkTitle ? perk.label : perk.typeLabel}</strong>
                           <small>
+                            {showPerkTitle && <span>{perk.typeLabel}</span>}
+                            {showPerkTitle && " · "}
                             {perk.expired
                               ? "Vencido el " + formatIsoDateShort(perk.until)
                               : "Vigente hasta " +

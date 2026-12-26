@@ -1,9 +1,9 @@
 /* Riviera Card — Obsidian Editorial Experience (estrictamente acotado a .rid-wallet--player) */
 
 .rid-wallet--player dialog:has(.rc29) {
-  --rc-obsidian: rgba(9, 9, 11, 1);
+  --rc-obsidian: #060608;
   width: min(32rem, 96vw);
-  background: rgba(11, 11, 14, 0.98);
+  background: var(--rc-obsidian);
   color: rgba(250, 250, 250, 0.96);
 }
 .rid-wallet--player dialog .rid-wallet__body:has(.rc29) {
@@ -963,6 +963,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
+  box-sizing: border-box;
+  text-align: center;
+  white-space: normal;
   width: 100%;
   min-height: 48px;
   padding: 0.8rem 1rem;
@@ -989,8 +992,7 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 1);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  background: var(--rc-locked-line);
   flex-shrink: 0;
 }
 
@@ -1077,7 +1079,7 @@
   flex-shrink: 0;
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--rc-emerald);
+  color: var(--rc-muted);
 }
 .rid-wallet--player .rc29 .rc29-black-showcase__cta {
   display: grid;
@@ -1089,13 +1091,19 @@
   gap: 0;
   margin-top: 0.55rem;
   border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.025);
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--rc-divider);
+  background: var(--rc-panel);
+}
+.rid-wallet--player .rc29 .rc29-compare-row--head > span:not(:first-child) {
+  text-align: right;
 }
 .rid-wallet--player .rc29 .rc29-compare-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.85fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1fr) minmax(4.6rem, 23%) minmax(4.4rem, 24%);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  min-width: 0;
   align-items: center;
   gap: 0.5rem;
   padding: 0.52rem 0.7rem;
@@ -1105,6 +1113,7 @@
 }
 .rid-wallet--player .rc29 .rc29-compare-row--head {
   border-top: 0;
+  border-radius: 12px 12px 0 0;
   background: rgba(255, 255, 255, 0.06);
   font-size: 0.66rem;
   font-weight: 750;
@@ -2997,14 +3006,14 @@
   --rc-panel: #0e0e12;
   --rc-invitation: #d4af37;
   --rc-progress: #c88a5b;
-  --rc-unlocked: #80cfb2;
+  --rc-unlocked: #10b981;
   --rc-locked: #8b92a0;
   --rc-locked-line: #525866;
   --rc-divider: color-mix(in srgb, var(--rc-ink) 12%, transparent);
 }
 .rid-wallet--player .rc29 .rc29-promos .rc29-promo-club--personal {
   background: color-mix(in srgb, var(--rc-invitation) 8%, var(--rc-panel));
-  border-color: color-mix(in srgb, var(--rc-invitation) 36%, transparent);
+  border-color: color-mix(in srgb, var(--rc-invitation) 35%, transparent);
 }
 .rid-wallet--player .rc29 .rc29-promo-club--personal > strong,
 .rid-wallet--player .rc29 .rc29-promo-step__meta .rc29-black-pill {
@@ -3030,6 +3039,10 @@
 .rid-wallet--player .rc29 .rc29-promos button.rc29-promo-club__cta {
   background: var(--rc-paper);
   color: var(--rc-panel);
+}
+.rid-wallet--player .rc29 .rc29-promos button.rc29-promo-club__cta:active {
+  background: color-mix(in srgb, var(--rc-paper) 76%, var(--rc-panel));
+  box-shadow: inset 0 0 0 2px var(--rc-locked-line);
 }
 .rid-wallet--player .rc29 .rc29-activity-top,
 .rid-wallet--player .rc29 .rc29-activity-history {

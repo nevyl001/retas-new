@@ -405,7 +405,7 @@ export function Privileges({
               ["10 % en retas (5.º check-in)", "—", "Incluido"],
               ["Estadísticas y evolución", "Básico", "Completo"],
               ["Perks ampliados", "Básico", "Ampliado"],
-              ["Foto y etiquetas (autoservicio)", "—", "Incluido"],
+              ["Foto y etiquetas", "—", "Incluido"],
               ["QR y Geo Check-in", "Incluido", "Incluido"],
               ["Mensajes de clubes", "Incluido", "Incluido"],
             ].map(([label, ess, blk]) => (
