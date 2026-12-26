@@ -27,9 +27,10 @@ export function isPublicWebPath(pathname: string): boolean {
 /**
  * Condición exacta (además, el enlace solo se inserta cuando authReady):
  *   canOfferPwaInstall =
- *     !isPublicWebPath(pathname)
- *     && (hasUserSession || isAdminLoggedIn)
+ *     pathname === "/"
+ *     || (!isPublicWebPath(pathname) && (hasUserSession || isAdminLoggedIn))
  *
+ * La portada `/` ofrece instalar Riviera Open aunque no haya sesión.
  * Sesión en /public/liga, /ranking o /eventos no alcanza.
  */
 export function canOfferPwaInstall(input: {
@@ -37,6 +38,7 @@ export function canOfferPwaInstall(input: {
   hasUserSession: boolean;
   isAdminLoggedIn: boolean;
 }): boolean {
+  if (normalizeAppPathname(input.pathname) === "/") return true;
   if (isPublicWebPath(input.pathname)) return false;
   return input.hasUserSession || input.isAdminLoggedIn;
 }

@@ -20,6 +20,7 @@ import {
   rememberRid,
 } from "../wallet/session";
 import { PadelCourtIllustration } from "./PadelCourtIllustration";
+import { HomeInstall } from "./HomeInstall";
 import "./PublicRivieraIdLanding.css";
 
 const NOT_FOUND_MESSAGE =
@@ -317,6 +318,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
               </div>
             )}
           </form>
+          <HomeInstall />
         </section>
 
         <div className="rpl-visual">

@@ -118,4 +118,14 @@ describe("isPublicWebPath", () => {
       })
     ).toBe(true);
   });
+
+  it("ofrece instalar en la portada / aunque no haya sesión", () => {
+    expect(
+      canOfferPwaInstall({
+        pathname: "/",
+        hasUserSession: false,
+        isAdminLoggedIn: false,
+      })
+    ).toBe(true);
+  });
 });

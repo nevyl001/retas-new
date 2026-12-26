@@ -37,9 +37,10 @@ describe("syncPwaInstallability", () => {
     expect(manifestLinks()).toHaveLength(0);
   });
 
-  it("B. sin sesión en / no deja manifest", () => {
+  it("B. sin sesión en / deja el manifest para instalar desde la portada", () => {
     applySession({ pathname: HOME, hasUserSession: false });
-    expect(manifestLinks()).toHaveLength(0);
+    expect(manifestLinks()).toHaveLength(1);
+    expect(manifestLinks()[0]?.getAttribute("href")).toBe("/manifest.json");
   });
 
   it("C. con sesión en la liga de gestión inserta un manifest", () => {
@@ -83,7 +84,7 @@ describe("syncPwaInstallability", () => {
     expect(manifestLinks()).toHaveLength(0);
   });
 
-  it("H. el login exitoso inserta el manifest al entrar al sistema, sin recarga", () => {
+  it("H. el login exitoso conserva un solo manifest al entrar al sistema, sin recarga", () => {
     applySession({ pathname: HOME, hasUserSession: false, authReady: false });
     expect(manifestLinks()).toHaveLength(0);
 
@@ -122,6 +123,11 @@ describe("syncPwaInstallability", () => {
     const blocked = new Event("beforeinstallprompt", { cancelable: true });
     window.dispatchEvent(blocked);
     expect(blocked.defaultPrevented).toBe(true);
+
+    applySession({ pathname: HOME, hasUserSession: false });
+    const cover = new Event("beforeinstallprompt", { cancelable: true });
+    window.dispatchEvent(cover);
+    expect(cover.defaultPrevented).toBe(false);
 
     applySession({ pathname: PRIVATE_LIGA, hasUserSession: true });
     const allowed = new Event("beforeinstallprompt", { cancelable: true });
