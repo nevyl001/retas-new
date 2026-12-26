@@ -132,7 +132,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
   if (booting)
     return (
       <main className="rpl-boot" role="status" aria-live="polite">
-        <img src="/riviera-open-isotipo-white.png" alt="" width={44} height={44} />
+        <img src="/logo-riviera.png" alt="" width={44} height={44} />
         <span>Cargando Riviera Privileges…</span>
       </main>
     );
@@ -202,7 +202,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
         <section className="rpl-content" aria-labelledby="rpl-heading">
           <div className="rpl-brand-block">
             <img
-              src="/riviera-open-isotipo-white.png"
+              src="/logo-riviera.png"
               alt="Riviera Open"
               className="rpl-logo"
               width={52}

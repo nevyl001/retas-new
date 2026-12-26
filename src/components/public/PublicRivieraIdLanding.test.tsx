@@ -43,10 +43,14 @@ describe("PublicRivieraIdLanding", () => {
   it("renders only the Riviera Open logo, exact copy, single field and primary CTA without login or signup links", async () => {
     await renderLanding();
 
-    expect(screen.getByAltText("Riviera Open")).toBeInTheDocument();
+    expect(screen.getByAltText("Riviera Open")).toHaveAttribute(
+      "src",
+      "/logo-riviera.png"
+    );
     expect(
       screen.getByRole("heading", { name: "Riviera Open" })
     ).toBeInTheDocument();
+    expect(screen.getByText("Elevando el nivel del pádel.")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Ingresa tu Riviera ID para consultar tu perfil y tu ranking."
