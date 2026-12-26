@@ -289,14 +289,14 @@ export function ClubPromoSteps({
     <div className="ci-steps" aria-label="Escalones de promoción">
       {steps && (
         <fieldset disabled={busy}>
-          <div className="ci-step ci-step--head" aria-hidden="true">
+          {steps.length > 0 && <div className="ci-step ci-step--head" aria-hidden="true">
             <span>Check-ins</span>
             <span>Beneficio</span>
             <span>Plan</span>
             <span>Estado</span>
             <span>Vigencia</span>
             <span>Acción</span>
-          </div>
+          </div>}
           {steps.map((step, i) => (
             <div className="ci-step" key={step.id || "nuevo-" + i}>
               <label>

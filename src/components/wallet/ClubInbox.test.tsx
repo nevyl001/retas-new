@@ -622,10 +622,14 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   });
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
-  expect(await screen.findByText("Reglas de promoción")).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "Destinatarios" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Destinatarios" })).toBeVisible();
+
   expect(screen.getByRole("region", { name: "Redactar invitación" })).toBeInTheDocument();
-  expect(await screen.findByRole("region", { name: "Canjes pendientes" })).toBeInTheDocument();
+  expect(api.mock.calls.map(([body]) => body.command)).toEqual(["audience"]);
+  fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+  expect(screen.queryByRole("region", { name: "Destinatarios" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Reglas de promoción" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Canjes pendientes" })).toBeNull();
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
   const benefits = screen.getAllByLabelText("Beneficio");
@@ -644,6 +648,9 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
       }),
     ),
   );
+  await screen.findByText("Escalones guardados.");
+  fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
+  expect(screen.queryByRole("region", { name: "Reglas de promoción" })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));
   expect(screen.getByText("Ciclo 1 · 3/3 check-ins")).toBeVisible();
   expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ command: "redeem" }));
@@ -657,4 +664,14 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "redeem", claim: "q1" })),
   );
+});
+
+test("Canjes abre directamente sin consultar jugadores ni promociones", async () => {
+  api.mockResolvedValue({ claims: [], recent: [] });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
+  expect(await screen.findByRole("region", { name: "Canjes pendientes" })).toBeVisible();
+  expect(api.mock.calls.map(([body]) => body.command)).toEqual(["claims"]);
+  expect(screen.queryByText("Nueva invitación")).toBeNull();
+  expect(screen.queryByText("Agregar escalón")).toBeNull();
 });

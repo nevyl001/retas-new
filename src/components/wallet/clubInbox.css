@@ -819,3 +819,103 @@
   .rn-reception .ci-panel .ci-claims-card .ci-cycle-actions small { flex-basis: 100%; }
   .rid-wallet--player .rc29 .rc29-promo-step { flex-wrap: wrap; }
 }
+
+/* Accesos independientes de recepción. La tarjeta privada no hereda estos estilos. */
+.rn-reception .ci-panel {
+  --ci-accent: var(--rn-ink);
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+.rn-reception[data-custom="true"] .ci-panel {
+  --ci-accent: var(--brand-accent, var(--rn-ink));
+  --rn-surface: var(--brand-surface);
+  --rn-surface-elevated: var(--brand-surface-alt);
+  --rn-border: var(--brand-border);
+  --rn-border-strong: color-mix(in srgb, var(--brand-text) 14%, var(--brand-border));
+  --rn-ink: var(--brand-text);
+  --rn-muted: var(--brand-muted);
+  color: var(--rn-ink);
+}
+.rn-reception .ci-panel .ci-areas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.rn-reception .ci-panel .ci-areas > button {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--rn-border);
+  border-radius: 16px;
+  padding: 16px;
+  color: var(--rn-ink);
+  background: var(--rn-surface);
+}
+.rn-reception .ci-panel .ci-areas > button strong,
+.rn-reception .ci-panel .ci-areas > button small { display: block; line-height: 1.35; }
+.rn-reception .ci-panel .ci-areas > button strong { font-size: 1rem; font-weight: 650; }
+.rn-reception .ci-panel .ci-areas > button small {
+  color: var(--rn-muted);
+  margin-top: 3px;
+  font-size: .82rem;
+  font-weight: 400;
+}
+.rn-reception .ci-panel .ci-area-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ci-accent) 10%, transparent);
+  color: var(--ci-accent);
+}
+.rn-reception .ci-panel .ci-areas > button::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--rn-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: 0 4px 4px;
+}
+.rn-reception .ci-panel .ci-areas > button[aria-expanded=true]::after {
+  transform: rotate(225deg);
+  border-color: var(--ci-accent);
+  margin-block: 4px 0;
+}
+.rn-reception .ci-panel .ci-areas > button:not(:disabled):hover,
+.rn-reception .ci-panel .ci-areas > button[aria-expanded=true] {
+  border-color: color-mix(in srgb, var(--ci-accent) 58%, var(--rn-border));
+  background: color-mix(in srgb, var(--ci-accent) 7%, var(--rn-surface));
+}
+.rn-reception .ci-panel .ci-areas > button:focus-visible {
+  outline: 2px solid var(--ci-accent);
+  outline-offset: 3px;
+}
+.rn-reception .ci-panel .ci-area-body { min-width: 0; grid-column: 1 / -1; }
+.rn-reception .ci-panel .ci-area-body :is(.ci-switch, .ci-claims-card) { margin-top: 0; }
+.rn-reception .ci-panel .ci-areas > button { scroll-margin-top: 96px; }
+.rn-reception .ci-panel .ci-minimum { margin: 0 0 12px; }
+.rn-reception .ci-panel .ci-minimum > summary { color: var(--rn-muted); font-size: .85rem; }
+.rn-reception .ci-panel .ci-minimum .ci-rule { margin-top: 10px; }
+.rn-reception .ci-panel .ci-steps .ci-step label { margin: 0; }
+.rn-reception .ci-panel .ci-steps .ci-step :is(input,select,button),
+.rn-reception .ci-panel .ci-line :is(input,button),
+.rn-reception .ci-panel .ci-rule :is(input,button) { margin-block: 0; height: 42px; }
+.rn-reception[data-custom="true"] .ci-panel .ci-switch button[aria-pressed=true],
+.rn-reception[data-custom="true"] .ci-panel .ci-steps__actions button:last-child,
+.rn-reception[data-custom="true"] .ci-panel .ci-claims button:last-child,
+.rn-reception[data-custom="true"] .ci-panel .rn-main {
+  background: var(--ci-accent);
+  color: var(--brand-surface);
+  border-color: var(--ci-accent);
+}
+@media (min-width: 820px) {
+  .rn-reception .ci-panel .ci-areas { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .rn-reception .ci-panel .ci-areas > button { padding: 20px; grid-row: 1; }
+}

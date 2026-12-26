@@ -67,16 +67,79 @@ type Inbox = {
 
 const clubCall = <T,>(command: string, args = {}) =>
   request<T>({ action: "network", operation: "inbox", command, ...args });
+const areas = [
+  { id: "invite", title: "Invitaciones a jugadores", hint: "Enviar mensajes y consultar envíos",
+    icon: "M3 5h18v14H3z M3 6l9 7 9-7" },
+  { id: "promo", title: "Promociones", hint: "Configurar beneficios por check-ins",
+    icon: "M3 3h9l10 10-9 9L3 12z M8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2" },
+  { id: "claims", title: "Canjes", hint: "Confirmar entregas y ver historial",
+    icon: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6" },
+] as const;
+type Area = typeof areas[number]["id"];
+
 export function ClubInvitations() {
-  const [open, toggle] = useState(false);
+  const [area, open] = useState<Area>();
+  const [visited, visit] = useState<Partial<Record<Area, boolean>>>({});
+  const prefix = React.useId();
+  const [version, refreshInvitations] = useState(0);
+  async function syncPromo(
+    steps: {
+      reward_label: string;
+      eligibility: "ALL" | "BLACK";
+      status: "active" | "paused";
+      min_checkins: string;
+    }[],
+  ) {
+
+    const primary = steps
+      .filter((step) => step.status === "active" && step.reward_label.trim())
+      .sort((a, b) => Number(a.min_checkins) - Number(b.min_checkins))[0];
+    if (!primary) return;
+    const audience = await clubCall<Audience>("audience");
+    if (!audience.minimum) return;
+    await clubCall("rule", {
+      minimum: audience.minimum,
+      promo_title: primary.reward_label.trim(),
+      promo_active: true,
+      eligibility: primary.eligibility,
+    });
+    refreshInvitations(version => version + 1);
+  }
+
   return (
-    <details
-      className="ci-panel"
-      onToggle={(e) => toggle(e.currentTarget.open)}
-    >
-      <summary>Invitaciones a jugadores</summary>
-      {open && <Composer />}
-    </details>
+    <section className="ci-panel" aria-label="Gestión de jugadores">
+      <div className="ci-areas">
+        {areas.map(({ id, title, hint, icon }) => (
+          <React.Fragment key={id}>
+            <button type="button" aria-expanded={area === id}
+              aria-controls={prefix + id} aria-label={title}
+              onClick={() => {
+                visit(previous => ({ ...previous, [id]: area !== id }));
+                open(area === id ? undefined : id);
+              }}>
+              <span className="ci-area-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={icon} />
+                </svg>
+              </span>
+              <span><strong>{title}</strong><small>{hint}</small></span>
+            </button>
+            <div className="ci-area-body" id={prefix + id} hidden={area !== id}>
+              {id === "invite" && visited.invite && <Composer version={version} />}
+              {id === "promo" && visited.promo && (
+                <section className="ci-content ci-card" aria-label="Reglas de promoción">
+                  <h3>Beneficios por check-ins</h3>
+                  <p className="ci-rule-summary">Cada canje reinicia solo el conteo de ese beneficio.</p>
+                  <ClubPromoSteps onSaved={syncPromo} />
+                </section>
+              )}
+              {id === "claims" && area === id && <div className="ci-content"><ClubPromoClaims /></div>}
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -226,7 +289,7 @@ const pushStatus: Record<string, string> = {
   failed: "Falló la alerta móvil",
 };
 
-function Composer() {
+function Composer({ version }: { version: number }) {
   const [history, viewHistory] = useState(false);
   const resultRef = React.useRef<HTMLDivElement>(null);
   const firstPage = React.useRef<Audience | undefined>(undefined);
@@ -322,6 +385,12 @@ function Composer() {
       .then((a) => {
         if (active) {
           firstPage.current = a;
+          if (version) {
+            choose([]);
+            filter("");
+            setOffset(0);
+            setApplied("");
+          }
           hydrate(a);
         }
       })
@@ -334,7 +403,7 @@ function Composer() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
   async function query(
     save: boolean,
     start = 0,
@@ -376,27 +445,6 @@ function Composer() {
     if (!start && (save || !term)) firstPage.current = data;
     hydrate(data);
     if (save) say("Regla guardada para este club.");
-  }
-  async function syncPromo(
-    steps: {
-      reward_label: string;
-      eligibility: "ALL" | "BLACK";
-      status: "active" | "paused";
-      min_checkins: string;
-    }[],
-  ) {
-    if (!audience?.minimum) return;
-    const primary = steps
-      .filter((step) => step.status === "active" && step.reward_label.trim())
-      .sort((a, b) => Number(a.min_checkins) - Number(b.min_checkins))[0];
-    if (!primary) return;
-    await clubCall("rule", {
-      minimum: audience.minimum,
-      promo_title: primary.reward_label.trim(),
-      promo_active: true,
-      eligibility: primary.eligibility,
-    });
-    hydrate(await clubCall<Audience>("audience"));
   }
   const switcher = (
     <div
@@ -447,43 +495,35 @@ function Composer() {
       </div>
       {audience ? (
         <fieldset disabled={busy} className="ci-stack">
-          <details className="ci-card" open>
-            <summary>Reglas de promoción</summary>
-            <p className="ci-rule-summary">
-              {audience.minimum
-                ? `Invitar desde ${audience.minimum} ${audience.minimum === 1 ? "check-in" : "check-ins"}`
-                : "Guarda el mínimo para invitar"}
-              {audience.promo_active && audience.promo_title
-                ? ` · ${audience.promo_title} · ${audience.eligibility === "BLACK" ? "Solo BLACK" : "Todos los planes"}`
-                : " · Sin promoción de mensaje activa"}
-              {" · BLACK conserva el 10 % desde el 5.º check-in y Riviera Coaching."}
-            </p>
-            <form
-              className="ci-rule"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run(() => query(true));
-              }}
-            >
-              <label>
-                Mínimo de check-ins en el club
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={999}
-                  value={minimum}
-                  onChange={(e) => edit(e.target.value)}
-                />
-              </label>
-              <button disabled={!changed || (active && !title.trim())}>
-                Guardar regla
-              </button>
-            </form>
-            <ClubPromoSteps onSaved={(steps) => syncPromo(steps)} />
-          </details>
           <section className="ci-card" aria-label="Destinatarios">
             <h3>Destinatarios</h3>
+            <details className="ci-minimum" open={!audience.minimum}>
+              <summary>{audience.minimum
+                ? "Invitar desde " + audience.minimum + (audience.minimum === 1 ? " check-in" : " check-ins") + " · Editar"
+                : "Define el mínimo para invitar"}</summary>
+              <form
+                className="ci-rule"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(() => query(true));
+                }}
+              >
+                <label>
+                  Mínimo de check-ins en el club
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={999}
+                    value={minimum}
+                    onChange={(e) => edit(e.target.value)}
+                  />
+                </label>
+                <button disabled={!changed || (active && !title.trim())}>
+                  Guardar regla
+                </button>
+              </form>
+            </details>
             <fieldset disabled={changed}>
               {(!audience.minimum || changed) && (
                 <p>Guarda la regla para seleccionar jugadores.</p>
@@ -1013,7 +1053,6 @@ function Composer() {
       ) : (
         !status && <p>Consultando jugadores…</p>
       )}
-      {audience && <ClubPromoClaims />}
     </div>
   );
 }
