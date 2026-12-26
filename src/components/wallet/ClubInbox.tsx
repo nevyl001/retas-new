@@ -307,6 +307,7 @@ function InvitationHistory() {
 
 const pushStatus: Record<string, string> = {
   accepted: "Push enviada",
+  replayed: "Entrega anterior confirmada · Sin duplicar",
   off: "Sin suscripción",
   expired: "Sin suscripción · Caducada",
   expired_pending: "Suscripción caducada · Limpieza pendiente",
@@ -316,6 +317,7 @@ const pushStatus: Record<string, string> = {
 function Composer({ version }: { version: number }) {
   const [history, viewHistory] = useState(false);
   const resultRef = React.useRef<HTMLDivElement>(null);
+  const retries = React.useRef(new Map<string, { signature: string; id: string }>());
   const firstPage = React.useRef<Audience | undefined>(undefined);
 
   const [audience, set] = useState<Audience>();
@@ -724,12 +726,7 @@ function Composer({ version }: { version: number }) {
                             if (!p) return;
                             let outcome = "";
                             try {
-                              const result = await clubCall<{
-                                ok?: boolean;
-                                unavailable?: boolean;
-                                limited?: boolean;
-                                push?: string;
-                              }>("send", {
+                              const payload = {
                                 rid: p.rid,
                                 body: template(body, p),
                                 ...(promo
@@ -739,13 +736,22 @@ function Composer({ version }: { version: number }) {
                                     }
                                   : {}),
                                 ...(perkDraft ? { perk: perkDraft } : {}),
-                              });
-                              if (result.unavailable)
-                                outcome =
-                                  "Promoción modificada o no disponible · Sin envío";
-                              else if (result.limited)
-                                outcome = "Límite semanal · Sin envío";
-                              else if (result.ok) {
+                              };
+                              const signature = JSON.stringify(payload);
+                              const previous = retries.current.get(p.rid);
+                              const id = previous?.signature === signature
+                                ? previous.id : globalThis.crypto?.randomUUID?.();
+                              if (id) retries.current.set(p.rid, { signature, id });
+                              const result = await clubCall<{
+                                ok?: boolean;
+                                unavailable?: boolean;
+                                push?: string;
+                              }>("send", { ...payload, ...(id ? { request_id: id } : {}) });
+                              if (result.unavailable) {
+                                pending.push(p);
+                                outcome = "Destinatario o promoción no disponible · Sin envío";
+                              } else if (result.ok) {
+                                retries.current.delete(p.rid);
                                 delivered++;
                                 outcome = "En bandeja · " + (pushStatus[result.push || ""] || "Sin confirmación push");
                               } else throw Error();
@@ -801,7 +807,7 @@ function Composer({ version }: { version: number }) {
                             : delivered + " invitaciones enviadas") +
                             " · " +
                             (pending.length
-                              ? "Revisa el historial antes de reintentar los envíos sin confirmar."
+                              ? "Borrador conservado para los pendientes. Revisa el resultado antes de reintentar."
                               : delivered === selected.length
                                 ? "Guardado en el historial."
                                 : "Consulta los envíos omitidos."),

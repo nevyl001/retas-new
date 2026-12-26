@@ -242,11 +242,11 @@ test("perks variables por sede/comunidad · tipos, vigencia, elegibilidad y lím
   let storedBody = "";
   const db = {
     rpc: async (name, args) => {
-      assert.equal(name, args.op === "inbox" ? "club_inbox_card" : "club_inbox_promo");
-      if (args.op === "send") {
+      if (name === "club_invitation_send") {
         storedBody = args.x.body;
         return { data: { id: crypto.randomUUID(), subscription: null } };
       }
+      assert.equal(name, args.op === "inbox" ? "club_inbox_card" : "club_inbox_promo");
       if (args.op === "inbox") {
         return {
           data: {

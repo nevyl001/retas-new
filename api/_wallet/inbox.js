@@ -229,6 +229,9 @@ async function inbox(db, body, actor, session, credentialId = null) {
       x.rid = body.rid.trim().toUpperCase();
       check(rid.test(x.rid));
       if (op === "send") {
+        // Older installed clients may not supply an idempotency key.
+        x.request_id = body.request_id ?? require("node:crypto").randomUUID();
+        check(typeof x.request_id === "string" && uuid.test(x.request_id));
         check(typeof body.body === "string" && !hasPerkHeader(body.body.trim()));
         // An attached perk is a personal offer, not a request for the club's default tier.
         const perk = body.perk ? validatePerk(body.perk) : null;
@@ -273,7 +276,9 @@ async function inbox(db, body, actor, session, credentialId = null) {
     check(message && (!message.perk || message.perk.unlocked), 403, "unavailable");
   }
   const result = await data(
-    !actor && (op === "inbox" || op === "accept")
+    actor && op === "send"
+      ? db.rpc("club_invitation_send", { p_actor: actor, x })
+      : !actor && (op === "inbox" || op === "accept")
       ? db.rpc("club_inbox_card", { sess: session, rid: body.rivieraId, op, x })
       : db.rpc("club_inbox_promo", {
       p_actor: actor,
@@ -287,8 +292,8 @@ async function inbox(db, body, actor, session, credentialId = null) {
   check(result, 403, "forbidden");
   if (op === "send") {
     if (result.unavailable) return { unavailable: true };
-    if (result.limited) return { limited: true };
     check(uuid.test(result.id), 502, "unconfirmed");
+    if (result.replayed) return { ok: true, push: "replayed" };
     return {
       ok: true,
       push: await push(db, result.subscription, result.id),

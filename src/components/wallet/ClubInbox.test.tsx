@@ -114,7 +114,7 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
       players: [{ rid: "RIV-00000002", name: "Eva", visits: 2 }],
     },
     { ok: true, push: "failed" },
-    { limited: true },
+    { unavailable: true },
   ]);
   render(<ClubInvitations />);
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
@@ -133,13 +133,12 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
   ).toHaveLength(2);
   fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
   expect(
-    await screen.findByText(/RIV-00000002 · Límite semanal/),
+    await screen.findByText(/RIV-00000002 · Destinatario o promoción no disponible/),
   ).toBeVisible();
   expect(
     screen.getByText(/RIV-00000001 · En bandeja · Falló/),
   ).toBeVisible();
-  expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
-  expect(screen.queryByLabelText(/Invitación para/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Invitación para Eva")).toHaveValue("Hola {nombre}");
   expect(
     api.mock.calls
       .filter(([body]) => body.command === "send")
@@ -738,4 +737,29 @@ test("pausar el último escalón retira la promoción del redactor", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   await screen.findByText("Escalones guardados.");
   expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "rule", minimum: 1, promo_active: false, promo_title: "" }));
+});
+
+test("un reintento sin confirmación conserva el identificador y el borrador", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  const randomUUID = jest.fn(() => "11111111-1111-4111-8111-111111111111");
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: { randomUUID } });
+  try {
+    inboxQueue([{ minimum: 1, players: [{ rid: "RIV-00000011", name: "Eva", visits: 1 }] },
+      Error(), { ok: true, push: "replayed" }]);
+    render(<ClubInvitations />);
+    fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Invitación para Eva"), { target: { value: "Hola" } });
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(await screen.findByText("Revisar invitación"));
+      fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+      if (!i) await screen.findByText(/Sin confirmar · Revisa/);
+    }
+    expect(await screen.findByText(/Entrega anterior confirmada/)).toBeVisible();
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(api.mock.calls[1][0].request_id).toBe(api.mock.calls[2][0].request_id);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else Reflect.deleteProperty(globalThis, "crypto");
+  }
 });
