@@ -32,7 +32,7 @@ test("Promociones refresca escalones nuevos del club y cruza los check-ins del c
     if (body.operation === "steps") return { plan: "ID", clubs: [{ ...club, steps: club.steps }] };
     return { messages: [] };
   });
-  render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   expect(await screen.findByText("Padelito Warehouse")).toBeVisible();
   expect(screen.queryByText("Bebida Gratis")).toBeNull();
 
@@ -130,7 +130,7 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
       };
     return { messages: [] };
   });
-  const view = render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  const view = render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   expect(await screen.findByText("Desbloqueado")).toBeVisible();
   view.unmount();
 
@@ -162,7 +162,32 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
       };
     return { messages: [] };
   });
-  render(<ClubPromotions rid="RIV-00000011" plan="ID" onOpenMessages={jest.fn()} />);
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   expect(await screen.findByText(/Beneficio adquirido/)).toBeVisible();
   expect(screen.getByText("0/2")).toBeVisible();
+});
+
+test("una invitación revocada desaparece y se cierra solo su aviso", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+  const close = jest.fn(), other = jest.fn();
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
+    getRegistrations: async () => [{ getNotifications: async () => [
+      { tag: "riviera-clubs-abc", close }, { tag: "riviera-clubs-other", close: other },
+    ] }],
+  } });
+  try {
+    api.mockResolvedValueOnce({ clubs: [], personal: [{
+      id: "abc", name: "Club", whatsapp: "525551234567",
+      perk: { label: "Pista libre", until: "2099-12-25", eligibility: "ALL", unlocked: true },
+    }] }).mockResolvedValue({ clubs: [], personal: [], revoked: ["abc"] });
+    render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+    expect(await screen.findByText("Pista libre")).toBeVisible();
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(other).not.toHaveBeenCalled();
+    expect(screen.queryByText("Pista libre")).toBeNull();
+  } finally {
+    if (descriptor) Object.defineProperty(navigator, "serviceWorker", descriptor);
+    else Reflect.deleteProperty(navigator, "serviceWorker");
+  }
 });

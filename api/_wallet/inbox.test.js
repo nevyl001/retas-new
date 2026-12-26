@@ -255,7 +255,7 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
 test("Push solo a proveedores autorizados y sin devolver suscripciones", async () => {
   assert.throws(() => subscription({ endpoint: "https://localhost/" }));
   const result = await inbox(
-    { rpc: async () => ({ data: { id: "1", subscription: null } }) },
+    { rpc: async () => ({ data: { id: randomUUID(), subscription: null } }) },
     { command: "send", rid: "RIV-00000001", body: "Invitación" },
     "club",
     null,
@@ -387,7 +387,7 @@ test("Push · una falla del proveedor no invalida la entrega interna", async (t)
   const result = await inbox(
     {
       rpc: async () => ({
-        data: { id: "1", subscription: { endpoint: "http://invalid" } },
+        data: { id: randomUUID(), subscription: { endpoint: "http://invalid" } },
       }),
     },
     { command: "send", rid: "RIV-00000001", body: "Invitación" },
@@ -405,7 +405,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     session = "s".repeat(64);
   t.after(() => db.close());
   await require("./fixture.cjs")(db, p, rid);
-  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218","0219"]) {
+  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218","0219","0220","0220"]) {
     if (n === "0190")
       await db.exec("create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)");
     if (n === "0196")
@@ -424,10 +424,10 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   await sql("wallet_network($1,$2,$3)", p, "settings", { enabled: true, minutes: 60 });
   await sql("wallet_network($1,$2,$3)", p, "grant", { club, enabled: true });
   const rpc = (name, args) => ({ rpc: async (fn, a) => ({ data: (await db.query(
-    fn === "club_promo_cycles"
-      ? "select club_promo_cycles($1,$2,$3) v"
+    fn === "club_promo_delivery"
+      ? "select club_promo_delivery($1,$2,$3) v"
       : "select club_inbox_promo($1,$2,$3,$4,$5) v",
-    fn === "club_promo_cycles" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
+    fn === "club_promo_delivery" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
   )).rows[0].v }) });
   const asClub = (command, extra = {}) => inbox(rpc(), { command, ...extra }, club, null);
   const asPlayer = () => inbox(rpc(), { operation: "steps", rivieraId: rid }, null, session);
@@ -454,6 +454,35 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal(saved.steps.length, 3);
 
   await visit();
+  for (const invalid of [["javascript", "alert(1)"].join(":"), "https://wa.me.evil.com/12345678", "http://wa.me/12345678", "https://api.whatsapp.com/send?phone=bad"]) {
+    await assert.rejects(asClub("saveSteps", { steps: saved.steps, whatsapp: invalid, redemption_whatsapp: "" }));
+  }
+  await asClub("saveSteps", { steps: saved.steps, whatsapp: "+52 (555) 123-4567", redemption_whatsapp: "" });
+  assert.equal((await asPlayer()).clubs[0].whatsapp, "525551234567");
+  await asClub("saveSteps", { steps: saved.steps, whatsapp: "https://wa.me/525551234567",
+    redemption_whatsapp: "https://api.whatsapp.com/send?phone=525559999999&text=old" });
+  await asClub("rule", { minimum: 1 });
+  const offer = { rid: " " + rid.toLowerCase(), body: "Hola Ana, disfruta de {promocion}.",
+    perk: { type: "courtesy", eligibility: "BLACK", until: "2099-12-01", label: "Cancha gratis" } };
+  assert.equal((await asClub("send", { ...offer, rid: "RIV-99999999" })).unavailable, true);
+  assert.equal((await asClub("send", offer)).ok, true);
+  const visible = async () => (await sql("club_inbox_card($1,$2,'inbox','{}')", session, rid)).messages;
+  const [msg] = await visible();
+  assert.match(msg.body, /Hola Ana, disfruta de Cancha gratis/);
+  const [personal] = (await asPlayer()).personal;
+  assert.equal(personal.perk.unlocked, false);
+  assert.equal(personal.whatsapp, "525559999999");
+  assert.equal(await sql("club_promo_delivery($1,'revoke',$2)", p, { id: msg.id }), null);
+  const log = () => sql("club_invitation_log($1,null,null)", club);
+  assert.equal((await log()).items.length, 1);
+  await asClub("revoke", { id: msg.id });
+  assert.deepEqual((await log()).items, []);
+  assert.deepEqual(await visible(), []);
+  assert.deepEqual((await asPlayer()).personal, []);
+  assert.deepEqual((await asPlayer()).revoked, [msg.id]);
+  assert.equal(await sql("club_inbox_card($1,$2,'accept',$3)", session, rid, { id: msg.id }), null);
+  assert.equal(await sql("has_function_privilege('authenticated','club_promo_delivery(uuid,text,jsonb)','execute')"), false);
+  assert.equal((await asClub("send", offer)).limited, true);
   let mine = await asPlayer();
   assert.equal(mine.clubs[0].visits, 1);
   assert.equal(mine.clubs[0].claims.length, 0, "con 1 visita aún no desbloquea nada");

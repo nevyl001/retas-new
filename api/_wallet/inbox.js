@@ -1,5 +1,6 @@
 const { check, origin, data, rid, uuid } = require("./core");
 const {
+  validatePerk,
   encodeInboxPerkMessage,
   formatInboxEmailBody,
   hasPerkHeader,
@@ -65,6 +66,29 @@ async function push(db, sub, id) {
     return "failed";
   }
 }
+function whatsapp(raw) {
+  check(typeof raw === "string" && raw.length <= 512);
+  let phone = raw.trim();
+  if (!phone) return null;
+  if (/^https:\/\//i.test(phone)) {
+    let url;
+    try { url = new URL(phone); } catch { check(false); }
+    check(!url.username && !url.password && !url.port && !phone.includes("\\"));
+    if (url.hostname === "wa.me") {
+      check(/^\/\+?\d+\/?$/.test(url.pathname));
+      phone = url.pathname.replace(/\//g, "");
+    } else {
+      check(url.hostname === "api.whatsapp.com" && /^\/send\/?$/.test(url.pathname));
+      check(url.searchParams.getAll("phone").length === 1);
+      phone = url.searchParams.get("phone").trim();
+    }
+  }
+  check(/^\+?[\d ()-]+$/.test(phone));
+  const digits = phone.replace(/\D/g, "");
+  check(/^[1-9]\d{7,14}$/.test(digits));
+  return digits;
+}
+
 const PROMO_OPS = ["steps", "saveSteps", "claims", "redeem"];
 const PROMO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function promoDate(value, endOfDay) {
@@ -78,6 +102,10 @@ function promoDate(value, endOfDay) {
 // desbloqueados conservan su snapshot aunque la sede edite la regla.
 async function promoSteps(db, op, x, actor, session, player, body) {
   if (op === "saveSteps") {
+    if (body.whatsapp !== undefined || body.redemption_whatsapp !== undefined) {
+      x.whatsapp = whatsapp(body.whatsapp);
+      x.redemption_whatsapp = whatsapp(body.redemption_whatsapp);
+    }
     check(Array.isArray(body.steps) && body.steps.length <= 8);
     x.steps = body.steps.map((step) => {
       const label = typeof step?.reward_label === "string" ? step.reward_label.trim() : "";
@@ -115,8 +143,14 @@ async function promoSteps(db, op, x, actor, session, player, body) {
     x.sess = session;
     x.rid = player;
   }
-  const result = await data(db.rpc("club_promo_cycles", { p_actor: actor, op, x }));
+  const result = await data(db.rpc("club_promo_delivery", { p_actor: actor, op, x }));
   check(result, 403, "forbidden");
+  if (!actor) {
+    result.personal = (result.personal || []).flatMap(({ id, name, body, whatsapp }) => {
+      const { perk } = parseInboxPerkMessage(body, { plan: result.plan });
+      return perk && !perk.expired ? [{ id, name, perk, whatsapp }] : [];
+    });
+  }
   return result;
 }
 
@@ -124,6 +158,12 @@ async function inbox(db, body, actor, session, credentialId = null) {
   const op = actor ? body.command : body.operation;
   const x = {};
   if (actor) {
+    if (op === "revoke") {
+      check(uuid.test(body.id));
+      const result = await data(db.rpc("club_promo_delivery", { p_actor: actor, op, x: { id: body.id } }));
+      check(result?.ok, 403, "forbidden");
+      return { ok: true };
+    }
     if (op === "history") {
       check(
         body.before == null ||
@@ -134,7 +174,7 @@ async function inbox(db, body, actor, session, credentialId = null) {
           (typeof body.search === "string" && rid.test(body.search)),
       );
       const page = await data(
-        db.rpc("club_invitation_history", {
+        db.rpc("club_invitation_log", {
           p_actor: actor,
           before_id: body.before ?? null,
           search_rid: body.search || null,
@@ -185,10 +225,16 @@ async function inbox(db, body, actor, session, credentialId = null) {
         x.offset = x.search ? 0 : body.offset;
       }
     } else {
-      check(typeof body.rid === "string" && rid.test(body.rid));
-      x.rid = body.rid;
+      check(typeof body.rid === "string");
+      x.rid = body.rid.trim().toUpperCase();
+      check(rid.test(x.rid));
       if (op === "send") {
-        x.body = encodeInboxPerkMessage(body.perk || null, body.body);
+        check(typeof body.body === "string" && !hasPerkHeader(body.body.trim()));
+        // An attached perk is a personal offer, not a request for the club's default tier.
+        const perk = body.perk ? validatePerk(body.perk) : null;
+        if (perk) check(!/[{}]/.test(perk.label));
+        const text = perk ? body.body.replace(/\{promocion\}/g, () => perk.label) : body.body;
+        x.body = encodeInboxPerkMessage(perk, text);
         if (x.body.includes("{promocion}")) {
           check(
             uuid.test(body.promo_version) &&
@@ -237,10 +283,12 @@ async function inbox(db, body, actor, session, credentialId = null) {
       x,
     }),
   );
+  if (op === "send" && !result) return { unavailable: true };
   check(result, 403, "forbidden");
   if (op === "send") {
     if (result.unavailable) return { unavailable: true };
     if (result.limited) return { limited: true };
+    check(uuid.test(result.id), 502, "unconfirmed");
     return {
       ok: true,
       push: await push(db, result.subscription, result.id),

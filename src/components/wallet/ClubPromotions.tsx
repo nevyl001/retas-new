@@ -25,6 +25,7 @@ export type PromoClaim = {
   redeemed_at: string | null;
 };
 export type PromoClub = {
+  whatsapp?: string | null;
   club: string;
   name: string;
   visits: number;
@@ -32,7 +33,13 @@ export type PromoClub = {
   steps: PromoStep[];
   claims: PromoClaim[];
 };
-export type PromoCatalog = { plan: "ID" | "BLACK"; clubs: PromoClub[] };
+type PersonalOffer = {
+  id: string;
+  name: string;
+  whatsapp?: string | null;
+  perk: { label: string; eligibility: "ALL" | "BLACK"; until: string; unlocked: boolean };
+};
+export type PromoCatalog = { revoked?: string[]; personal?: PersonalOffer[]; plan: "ID" | "BLACK"; clubs: PromoClub[] };
 
 const shortDate = new Intl.DateTimeFormat("es-MX", {
   day: "numeric",
@@ -60,6 +67,17 @@ function stepStartsLater(step: PromoStep, now = Date.now()) {
   return Number.isFinite(starts) && starts > now;
 }
 
+async function closeRevokedAlerts(ids: string[]) {
+  if (!ids.length || !navigator.serviceWorker?.getRegistrations) return;
+  const tags = new Set(ids.map(id => "riviera-clubs-" + id));
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  for (const registration of registrations) {
+    if (!registration.getNotifications) continue;
+    const alerts = await registration.getNotifications();
+    for (const alert of alerts) if (tags.has(alert.tag)) alert.close();
+  }
+}
+
 export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
   const [catalog, setCatalog] = useState<PromoCatalog>();
   const [failed, setFailed] = useState(false);
@@ -74,6 +92,8 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
           if (!live || current !== version) return;
           if (!Array.isArray(v?.clubs)) throw new Error();
           setFailed(false);
+          // Delivery in the card does not depend on browser notification permissions.
+          void closeRevokedAlerts(v.revoked || []).catch(() => undefined);
           setCatalog({
             ...v,
             clubs: v.clubs.map((club) => ({
@@ -107,7 +127,7 @@ export const checkins = (n: number) => n + (n === 1 ? " check-in" : " check-ins"
 
 /** Beneficio desbloqueado pendiente de canje, o el próximo objetivo del club. */
 export function promoHeadline(club: PromoClub, plan: string) {
-  const pending = club.claims.find((c) => !c.redeemed_at);
+  const pending = club.claims.find((c) => !c.redeemed_at && (c.eligibility === "ALL" || plan === "BLACK"));
   if (pending)
     return { kind: "ready" as const, text: "Desbloqueado · " + pending.reward_label };
 
@@ -130,11 +150,11 @@ export function promoHeadline(club: PromoClub, plan: string) {
 }
 
 function stepState(club: PromoClub, step: PromoStep, plan: string) {
+  if (step.eligibility === "BLACK" && plan !== "BLACK")
+    return { tone: "black", label: "Bloqueada" };
   const claim = club.claims.find((c) => c.step === step.id);
   if (!stepStartsLater(step) && (step.status === "unlocked" || (claim && !claim.redeemed_at)))
     return { tone: "ready", label: "Desbloqueado" };
-  if (step.eligibility === "BLACK" && plan !== "BLACK")
-    return { tone: "black", label: "Solo BLACK" };
   const count = step.checkins ?? club.visits;
   return { tone: "wait", label: count + "/" + step.min_checkins };
 }
@@ -154,13 +174,28 @@ function CycleReceipt({ club, step }: { club: PromoClub; step: PromoStep }) {
 export function ClubPromotions({
   rid,
   plan,
-  onOpenMessages,
+  onPrivileges,
 }: {
   rid: string;
   plan: "ID" | "BLACK";
-  onOpenMessages: () => void;
+  onPrivileges: () => void;
 }) {
   const { catalog, failed } = useClubPromotions(rid);
+  function action(club: Pick<PromoClub, "name" | "whatsapp">, label: string, tone: string) {
+    if (tone === "black") return (
+      <button type="button" className="rc29-promo-club__cta" onClick={onPrivileges}>
+        Quiero acceder a esta promoción
+      </button>
+    );
+    if (tone !== "ready") return null;
+    if (!club.whatsapp || !/^[1-9]\d{7,14}$/.test(club.whatsapp)) return <small>Pídelo en caja</small>;
+    const text = "Quiero canjear esta promoción de " + club.name + ": " + label + " (Riviera ID: " + rid + ").";
+    return (
+      <a className="rc29-promo-club__cta rc29-promo-club__cta--ready"
+        href={"https://wa.me/" + club.whatsapp + "?text=" + encodeURIComponent(text)}
+        target="_blank" rel="noopener noreferrer">Canjear por WhatsApp</a>
+    );
+  }
   if (failed)
     return (
       <section className="rm-box rc29-promos" aria-label="Promociones">
@@ -179,14 +214,32 @@ export function ClubPromotions({
         <span className="rm-cap">Riviera Network</span>
         <h3>Promociones</h3>
       </div>
-      {catalog.clubs.length === 0 && (
+      {catalog.personal?.map((offer) => {
+        const { perk } = offer;
+        const locked = perk.eligibility === "BLACK" && (plan !== "BLACK" || !perk.unlocked);
+        return (
+          <article className="rm-box rc29-promo-club" key={offer.id}>
+            <strong>{offer.name} · Invitación personal</strong>
+            <div className={"rc29-promo-step rc29-promo-step--" + (locked ? "black" : "ready")}>
+              <div className="rc29-promo-step__info">
+                <span className="rc29-promo-step__meta">
+                  {perk.eligibility === "BLACK" && <em>Solo BLACK</em>}
+                  Hasta {shortDate.format(new Date(perk.until + "T12:00:00Z"))}
+                </span>
+                <span className="rc29-promo-step__label">{perk.label}</span>
+              </div>
+              <span className="rc29-promo-step__state">{locked ? "Bloqueada" : "Desbloqueado"}</span>
+            </div>
+            {action(offer, perk.label, locked ? "black" : "ready")}
+          </article>
+        );
+      })}
+      {!catalog.personal?.length && catalog.clubs.length === 0 && (
         <div className="rm-box rc29-promos__empty">
           <p>Aún no hay promociones activas en las sedes que has visitado.</p>
         </div>
       )}
       {catalog.clubs.map((club) => {
-        const headline = promoHeadline(club, plan);
-        const hasReady = headline.kind === "ready";
         return (
           <article key={club.club} className="rm-box rc29-promo-club">
             <div className="rc29-promo-club__head">
@@ -203,7 +256,7 @@ export function ClubPromotions({
             </div>
             <ol className="rc29-promo-steps">
               {club.steps.map((step) => {
-                const state = stepState(club, step, plan);
+                const state = stepState(club, step, catalog?.plan === "BLACK" ? plan : "ID");
                 return (
                   <li key={step.id} className={"rc29-promo-step rc29-promo-step--" + state.tone}>
                     <div className="rc29-promo-step__info">
@@ -220,41 +273,32 @@ export function ClubPromotions({
                       <span className="rc29-promo-step__label">
                         {step.reward_label}
                       </span>
-                      {state.tone === "ready" && <small>Pídelo en caja</small>}
                       <CycleReceipt club={club} step={step} />
                     </div>
                     <span className="rc29-promo-step__state">{state.label}</span>
+                    {action(club, step.reward_label, state.tone)}
                   </li>
                 );
               })}
               {club.claims
                 .filter((c) => !c.step || !club.steps.some((s) => s.id === c.step))
-                .map((c) => (
-                  <li key={c.id} className="rc29-promo-step rc29-promo-step--ready">
-                    <div className="rc29-promo-step__info">
-                      <span className="rc29-promo-step__meta">
-                        <span className="rc29-promo-step__min">{checkins(c.min_checkins)}</span>
+                .map((c) => {
+                  const locked = c.eligibility === "BLACK" && (plan !== "BLACK" || catalog.plan !== "BLACK");
+                  const tone = c.redeemed_at ? "wait" : locked ? "black" : "ready";
+                  return (
+                    <li key={c.id} className={"rc29-promo-step rc29-promo-step--" + tone}>
+                      <div className="rc29-promo-step__info">
+                        <span>{checkins(c.min_checkins)} {locked && <em>Solo BLACK</em>}</span>
+                        <span className="rc29-promo-step__label">{c.reward_label}</span>
+                      </div>
+                      <span className="rc29-promo-step__state">
+                        {c.redeemed_at ? "Beneficio adquirido" : locked ? "Bloqueada" : "Desbloqueado"}
                       </span>
-                      <span className="rc29-promo-step__label">{c.reward_label}</span>
-                    </div>
-                    <span className="rc29-promo-step__state">
-                      {c.redeemed_at ? "Beneficio adquirido" : "Desbloqueado"}
-                    </span>
-                  </li>
-                ))}
+                      {action(club, c.reward_label, tone)}
+                    </li>
+                  );
+                })}
             </ol>
-            <button
-              type="button"
-              className={
-                "rc29-promo-club__cta" +
-                (hasReady ? " rc29-promo-club__cta--ready" : "")
-              }
-              onClick={onOpenMessages}
-            >
-              {hasReady
-                ? "Canjear en sede · ver mensajes →"
-                : "Ver mensajes del club →"}
-            </button>
           </article>
         );
       })}
@@ -286,11 +330,13 @@ export function ClubPromoSteps({
 }: {
   onSaved?: (steps: StepDraft[]) => void | Promise<void>;
 }) {
+  const [whatsapp, setWhatsapp] = useState("");
+  const [redemption, setRedemption] = useState("");
   const [steps, setSteps] = useState<StepDraft[]>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const load = async () => {
-    const data = await inboxCall<{ steps: (Omit<PromoStep, "status"> & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
+    const data = await inboxCall<{ whatsapp?: string; redemption_whatsapp?: string; steps: (Omit<PromoStep, "status"> & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
     const next = data.steps.map((s) => ({
       id: s.id,
       min_checkins: String(s.min_checkins),
@@ -300,6 +346,8 @@ export function ClubPromoSteps({
       starts_at: dayInput(s.starts_at),
       ends_at: dayInput(s.ends_at),
     }));
+    setWhatsapp(data.whatsapp || "");
+    setRedemption(data.redemption_whatsapp || "");
     setSteps(next);
     return next;
   };
@@ -316,7 +364,7 @@ export function ClubPromoSteps({
     try {
       await task();
     } catch {
-      setStatus("No se pudo guardar. Revisa los escalones e inténtalo de nuevo.");
+      setStatus("No se pudo guardar. Revisa los números de WhatsApp y los escalones.");
     } finally {
       setBusy(false);
     }
@@ -325,6 +373,15 @@ export function ClubPromoSteps({
     <div className="ci-steps" aria-label="Escalones de promoción">
       {steps && (
         <fieldset disabled={busy}>
+          <div className="ci-channels">
+            <label>WhatsApp del club
+              <input maxLength={512} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+52 55 1234 5678" />
+            </label>
+            <label>Enlace de WhatsApp de canje
+              <input maxLength={512} value={redemption} onChange={e => setRedemption(e.target.value)} placeholder="https://wa.me/…" />
+            </label>
+          </div>
+          <small>Usa un número internacional o enlace de WhatsApp. Si dejas el canje vacío, se usará el del club.</small>
           {steps.length > 0 && <div className="ci-step ci-step--head" aria-hidden="true">
             <span>Check-ins</span>
             <span>Beneficio</span>
@@ -423,6 +480,7 @@ export function ClubPromoSteps({
               onClick={() =>
                 void run(async () => {
                   await inboxCall("saveSteps", {
+                    whatsapp, redemption_whatsapp: redemption,
                     steps: steps.map((s) => ({
                       ...(s.id ? { id: s.id } : {}),
                       min_checkins: Number(s.min_checkins),
@@ -552,7 +610,7 @@ export function ClubCheckinCard({
   const club = catalog?.clubs[0];
   if (!club) return null;
 
-  const headline = promoHeadline(club, plan);
+  const headline = promoHeadline(club, catalog?.plan === "BLACK" ? plan : "ID");
   return (
     <section className="rm-box rc29-venue-card" aria-label={"Check-ins en " + club.name}>
       <div className="rc29-venue-card__head">
@@ -569,7 +627,7 @@ export function ClubCheckinCard({
       </div>
       <ul className="rc29-cycles">
         {club.steps.map(step => {
-          const state = stepState(club, step, plan);
+          const state = stepState(club, step, catalog?.plan === "BLACK" ? plan : "ID");
           return (
             <li key={step.id}>
               <div>

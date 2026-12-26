@@ -30,6 +30,7 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
   expect(api).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Invitaciones a jugadores"));
   fireEvent.click(await screen.findByRole("checkbox"));
+  expect(screen.queryByText("Consultar contacto autorizado")).toBeNull();
   fireEvent.change(screen.getByLabelText("Invitación para Alex"), {
     target: { value: "Nos vemos en la cancha" },
   });
@@ -289,9 +290,10 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
     target: { value: "BLACK" },
   });
   fireEvent.change(screen.getByLabelText("Invitación para Alex"), {
-    target: { value: "Hola {nombre}, te reservamos lugar prioritario." },
+    target: { value: "Hola {nombre}, disfruta de {promocion}." },
   });
   fireEvent.click(screen.getByText("Revisar invitación"));
+  expect(screen.getByText("Hola Alex, disfruta de Prioridad en lista viernes.")).toBeVisible();
   expect(screen.getByText("Prioridad en lista viernes")).toBeVisible();
   expect(screen.getByText(/Vigente hasta 31 dic 2099/)).toBeVisible();
   expect(screen.getByText("Solo BLACK")).toBeVisible();
@@ -305,7 +307,7 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
     operation: "inbox",
     command: "send",
     rid: "RIV-00000002",
-    body: "Hola Alex, te reservamos lugar prioritario.",
+    body: "Hola Alex, disfruta de {promocion}.",
     perk: {
       type: "waitlist_priority",
       label: "Prioridad en lista viernes",
@@ -660,6 +662,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   expect(screen.getByRole("region", { name: "Reglas de promoción" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Canjes pendientes" })).toBeNull();
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Enlace de WhatsApp de canje"), { target: { value: "https://wa.me/525551234567" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
   const benefits = screen.getAllByLabelText("Beneficio");
   fireEvent.change(screen.getAllByLabelText("Check-ins")[1], { target: { value: "10" } });
@@ -669,7 +672,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
-        command: "saveSteps",
+        command: "saveSteps", redemption_whatsapp: "https://wa.me/525551234567",
         steps: [
           expect.objectContaining({ min_checkins: 3, reward_label: "Bebida gratis" }),
           expect.objectContaining({ min_checkins: 10, reward_label: "Reta gratis", eligibility: "BLACK" }),
@@ -703,4 +706,20 @@ test("Canjes abre directamente sin consultar jugadores ni promociones", async ()
   expect(api.mock.calls.map(([body]) => body.command)).toEqual(["claims"]);
   expect(screen.queryByText("Nueva invitación")).toBeNull();
   expect(screen.queryByText("Agregar escalón")).toBeNull();
+});
+
+test("Eliminar envío exige confirmación y vuelve a consultar el historial", async () => {
+  const item = { id: "abc", rid: "RIV-00000002", sent_at: "2026-12-12T00:00:00Z", body: "Hola Eva" };
+  inboxQueue([{ minimum: 1, players: [] }, { items: [item] }, { ok: true }, { items: [] }]);
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByText("Invitaciones a jugadores"));
+  fireEvent.click(await screen.findByText("Historial de envíos"));
+  fireEvent.click(await screen.findByText("Eliminar envío"));
+  fireEvent.click(screen.getByText("Cancelar"));
+  expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ command: "revoke" }));
+  fireEvent.click(screen.getByText("Eliminar envío"));
+  fireEvent.click(screen.getByText("Confirmar eliminación"));
+  expect(await screen.findByText("Envío eliminado de Riviera Card.")).toBeVisible();
+  expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "revoke", id: item.id }));
+  expect(screen.queryByText("Hola Eva")).toBeNull();
 });

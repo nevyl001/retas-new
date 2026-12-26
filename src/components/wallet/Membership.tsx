@@ -557,7 +557,7 @@ export function Membership({
           key={c.rid}
           rid={c.rid}
           plan={black ? "BLACK" : "ID"}
-          onOpenMessages={() => openClubMessages(undefined, true)}
+          onPrivileges={() => navigate("Privileges")}
         />
       )}
       {page === "Privileges" && (

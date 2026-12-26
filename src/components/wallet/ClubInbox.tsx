@@ -39,12 +39,6 @@ type Audience = {
   eligibility?: string;
   promo_version?: string;
 };
-type Contact = {
-  locked?: boolean;
-  email?: string;
-  phone?: string;
-  drafted?: boolean;
-};
 type Inbox = {
   clubs?: {
     club: string;
@@ -167,9 +161,28 @@ function InvitationHistory() {
   const [pages, navigate] = useState<string[]>([]);
   const [page, setPage] = useState<HistoryPage>();
   const [failed, fail] = useState(false);
+  const [confirmId, setConfirmId] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function revoke(id: string) {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      const result = await clubCall<{ ok: boolean }>("revoke", { id });
+      if (!result.ok) throw Error();
+      setNotice("Envío eliminado de Riviera Card.");
+      navigate([]);
+    } catch {
+      setNotice("No se pudo eliminar el envío. Inténtalo de nuevo.");
+    } finally {
+      setRemoving(false);
+      setConfirmId("");
+    }
+  }
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let live = true;
+    setConfirmId("");
     fail(false);
     setPage(undefined);
     clubCall<HistoryPage>("history", {
@@ -194,6 +207,7 @@ function InvitationHistory() {
   }
   return (
     <section className="ci-log" aria-label="Historial de invitaciones">
+      {notice && <p role="status">{notice}</p>}
       <form
         className="ci-line"
         onSubmit={(e) => {
@@ -254,6 +268,15 @@ function InvitationHistory() {
                     {dateFormat.format(new Date(item.sent_at))}
                   </time>
                   <span>{item.accepted_at ? "Le interesa" : item.opened ? "Leída" : "Enviada"}</span>
+                  {confirmId === item.id ? (
+                    <div className="ci-revoke">
+                      <small>Se retirará de la tarjeta de {item.rid}.</small>
+                      <button disabled={removing} onClick={() => setConfirmId("")}>Cancelar</button>
+                      <button disabled={removing} onClick={() => void revoke(item.id)}>Confirmar eliminación</button>
+                    </div>
+                  ) : (
+                    <button disabled={removing} onClick={() => { setNotice(""); setConfirmId(item.id); }}>Eliminar envío</button>
+                  )}
                 </div>
               </li>
             ))}
@@ -322,7 +345,6 @@ function Composer({ version }: { version: number }) {
   const [review, confirm] = useState(false);
   function choose(next: Player[]) {
     select(next);
-    show(undefined);
     confirm(false);
     say("");
     reportResults([]);
@@ -333,10 +355,9 @@ function Composer({ version }: { version: number }) {
   const [perkLabel, setPerkLabel] = useState("");
   const [perkUntil, setPerkUntil] = useState(() => defaultPerkUntilDate(30));
   const [perkEligibility, setPerkEligibility] = useState<PerkEligibility>("BLACK");
-  const [contact, show] = useState<Contact>();
   const [busy, wait] = useState(false);
   const [status, say] = useState("");
-  const promo = body.includes("{promocion}");
+  const promo = !withPerk && body.includes("{promocion}");
   const blocked =
     promo &&
     (!audience?.promo_active ||
@@ -348,7 +369,7 @@ function Composer({ version }: { version: number }) {
   function personalize(text: string, p: Player) {
     return template(text, p).replace(
       /\{promocion\}/g,
-      () => audience?.promo_title || "",
+      () => withPerk ? cleanPerkLabel : audience?.promo_title || "",
     );
   }
   const cleanPerkLabel = sanitizePerkLabel(perkLabel);
@@ -362,7 +383,7 @@ function Composer({ version }: { version: number }) {
     : null;
   const perkValid =
     !withPerk ||
-    (cleanPerkLabel.length >= 2 &&
+    (cleanPerkLabel.length >= 2 && !/[{}]/.test(cleanPerkLabel) &&
       cleanPerkLabel.length <= PERK_MAX_LABEL_LENGTH &&
       /^\d{4}-\d{2}-\d{2}$/.test(perkUntil));
   const maxBodyLength = perkDraft
@@ -375,7 +396,6 @@ function Composer({ version }: { version: number }) {
     try {
       await task();
     } catch {
-      show(undefined);
       say("No se pudo completar la consulta. Vuelve a intentarlo.");
     } finally {
       wait(false);
@@ -413,7 +433,6 @@ function Composer({ version }: { version: number }) {
   ) {
     if (save) choose([]);
     confirm(false);
-    show(undefined);
     if (save)
       await clubCall("rule", {
         minimum: Number(minimum),
@@ -669,77 +688,6 @@ function Composer({ version }: { version: number }) {
                   </div>
                 </>
               )}
-              {player && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void run(async () =>
-                        show(
-                          await clubCall<Contact>("contact", {
-                            rid: player.rid,
-                          }),
-                        ),
-                      )
-                    }
-                  >
-                    Consultar contacto autorizado
-                  </button>
-                  {contact && (
-                    <div>
-                      {contact.locked ? (
-                        <p>
-                          Requiere una invitación leída y vigente en Riviera
-                          Card.
-                        </p>
-                      ) : (
-                        <>
-                          <p>Correo · {contact.email || "No disponible"}</p>
-                          <p>Teléfono · {contact.phone || "No disponible"}</p>
-                          {contact.email && !contact.drafted && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void run(async () => {
-                                  const draft = await clubCall<{
-                                    email: string;
-                                    body: string;
-                                  }>("email", { rid: player.rid });
-                                  show(undefined);
-                                  if (!draft.email) throw Error();
-                                  const subject = encodeURIComponent(
-                                    "Tu invitación en Riviera Open",
-                                  );
-                                  window.location.href =
-                                    "mailto:" +
-                                    encodeURIComponent(draft.email).replace(
-                                      "%40",
-                                      "@",
-                                    ) +
-                                    "?subject=" +
-                                    subject +
-                                    "&body=" +
-                                    encodeURIComponent(draft.body);
-                                  say(
-                                    "Borrador preparado. Revisa y confirma el envío en tu aplicación de correo.",
-                                  );
-                                })
-                              }
-                            >
-                              Preparar copia en mi correo
-                            </button>
-                          )}
-                          {contact.drafted && (
-                            <small>
-                              Ya se preparó una copia de esta invitación.
-                            </small>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
             </fieldset>
           </section>
           <section className="ci-card" aria-label="Redactar invitación">
@@ -770,7 +718,6 @@ function Composer({ version }: { version: number }) {
                         let delivered = 0;
                         const rows: string[] = [];
                         const queue = selected.slice();
-                        show(undefined);
                         reportResults([]);
                         async function deliver() {
                           while (queue.length) {
@@ -964,10 +911,10 @@ function Composer({ version }: { version: number }) {
                         }}
                       />
                     </label>
-                    {audience.promo_active && (
+                    {(audience.promo_active || withPerk) && (
                       <button
                         type="button"
-                        disabled={promo || body.length > 348}
+                        disabled={body.includes("{promocion}") || body.length + 13 > maxBodyLength}
                         onClick={() => {
                           write(
                             body.trim()
@@ -1105,7 +1052,12 @@ export function PlayerInbox({
           if (live) say("No se pudieron cargar tus mensajes.");
         });
     void load();
+    const refresh = () => { if (!document.hidden) void load(); };
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
       live = false;
     };
   }, [rid]);
@@ -1456,9 +1408,11 @@ export function HomeInvitations({
       }
     }
     void refresh();
+    const timer = window.setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       current = false;
+      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [rid]);

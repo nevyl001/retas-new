@@ -245,7 +245,7 @@ test("perks variables por sede/comunidad · tipos, vigencia, elegibilidad y lím
       assert.equal(name, args.op === "inbox" ? "club_inbox_card" : "club_inbox_promo");
       if (args.op === "send") {
         storedBody = args.x.body;
-        return { data: { id: "m-1", subscription: null } };
+        return { data: { id: crypto.randomUUID(), subscription: null } };
       }
       if (args.op === "inbox") {
         return {

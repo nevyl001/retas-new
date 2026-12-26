@@ -22,7 +22,7 @@ type Queued = { ok: true; v: unknown } | { ok: false; e: unknown };
 const queued: Queued[] = [];
 let fallbackResponse: unknown = { items: [] };
 let routeImplementation = false;
-const promoCatalog: { plan: string; clubs: unknown[] } = { plan: "ID", clubs: [] };
+const promoCatalog: { personal?: unknown[]; plan: string; clubs: unknown[] } = { plan: "ID", clubs: [] };
 const isSteps = (b: { action?: string; operation?: string }) =>
   b?.action === "clubInbox" && b?.operation === "steps";
 const routedMock = () => {
@@ -1050,9 +1050,12 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
 
 test("Promociones agrupa escalones por sede y la card muestra hitos de la sede activa", async () => {
   promoCatalog.plan = "ID";
+  promoCatalog.personal = [{ id: "offer", name: "Club Norte", perk: {
+    label: "Hora de cortesía", eligibility: "BLACK", unlocked: false, until: "2099-12-31",
+  }}];
   promoCatalog.clubs = [
     {
-      club: "c1",
+      club: "c1", whatsapp: "525551234567",
       name: "Padelito Warehouse",
       visits: 4,
       last_visit: "2026-12-24T18:00:00Z",
@@ -1081,12 +1084,16 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     expect(within(promos).getByText("4/5")).toBeInTheDocument();
     expect(within(promos).getAllByText("Solo BLACK").length).toBeGreaterThan(0);
     expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
-    fireEvent.click(within(promos).getByRole("button", { name: /Canjear en sede/ }));
-    const inbox = await screen.findByRole("region", { name: "Mensajes de clubes" });
-    expect(inbox).toBeInTheDocument();
-    fireEvent.click(within(inbox).getByRole("button", { name: "Promociones" }));
-    expect(await screen.findByRole("region", { name: "Promociones" })).toBeInTheDocument();
+    const link = within(promos).getByRole("link", { name: "Canjear por WhatsApp" });
+    const url = new URL(link.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://wa.me/525551234567");
+    expect(url.searchParams.get("text")).toBe("Quiero canjear esta promoción de Padelito Warehouse: Bebida gratis (Riviera ID: " + rivieraId + ").");
+    expect(within(promos).getByText("Hora de cortesía")).toBeVisible();
+    expect(within(promos).getAllByText("Bloqueada")).toHaveLength(2);
+    fireEvent.click(within(promos).getAllByRole("button", { name: "Quiero acceder a esta promoción" })[0]);
+    expect(await screen.findByText("Pertenecer tiene sus privilegios.")).toBeVisible();
   } finally {
+    delete promoCatalog.personal;
     promoCatalog.plan = "ID";
     promoCatalog.clubs = [];
   }
