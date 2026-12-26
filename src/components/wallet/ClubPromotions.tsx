@@ -1,4 +1,4 @@
-import { visiblePromotions } from "../../lib/visiblePromotions";
+import { pendingClaims, visiblePromotions } from "../../lib/visiblePromotions";
 import { supabase } from "../../lib/supabaseClient";
 import { normalizeRedeemUrl, redeemHref } from "../../lib/redeemWhatsapp";
 import React, { useEffect, useState } from "react";
@@ -569,13 +569,57 @@ export function ClubPromoClaims() {
   const [confirm, setConfirm] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const pending = React.useRef<{ version: number; expiry?: number }>({ version: 0 }).current;
   const load = async () => {
-    const data = await inboxCall<{ claims: ClubClaim[]; recent?: ClubClaim[] }>("claims");
-    setClaims(data.claims.filter(c => !c.redeemed_at));
+    const current = ++pending.version;
+    const [data, catalog] = await Promise.all([
+      inboxCall<{ claims: ClubClaim[]; recent?: ClubClaim[] }>("claims"),
+      inboxCall<{ steps: { id: string; status: string; starts_at?: string | null; ends_at?: string | null }[] }>("steps"),
+    ]);
+    if (current !== pending.version) return;
+    window.clearTimeout(pending.expiry);
+    const prune = () => {
+      setClaims(list => pendingClaims(list, catalog.steps));
+      const now = Date.now();
+      const next = Math.min(...catalog.steps.map(step => Date.parse(step.ends_at || "")).filter(end => end > now));
+      if (Number.isFinite(next)) pending.expiry = window.setTimeout(prune, Math.min(next - now, 2147483647));
+    };
+    setClaims(pendingClaims(data.claims, catalog.steps));
+    prune();
     setRecent(data.recent ?? data.claims.filter(c => c.redeemed_at));
   };
   useEffect(() => {
-    load().catch(() => setStatus("No se pudieron cargar los canjes."));
+    const refresh = () => { if (!document.hidden) load().catch(() => setStatus("No se pudieron cargar los canjes.")); };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener(PROMO_REFRESH_EVENT, refresh);
+    const timer = window.setInterval(refresh, 8000);
+    let alive = true;
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    if (typeof supabase.auth?.getSession === "function" && typeof supabase.channel === "function") {
+      void supabase.auth.getSession()
+        .then(({ data }) => {
+          const id = data.session?.user.id;
+          if (!alive || !id) return;
+          channel = supabase.channel("club-promos-" + id);
+          channel.on("broadcast", { event: "refresh" }, refresh).subscribe();
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      alive = false;
+      ++pending.version;
+      window.clearTimeout(pending.expiry);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener(PROMO_REFRESH_EVENT, refresh);
+      if (channel) void supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const redeem = async (claim: ClubClaim) => {
     if (busy) return;
@@ -584,6 +628,7 @@ export function ClubPromoClaims() {
     try {
       const receipt = await inboxCall<{ redeemed_at: string }>("redeem", { claim: claim.id });
       if (!receipt.redeemed_at) throw new Error();
+      ++pending.version;
       setClaims(list => list.filter(c => c.id !== claim.id));
       setRecent(list => [{ ...claim, redeemed_at: receipt.redeemed_at }, ...list].slice(0, 10));
       setStatus("Canjeado · " + claim.rid + " · " + claim.reward_label);

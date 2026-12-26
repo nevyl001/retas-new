@@ -1,4 +1,4 @@
-const { visiblePromotions } = require("../../src/lib/visiblePromotions");
+const { visiblePromotions, pendingClaims } = require("../../src/lib/visiblePromotions");
 const { normalizeRedeemUrl } = require("../../src/lib/redeemWhatsapp");
 const { check, origin, data, rid, uuid } = require("./core");
 const {
@@ -170,8 +170,21 @@ async function promoSteps(db, op, x, actor, session, player, body) {
     x.rid = player;
   }
   const rpc = op === "steps" || op === "saveSteps" ? "club_promo_links" : "club_promo_delivery";
+  if (actor && op === "redeem") {
+    const board = await data(db.rpc("club_promo_delivery", { p_actor: actor, op: "claims", x: {} }));
+    const catalog = await data(db.rpc("club_promo_links", { p_actor: actor, op: "steps", x: {} }));
+    check(board && catalog, 403, "forbidden");
+    const waiting = (board.claims || []).some(claim => claim.id === body.claim);
+    const redeemable = pendingClaims(board.claims, catalog.steps).some(claim => claim.id === body.claim);
+    check(!waiting || redeemable, 409, "unavailable");
+  }
   const result = await data(db.rpc(rpc, { p_actor: actor, op, x }));
   check(result, 403, "forbidden");
+  if (actor && op === "claims") {
+    const catalog = await data(db.rpc("club_promo_links", { p_actor: actor, op: "steps", x: {} }));
+    check(catalog, 403, "forbidden");
+    result.claims = pendingClaims(result.claims, catalog.steps);
+  }
   if (op === "saveSteps") {
     // A failed broadcast must never turn a committed save into a failed request.
     await signalPromotions(db, actor).catch(() => undefined);

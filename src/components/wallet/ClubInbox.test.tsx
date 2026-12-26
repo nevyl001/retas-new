@@ -649,7 +649,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
     if (command === "claims")
       return {
         claims: [
-          { id: "q1", rid: "RIV-00000011", name: "Nevyl", reward_label: "Bebida gratis", min_checkins: 3, eligibility: "ALL", unlocked_at: "2026-12-20", redeemed_at: null },
+          { id: "q1", step: "11111111-1111-4111-8111-111111111111", rid: "RIV-00000011", name: "Nevyl", reward_label: "Bebida gratis", min_checkins: 3, eligibility: "ALL", unlocked_at: "2026-12-20", redeemed_at: null },
         ],
       };
     return { ok: true };
@@ -712,14 +712,79 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   );
 });
 
-test("Canjes abre directamente sin consultar jugadores ni promociones", async () => {
-  api.mockResolvedValue({ claims: [], recent: [] });
+test("Canjes consulta la vigencia sin cargar jugadores", async () => {
+  api.mockImplementation(async ({ command }) => {
+    if (command === "steps") return { steps: [] };
+    return { claims: [], recent: [] };
+  });
   render(<ClubInvitations />);
   fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
   expect(await screen.findByRole("region", { name: "Canjes pendientes" })).toBeVisible();
-  expect(api.mock.calls.map(([body]) => body.command)).toEqual(["claims"]);
+  expect(api.mock.calls.map(([body]) => body.command).sort()).toEqual(["claims", "steps"]);
   expect(screen.queryByText("Nueva invitación")).toBeNull();
   expect(screen.queryByText("Agregar promoción")).toBeNull();
+});
+
+test("Canjes pendientes oculta un beneficio cuya promoción ya no está activa y conserva el historial", async () => {
+  api.mockImplementation(async ({ command }) => {
+    if (command === "steps")
+      return { steps: [{ id: "live", min_checkins: 2, reward_label: "Bebida", eligibility: "ALL", status: "active" }] };
+    if (command === "claims")
+      return {
+        claims: [
+          { id: "gone", step: "removed", rid: "RIV-00000011", reward_label: "10% Hora de cancha", min_checkins: 1, redeemed_at: null },
+          { id: "paused", step: "paused", rid: "RIV-00000011", reward_label: "Gorra", min_checkins: 2, redeemed_at: null },
+        ],
+        recent: [
+          { id: "done", step: "removed", rid: "RIV-00000011", reward_label: "10% Hora de cancha", min_checkins: 1, redeemed_at: "2026-12-24T19:00:00Z" },
+        ],
+      };
+    return { ok: true };
+  });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
+  expect(await screen.findByText("Sin canjes pendientes en esta sede.")).toBeVisible();
+  await screen.findByText("Canjes realizados · 1");
+  expect(screen.queryByRole("list", { name: "Beneficios desbloqueados" })).toBeNull();
+  expect(screen.queryByText(/Gorra/)).toBeNull();
+  fireEvent.click(screen.getByText("Canjes realizados · 1"));
+  expect(screen.getByText("RIV-00000011 · 10% Hora de cancha")).toBeVisible();
+});
+
+test("Canjes pendientes se revalida al quitar o pausar una promoción", async () => {
+  let paused = false;
+  api.mockImplementation(async ({ command }) => {
+    if (command === "steps")
+      return {
+        steps: [{
+          id: "live",
+          min_checkins: 1,
+          reward_label: "10% Hora de cancha",
+          eligibility: "ALL",
+          status: paused ? "paused" : "active",
+        }],
+      };
+    if (command === "claims")
+      return {
+        claims: [{
+          id: "open",
+          step: "live",
+          rid: "RIV-00000011",
+          reward_label: "10% Hora de cancha",
+          min_checkins: 1,
+          redeemed_at: null,
+        }],
+        recent: [],
+      };
+    return { ok: true };
+  });
+  render(<ClubInvitations />);
+  fireEvent.click(screen.getByRole("button", { name: "Canjes" }));
+  expect(await screen.findByText("RIV-00000011 · 10% Hora de cancha")).toBeVisible();
+  paused = true;
+  fireEvent(window, new Event("riviera-promo-refresh"));
+  expect(await screen.findByText("Sin canjes pendientes en esta sede.")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Beneficios desbloqueados" })).toBeNull();
 });
 
 test("Eliminar envío exige confirmación y vuelve a consultar el historial", async () => {

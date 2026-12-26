@@ -605,13 +605,20 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.deepEqual(signals, [{ topic: "club-promos-" + other, event: "refresh", payload: {} }]);
   assert.equal((await otherClub("steps")).steps[0].status, "paused");
   assert.equal((await asPlayer()).clubs.some(v => v.club === other), false);
+  assert.equal((await otherClub("claims")).claims.some(claim => claim.id === otherId), false, "pausar retira el canje pendiente");
+  assert.equal(await sql("(select count(*)::int from wallet_visits where club=$1 and voided_at is null)", other), 1);
+  await assert.rejects(otherClub("redeem", { claim: otherId }));
   assert.ok(await venue());
   await otherClub("saveSteps", { steps: beforePause.steps });
   assert.equal((await asPlayer()).clubs.find(v => v.club === other).claims[0].id, otherId);
+  assert.equal((await otherClub("claims")).claims.some(claim => claim.id === otherId), true, "reactivar devuelve el canje si sigue elegible");
   await otherClub("saveSteps", { change: { id: water.id, action: "remove" } });
   assert.deepEqual((await otherClub("steps")).steps, []);
   assert.equal((await asPlayer()).clubs.some(v => v.club === other), false);
+  assert.equal((await otherClub("claims")).claims.some(claim => claim.id === otherId), false, "quitar retira el canje pendiente");
+  assert.equal(await sql("(select count(*)::int from wallet_visits where club=$1 and voided_at is null)", other), 1);
   assert.equal((await asClub("claims")).recent.length, 2);
+  assert.equal((await otherClub("claims")).recent.length, 0);
 
   const mexicoDay = (offset) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + offset * 86400000));
   await otherClub("saveSteps", { steps: [{
