@@ -405,7 +405,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     session = "s".repeat(64);
   t.after(() => db.close());
   await require("./fixture.cjs")(db, p, rid);
-  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218","0219","0220","0220","0221","0221"]) {
+  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218","0219","0220","0220","0221","0221","0222","0222"]) {
     if (n === "0190")
       await db.exec("create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)");
     if (n === "0196")
@@ -424,10 +424,10 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   await sql("wallet_network($1,$2,$3)", p, "settings", { enabled: true, minutes: 60 });
   await sql("wallet_network($1,$2,$3)", p, "grant", { club, enabled: true });
   const rpc = (name, args) => ({ rpc: async (fn, a) => ({ data: (await db.query(
-    fn === "club_invitation_send" ? "select club_invitation_send($1,$2) v" : fn === "club_promo_delivery"
-      ? "select club_promo_delivery($1,$2,$3) v"
+    fn === "club_invitation_send" ? "select club_invitation_send($1,$2) v" : ["club_promo_delivery", "club_promo_links"].includes(fn)
+      ? `select ${fn}($1,$2,$3) v`
       : "select club_inbox_promo($1,$2,$3,$4,$5) v",
-    fn === "club_invitation_send" ? [a.p_actor, a.x] : fn === "club_promo_delivery" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
+    fn === "club_invitation_send" ? [a.p_actor, a.x] : ["club_promo_delivery", "club_promo_links"].includes(fn) ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
   )).rows[0].v }) });
   const asClub = (command, extra = {}) => inbox(rpc(), { command, ...extra }, club, null);
   const asPlayer = () => inbox(rpc(), { operation: "steps", rivieraId: rid }, null, session);
@@ -446,15 +446,25 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     await assert.rejects(asClub("saveSteps", { steps: [bad] }));
   await assert.rejects(asClub("saveSteps", { steps: Array.from({ length: 9 }, (_, i) => ({ min_checkins: i + 1, reward_label: "B", eligibility: "ALL", status: "active" })) }));
 
+  const group = "https://chat.whatsapp.com/CourtABC?mode=invite";
   const saved = await asClub("saveSteps", { steps: [
-    { min_checkins: 2, reward_label: "Bebida gratis", eligibility: "ALL", status: "active" },
-    { min_checkins: 3, reward_label: "Reta gratis", eligibility: "BLACK", status: "active" },
+    { min_checkins: 2, reward_label: "Bebida gratis", eligibility: "ALL", status: "active", redeem_whatsapp_url: group },
+    { min_checkins: 3, reward_label: "Reta gratis", eligibility: "BLACK", status: "active", redeem_whatsapp_url: "+52 555 987 6543" },
     { min_checkins: 4, reward_label: "Gorra", eligibility: "ALL", status: "paused" },
   ] });
   assert.equal(saved.steps.length, 3);
+  assert.equal(await sql("has_function_privilege('authenticated','club_promo_links(uuid,text,jsonb)','execute')"), false);
+  assert.equal(await sql("has_function_privilege('service_role','club_promo_links(uuid,text,jsonb)','execute')"), true);
+  const reordered = [...saved.steps].reverse();
+  reordered[0] = { ...reordered[0], redeem_whatsapp_url: "https://wa.me/message/ABCD" };
+  reordered[2] = { ...reordered[2], redeem_whatsapp_url: undefined };
+  await asClub("saveSteps", { steps: reordered });
+  assert.deepEqual((await asClub("steps")).steps.map(s => s.redeem_whatsapp_url),
+    [group, "https://wa.me/525559876543", "https://wa.me/message/ABCD"]);
 
   await visit();
   for (const invalid of [["javascript", "alert(1)"].join(":"), "https://wa.me.evil.com/12345678", "http://wa.me/12345678", "https://api.whatsapp.com/send?phone=bad"]) {
+    await assert.rejects(asClub("saveSteps", { steps: [{ ...saved.steps[0], redeem_whatsapp_url: invalid }] }));
     await assert.rejects(asClub("saveSteps", { steps: saved.steps, whatsapp: invalid, redemption_whatsapp: "" }));
   }
   await asClub("saveSteps", { steps: saved.steps, whatsapp: "+52 (555) 123-4567", redemption_whatsapp: "" });
@@ -497,10 +507,14 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   await sql("club_inbox_promo(null,$1,$2,'preferences',$3)", session, rid,
     { club, invitations:true, email:false, phone:false });
   let mine = await asPlayer();
+  assert.equal(mine.clubs[0].steps[0].redeem_whatsapp_url, null);
   assert.equal(mine.clubs[0].visits, 1);
   assert.equal(mine.clubs[0].claims.length, 0, "con 1 visita aún no desbloquea nada");
   await visit();
   mine = await asPlayer();
+  assert.equal(mine.clubs[0].steps[0].redeem_whatsapp_url, group);
+  assert.equal(mine.clubs[0].claims[0].redeem_whatsapp_url, group);
+  assert.equal(mine.clubs[0].steps[1].redeem_whatsapp_url, null);
   assert.equal(mine.plan, "ID");
   assert.equal(mine.clubs[0].visits, 2);
   assert.deepEqual(mine.clubs[0].steps.map((x) => x.min_checkins), [2, 3], "los pausados no se muestran");

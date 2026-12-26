@@ -1,3 +1,4 @@
+const { normalizeRedeemUrl } = require("../../src/lib/redeemWhatsapp");
 const { check, origin, data, rid, uuid } = require("./core");
 const {
   validatePerk,
@@ -124,7 +125,11 @@ async function promoSteps(db, op, x, actor, session, player, body) {
       const starts = promoDate(step.starts_at, false);
       const ends = promoDate(step.ends_at, true);
       check(!starts || !ends || ends > starts);
+      const raw = step.redeem_whatsapp_url;
+      const link = normalizeRedeemUrl(raw);
+      check(raw == null || (typeof raw === "string" && (!raw.trim() || link)));
       return {
+        ...(raw !== undefined ? { redeem_whatsapp_url: link } : {}),
         id: step.id || null,
         min_checkins: step.min_checkins,
         reward_label: label,
@@ -143,7 +148,8 @@ async function promoSteps(db, op, x, actor, session, player, body) {
     x.sess = session;
     x.rid = player;
   }
-  const result = await data(db.rpc("club_promo_delivery", { p_actor: actor, op, x }));
+  const rpc = op === "steps" || op === "saveSteps" ? "club_promo_links" : "club_promo_delivery";
+  const result = await data(db.rpc(rpc, { p_actor: actor, op, x }));
   check(result, 403, "forbidden");
   if (!actor) {
     result.personal = (result.personal || []).flatMap(({ id, name, body, whatsapp }) => {
