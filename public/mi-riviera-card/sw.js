@@ -7,7 +7,7 @@ globalThis.addEventListener("fetch", event => {
   if (request.mode !== "navigate" || url.origin !== globalThis.location.origin ||
       !/^\/mi-riviera-card\/RIV-\d{8}\/?$/.test(url.pathname)) return;
   event.respondWith(fetch(request, { cache: "no-store" }).catch(() =>
-    new Response('<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riviera Card</title><main><h1>Sin conexión</h1><p>Conéctate para consultar tu tarjeta.</p><a href="">Reintentar</a></main></html>', {
+    new Response('<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riviera Privileges</title><main><h1>Sin conexión</h1><p>Conéctate para consultar tu tarjeta.</p><a href="">Reintentar</a></main></html>', {
       headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" },
       status: 503
     })

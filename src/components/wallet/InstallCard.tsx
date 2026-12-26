@@ -35,7 +35,7 @@ export function InstallCard({ rid }: { rid: string }) {
   if (window.location.pathname.replace(/\/$/, "") !== path)
     return (
       <a className="rc29-install-link" href={path}>
-        Instalar mi Riviera Card
+        Instalar mi Riviera Privileges
       </a>
     );
   const ios =
@@ -57,7 +57,7 @@ export function InstallCard({ rid }: { rid: string }) {
           }
         }}
       >
-        Instalar mi Riviera Card
+        Instalar mi Riviera Privileges
       </button>
       {guide && (
         <small role="status" className="rc29-install-hint">

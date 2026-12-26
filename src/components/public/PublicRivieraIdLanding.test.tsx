@@ -234,7 +234,7 @@ describe("PublicRivieraIdLanding", () => {
     expect(screen.getByLabelText("Riviera ID")).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Ver mi perfil" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ingresar a Mi Espacio" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir mi Riviera Card" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir mi Riviera Privileges" })).toBeInTheDocument();
     expect(mockOpenPath).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem("riviera_switch_account")).toBeNull();
   });
@@ -249,7 +249,7 @@ describe("PublicRivieraIdLanding", () => {
     mockIsStandalone.mockReturnValue(true);
     mockCurrentSession.mockResolvedValue("RIV-00000077");
     render(<PublicRivieraIdLanding />);
-    expect(screen.getByRole("status")).toHaveTextContent("Cargando tu Riviera Card");
+    expect(screen.getByRole("status")).toHaveTextContent("Cargando Riviera Privileges");
     await waitFor(() =>
       expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000077", true)
     );

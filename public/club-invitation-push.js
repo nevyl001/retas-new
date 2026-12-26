@@ -14,7 +14,7 @@
     }
     if (!valid(messageId, id)) return;
     event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
-      body: "Recibiste una invitación de un club. Toca para verla en Riviera Card.",
+      body: "Recibiste una invitación de un club. Toca para verla en Riviera Privileges.",
       tag: "riviera-clubs-" + id,
       renotify: false,
       data: { id },

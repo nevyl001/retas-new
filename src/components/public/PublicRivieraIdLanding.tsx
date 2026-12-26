@@ -28,7 +28,7 @@ const NOT_FOUND_MESSAGE =
 const CONNECTION_ERROR_MESSAGE =
   "No pudimos conectarnos para consultar ese Riviera ID. Verifica tu conexión e intenta nuevamente.";
 const CARD_ID_REQUIRED_MESSAGE =
-  "Escribe tu Riviera ID para ingresar a tu Riviera Card.";
+  "Escribe tu Riviera ID para acceder a Riviera Privileges.";
 const SPACE_ID_INVALID_MESSAGE =
   "Escribe un Riviera ID válido, por ejemplo RIV-00000011.";
 const SESSION_RECHECK_MS = 30000;
@@ -133,7 +133,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
     return (
       <main className="rpl-boot" role="status" aria-live="polite">
         <img src="/logo-riviera.png" alt="" width={44} height={44} />
-        <span>Cargando tu Riviera Card…</span>
+        <span>Cargando Riviera Privileges…</span>
       </main>
     );
 
@@ -305,7 +305,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
                   type="button"
                   onClick={() => openPath(cardPath(sessionRid))}
                 >
-                  Abrir mi Riviera Card
+                  Abrir mi Riviera Privileges
                 </button>
               </div>
             )}

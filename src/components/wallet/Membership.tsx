@@ -295,7 +295,7 @@ export function Membership({
     return (
       <div className="rm rc29">
         <section className="rm-box rc29-onboard">
-          <span className="rm-cap">Riviera Card</span>
+          <span className="rm-cap">Riviera Privileges</span>
           <h3>Activa tu credencial</h3>
           {s.pending && <p className="rc29-pending">{s.pending}</p>}
           <button
@@ -382,7 +382,7 @@ export function Membership({
   );
   return (
     <div className="rm rc29">
-      <nav aria-label="Riviera Card">
+      <nav aria-label="Riviera Privileges">
         {tabs.map((x) => (
           <button
             key={x}

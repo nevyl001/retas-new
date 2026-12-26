@@ -343,7 +343,7 @@ export default function PlayerWallet({
         : "Consultando credencial…"
       : active
         ? "Ingresar a Mi Espacio"
-        : "Obtener mi Riviera Card";
+        : "Obtener mi Riviera Privileges";
 
   if (desktop && shortcut)
     return (
@@ -374,7 +374,7 @@ export default function PlayerWallet({
         </span>
         <div className="rid-entry__copy">
           <div className="rid-entry__title-row">
-            <strong>{editorial ? "RIVIERA CARD" : "Riviera Card"}</strong>
+            <strong>{editorial ? "RIVIERA PRIVILEGES" : "Riviera Privileges"}</strong>
             {editorial && (
               <span
                 className={`rid-entry__pill${
@@ -439,7 +439,7 @@ export default function PlayerWallet({
       {otherRid && !open && (
         <div className="rid-wallet__session-note" role="status">
           <span>Tienes sesión activa como {otherRid}.</span>
-          <a href={cardPath(otherRid)}>Abrir mi Riviera Card</a>
+          <a href={cardPath(otherRid)}>Abrir mi Riviera Privileges</a>
         </div>
       )}
       {open && (
@@ -477,7 +477,7 @@ export default function PlayerWallet({
                 <span className="rid-dialog-heading">
                   <span className="rid-dialog-brand">Riviera Open</span>
                   <strong id="rid-title">
-                    {view ? "Riviera Card" : "Riviera ID · " + rivieraId}
+                    {view ? "Riviera Privileges" : "Riviera ID · " + rivieraId}
                   </strong>
                 </span>
               </span>
@@ -498,7 +498,7 @@ export default function PlayerWallet({
                   : pendingAction === "confirmOtp"
                     ? "Verificando código…"
                     : pendingAction === "view"
-                      ? "Cargando Riviera Card…"
+                      ? "Cargando Riviera Privileges…"
                       : "Procesando…"}
               </p>
             )}
@@ -545,14 +545,14 @@ export default function PlayerWallet({
                 {otherRid && (
                   <div className="rid-wallet__session-note" role="status">
                     <span>Tienes sesión activa como {otherRid}.</span>
-                    <a href={cardPath(otherRid)}>Abrir mi Riviera Card</a>
+                    <a href={cardPath(otherRid)}>Abrir mi Riviera Privileges</a>
                   </div>
                 )}
                 <h2>
                   {step === "contact"
                     ? active
                       ? "Ingresar a Mi Espacio"
-                      : "Activar mi Riviera Card"
+                      : "Activar mi Riviera Privileges"
                     : "Revisa tu correo"}
                 </h2>
                 {step === "contact" ? (
@@ -563,7 +563,7 @@ export default function PlayerWallet({
                     </p>
                     {!active && (
                       <small>
-                        Al activar tu Riviera Card aceptas los{" "}
+                        Al activar tu acceso a Riviera Privileges aceptas los{" "}
                         <a href="/privacidad-terminos" target="_blank" rel="noopener noreferrer">términos y el aviso de privacidad</a>{" "}
                         y recibir avisos e invitaciones de los clubes que visites. Las alertas del celular son opcionales.
                       </small>

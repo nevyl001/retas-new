@@ -211,8 +211,8 @@ function Offer({
         )
       ) : perk?.eligibility === "ALL" ? (
         <small className="rc29-muted">
-          Vigente en sede para socios ESSENTIAL y BLACK. Presenta tu Riviera
-          Card al organizar o en recepción.
+          Vigente en sede para socios ESSENTIAL y BLACK. Presenta tu tarjeta de Riviera
+          Privileges al organizar o en recepción.
         </small>
       ) : (
         <small className="rc29-muted">Exclusivo RIVIERA BLACK.</small>
@@ -586,7 +586,7 @@ export function Privileges({
         {walletIssuanceActive ? (
           <div className="rc29-wallet-pass__actions">
             <p className="rc29-muted rc29-wallet-pass__copy">
-              Guarda tu Riviera Card en Wallet desde este dispositivo.
+              Guarda tu tarjeta de Riviera Privileges en Wallet desde este dispositivo.
             </p>
             <NativeSave view={view} />
           </div>

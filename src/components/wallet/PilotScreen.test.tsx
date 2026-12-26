@@ -29,6 +29,6 @@ test.each([true, false])("recepción respeta upgrade activo %s", (enabled) => {
 
 test("la tarjeta del jugador conserva su encabezado independiente", () => {
   render(<PilotScreen rid="RIV-00000000" />);
-  expect(screen.getByRole("heading", {name: "Mi Riviera Card"})).toBeVisible();
+  expect(screen.getByRole("heading", {name: "Mi Riviera Privileges"})).toBeVisible();
   expect(screen.getByRole("main")).not.toHaveClass("rn-reception");
 });

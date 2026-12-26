@@ -98,12 +98,12 @@ export function useInvitationAlerts(rid: string, publicKey?: string | null, push
   const preferences = (
     <div className="ci-settings">
       {!enabled ? "Alertas desactivadas en este dispositivo." :
-        linked ? "Avisos en este celular y en Riviera Card." :
-        "Recibes las invitaciones en Riviera Card."}
+        linked ? "Avisos en este celular y en Riviera Privileges." :
+        "Recibes las invitaciones en Riviera Privileges."}
       {enabled && !window.location.pathname.startsWith("/mi-riviera-card/") ?
         <a href={"/mi-riviera-card/" + rid + "#mensajes"}>Abrir tarjeta para configurar alertas →</a> :
         enabled && !supported() && iosBrowser() ?
-          <span>En iPhone, los avisos llegan solo con Riviera Card en tu pantalla de inicio: toca Compartir → Agregar a inicio.</span> :
+          <span>En iPhone, los avisos llegan solo con Riviera Privileges en tu pantalla de inicio: toca Compartir → Agregar a inicio.</span> :
         enabled && supported() && Notification.permission === "denied" ?
           <span>Permite las notificaciones en los ajustes del dispositivo.</span> :
           enabled && supported() && publicKey && !linked &&

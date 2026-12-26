@@ -117,9 +117,9 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
       if(code==="duplicate")throw new Error(nextVisit(payload,true));
       const reasons:Record<string,string>={
         expired:"La solicitud venció. Pide al jugador que vuelva a solicitar el check-in.",
-        invalid_qr:"Código no válido. Pide al jugador que actualice Riviera Card.",
+        invalid_qr:"Código no válido. Pide al jugador que actualice Riviera Privileges.",
         photo_required:"Se necesita una foto oficial. El jugador puede utilizar GPS.",
-        inactive:"Credencial o sesión inactiva. Vuelve a abrir Riviera Card.",
+        inactive:"Credencial o sesión inactiva. Vuelve a abrir Riviera Privileges.",
         conflict:"Código utilizado. Revisa el historial.",
         quota:"No hay visitas disponibles.",
         review_required:"La confirmación venció. Vuelve a escanear.",

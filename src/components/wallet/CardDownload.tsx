@@ -210,7 +210,7 @@ export async function saveCard(
   ctx.fillText("RIVIERA OPEN", 150, 74);
   ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
   ctx.font = "600 18px sans-serif";
-  ctx.fillText("RIVIERA CARD · IDENTIDAD DEPORTIVA", 150, 104);
+  ctx.fillText("RIVIERA PRIVILEGES · IDENTIDAD DEPORTIVA", 150, 104);
 
   // Píldora metálica del nivel
   const pillW = black ? 156 : 196;
@@ -359,7 +359,7 @@ export async function saveCard(
       try {
         await navigator.share({
           files: [pngFile],
-          title: `Riviera Card · ${card.rid}`,
+          title: `Riviera Privileges · ${card.rid}`,
         });
         return "shared";
       } catch (err) {
@@ -430,7 +430,7 @@ export function CardDownload({ view }: { view: View }) {
       </button>
       {busy && (
         <small role="status" className="rm-download-status">
-          Preparando imagen de tu Riviera Card…
+          Preparando imagen de Riviera Privileges…
         </small>
       )}
       {!busy && statusNote && (

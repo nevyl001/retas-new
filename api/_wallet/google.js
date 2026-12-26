@@ -90,7 +90,7 @@ function membershipFields(card) {
       stats ? "Partidos" : "Acceso",
       stats
         ? stats.matches + " · " + stats.wins + " victorias"
-        : "Riviera Card web",
+        : "Riviera Privileges web",
     ),
     ...(sports?.clubs.length
       ? [
@@ -119,7 +119,7 @@ function membershipFields(card) {
     field(
       "visit",
       "Registrar visita",
-      "Presenta tu QR en recepción o usa GPS en Riviera Card.",
+      "Presenta tu QR en recepción o usa GPS en Riviera Privileges.",
     ),
   ];
 }

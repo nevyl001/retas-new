@@ -129,7 +129,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   render(<PlayerWallet rivieraId={rivieraId} />);
   expect(api).toHaveBeenCalledWith({ action: "status", rivieraId });
   fireEvent.click(
-    await screen.findByRole("button", { name: "Obtener mi Riviera Card" }),
+    await screen.findByRole("button", { name: "Obtener mi Riviera Privileges" }),
   );
   fireEvent.change(
     await screen.findByLabelText("Correo electrónico registrado"),
@@ -152,7 +152,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   expect(screen.queryByText(/Ver perfil/)).toBeNull();
   expect(screen.getByText("✓ Verificada")).toBeInTheDocument();
   expect(screen.getByText(/Te quedan 2 check-ins/)).toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Riviera Card" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Riviera Privileges" })).toBeInTheDocument();
   for (const tab of ["Mi tarjeta", "Mi actividad", "Promociones", "Privileges", "Mi cuenta"])
     expect(screen.getByRole("button", { name: tab })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Realizar check-in" })).toBeInTheDocument();
@@ -168,7 +168,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
 test("descarta una respuesta de otra identidad", async () => {
   enqueueMock().mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId="RIV-44444444" />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(await screen.findByText(/no corresponde/)).toBeInTheDocument();
   expect(screen.queryByText(view.card.name)).toBeNull();
 });
@@ -201,7 +201,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
     },
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(await screen.findByText("RIVIERA ESSENTIAL")).toBeInTheDocument();
   expect(screen.getByText("GRATIS")).toBeInTheDocument();
   expect(screen.getByLabelText("Credencial Riviera ESSENTIAL")).not.toHaveClass("rm-black");
@@ -326,7 +326,7 @@ test("actualiza la fotografía y el QR web", async () => {
     }).mockResolvedValueOnce(view)
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(await screen.findByAltText("Foto del titular")).toHaveAttribute(
     "src",
     photo,
@@ -342,7 +342,7 @@ test("actualiza la fotografía y el QR web", async () => {
 test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", async () => {
   enqueueMock().mockResolvedValueOnce({ ...view, card: { ...view.card, qr: undefined, deadline: undefined } });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(await screen.findByText(view.card.name)).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
   enqueueMock().mockResolvedValueOnce({ qr: "RO2.prueba", deadline: Date.now() + 90000 });
@@ -360,7 +360,7 @@ test("no cambia el Riviera ID al solicitar y confirmar el OTP", async () => {
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce(view);
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   fireEvent.change(
     await screen.findByLabelText("Correo electrónico registrado"),
     { target: { value: "perfil@example.org" } },
@@ -394,7 +394,7 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
     state: { ...state, selected: false, pending: "SOL-ABC" },
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(await screen.findByText("SOL-ABC")).toBeInTheDocument();
   expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
   expect(screen.queryByRole("button", { name: "Mostrar mi QR" })).toBeNull();
@@ -410,7 +410,7 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
     state: { ...state, selected: false, payments: false },
   });
   render(<PlayerWallet rivieraId={rivieraId} />);
-  fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+  fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(
     await screen.findByRole("button", { name: "Activar BLACK por WhatsApp" }),
   ).toBeDisabled();
@@ -430,7 +430,7 @@ test.each(["mismatch", "provider", "legacy"])(
           : new Error("Envío temporalmente indisponible"),
       );
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     fireEvent.change(
       await screen.findByLabelText("Correo electrónico registrado"),
       { target: { value: "perfil@example.org" } },
@@ -463,7 +463,7 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
    window.fetch=jest.fn().mockResolvedValue({ok:false})
    enqueueMock().mockResolvedValueOnce({...view,state:{...state,plan:"BLACK"},native:{google:true,apple:false}})
    render(<PlayerWallet rivieraId={rivieraId}/>)
-   fireEvent.click(await screen.findByText("Obtener mi Riviera Card"))
+   fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"))
    const btn=await screen.findByRole("button",{name:"Añadir a Google Wallet"})
    expect(screen.queryByText("Descargar copia identificativa")).toBeNull()
    expect(screen.queryByRole("button",{name:/Apple Wallet/})).toBeNull()
@@ -482,7 +482,7 @@ async function openCard(response:object){
  Object.defineProperty(window,"isSecureContext",{configurable:true,value:true})
  enqueueMock().mockResolvedValueOnce(response)
  render(<PlayerWallet rivieraId={rivieraId}/>)
- fireEvent.click(screen.getByText("Obtener mi Riviera Card"))
+ fireEvent.click(screen.getByText("Obtener mi Riviera Privileges"))
 }
 describe("Wallet nativa condicionada al plan",()=>{
  const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
@@ -549,7 +549,7 @@ describe("arranque inteligente y sesión", () => {
       .mockResolvedValueOnce({ active: true, rivieraId: "RIV-99990000" });
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
     expect(await screen.findByText("Tienes sesión activa como RIV-99990000.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Abrir mi Riviera Card" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Abrir mi Riviera Privileges" })).toHaveAttribute(
       "href",
       "/mi-riviera-card/RIV-99990000",
     );
@@ -648,7 +648,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
 
     const region = screen.getByRole("region", { name: "Riviera ID Digital" });
     expect(region).toHaveClass("rid-wallet--editorial");
-    expect(screen.getByText("RIVIERA CARD")).toBeInTheDocument();
+    expect(screen.getByText("RIVIERA PRIVILEGES")).toBeInTheDocument();
 
     const cta = await screen.findByRole("button", {
       name: /Ingresar a Mi Espacio/,
@@ -753,7 +753,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
         await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }),
       );
 
-      expect(screen.getByText("RIVIERA CARD · VERSIÓN MÓVIL")).toBeInTheDocument();
+      expect(screen.getByText("RIVIERA PRIVILEGES · VERSIÓN MÓVIL")).toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: "Ábrela desde tu celular" }),
       ).toBeInTheDocument();
@@ -1075,7 +1075,7 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
       .mockResolvedValueOnce(view)
       .mockResolvedValue({ messages: [], push: false, clubs: [] });
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     const venue = await screen.findByRole("region", { name: "Check-ins en Padelito Warehouse" });
     expect(within(venue).getByText("Desbloqueado · Bebida gratis")).toBeInTheDocument();
     expect(within(venue).getByText(/50 % de descuento en reta/)).toBeInTheDocument();
@@ -1114,7 +1114,7 @@ test("El canje reinicia solo la bebida y conserva las visitas y el avance del ot
   try {
     enqueueMock().mockResolvedValueOnce(view).mockResolvedValue({ messages: [], push: false });
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     const card = await screen.findByRole("region", { name: "Check-ins en Club Norte" });
     expect(within(card).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
     expect(within(card).getByText("4/5")).toBeVisible();
@@ -1158,7 +1158,7 @@ test("Promociones vuelve a pedir los escalones al abrir la pestaña y Mi tarjeta
       return { items: [] };
     });
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     expect(await screen.findByRole("button", { name: /Mensajes de clubes · 1 sin leer/ })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Invitaciones de clubes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Me interesa" })).toBeNull();
@@ -1198,7 +1198,7 @@ test("Sede activa y Promociones descartan el canje huérfano cuando se quita la 
   try {
     enqueueMock().mockResolvedValueOnce(view).mockResolvedValue({ messages: [], push: false, clubs: [] });
     render(<PlayerWallet rivieraId={rivieraId} />);
-    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     expect(await screen.findByText("Desbloqueado · Agua")).toBeVisible();
     promoCatalog.clubs = [{ ...venue, steps: [] }];
     await act(async () => { window.dispatchEvent(new Event("focus")); });

@@ -52,7 +52,7 @@ function renderApp(): void {
         ?.setAttribute("content", "#0B0B0E");
     }
     const Screen = React.lazy(() => import("./components/wallet/PilotScreen"));
-    document.title = cardPath ? "Mi Riviera Card" : "Riviera Network";
+    document.title = cardPath ? "Mi Riviera Privileges" : "Riviera Network";
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content",document.title);
     root.render(<ErrorBoundary><React.Suspense fallback={null}><Screen rid={cardPath?.[1]} /></React.Suspense></ErrorBoundary>);
     return;

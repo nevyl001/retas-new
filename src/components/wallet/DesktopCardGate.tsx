@@ -120,7 +120,7 @@ export function DesktopCardGate({
       </div>
 
       <span className="rc29-desktop-gate__eyebrow">
-        RIVIERA CARD · VERSIÓN MÓVIL
+        RIVIERA PRIVILEGES · VERSIÓN MÓVIL
       </span>
 
       <h2 id="rc29-desktop-gate-title" className="rc29-desktop-gate__title">

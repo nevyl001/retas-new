@@ -44,7 +44,7 @@ export default function PilotScreen({ rid }: { rid?: string }) {
   return (
     <main className="rid-pilot-screen rid-pilot-screen--card">
       <a className="rid-pilot-screen__brand" href="/">Riviera Open</a>
-      <h1>Mi Riviera Card</h1>
+      <h1>Mi Riviera Privileges</h1>
       <PlayerWallet rivieraId={rid} shortcut variant="editorial" />
     </main>
   );

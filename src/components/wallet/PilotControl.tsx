@@ -24,8 +24,8 @@ export default function PilotControl() {
       busy ||
       !window.confirm(
         enabled
-          ? "¿Pausar Riviera Card para todos? Se cerrarán las sesiones y se invalidarán los códigos pendientes."
-          : "¿Reactivar Riviera Card para todos los jugadores registrados?",
+          ? "¿Pausar Riviera Privileges para todos? Se cerrarán las sesiones y se invalidarán los códigos pendientes."
+          : "¿Reactivar Riviera Privileges para todos los jugadores registrados?",
       )
     )
       return;
@@ -41,12 +41,12 @@ export default function PilotControl() {
   }
   return (
     <section className="rm-box">
-      <h3>Acceso general a Riviera Card</h3>
+      <h3>Acceso general a Riviera Privileges</h3>
       {enabled !== undefined && (
         <>
           <p>{enabled ? "Servicio activo" : "Servicio en pausa"}</p>
           <button type="button" disabled={busy} onClick={() => void toggle()}>
-            {enabled ? "Desactivar Riviera Card" : "Reactivar Riviera Card"}
+            {enabled ? "Desactivar Riviera Privileges" : "Reactivar Riviera Privileges"}
           </button>
         </>
       )}

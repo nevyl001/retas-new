@@ -35,7 +35,7 @@ test("La recepción no consulta el padrón al abrir check-in", async () => {
     target: { value: "Nos vemos en la cancha" },
   });
   fireEvent.click(screen.getByText("Revisar invitación"));
-  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 1"));
   expect(
     await screen.findByText(/RIV-00000002 · En bandeja · Push enviada/),
   ).toBeVisible();
@@ -131,7 +131,7 @@ test("Conserva la selección al buscar y separa el resultado de cada entrega", a
   expect(
     api.mock.calls.filter(([body]) => body.command === "audience"),
   ).toHaveLength(2);
-  fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 2"));
   expect(
     await screen.findByText(/RIV-00000002 · Destinatario o promoción no disponible/),
   ).toBeVisible();
@@ -219,7 +219,7 @@ test("Guarda la regla por sede y revisa el beneficio antes de enviar", async () 
   expect(
     screen.getByText(/Hola Eva, disfruta de Bebida de cortesía/),
   ).toBeVisible();
-  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 1"));
   expect(
     await screen.findByText(/RIV-00000002 · En bandeja · Sin suscripción/),
   ).toBeVisible();
@@ -297,7 +297,7 @@ test("Recepción adjunta un perk configurable (tipo, etiqueta, vigencia y elegib
   expect(screen.getByText(/Vigente hasta 31 dic 2099/)).toBeVisible();
   expect(screen.getByText("Solo BLACK")).toBeVisible();
 
-  fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 1"));
   expect(
     await screen.findByText(/RIV-00000002 · En bandeja/),
   ).toBeVisible();
@@ -403,7 +403,7 @@ test("Historial por sede bajo demanda y borrador solo para pendientes", async ()
     target: { value: "Hola {nombre}" },
   });
   fireEvent.click(screen.getByText("Revisar invitación"));
-  fireEvent.click(screen.getByText("Enviar a Riviera Card · 2"));
+  fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 2"));
   expect(await screen.findByLabelText("Invitación para Luis")).toHaveValue(
     "Hola {nombre}",
   );
@@ -733,7 +733,7 @@ test("Eliminar envío exige confirmación y vuelve a consultar el historial", as
   expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ command: "revoke" }));
   fireEvent.click(screen.getByText("Eliminar envío"));
   fireEvent.click(screen.getByText("Confirmar eliminación"));
-  expect(await screen.findByText("Envío eliminado de Riviera Card.")).toBeVisible();
+  expect(await screen.findByText("Envío eliminado de Riviera Privileges.")).toBeVisible();
   expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "revoke", id: item.id }));
   expect(screen.queryByText("Hola Eva")).toBeNull();
 });
@@ -769,7 +769,7 @@ test("un reintento sin confirmación conserva el identificador y el borrador", a
     fireEvent.change(screen.getByLabelText("Invitación para Eva"), { target: { value: "Hola" } });
     for (let i = 0; i < 2; i++) {
       fireEvent.click(await screen.findByText("Revisar invitación"));
-      fireEvent.click(screen.getByText("Enviar a Riviera Card · 1"));
+      fireEvent.click(screen.getByText("Enviar a Riviera Privileges · 1"));
       if (!i) await screen.findByText(/Sin confirmar · Revisa/);
     }
     expect(await screen.findByText(/Entrega anterior confirmada/)).toBeVisible();

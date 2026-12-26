@@ -49,7 +49,7 @@ export function Messages({ rid }: { rid?: string }) {
       }}
     >
       <summary>
-        {rid ? "Avisos y preferencias" : "Programar avisos en Riviera Card"}
+        {rid ? "Avisos y preferencias" : "Programar avisos en Riviera Privileges"}
       </summary>
       {error && <p role="alert">No se pudo completar la operación.</p>}
       {busy && <small role="status">Consultando…</small>}
@@ -58,7 +58,7 @@ export function Messages({ rid }: { rid?: string }) {
         (rid ? (
           <>
             <p>
-              Solo dentro de Riviera Card. Puedes cambiar tus preferencias
+              Solo dentro de Riviera Privileges. Puedes cambiar tus preferencias
               cuando quieras.
             </p>
             {data.prizes?.map((p, i) => <p key={i}>Premio reservado · {p}</p>)}

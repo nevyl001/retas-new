@@ -640,7 +640,7 @@ module.exports = function wallet(req, res) {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "private, no-store");
     return res.end(JSON.stringify({
-      name: "Riviera Card", short_name: "Riviera Card", lang: "es-MX",
+      name: "Riviera Privileges", short_name: "Riviera Privileges", lang: "es-MX",
       id: "/mi-riviera-card/" + card, start_url: "/mi-riviera-card/" + card,
       scope: "/mi-riviera-card/", display: "standalone",
       theme_color: "#0B0B0E", background_color: "#0B0B0E",

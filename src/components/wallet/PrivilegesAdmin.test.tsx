@@ -37,7 +37,7 @@ test("abre el editor sin eventos disponibles sin fallar y muestra estado vacío 
 
   render(<PrivilegesAdmin />);
   fireEvent.click(
-    screen.getByRole("button", { name: /Riviera Card Privileges/i }),
+    screen.getByRole("button", { name: /Riviera Privileges/i }),
   );
 
   fireEvent.click(await screen.findByRole("button", { name: "Crear beneficio" }));
@@ -84,7 +84,7 @@ test("muestra eventos disponibles al coincidir la categoría y confirma canjes",
 
   render(<PrivilegesAdmin />);
   fireEvent.click(
-    screen.getByRole("button", { name: /Riviera Card Privileges/i }),
+    screen.getByRole("button", { name: /Riviera Privileges/i }),
   );
 
   fireEvent.click(await screen.findByRole("button", { name: "Crear beneficio" }));

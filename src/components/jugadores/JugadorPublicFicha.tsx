@@ -84,7 +84,7 @@ function RivieraCardSlotSkeleton() {
     <section
       className="rjp-wallet-skel"
       aria-busy="true"
-      aria-label="Preparando acceso a Riviera Card"
+      aria-label="Preparando acceso a Riviera Privileges"
       data-testid="riviera-card-skeleton"
     >
       <div className="rjp-wallet-skel__head">
@@ -98,7 +98,7 @@ function RivieraCardSlotSkeleton() {
         </span>
         <div className="rjp-wallet-skel__copy">
           <div className="rjp-wallet-skel__title-row">
-            <span className="rjp-wallet-skel__eyebrow">RIVIERA CARD</span>
+            <span className="rjp-wallet-skel__eyebrow">RIVIERA PRIVILEGES</span>
             <span className="rjp-wallet-skel__pill" aria-hidden="true" />
           </div>
           <span className="rjp-wallet-skel__sub">

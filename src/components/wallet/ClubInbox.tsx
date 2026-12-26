@@ -169,7 +169,7 @@ function InvitationHistory() {
     try {
       const result = await clubCall<{ ok: boolean }>("revoke", { id });
       if (!result.ok) throw Error();
-      setNotice("Envío eliminado de Riviera Card.");
+      setNotice("Envío eliminado de Riviera Privileges.");
       navigate([]);
     } catch {
       setNotice("No se pudo eliminar el envío. Inténtalo de nuevo.");
@@ -990,7 +990,7 @@ function Composer({ version }: { version: number }) {
                       }
                     >
                       {review
-                        ? "Enviar a Riviera Card · " + selected.length
+                        ? "Enviar a Riviera Privileges · " + selected.length
                         : "Revisar invitación"}
                     </button>
                   </form>

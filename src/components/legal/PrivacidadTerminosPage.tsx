@@ -159,8 +159,8 @@ export const PrivacidadTerminosPage: React.FC = () => {
             conforme a las finalidades aquí descritas.
           </p>
           <p>
-            Cada Riviera ID incluye una bandeja de avisos de servicio en Riviera Card.
-            Las invitaciones en Riviera Card están habilitadas para los clubes donde
+            Cada Riviera ID incluye una bandeja de avisos de servicio en Riviera Privileges.
+            Las invitaciones en Riviera Privileges están habilitadas para los clubes donde
             registres visitas válidas. Puedes desactivarlas por club en
             Mi actividad → Mensajes de clubes → Preferencias de invitaciones.
             Puedes cambiarlo en cualquier momento sin perder tu tarjeta. La bandeja

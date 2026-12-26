@@ -60,8 +60,8 @@ export function PrivilegesAdmin(){
  const rows=report?.items||[]
  const events=(data?.events||[]).filter(c=>c.category===category)
  return <section className="rm">
- <button type="button" aria-expanded={open} onClick={()=>{toggle(!open);if(!open)void run(async()=>{options(await catalog());return ""})}}>Riviera Card Privileges {open?"−":"+"}</button>
- {open&&<fieldset className="rm-box" disabled={busy}><legend>Riviera Card Privileges</legend>
+ <button type="button" aria-expanded={open} onClick={()=>{toggle(!open);if(!open)void run(async()=>{options(await catalog());return ""})}}>Riviera Privileges {open?"−":"+"}</button>
+ {open&&<fieldset className="rm-box" disabled={busy}><legend>Riviera Privileges</legend>
  <p role="status">{msg}</p>
  {report&&<>
  <div className="rm-metrics">{Object.entries({"Activos":report.active,"Vencidos":report.expired,"Canjes":report.uses,"Jugadores únicos":report.people,"Ahorro confirmado":report.savings==null?"—":"$"+report.savings,"Conversión a BLACK (incluye cortesías)":report.conversion==null?"—":report.conversion+"%"}).map(([key,v])=><div className="rm-box" key={key}>{key}<b>{v}</b></div>)}</div>
