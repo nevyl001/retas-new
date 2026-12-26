@@ -1,3 +1,4 @@
+const { visiblePromotions } = require("../../src/lib/visiblePromotions");
 const { normalizeRedeemUrl } = require("../../src/lib/redeemWhatsapp");
 const { check, origin, data, rid, uuid } = require("./core");
 const {
@@ -99,10 +100,30 @@ function promoDate(value, endOfDay) {
   check(!Number.isNaN(stamp.getTime()));
   return stamp.toISOString();
 }
-// Promociones escalonadas: el servidor valida cada escalón; los canjes ya
+// Public invalidation only. The card must fetch its own authenticated catalog.
+async function signalPromotions(db, actor) {
+  if (!db.channel) return;
+  const channel = db.channel("club-promos-" + actor);
+  try {
+    await channel.httpSend("refresh", {}, { timeout: 1500 });
+  } finally {
+    await db.removeChannel(channel);
+  }
+}
+
+// Promociones por sede: el servidor valida cada regla; los canjes ya
 // desbloqueados conservan su snapshot aunque la sede edite la regla.
 async function promoSteps(db, op, x, actor, session, player, body) {
-  if (op === "saveSteps") {
+  if (op === "saveSteps" && body.change) {
+    // Edit only the target in the persisted list, never submit other pending drafts.
+    const { id, action } = body.change;
+    check(uuid.test(id) && ["remove", "pause"].includes(action));
+    const current = await data(db.rpc("club_promo_links", { p_actor: actor, op: "steps", x: {} }));
+    check(current?.steps.some(step => step.id === id), 409, "unavailable");
+    x.steps = action === "remove"
+      ? current.steps.filter(step => step.id !== id)
+      : current.steps.map(step => step.id === id ? { ...step, status: "paused" } : step);
+  } else if (op === "saveSteps") {
     if (body.whatsapp !== undefined || body.redemption_whatsapp !== undefined) {
       x.whatsapp = whatsapp(body.whatsapp);
       x.redemption_whatsapp = whatsapp(body.redemption_whatsapp);
@@ -151,7 +172,12 @@ async function promoSteps(db, op, x, actor, session, player, body) {
   const rpc = op === "steps" || op === "saveSteps" ? "club_promo_links" : "club_promo_delivery";
   const result = await data(db.rpc(rpc, { p_actor: actor, op, x }));
   check(result, 403, "forbidden");
+  if (op === "saveSteps") {
+    // A failed broadcast must never turn a committed save into a failed request.
+    await signalPromotions(db, actor).catch(() => undefined);
+  }
   if (!actor) {
+    result.clubs = visiblePromotions(result.clubs);
     result.personal = (result.personal || []).flatMap(({ id, name, body, whatsapp }) => {
       const { perk } = parseInboxPerkMessage(body, { plan: result.plan });
       return perk && !perk.expired ? [{ id, name, perk, whatsapp }] : [];

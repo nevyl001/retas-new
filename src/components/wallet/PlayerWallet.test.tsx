@@ -1166,7 +1166,7 @@ test("Promociones vuelve a pedir los escalones al abrir la pestaña y Mi tarjeta
 
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const promos = await screen.findByRole("region", { name: "Promociones" });
-    expect(within(promos).getByText("Padelito Warehouse")).toBeVisible();
+    expect(await within(promos).findByText(/Aún no hay promociones activas/)).toBeVisible();
     expect(within(promos).queryByText("Bebida Gratis")).toBeNull();
 
     promoCatalog.clubs = [{
@@ -1186,6 +1186,26 @@ test("Promociones vuelve a pedir los escalones al abrir la pestaña y Mi tarjeta
     expect(await within(refreshed).findByText("Bebida Gratis")).toBeVisible();
     expect(within(refreshed).getByText("1/2")).toBeVisible();
     expect(within(refreshed).getByText("1/5")).toBeVisible();
+  } finally {
+    promoCatalog.clubs = [];
+  }
+});
+
+test("Sede activa y Promociones descartan el canje huérfano cuando se quita la regla", async () => {
+  const venue = { club: "a", name: "Club Norte", visits: 2, last_visit: "2026-12-24T18:00:00Z",
+    claims: [{ id: "q", step: "p", reward_label: "Agua", eligibility: "ALL", redeemed_at: null }] };
+  promoCatalog.clubs = [{ ...venue, steps: [{ id: "p", reward_label: "Agua", eligibility: "ALL", min_checkins: 2 }] }];
+  try {
+    enqueueMock().mockResolvedValueOnce(view).mockResolvedValue({ messages: [], push: false, clubs: [] });
+    render(<PlayerWallet rivieraId={rivieraId} />);
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    expect(await screen.findByText("Desbloqueado · Agua")).toBeVisible();
+    promoCatalog.clubs = [{ ...venue, steps: [] }];
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.queryByRole("region", { name: "Check-ins en Club Norte" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    expect(await screen.findByText(/Aún no hay promociones activas/)).toBeVisible();
+    expect(screen.queryByText("Agua")).toBeNull();
   } finally {
     promoCatalog.clubs = [];
   }

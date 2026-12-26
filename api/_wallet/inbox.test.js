@@ -592,6 +592,27 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   await assert.rejects(asClub("redeem", { claim: randomUUID() }));
   assert.equal((await db.query("select count(*)::int n from rating_historial")).rows[0].n, 0, "las promociones no tocan el rating");
 
+  const water = (await otherClub("steps")).steps[0];
+  const beforePause = await otherClub("steps");
+  await assert.rejects(asClub("saveSteps", { change: { id: water.id, action: "remove" } }));
+  const signals = [];
+  const broadcaster = {
+    ...rpc(),
+    channel: topic => ({ httpSend: async (event, payload) => signals.push({ topic, event, payload }) }),
+    removeChannel: async () => {},
+  };
+  await inbox(broadcaster, { command: "saveSteps", change: { id: water.id, action: "pause" } }, other, null);
+  assert.deepEqual(signals, [{ topic: "club-promos-" + other, event: "refresh", payload: {} }]);
+  assert.equal((await otherClub("steps")).steps[0].status, "paused");
+  assert.equal((await asPlayer()).clubs.some(v => v.club === other), false);
+  assert.ok(await venue());
+  await otherClub("saveSteps", { steps: beforePause.steps });
+  assert.equal((await asPlayer()).clubs.find(v => v.club === other).claims[0].id, otherId);
+  await otherClub("saveSteps", { change: { id: water.id, action: "remove" } });
+  assert.deepEqual((await otherClub("steps")).steps, []);
+  assert.equal((await asPlayer()).clubs.some(v => v.club === other), false);
+  assert.equal((await asClub("claims")).recent.length, 2);
+
   const mexicoDay = (offset) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + offset * 86400000));
   await otherClub("saveSteps", { steps: [{
     min_checkins: 1, reward_label: "Gorra", status: "active", eligibility: "ALL",

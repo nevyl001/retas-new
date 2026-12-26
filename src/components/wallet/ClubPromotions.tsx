@@ -1,3 +1,5 @@
+import { visiblePromotions } from "../../lib/visiblePromotions";
+import { supabase } from "../../lib/supabaseClient";
 import { normalizeRedeemUrl, redeemHref } from "../../lib/redeemWhatsapp";
 import React, { useEffect, useState } from "react";
 import { request } from "./client";
@@ -56,14 +58,6 @@ export function notifyPromoRefresh() {
   window.dispatchEvent(new Event(PROMO_REFRESH_EVENT));
 }
 
-function stepIsVigente(step: PromoStep, now = Date.now()) {
-  if (step.ends_at) {
-    const ends = Date.parse(step.ends_at);
-    if (Number.isFinite(ends) && ends <= now) return false;
-  }
-  return true;
-}
-
 function stepStartsLater(step: PromoStep, now = Date.now()) {
   if (!step.starts_at) return false;
   const starts = Date.parse(step.starts_at);
@@ -84,8 +78,30 @@ async function closeRevokedAlerts(ids: string[]) {
 export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
   const [catalog, setCatalog] = useState<PromoCatalog>();
   const [failed, setFailed] = useState(false);
+  const clubIds = catalog?.clubs.map(c => c.club).sort().join(",") || "";
+  useEffect(() => {
+    if (!clubIds || !supabase.channel) return;
+    const channels = clubIds.split(",").map(id =>
+      supabase.channel("club-promos-" + id)
+        .on("broadcast", { event: "refresh" }, notifyPromoRefresh)
+        .subscribe(status => { if (status === "SUBSCRIBED") notifyPromoRefresh(); }),
+    );
+    return () => { channels.forEach(channel => void supabase.removeChannel(channel)); };
+  }, [clubIds]);
+
+  useEffect(() => {
+    if (!catalog) return;
+    const ends = catalog.clubs.flatMap(c => c.steps.map(s => Date.parse(s.ends_at || ""))).filter(Number.isFinite);
+    if (!ends.length) return;
+    const delay = Math.max(0, Math.min(...ends) - Date.now());
+    const timer = window.setTimeout(() => {
+      setCatalog(prev => prev && { ...prev, clubs: visiblePromotions(prev.clubs) });
+    }, Math.min(delay, 2147483647));
+    return () => window.clearTimeout(timer);
+  }, [catalog]);
   useEffect(() => {
     let live = true;
+    setCatalog(undefined);
     setFailed(false);
     let version = 0;
     const refresh = () => {
@@ -97,15 +113,13 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
           setFailed(false);
           // Delivery in the card does not depend on browser notification permissions.
           void closeRevokedAlerts(v.revoked || []).catch(() => undefined);
-          setCatalog({
-            ...v,
-            clubs: v.clubs.map((club) => ({
-              ...club,
-              steps: (club.steps || []).filter((step) => stepIsVigente(step)),
-            })),
-          });
+          setCatalog({ ...v, clubs: visiblePromotions(v.clubs) });
         })
-        .catch(() => live && current === version && setFailed(true));
+        .catch(() => {
+          if (!live || current !== version) return;
+          setCatalog(undefined);
+          setFailed(true);
+        });
     };
     refresh();
     const visible = () => { if (!document.hidden) refresh(); };
@@ -130,7 +144,7 @@ export const checkins = (n: number) => n + (n === 1 ? " check-in" : " check-ins"
 
 /** Beneficio desbloqueado pendiente de canje, o el próximo objetivo del club. */
 export function promoHeadline(club: PromoClub, plan: string) {
-  const pending = club.claims.find((c) => !c.redeemed_at && (c.eligibility === "ALL" || plan === "BLACK"));
+  const pending = club.steps.find(step => stepState(club, step, plan).tone === "ready");
   if (pending)
     return { kind: "ready" as const, text: "Desbloqueado · " + pending.reward_label };
 
@@ -284,24 +298,6 @@ export function ClubPromotions({
                   </li>
                 );
               })}
-              {club.claims
-                .filter((c) => !c.step || !club.steps.some((s) => s.id === c.step))
-                .map((c) => {
-                  const locked = c.eligibility === "BLACK" && (plan !== "BLACK" || catalog.plan !== "BLACK");
-                  const tone = c.redeemed_at ? "wait" : locked ? "black" : "ready";
-                  return (
-                    <li key={c.id} className={"rc29-promo-step rc29-promo-step--" + tone}>
-                      <div className="rc29-promo-step__info">
-                        <span>{checkins(c.min_checkins)} {locked && <em>Solo BLACK</em>}</span>
-                        <span className="rc29-promo-step__label">{c.reward_label}</span>
-                      </div>
-                      <span className="rc29-promo-step__state">
-                        {c.redeemed_at ? "Beneficio adquirido" : locked ? "Bloqueada" : "Desbloqueado"}
-                      </span>
-                      {action(club, c.reward_label, tone, c.redeem_whatsapp_url)}
-                    </li>
-                  );
-                })}
             </ol>
           </article>
         );
@@ -332,7 +328,7 @@ const dayInput = (iso?: string | null) =>
 const inboxCall = <T,>(command: string, args = {}) =>
   request<T>({ action: "network", operation: "inbox", command, ...args });
 
-/** Recepción: una sola tabla de escalones de promoción. */
+/** Recepción: una sola tabla de promociones. */
 export function ClubPromoSteps({
   onSaved,
 }: {
@@ -365,11 +361,38 @@ export function ClubPromoSteps({
     return next;
   };
   useEffect(() => {
-    load().catch(() => setStatus("No se pudieron cargar los escalones."));
+    load().catch(() => setStatus("No se pudieron cargar las promociones."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const edit = (index: number, patch: Partial<StepDraft>) =>
     setSteps((prev) => prev?.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  function retire(index: number, action: "remove" | "pause") {
+    const step = steps?.[index];
+    if (!step) return;
+    const apply = (rows: StepDraft[]) => action === "remove"
+      ? rows.filter((row, i) => step.id ? row.id !== step.id : i !== index)
+      : rows.map((row, i) => (step.id ? row.id === step.id : i === index)
+          ? { ...row, status: "paused" as const } : row);
+    if (!step.id) {
+      setSteps(prev => prev && apply(prev));
+      return;
+    }
+    void run(async () => {
+      await inboxCall("saveSteps", { change: { id: step.id, action } });
+      savedSteps.current = apply(savedSteps.current);
+      setSteps(prev => prev && apply(prev));
+      notifyPromoRefresh();
+      await syncInvitations(savedSteps.current, action === "remove" ? "Promoción eliminada." : "Promoción pausada.");
+    });
+  }
+  async function syncInvitations(saved: StepDraft[], message: string) {
+    try {
+      await onSaved?.(saved);
+      setStatus(message);
+    } catch {
+      setStatus(message + " No se pudo actualizar el redactor de invitaciones.");
+    }
+  }
   async function run(task: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -377,13 +400,13 @@ export function ClubPromoSteps({
     try {
       await task();
     } catch {
-      setStatus("No se pudo guardar. Revisa los números de WhatsApp y los escalones.");
+      setStatus("No se pudo guardar. Revisa los números de WhatsApp y las promociones.");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <div className="ci-steps" aria-label="Escalones de promoción">
+    <div className="ci-steps" aria-label="Promociones por check-ins">
       {steps && (
         <fieldset disabled={busy}>
           <div className="ci-channels">
@@ -391,7 +414,7 @@ export function ClubPromoSteps({
               <input maxLength={512} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+52 55 1234 5678" />
             </label>
           </div>
-          <small>Cada escalón puede tener su propio enlace. Si lo dejas vacío, se usará el WhatsApp del club.</small>
+          <small>Cada promoción puede tener su propio enlace. Si lo dejas vacío, se usará el WhatsApp del club.</small>
           {steps.length > 0 && <div className="ci-step ci-step--head" aria-hidden="true">
             <span>Check-ins</span>
             <span>Beneficio</span>
@@ -439,7 +462,7 @@ export function ClubPromoSteps({
                 <select
                   aria-label="Estado"
                   value={step.status}
-                  onChange={(e) => edit(i, { status: e.target.value as StepDraft["status"] })}
+                  onChange={(e) => e.target.value === "paused" ? retire(i, "pause") : edit(i, { status: "active" })}
                 >
                   <option value="active">Activa</option>
                   <option value="paused">Pausada</option>
@@ -466,7 +489,7 @@ export function ClubPromoSteps({
                   />
                 </label>
               </div>
-              <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
+              <button type="button" onClick={() => retire(i, "remove")}>
                 Quitar
               </button>
               <label className="ci-step__link">
@@ -497,7 +520,7 @@ export function ClubPromoSteps({
                   ])
                 }
               >
-                Agregar escalón
+                Agregar promoción
               </button>
             )}
             <button
@@ -522,10 +545,10 @@ export function ClubPromoSteps({
                       ends_at: s.ends_at || null,
                     })),
                   });
-                  const saved = await load();
                   notifyPromoRefresh();
-                  if (rulesChanged) await onSaved?.(saved);
-                  setStatus("Escalones guardados.");
+                  const saved = await load();
+                  if (rulesChanged) await syncInvitations(saved, "Promociones guardadas.");
+                  else setStatus("Promociones guardadas.");
                 })
               }
             >

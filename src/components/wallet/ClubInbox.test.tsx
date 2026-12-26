@@ -667,7 +667,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
   expect(await screen.findByDisplayValue("Bebida gratis")).toBeInTheDocument();
   expect(screen.queryByLabelText(/Enlace de WhatsApp de canje|WhatsApp de invitaciones personalizadas/)).toBeNull();
   fireEvent.change(screen.getByLabelText("WhatsApp del club"), { target: { value: "https://wa.me/525551234567" } });
-  fireEvent.click(screen.getByRole("button", { name: "Agregar escalón" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agregar promoción" }));
   const links = screen.getAllByLabelText("Link WhatsApp de esta promo");
   expect(links).toHaveLength(2);
   fireEvent.change(links[1], { target: { value: ["javascript", "alert(1)"].join(":") } });
@@ -691,7 +691,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
       }),
     ),
   );
-  await screen.findByText("Escalones guardados.");
+  await screen.findByText("Promociones guardadas.");
   const reloaded = screen.getAllByLabelText("Link WhatsApp de esta promo");
   expect(reloaded[0]).toHaveValue("");
   expect(reloaded[1]).toHaveValue("https://chat.whatsapp.com/CourtABC");
@@ -719,7 +719,7 @@ test("Canjes abre directamente sin consultar jugadores ni promociones", async ()
   expect(await screen.findByRole("region", { name: "Canjes pendientes" })).toBeVisible();
   expect(api.mock.calls.map(([body]) => body.command)).toEqual(["claims"]);
   expect(screen.queryByText("Nueva invitación")).toBeNull();
-  expect(screen.queryByText("Agregar escalón")).toBeNull();
+  expect(screen.queryByText("Agregar promoción")).toBeNull();
 });
 
 test("Eliminar envío exige confirmación y vuelve a consultar el historial", async () => {
@@ -738,20 +738,22 @@ test("Eliminar envío exige confirmación y vuelve a consultar el historial", as
   expect(screen.queryByText("Hola Eva")).toBeNull();
 });
 
-test("pausar el último escalón retira la promoción del redactor", async () => {
-  let status = "active";
-  api.mockImplementation(async ({ command, steps }) => {
-    if (command === "steps") return { steps: [{ id: "1", min_checkins: 2, reward_label: "Bebida", eligibility: "ALL", status }] };
-    if (command === "saveSteps") status = steps[0].status;
+test.each(["pause", "remove"])("%s retira la última promoción sin guardar otros borradores", async action => {
+  api.mockImplementation(async ({ command }) => {
+    if (command === "steps") return { steps: [{ id: "1", min_checkins: 2, reward_label: "Bebida", eligibility: "ALL", status: "active" }] };
     if (command === "audience") return { minimum: 1, promo_active: true, promo_title: "Bebida", players: [] };
     return { ok: true };
   });
   render(<ClubInvitations />);
   fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
-  fireEvent.change(await screen.findByLabelText("Estado"), { target: { value: "paused" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-  await screen.findByText("Escalones guardados.");
+  await screen.findByDisplayValue("Bebida");
+  fireEvent.click(screen.getByRole("button", { name: "Agregar promoción" }));
+  if (action === "pause") fireEvent.change(screen.getAllByLabelText("Estado")[0], { target: { value: "paused" } });
+  else fireEvent.click(screen.getAllByRole("button", { name: "Quitar" })[0]);
+  await screen.findByText(action === "pause" ? "Promoción pausada." : "Promoción eliminada.");
+  expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "saveSteps", change: { id: "1", action } }));
   expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "rule", minimum: 1, promo_active: false, promo_title: "" }));
+  expect(screen.getAllByLabelText("Beneficio")).toHaveLength(action === "pause" ? 2 : 1);
 });
 
 test("un reintento sin confirmación conserva el identificador y el borrador", async () => {

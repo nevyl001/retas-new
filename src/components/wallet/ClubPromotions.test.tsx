@@ -2,6 +2,7 @@ import "@testing-library/jest-dom";
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { ClubPromotions } from "./ClubPromotions";
+import { supabase } from "../../lib/supabaseClient";
 import { request } from "./client";
 
 jest.mock("./client", () => ({
@@ -9,6 +10,7 @@ jest.mock("./client", () => ({
   request: jest.fn(),
 }));
 
+jest.mock("../../lib/supabaseClient", () => ({ supabase: {} }));
 const api = request as jest.Mock;
 
 const club = {
@@ -33,7 +35,7 @@ test("Promociones refresca escalones nuevos del club y cruza los check-ins del c
     return { messages: [] };
   });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
-  expect(await screen.findByText("Padelito Warehouse")).toBeVisible();
+  expect(await screen.findByText(/Aún no hay promociones activas/)).toBeVisible();
   expect(screen.queryByText("Bebida Gratis")).toBeNull();
 
   club.steps = [
@@ -44,7 +46,7 @@ test("Promociones refresca escalones nuevos del club y cruza los check-ins del c
       eligibility: "ALL",
       checkins: 1,
       status: "locked",
-      ends_at: "2027-01-26T05:59:59.000Z",
+      ends_at: "2099-01-26T05:59:59.000Z",
     },
     {
       id: "s5",
@@ -234,4 +236,41 @@ test("dos promociones usan enlaces distintos y solo la tercera usa el respaldo",
   );
   expect(links[1]).toHaveAttribute("href", second + "&text=" + message("Pista"));
   expect(links[2]).toHaveAttribute("href", "https://wa.me/525550000000?text=" + message("Bolas"));
+});
+
+test("la señal de sede revalida y descarta canjes de promociones retiradas", async () => {
+  const channel = { on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() };
+  const removeChannel = jest.fn();
+  Object.assign(supabase, { channel: jest.fn(() => channel), removeChannel });
+  const claims = [{ id: "q", step: "a", reward_label: "Agua", eligibility: "ALL", redeemed_at: null }];
+  const step = { id: "a", reward_label: "Agua", eligibility: "ALL", min_checkins: 1 };
+  api.mockResolvedValueOnce({ clubs: [{ ...club, steps: [step], claims }] })
+    .mockResolvedValue({ clubs: [{ ...club, steps: [{ ...step, status: "paused" }], claims }] });
+  try {
+    render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+    expect(await screen.findByText("Agua")).toBeVisible();
+    expect(supabase.channel).toHaveBeenCalledWith("club-promos-c-padelito");
+    await act(async () => { channel.on.mock.calls[0][2](); });
+    expect(await screen.findByText(/Aún no hay promociones activas/)).toBeVisible();
+    expect(screen.queryByText("Agua")).toBeNull();
+    expect(removeChannel).toHaveBeenCalledWith(channel);
+  } finally {
+    Reflect.deleteProperty(supabase, "channel");
+    Reflect.deleteProperty(supabase, "removeChannel");
+  }
+});
+
+test("una promoción vence con la pantalla abierta sin esperar la siguiente consulta", async () => {
+  jest.useFakeTimers();
+  try {
+    const step = { id: "a", min_checkins: 1, reward_label: "Agua", eligibility: "ALL",
+      ends_at: new Date(Date.now() + 1000).toISOString() };
+    api.mockResolvedValue({ clubs: [{ ...club, steps: [step] }] });
+    render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+    expect(await screen.findByText("Agua")).toBeVisible();
+    act(() => { jest.advanceTimersByTime(1001); });
+    expect(screen.queryByText("Agua")).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });
