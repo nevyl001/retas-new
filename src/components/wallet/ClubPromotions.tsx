@@ -7,6 +7,9 @@ export type PromoStep = {
   min_checkins: number;
   reward_label: string;
   eligibility: "ALL" | "BLACK";
+  checkins?: number;
+  cycle_index?: number;
+  status?: "locked" | "unlocked";
   ends_at?: string | null;
 };
 export type PromoClaim = {
@@ -15,6 +18,8 @@ export type PromoClaim = {
   min_checkins: number;
   reward_label: string;
   eligibility: "ALL" | "BLACK";
+  checkins?: number;
+  cycle_index?: number;
   unlocked_at: string;
   redeemed_at: string | null;
 };
@@ -40,14 +45,25 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
   useEffect(() => {
     let live = true;
     setFailed(false);
-    request<PromoCatalog>({ action: "clubInbox", rivieraId: rid, operation: "steps" })
-      .then((v) => {
-        if (!live) return;
-        if (!Array.isArray(v?.clubs)) throw new Error();
-        setCatalog(v);
-      })
-      .catch(() => live && setFailed(true));
+    let version = 0;
+    const refresh = () => {
+      const current = ++version;
+      void request<PromoCatalog>({ action: "clubInbox", rivieraId: rid, operation: "steps" })
+        .then((v) => {
+          if (!live || current !== version) return;
+          if (!Array.isArray(v?.clubs)) throw new Error();
+          setFailed(false);
+          setCatalog(v);
+        })
+        .catch(() => live && current === version && setFailed(true));
+    };
+    refresh();
+    const visible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", visible);
+    const timer = window.setInterval(visible, 60000);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visible);
       live = false;
     };
   }, [rid, refreshKey]);
@@ -61,12 +77,12 @@ export function promoHeadline(club: PromoClub, plan: string) {
   const pending = club.claims.find((c) => !c.redeemed_at);
   if (pending)
     return { kind: "ready" as const, text: "Desbloqueado · " + pending.reward_label };
-  const claimed = new Set(club.claims.map((c) => c.step));
+
   const next = club.steps.find(
-    (s) => !claimed.has(s.id) && (s.eligibility === "ALL" || plan === "BLACK"),
+    (s) => (s.eligibility === "ALL" || plan === "BLACK"),
   );
   if (next) {
-    const missing = Math.max(0, next.min_checkins - club.visits);
+    const missing = Math.max(0, next.min_checkins - (next.checkins ?? club.visits));
     return {
       kind: "next" as const,
       text:
@@ -75,20 +91,31 @@ export function promoHeadline(club: PromoClub, plan: string) {
         next.reward_label,
     };
   }
-  const black = club.steps.find((s) => !claimed.has(s.id) && s.eligibility === "BLACK");
+  const black = club.steps.find((s) => s.eligibility === "BLACK");
   if (black) return { kind: "black" as const, text: "Solo BLACK · " + black.reward_label };
   return { kind: "done" as const, text: "Todos los beneficios de esta sede desbloqueados" };
 }
 
 function stepState(club: PromoClub, step: PromoStep, plan: string) {
   const claim = club.claims.find((c) => c.step === step.id);
-  if (claim?.redeemed_at) return { tone: "done", label: "Canjeada" };
-  if (claim) return { tone: "ready", label: "Desbloqueada" };
+  if (step.status === "unlocked" || (claim && !claim.redeemed_at))
+    return { tone: "ready", label: "Desbloqueado" };
   if (step.eligibility === "BLACK" && plan !== "BLACK")
     return { tone: "black", label: "Solo BLACK" };
-  const missing = step.min_checkins - club.visits;
-  if (missing <= 0) return { tone: "ready", label: "Desbloqueada" };
-  return { tone: "wait", label: "Te faltan " + missing };
+  const count = step.checkins ?? club.visits;
+  return { tone: "wait", label: count + " / " + step.min_checkins };
+}
+
+function CycleReceipt({ club, step }: { club: PromoClub; step: PromoStep }) {
+  const receipt = club.claims.find(c => c.step === step.id && c.redeemed_at);
+  if (!receipt?.redeemed_at) return null;
+  return (
+    <small className="rc29-cycle">
+      <strong>Beneficio adquirido · {shortDate.format(new Date(receipt.redeemed_at))}</strong>
+      {receipt.reward_label !== step.reward_label && <span>{receipt.reward_label}</span>}
+      <span>Nuevo ciclo iniciado · {step.checkins ?? 0}/{step.min_checkins} check-ins</span>
+    </small>
+  );
 }
 
 export function ClubPromotions({
@@ -157,6 +184,8 @@ export function ClubPromotions({
                       <span className="rc29-promo-step__label">
                         {step.reward_label}
                       </span>
+                      {state.tone === "ready" && <small>Pídelo en caja</small>}
+                      <CycleReceipt club={club} step={step} />
                     </div>
                     <span className="rc29-promo-step__state">{state.label}</span>
                   </li>
@@ -173,7 +202,7 @@ export function ClubPromotions({
                       <span className="rc29-promo-step__label">{c.reward_label}</span>
                     </div>
                     <span className="rc29-promo-step__state">
-                      {c.redeemed_at ? "Canjeada" : "Desbloqueada"}
+                      {c.redeemed_at ? "Beneficio adquirido · " + shortDate.format(new Date(c.redeemed_at)) : "Desbloqueado"}
                     </span>
                   </li>
                 ))}
@@ -206,7 +235,7 @@ type StepDraft = {
   starts_at: string;
   ends_at: string;
 };
-type ClubClaim = PromoClaim & { rid: string; name: string | null };
+type ClubClaim = PromoClaim & { rid: string };
 const dayInput = (iso?: string | null) =>
   iso
     ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(iso))
@@ -225,7 +254,7 @@ export function ClubPromoSteps({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const load = async () => {
-    const data = await inboxCall<{ steps: (PromoStep & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
+    const data = await inboxCall<{ steps: (Omit<PromoStep, "status"> & { status: "active" | "paused"; starts_at?: string | null })[] }>("steps");
     const next = data.steps.map((s) => ({
       id: s.id,
       min_checkins: String(s.min_checkins),
@@ -387,53 +416,85 @@ export function ClubPromoSteps({
 /** Canjes desbloqueados, al pie del panel de invitaciones. */
 export function ClubPromoClaims() {
   const [claims, setClaims] = useState<ClubClaim[]>([]);
+  const [recent, setRecent] = useState<ClubClaim[]>([]);
+  const [confirm, setConfirm] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const load = async () => {
-    setClaims((await inboxCall<{ claims: ClubClaim[] }>("claims")).claims);
+    const data = await inboxCall<{ claims: ClubClaim[]; recent?: ClubClaim[] }>("claims");
+    setClaims(data.claims.filter(c => !c.redeemed_at));
+    setRecent(data.recent ?? data.claims.filter(c => c.redeemed_at));
   };
   useEffect(() => {
     load().catch(() => setStatus("No se pudieron cargar los canjes."));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const redeem = async (claim: ClubClaim) => {
+    if (busy) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      const receipt = await inboxCall<{ redeemed_at: string }>("redeem", { claim: claim.id });
+      if (!receipt.redeemed_at) throw new Error();
+      setClaims(list => list.filter(c => c.id !== claim.id));
+      setRecent(list => [{ ...claim, redeemed_at: receipt.redeemed_at }, ...list].slice(0, 10));
+      setStatus("Canjeado · " + claim.rid + " · " + claim.reward_label);
+    } catch {
+      setStatus("No se pudo confirmar. Actualiza los canjes antes de reintentar.");
+    } finally {
+      setConfirm(undefined);
+      setBusy(false);
+    }
+  };
   return (
     <section className="ci-card ci-claims-card" aria-label="Canjes pendientes">
-      <h3>Canjes pendientes</h3>
+      <div className="ci-cycle-actions">
+        <h3>Canjes pendientes</h3>
+        <button type="button" disabled={busy} onClick={async () => {
+          setBusy(true);
+          setConfirm(undefined);
+          setStatus("");
+          try { await load(); }
+          catch { setStatus("No se pudieron actualizar los canjes."); }
+          finally { setBusy(false); }
+        }}>Actualizar canjes</button>
+      </div>
       {claims.length === 0 && !status && <p>Sin canjes pendientes en esta sede.</p>}
       {claims.length > 0 && (
         <ul className="ci-claims" aria-label="Beneficios desbloqueados">
-          {claims.map((c) => (
+          {claims.map(c => (
             <li key={c.id}>
               <span>
-                <b>{c.rid}</b>
-                <small>
-                  {c.reward_label} · {checkins(c.min_checkins)}
-                </small>
+                <b>{c.rid} · {c.reward_label}</b>
+                <small>Ciclo {c.cycle_index ?? 1} · {c.checkins ?? c.min_checkins}/{c.min_checkins} check-ins</small>
               </span>
-              {c.redeemed_at ? (
-                <small>Canjeada {shortDate.format(new Date(c.redeemed_at))}</small>
+              {confirm === c.id ? (
+                <div className="ci-cycle-actions">
+                  <small>¿Entregaste el beneficio?</small>
+                  <button type="button" disabled={busy} onClick={() => setConfirm(undefined)}>Cancelar</button>
+                  <button type="button" disabled={busy} onClick={() => void redeem(c)}>
+                    {busy ? "Registrando…" : "Confirmar canje"}
+                  </button>
+                </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (busy) return;
-                    setBusy(true);
-                    setStatus("");
-                    void inboxCall("redeem", { claim: c.id })
-                      .then(() => load())
-                      .catch(() => setStatus("No se pudo marcar el canje."))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Marcar canje
-                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirm(c.id)}>Marcar canje</button>
               )}
             </li>
           ))}
         </ul>
       )}
       {status && <small role="status">{status}</small>}
+      <details className="ci-recent">
+        <summary>Canjes realizados · {recent.length === 10 ? "Últimos 10" : recent.length}</summary>
+        {recent.length === 0 && <p>Sin canjes registrados.</p>}
+        <ul className="ci-claims">
+          {recent.map(c => (
+            <li key={c.id}>
+              <span><b>{c.rid} · {c.reward_label}</b><small>Ciclo {c.cycle_index ?? 1} · {checkins(c.min_checkins)}</small></span>
+              <small>Canjeado · {c.redeemed_at && shortDate.format(new Date(c.redeemed_at))}</small>
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }
@@ -453,7 +514,7 @@ export function ClubCheckinCard({
   const { catalog } = useClubPromotions(rid, refreshKey);
   const club = catalog?.clubs[0];
   if (!club) return null;
-  const goal = Math.max(club.visits, ...club.steps.map((s) => s.min_checkins), 1);
+
   const headline = promoHeadline(club, plan);
   return (
     <section className="rm-box rc29-venue-card" aria-label={"Check-ins en " + club.name}>
@@ -466,36 +527,28 @@ export function ClubCheckinCard({
           </div>
         </div>
         <span className="rc29-venue-card__count">
-          {club.visits} <small>/ {goal}</small>
+          {checkins(club.visits)}
         </span>
       </div>
-      <div className="rc29-venue-track" aria-hidden="true">
-        <span
-          className="rc29-venue-track__fill"
-          style={{ width: Math.min(100, (club.visits / goal) * 100) + "%" }}
-        />
-        {club.steps.map((step) => (
-          <span
-            key={step.id}
-            title={checkins(step.min_checkins) + " · " + step.reward_label}
-            className={
-              "rc29-venue-track__mark" +
-              (club.visits >= step.min_checkins ? " is-reached" : "") +
-              (step.eligibility === "BLACK" ? " is-black" : "")
-            }
-            style={{ left: Math.min(100, (step.min_checkins / goal) * 100) + "%" }}
-          >
-            <b>{step.min_checkins}</b>
-          </span>
-        ))}
-      </div>
-      <ul className="rc29-venue-card__legend">
-        {club.steps.map((step) => (
-          <li key={step.id}>
-            <b>{step.min_checkins}</b> {step.reward_label}
-            {step.eligibility === "BLACK" ? " · BLACK" : ""}
-          </li>
-        ))}
+      <ul className="rc29-cycles">
+        {club.steps.map(step => {
+          const state = stepState(club, step, plan);
+          return (
+            <li key={step.id}>
+              <div>
+                <b>{step.reward_label}</b>
+                <span>{state.label}</span>
+              </div>
+              {state.tone !== "black" && (
+                <div className="rc29-venue-track" aria-hidden="true">
+                  <span className="rc29-venue-track__fill"
+                    style={{ width: Math.min(100, (step.checkins ?? club.visits) / step.min_checkins * 100) + "%" }} />
+                </div>
+              )}
+              <CycleReceipt club={club} step={step} />
+            </li>
+          );
+        })}
       </ul>
       <button
         type="button"

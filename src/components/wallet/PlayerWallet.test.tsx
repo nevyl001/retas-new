@@ -1078,9 +1078,9 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const promos = await screen.findByRole("region", { name: "Promociones" });
     expect(within(promos).getByText("Padelito Warehouse")).toBeInTheDocument();
-    expect(within(promos).getByText("Te faltan 1")).toBeInTheDocument();
+    expect(within(promos).getByText("4 / 5")).toBeInTheDocument();
     expect(within(promos).getByText("Solo BLACK")).toBeInTheDocument();
-    expect(within(promos).getByText("Desbloqueada")).toBeInTheDocument();
+    expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
     fireEvent.click(within(promos).getByRole("button", { name: /Canjear en sede/ }));
     const inbox = await screen.findByRole("region", { name: "Mensajes de clubes" });
     expect(inbox).toBeInTheDocument();
@@ -1088,6 +1088,33 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     expect(await screen.findByRole("region", { name: "Promociones" })).toBeInTheDocument();
   } finally {
     promoCatalog.plan = "ID";
+    promoCatalog.clubs = [];
+  }
+});
+
+test("El canje reinicia solo la bebida y conserva las visitas y el avance del otro escalón", async () => {
+  promoCatalog.clubs = [{
+    club: "c1", name: "Club Norte", visits: 4, last_visit: "2026-12-24T18:00:00Z",
+    steps: [
+      { id: "s2", min_checkins: 2, reward_label: "Bebida", eligibility: "ALL", cycle_index: 2, checkins: 0, status: "locked" },
+      { id: "s5", min_checkins: 5, reward_label: "Cancha", eligibility: "ALL", cycle_index: 1, checkins: 4, status: "locked" },
+    ],
+    claims: [{ id: "q2", step: "s2", min_checkins: 2, reward_label: "Bebida", redeemed_at: "2026-12-24T19:00:00Z" }],
+  }];
+  try {
+    enqueueMock().mockResolvedValueOnce(view).mockResolvedValue({ messages: [], push: false });
+    render(<PlayerWallet rivieraId={rivieraId} />);
+    fireEvent.click(await screen.findByText("Obtener mi Riviera Card"));
+    const card = await screen.findByRole("region", { name: "Check-ins en Club Norte" });
+    expect(within(card).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
+    expect(within(card).getByText("4 / 5")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    const panel = await screen.findByRole("region", { name: "Promociones" });
+    expect(await within(panel).findByText(/Beneficio adquirido · 24/)).toBeVisible();
+    expect(within(panel).getByText("4 check-ins acumulados")).toBeVisible();
+    expect(within(panel).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
+    expect(within(panel).queryByText("Desbloqueado")).toBeNull();
+  } finally {
     promoCatalog.clubs = [];
   }
 });

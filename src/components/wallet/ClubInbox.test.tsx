@@ -611,6 +611,7 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
           { id: "11111111-1111-4111-8111-111111111111", min_checkins: 3, reward_label: "Bebida gratis", eligibility: "ALL", status: "active" },
         ],
       };
+    if (command === "redeem") return { redeemed_at: "2026-12-25T18:00:00Z" };
     if (command === "claims")
       return {
         claims: [
@@ -644,6 +645,15 @@ test("Recepción configura varios escalones de promoción y marca canjes en sede
     ),
   );
   fireEvent.click(await screen.findByRole("button", { name: "Marcar canje" }));
+  expect(screen.getByText("Ciclo 1 · 3/3 check-ins")).toBeVisible();
+  expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ command: "redeem" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Marcar canje" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar canje" }));
+  expect(await screen.findByText("Canjeado · RIV-00000011 · Bebida gratis")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Marcar canje" })).toBeNull();
+  fireEvent.click(screen.getByText("Canjes realizados · 1"));
+  expect(screen.getByText("RIV-00000011 · Bebida gratis")).toBeVisible();
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(expect.objectContaining({ command: "redeem", claim: "q1" })),
   );

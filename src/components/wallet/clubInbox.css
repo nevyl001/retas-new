@@ -774,3 +774,48 @@
   .rn-reception .ci-panel .ci-step { grid-template-columns: minmax(0, 1fr); }
   .rn-reception .ci-panel .ci-step__dates { grid-template-columns: minmax(0, 1fr); }
 }
+
+.rn-reception .ci-panel .ci-claims-card .ci-cycle-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rn-reception .ci-panel .ci-claims-card .ci-recent {
+  margin-top: 12px;
+  border-top: 1px solid var(--rn-border-strong);
+}
+.rn-reception .ci-panel .ci-claims-card { overflow-wrap: anywhere; }
+.rid-wallet--player .rc29 .rc29-cycles {
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  font-size: .83rem;
+}
+.rid-wallet--player .rc29 .rc29-cycles li > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.rid-wallet--player .rc29 .rc29-cycles li b { overflow-wrap: anywhere; }
+.rid-wallet--player .rc29 .rc29-cycles li > div > span { flex-shrink: 0; }
+.rid-wallet--player .rc29 .rc29-cycles .rc29-venue-track { margin: 6px 0 0; }
+.rid-wallet--player .rc29 .rc29-cycle {
+  display: grid;
+  gap: 2px;
+  margin-top: 5px;
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--rc-muted);
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rc29 .rc29-cycle strong { color: var(--rc-emerald); }
+@media (max-width: 519px) {
+  .rn-reception .ci-panel .ci-claims-card .ci-claims li { align-items: stretch; flex-direction: column; }
+  .rn-reception .ci-panel .ci-claims-card .ci-cycle-actions small { flex-basis: 100%; }
+  .rid-wallet--player .rc29 .rc29-promo-step { flex-wrap: wrap; }
+}

@@ -115,7 +115,7 @@ async function promoSteps(db, op, x, actor, session, player, body) {
     x.sess = session;
     x.rid = player;
   }
-  const result = await data(db.rpc("club_promo_steps_club", { p_actor: actor, op, x }));
+  const result = await data(db.rpc("club_promo_cycles", { p_actor: actor, op, x }));
   check(result, 403, "forbidden");
   return result;
 }

@@ -405,7 +405,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
     session = "s".repeat(64);
   t.after(() => db.close());
   await require("./fixture.cjs")(db, p, rid);
-  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216"]) {
+  for (const n of ["0190","0191","0193","0194","0195","0196","0197","0202","0205","0206","0209","0210","0211","0212","0213","0214","0215","0216","0216","0217","0218","0218"]) {
     if (n === "0190")
       await db.exec("create table rating_historial(jugador_id uuid,fecha timestamptz,rating_antes numeric,rating_despues numeric)");
     if (n === "0196")
@@ -424,17 +424,17 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   await sql("wallet_network($1,$2,$3)", p, "settings", { enabled: true, minutes: 60 });
   await sql("wallet_network($1,$2,$3)", p, "grant", { club, enabled: true });
   const rpc = (name, args) => ({ rpc: async (fn, a) => ({ data: (await db.query(
-    fn === "club_promo_steps_club"
-      ? "select club_promo_steps_club($1,$2,$3) v"
+    fn === "club_promo_cycles"
+      ? "select club_promo_cycles($1,$2,$3) v"
       : "select club_inbox_promo($1,$2,$3,$4,$5) v",
-    fn === "club_promo_steps_club" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
+    fn === "club_promo_cycles" ? [a.p_actor, a.op, a.x] : [a.p_actor, a.sess, a.rid, a.op, a.x],
   )).rows[0].v }) });
   const asClub = (command, extra = {}) => inbox(rpc(), { command, ...extra }, club, null);
   const asPlayer = () => inbox(rpc(), { operation: "steps", rivieraId: rid }, null, session);
   const visit = () => db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method)
  select gen_random_uuid(),id,official_player_key,verified_profile,riviera_id,'${club}','${club}','camera' from wallet_credentials`);
 
-  assert.equal(await sql("has_function_privilege('authenticated','club_promo_steps_club(uuid,text,jsonb)','execute')"), false);
+  assert.equal(await sql("has_function_privilege('authenticated','club_promo_cycles(uuid,text,jsonb)','execute')"), false);
   for (const bad of [
     { min_checkins: 0, reward_label: "Bebida", eligibility: "ALL", status: "active" },
     { min_checkins: 3, reward_label: "", eligibility: "ALL", status: "active" },
@@ -481,7 +481,54 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal(pending.rid, rid);
   assert.equal(pending.min_checkins, 2);
   assert.equal(pending.reward_label, "Bebida gratis");
-  const redeemed = await asClub("redeem", { claim: pending.id });
+  const other = await sql("(select id from users where id<>$1 and id<>$2 limit 1)", club, p);
+  await sql("wallet_network($1,$2,$3)", p, "grant", { club: other, enabled: true });
+  const otherClub = (command, extra = {}) => inbox(rpc(), { command, ...extra }, other, null);
+  await otherClub("saveSteps", { steps: [{ min_checkins: 1, reward_label: "Agua", status: "active", eligibility: "ALL" }] });
+  await db.exec(`insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method)
+    select gen_random_uuid(),id,official_player_key,verified_profile,riviera_id,'${other}','${other}','camera' from wallet_credentials`);
+  const otherId = (await otherClub("claims")).claims[0].id;
+  await assert.rejects(otherClub("redeem", { claim: pending.id }));
+  assert.equal(pending.checkins, 3);
+  assert.equal(pending.status, "unlocked");
+  assert.equal("name" in pending, false);
+  const [redeemed, duplicate] = await Promise.all([1,2].map(() => asClub("redeem", { claim: pending.id })));
+  assert.deepEqual(redeemed, duplicate);
+  assert.equal(redeemed.status, "redeemed");
+  assert.equal(redeemed.next_cycle_index, 2);
+  assert.equal(redeemed.checkins_consumed, 2);
+  assert.equal(redeemed.reward_label, "Bebida gratis");
+  assert.equal((await otherClub("claims")).claims[0].id, otherId);
+  const venue = async () => (await asPlayer()).clubs.find(v => v.club === club);
+  const state = async () => (await venue()).steps.find(step => step.id === drink.id);
+  assert.equal((await venue()).visits, 3);
+  assert.equal((await state()).checkins, 0);
+  assert.equal((await state()).cycle_index, 2);
+  assert.equal((await state()).status, "locked");
+  assert.equal((await venue()).steps[1].status, "unlocked");
+  assert.equal((await asClub("claims")).recent.length, 1);
+  await visit();
+  assert.equal((await state()).checkins, 1);
+  await visit();
+  const again = (await asClub("claims")).claims.find(item => item.step === drink.id);
+  assert.notEqual(again.id, pending.id);
+  assert.equal(again.reward_label, "Otra cosa");
+  assert.equal(again.cycle_index, 2);
+  await db.exec(`update wallet_visits set voided_at=now(),voided_by='${club}' where id=(
+    select id from wallet_visits where club='${club}' order by visited_at desc limit 1)`);
+  await assert.rejects(asClub("redeem", {claim: again.id}));
+  assert.equal((await state()).checkins, 1);
+  await visit();
+  const valid = (await asClub("claims")).claims.find(item => item.step === drink.id);
+  assert.notEqual(valid.id, again.id);
+  await asClub("redeem", {claim:valid.id});
+  assert.equal((await state()).checkins, 0);
+  assert.equal((await asClub("claims")).recent.length, 2);
+  assert.equal(await sql("has_table_privilege('authenticated','club_promo_redemptions','select')"), false);
+  assert.equal(await sql("has_function_privilege('service_role','club_promo_settings_0216(uuid,text,jsonb)','execute')"), false);
+  assert.deepEqual(await sql("club_promo_steps_club($1,$2,$3)", club, "redeem", {claim:pending.id}), redeemed);
+  assert.equal(await sql("(select count(*)::int from club_promo_redemptions where status='redeemed')"), 2);
+  assert.equal(await sql("(select count(*)::int from wallet_visits where club=$1)", club), 6);
   assert.ok(redeemed.redeemed_at);
   assert.equal((await asClub("redeem", { claim: pending.id })).redeemed_at, redeemed.redeemed_at, "canje idempotente");
   await assert.rejects(asClub("redeem", { claim: randomUUID() }));
