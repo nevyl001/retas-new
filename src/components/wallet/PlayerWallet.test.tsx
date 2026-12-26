@@ -275,7 +275,10 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   ).toBeInTheDocument();
   expect(within(blackList).queryByText(/Wallet/i)).toBeNull();
   const walletBlock = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletBlock).toHaveTextContent(/Próximamente · Se habilitará al activarse/);
+  expect(walletBlock).toHaveTextContent("Próximamente · Pase Wallet");
+  expect(walletBlock).toHaveTextContent("No disponible por ahora");
+  expect(walletBlock).not.toHaveTextContent(/\bDisponible\b/);
+  expect(walletBlock).not.toHaveTextContent(/están habilitados/i);
   expect(screen.queryByText(/Estamos preparando nuevas experiencias/)).toBeNull();
   expect(screen.getByText("Comparar ESSENTIAL vs BLACK")).toBeInTheDocument();
   expect(screen.queryByText(/Clip/i)).toBeNull();
@@ -862,14 +865,14 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       screen.getByLabelText("Credencial Riviera ESSENTIAL"),
     ).toHaveClass("rm-essential");
 
-    // Insignia de club en check-in y detalle interactivo
+    // Insignia de club en check-in y detalle interactivo (Club · Fecha · Estado)
     const padelitoStamp = screen.getByRole("button", {
       name: /Check-in 1: Padelito Warehouse/,
     });
     fireEvent.click(padelitoStamp);
-    expect(screen.getByLabelText("Detalle del check-in")).toHaveTextContent(
-      "Padelito Warehouse",
-    );
+    const stampDetail = screen.getByLabelText("Detalle del check-in");
+    expect(stampDetail).toHaveTextContent("Padelito Warehouse");
+    expect(stampDetail).toHaveTextContent(/Validado · GPS/);
 
     // Línea de tiempo compacta de validación con cuenta regresiva
     const timeline = screen.getByRole("status", {

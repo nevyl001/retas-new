@@ -225,10 +225,10 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   expect(within(benefitsList).queryByText(/Wallet/i)).toBeNull();
 
   const walletSection = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletSection).toHaveTextContent("Próximamente");
-  expect(walletSection).toHaveTextContent(
-    /Próximamente · Se habilitará al activarse/,
-  );
+  expect(walletSection).toHaveTextContent("Próximamente · Pase Wallet");
+  expect(walletSection).toHaveTextContent("No disponible por ahora");
+  expect(walletSection).not.toHaveTextContent(/\bDisponible\b/);
+  expect(walletSection).not.toHaveTextContent(/están habilitados/i);
 
   expect(
     await screen.findByText("Calentamiento con bola oficial"),
@@ -242,16 +242,18 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   ).toHaveAttribute("href", "#rc29-club-promos");
 });
 
-test("Pase Wallet se muestra separado como Disponible cuando el emisor nativo está habilitado", async () => {
+test("Pase Wallet nunca muestra Disponible y solo habilita emisión cuando el flag real está activo", async () => {
   const original = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+  const prevFlag = process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
   try {
     Object.defineProperty(window, "isSecureContext", {
       configurable: true,
       value: true,
     });
+    delete process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
     api.mockResolvedValueOnce({ items: [] });
     const base = makeView({ plan: "BLACK", used: 5 });
-    render(
+    const { rerender } = render(
       <Privileges
         view={{
           ...base,
@@ -263,16 +265,44 @@ test("Pase Wallet se muestra separado como Disponible cuando el emisor nativo es
         }}
       />,
     );
-    const walletSection = await screen.findByRole("region", {
+    const futureSection = await screen.findByRole("region", {
       name: "Pase Wallet",
     });
-    expect(walletSection).toHaveTextContent("Disponible");
+    expect(futureSection).toHaveTextContent("Próximamente · Pase Wallet");
+    expect(futureSection).toHaveTextContent("No disponible por ahora");
+    expect(futureSection).not.toHaveTextContent(/\bDisponible\b/);
     expect(
-      within(walletSection).getByRole("button", {
+      within(futureSection).queryByRole("button", {
+        name: /Google Wallet|Apple Wallet/,
+      }),
+    ).toBeNull();
+
+    process.env.REACT_APP_RIVIERA_NATIVE_WALLET = "true";
+    api.mockResolvedValueOnce({ items: [] });
+    rerender(
+      <Privileges
+        view={{
+          ...base,
+          nativeWallet: {
+            status: "ready",
+            providers: { google: true, apple: false },
+          },
+          native: { google: true, apple: false },
+        }}
+      />,
+    );
+    const activeSection = await screen.findByRole("region", {
+      name: "Pase Wallet",
+    });
+    expect(activeSection).not.toHaveTextContent(/\bDisponible\b/);
+    expect(
+      within(activeSection).getByRole("button", {
         name: "Añadir a Google Wallet",
       }),
     ).toBeEnabled();
   } finally {
+    if (prevFlag === undefined) delete process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
+    else process.env.REACT_APP_RIVIERA_NATIVE_WALLET = prevFlag;
     if (original) Object.defineProperty(window, "isSecureContext", original);
     else Reflect.deleteProperty(window, "isSecureContext");
   }

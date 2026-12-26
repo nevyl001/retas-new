@@ -299,13 +299,17 @@ export function Privileges({
     },
   ];
 
+  const walletFlagEnabled =
+    process.env.REACT_APP_RIVIERA_NATIVE_WALLET === "true";
   const walletProviders = view.nativeWallet?.providers ?? view.native;
   const walletStatus =
     view.nativeWallet?.status ??
     (walletProviders?.apple || walletProviders?.google
       ? "ready"
       : "not_configured");
-  const walletEnabled =
+  const walletIssuanceActive =
+    walletFlagEnabled &&
+    black &&
     walletStatus === "ready" &&
     Boolean(walletProviders?.apple || walletProviders?.google);
 
@@ -568,35 +572,28 @@ export function Privileges({
         aria-label="Pase Wallet"
       >
         <div className="rc29-wallet-pass__head">
-          <span className="rm-cap">Pase Wallet</span>
-          <span
-            className={
-              "rc29-wallet-pass__badge" +
-              (walletEnabled ? " rc29-wallet-pass__badge--ready" : "")
-            }
-          >
-            {walletEnabled ? "Disponible" : "Próximamente"}
+          <span className="rm-cap">
+            {walletIssuanceActive
+              ? "Pase Wallet"
+              : "Próximamente · Pase Wallet"}
           </span>
+          {!walletIssuanceActive && (
+            <span className="rc29-wallet-pass__badge">
+              No disponible por ahora
+            </span>
+          )}
         </div>
-        {walletEnabled ? (
-          black ? (
-            <div className="rc29-wallet-pass__actions">
-              <p className="rc29-muted rc29-wallet-pass__copy">
-                Agrega tu Riviera Card a Apple Wallet o Google Wallet desde este
-                dispositivo.
-              </p>
-              <NativeSave view={view} />
-            </div>
-          ) : (
+        {walletIssuanceActive ? (
+          <div className="rc29-wallet-pass__actions">
             <p className="rc29-muted rc29-wallet-pass__copy">
-              Apple Wallet y Google Wallet están habilitados para socios RIVIERA
-              BLACK.
+              Guarda tu Riviera Card en Wallet desde este dispositivo.
             </p>
-          )
+            <NativeSave view={view} />
+          </div>
         ) : (
           <p className="rc29-muted rc29-wallet-pass__copy">
-            Próximamente · Se habilitará al activarse. Tu tarjeta web, QR y Geo
-            Check-in operan con normalidad.
+            El pase para Apple Wallet y Google Wallet no está disponible por
+            ahora. Tu tarjeta web, QR y Geo Check-in operan con normalidad.
           </p>
         )}
       </section>

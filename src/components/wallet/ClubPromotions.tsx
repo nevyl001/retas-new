@@ -118,7 +118,6 @@ export function ClubPromotions({
       <div className="rc29-promos__head">
         <span className="rm-cap">Riviera Network</span>
         <h3>Promociones</h3>
-        <p>Beneficios de cada sede según tus check-ins. Se canjean en el club.</p>
       </div>
       {catalog.clubs.length === 0 && (
         <div className="rm-box rc29-promos__empty">
@@ -127,6 +126,7 @@ export function ClubPromotions({
       )}
       {catalog.clubs.map((club) => {
         const headline = promoHeadline(club, plan);
+        const hasReady = headline.kind === "ready";
         return (
           <article key={club.club} className="rm-box rc29-promo-club">
             <div className="rc29-promo-club__head">
@@ -134,35 +134,28 @@ export function ClubPromotions({
                 <ClubEmblem name={club.name} size="sm" />
                 <div className="rc29-promo-club__title">
                   <strong>{club.name}</strong>
-                  <small>Último check-in {shortDate.format(new Date(club.last_visit))}</small>
+                  <small>{checkins(club.visits)} acumulados</small>
                 </div>
               </div>
-              <div className="rc29-promo-club__count" aria-label={checkins(club.visits)}>
-                <b>{club.visits}</b>
-                <small>{club.visits === 1 ? "check-in" : "check-ins"}</small>
-              </div>
+              <span className="rc29-promo-club__date">
+                {shortDate.format(new Date(club.last_visit))}
+              </span>
             </div>
-            <p className={"rc29-promo-club__headline rc29-promo-club__headline--" + headline.kind}>
-              {headline.kind === "ready" && (
-                <span className="rc29-promo-club__check" aria-hidden="true">✓</span>
-              )}
-              <span>{headline.text}</span>
-            </p>
             <ol className="rc29-promo-steps">
               {club.steps.map((step) => {
                 const state = stepState(club, step, plan);
                 return (
                   <li key={step.id} className={"rc29-promo-step rc29-promo-step--" + state.tone}>
                     <div className="rc29-promo-step__info">
-                      <span className="rc29-promo-step__label">
-                        {step.reward_label}
-                        {step.eligibility === "BLACK" && <em> · BLACK</em>}
-                      </span>
                       <span className="rc29-promo-step__meta">
                         <span className="rc29-promo-step__min">{checkins(step.min_checkins)}</span>
+                        {step.eligibility === "BLACK" && <em> · BLACK</em>}
                         {step.ends_at && (
                           <small> · Hasta {shortDate.format(new Date(step.ends_at))}</small>
                         )}
+                      </span>
+                      <span className="rc29-promo-step__label">
+                        {step.reward_label}
                       </span>
                     </div>
                     <span className="rc29-promo-step__state">{state.label}</span>
@@ -174,10 +167,10 @@ export function ClubPromotions({
                 .map((c) => (
                   <li key={c.id} className="rc29-promo-step rc29-promo-step--ready">
                     <div className="rc29-promo-step__info">
-                      <span className="rc29-promo-step__label">{c.reward_label}</span>
                       <span className="rc29-promo-step__meta">
                         <span className="rc29-promo-step__min">{checkins(c.min_checkins)}</span>
                       </span>
+                      <span className="rc29-promo-step__label">{c.reward_label}</span>
                     </div>
                     <span className="rc29-promo-step__state">
                       {c.redeemed_at ? "Canjeada" : "Desbloqueada"}
@@ -189,11 +182,11 @@ export function ClubPromotions({
               type="button"
               className={
                 "rc29-promo-club__cta" +
-                (headline.kind === "ready" ? " rc29-promo-club__cta--ready" : "")
+                (hasReady ? " rc29-promo-club__cta--ready" : "")
               }
               onClick={onOpenMessages}
             >
-              {headline.kind === "ready"
+              {hasReady
                 ? "Canjear en sede · ver mensajes →"
                 : "Ver mensajes del club →"}
             </button>

@@ -18,9 +18,10 @@ const stampDate = new Intl.DateTimeFormat("es-MX", {
   timeZone: "America/Mexico_City",
 });
 
-function formatMethodLabel(method?: string | null): string {
-  if (method === "gps") return "Geo Check-in";
-  if (method === "camera" || method === "manual" || method === "qr") return "QR recepción";
+function formatStatusLabel(method?: string | null): string {
+  if (method === "gps") return "Validado · GPS";
+  if (method === "camera" || method === "manual" || method === "qr")
+    return "Validado · QR";
   return "Validado";
 }
 
@@ -149,8 +150,8 @@ export function PadelVisitCounter({
               <strong>{activeStamp?.name || "Riviera Open"}</strong>
               <span>
                 {activeStamp?.at && Number.isFinite(Date.parse(activeStamp.at))
-                  ? `${stampDate.format(new Date(activeStamp.at))} · ${formatMethodLabel(activeStamp.method)}`
-                  : "Registro en red Riviera Open"}
+                  ? `${stampDate.format(new Date(activeStamp.at))} · ${formatStatusLabel(activeStamp.method)}`
+                  : "Validado · Red Riviera Open"}
               </span>
             </div>
           </div>

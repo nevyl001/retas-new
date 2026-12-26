@@ -281,35 +281,34 @@ async function readPlayerBasics(db, profileId) {
   }
 }
 
-async function readCycleCheckins(db, credentialId, used) {
-  if (!credentialId || !used || used <= 0 || typeof db?.from !== "function")
+async function readCycleCheckins(db, session, rivieraId, used) {
+  if (
+    !session ||
+    !rivieraId ||
+    !used ||
+    used <= 0 ||
+    typeof db?.rpc !== "function"
+  )
     return [];
   try {
-    const { data: rows, error } = await db
-      .from("wallet_visits")
-      .select("id,club,visited_at,method")
-      .eq("credential", credentialId)
-      .is("voided_at", null)
-      .order("visited_at", { ascending: false })
-      .limit(Math.min(used, 30));
-    if (error || !Array.isArray(rows) || !rows.length) return [];
-    const clubIds = [...new Set(rows.map((r) => r.club).filter(Boolean))];
-    const names = new Map();
-    if (clubIds.length) {
-      const { data: venues } = await db
-        .from("wallet_venues")
-        .select("club,name")
-        .in("club", clubIds);
-      for (const venue of venues || []) {
-        if (venue?.club && venue?.name) names.set(venue.club, venue.name);
-      }
-    }
-    return rows.map((row) => ({
-      id: row.id,
-      at: row.visited_at,
-      name: names.get(row.club) || "Riviera Open",
-      method: row.method || null,
-    }));
+    const res = await db.rpc("wallet_activity", {
+      p_actor: null,
+      p_scope: "player",
+      p_session: session,
+      p_filter: { rid: rivieraId, offset: 0 },
+    });
+    const rows = res?.data?.rows;
+    if (res?.error || !Array.isArray(rows) || !rows.length) return [];
+    return rows
+      .filter((row) => row && !row.voided_at && row.id)
+      .slice(0, Math.min(used, 30))
+      .map((row) => ({
+        id: row.id,
+        at: row.visited_at || null,
+        name:
+          (typeof row.name === "string" && row.name.trim()) || "Riviera Open",
+        method: row.method || null,
+      }));
   } catch {
     return [];
   }
@@ -558,7 +557,7 @@ const web = handler(async (req, res, db) => {
       const view=await native.compact(db,credential.id)
       check(view?.card.rid===rivieraId,403,"inactive")
       const basics=await readPlayerBasics(db,credential.verified_profile)
-      const checkins=await readCycleCheckins(db,credential.id,view.state?.used)
+      const checkins=await readCycleCheckins(db,session,rivieraId,view.state?.used)
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
       const retaDiscount=require("./_wallet/benefits").evaluateSteppedRetaDiscount(view.state)
       return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,...(checkins.length?{checkins}:{}),retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
@@ -577,7 +576,7 @@ const web = handler(async (req, res, db) => {
     }
     let card={...summary,url:process.env.WALLET_ORIGIN+"/ranking/jugador/"+rivieraId};
     const basics=await readPlayerBasics(db,credential.verified_profile);
-    const checkins=await readCycleCheckins(db,credential.id,state?.used);
+    const checkins=await readCycleCheckins(db,session,rivieraId,state?.used);
     if(basics) card={...basics,...card};
     if(state.plan==="BLACK"){
       const full=await profile(db,credential.id,true);
