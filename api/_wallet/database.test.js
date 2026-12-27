@@ -248,3 +248,37 @@ test("RLS, autorización, código único, concurrencia, cambio de estado y revoc
   await db.exec(photoRollback);
   await assert.rejects(db.exec(rollback), /Conservar/);
 });
+
+test("0225 aísla el respaldo y conserva los permisos efectivos de Coaching", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create table _backup_0180_americano_correccion_ajustes(id int);
+    grant all on _backup_0180_americano_correccion_ajustes to public, anon, authenticated;
+    create function coach_audit_write(text) returns int language sql as $$select 1$$;
+    create function schedule_coach_class(int) returns int language sql as $$select 1$$;
+    create function schedule_coach_class(text) returns int language sql as $$select 2$$;
+    revoke execute on function schedule_coach_class(text) from public;
+    grant execute on function schedule_coach_class(text) to anon, service_role;
+    create function verify_student_invitation(text) returns int language sql as $$select 3$$;
+  `);
+  const sql = fs.readFileSync("supabase/migrations/0225_wallet_access_hardening.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const { rows } = await db.query(`
+    select relrowsecurity as rls,
+      has_function_privilege('authenticated','coach_audit_write(text)','execute') as audit,
+      has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE') as guest,
+      has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE') as member,
+      has_function_privilege('anon','schedule_coach_class(int)','execute') as public_rpc,
+      has_function_privilege('anon','schedule_coach_class(text)','execute') as direct_rpc,
+      has_function_privilege('authenticated','schedule_coach_class(int)','execute') as auth_rpc,
+      has_function_privilege('authenticated','schedule_coach_class(text)','execute') as denied,
+      has_function_privilege('service_role','schedule_coach_class(text)','execute') as service,
+      has_function_privilege('anon','verify_student_invitation(text)','execute') as invitation
+    from pg_class where relname='_backup_0180_americano_correccion_ajustes'
+  `);
+  assert.deepEqual(rows, [{ rls: true, audit: false, guest: false, member: false, public_rpc: false,
+    direct_rpc: false, auth_rpc: true, denied: false, service: true, invitation: true }]);
+});

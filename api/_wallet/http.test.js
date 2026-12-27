@@ -34,6 +34,7 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   });
   let session,
     device,
+    qrAllowed = true,
     allowed = true;
   t.mock.method(global, "fetch", async (input, opts) => {
     const url = new URL(input);
@@ -50,7 +51,10 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     }
     const path = url.pathname.split("/").pop();
     const payload = opts.body ? JSON.parse(opts.body) : {};
-    if (path === "check_rate_limit") return Response.json({ allowed });
+    if (path === "check_rate_limit") {
+      const qr = payload.p_max_requests === 10 && payload.p_window_seconds === 60;
+      return Response.json({ allowed: allowed && (!qr || qrAllowed) });
+    }
     if (path === "membership_player") {
       assert.equal(payload.p_session, session);
       assert.equal(payload.p_rid, rivieraId);
@@ -85,6 +89,8 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
         photo: avatar,
       });
     if (path === "wallet_credentials") {
+      const requested = url.searchParams.get("riviera_id");
+      if (requested && requested !== "eq." + rivieraId) return Response.json([]);
       if (url.searchParams.get("session_hash") !== "eq." + session)
         return Response.json([]);
       return Response.json([
@@ -289,6 +295,18 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
   const web = await send({ action: "view", rivieraId }, { cookie });
   assert.equal(web.code, 200);
   assert.equal(web.body.card.qr, undefined);
+  const refresh = { action: "refreshQr", rivieraId };
+  assert.equal((await send(refresh)).code, 401);
+  const another = { ...refresh, rivieraId: "RIV-99999999" };
+  assert.equal((await send(another, { cookie })).code, 403);
+  process.env.WALLET_PILOT_IDS = [rivieraId, another.rivieraId].join(",");
+  assert.equal((await send(another, { cookie })).code, 401);
+  process.env.WALLET_PILOT_IDS = rivieraId;
+  qrAllowed = false;
+  const throttled = await send(refresh, { cookie });
+  assert.equal(throttled.code, 429);
+  assert.equal(throttled.body.qr, undefined);
+  qrAllowed = true;
   assert.match((await send({action:"refreshQr",rivieraId},{cookie})).body.qr,/^RO2\./);
   assert.equal(web.body.available, undefined);
   assert.equal(

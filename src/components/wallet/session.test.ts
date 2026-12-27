@@ -18,6 +18,7 @@ test("solo guarda en localStorage un Riviera ID válido y nada más", () => {
   expect(lastRid()).toBe("RIV-12345678");
   window.localStorage.setItem("riviera_last_id", "//evil.example");
   expect(lastRid()).toBeNull();
+  expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
 });
 
 test("la sesión la decide el servidor y se ignora un Riviera ID malformado", async () => {
@@ -25,6 +26,8 @@ test("la sesión la decide el servidor y se ignora un Riviera ID malformado", as
   expect(await currentSession()).toBe("RIV-87654321");
   expect(api).toHaveBeenCalledWith({ action: "session" });
   api.mockResolvedValueOnce({ active: true, rivieraId: "../admin" });
+  expect(await currentSession()).toBeNull();
+  api.mockResolvedValueOnce({ active: true, rivieraId: null });
   expect(await currentSession()).toBeNull();
   api.mockResolvedValueOnce({ active: false });
   expect(await currentSession()).toBeNull();

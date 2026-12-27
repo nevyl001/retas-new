@@ -23,7 +23,7 @@
     if (notice.type === "enrollment") {
       if (!eventPath(notice.cta_url) || typeof notice.title !== "string") return;
       event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
-        body: notice.title + "\nToca para ver la convocatoria.",
+        body: "Has sido inscrito en una convocatoria.\nToca para ver la convocatoria.",
         tag: "riviera-enrollment-" + id,
         data: { id, cta_url: notice.cta_url },
       }));

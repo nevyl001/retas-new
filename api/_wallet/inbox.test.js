@@ -328,6 +328,7 @@ for (const worker of ["public/sw.js", "public/mi-riviera-card/sw.js"]) {
     }
     assert.equal(alerts.length, 2);
     send(() => ({ ...notice, cta_url: "/jugar/domingo" }));
+    assert.doesNotMatch(alerts[2].body, /Domingo/);
     assert.match(alerts[2].body, /Toca para ver la convocatoria/);
     let pending;
     listeners.notificationclick({ notification: { ...alerts[2], close() {} },
@@ -651,7 +652,7 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
 test("Inscripción · descarta datos de contacto y destinos ajenos a la convocatoria", () => {
   const { payload } = require("./enrollments");
   const row = { id: randomUUID(), cta_url: "/jugar/domingo", subscription: { endpoint: "private" } };
-  for (const name of ["correo@example.org", "+52 5555555555", "RIV-12345678", "token_abcdef123456"]) {
+  for (const name of ["Nombre Apellido", "correo@example.org", "+52 5555555555", "RIV-12345678", "token_abcdef123456"]) {
     const notice = payload({ ...row, title: "Has sido inscrito en " + name + " · Americano" });
     assert.equal(notice.title, "Has sido inscrito en una convocatoria");
     assert.equal("subscription" in notice, false);
@@ -678,4 +679,17 @@ test("La tarjeta utiliza las RPC deportivas solo para operaciones del titular", 
   await inbox(db, {operation:"read",rivieraId:rid,id},null,"session");
   assert.deepEqual(calls.map(c => c.name),["card_enrollment_inbox","card_enrollment_inbox","club_inbox_promo"]);
   assert.equal(calls[1].args.x.id,id);
+});
+
+test("canje y share-og rechazan destinos ajenos a las rutas permitidas", async () => {
+  const { redeemHref } = require("../../src/lib/redeemWhatsapp");
+  const shareOg = require("../share-og");
+  // eslint-disable-next-line no-script-url -- entrada negativa, nunca se navega.
+  for (const dest of ["javascript:void(0)", "//example.org", "https://example.org/"]) {
+    assert.equal(redeemHref(dest, null, "Canje"), null);
+    assert.equal(redeemHref(null, dest, "Canje"), null);
+    const res = { end() {} };
+    await shareOg({ query: { dest } }, res);
+    assert.equal(res.statusCode, 404);
+  }
 });

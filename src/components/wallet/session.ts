@@ -31,7 +31,9 @@ export function rememberRid(rid: string) {
 export function lastRid(): string | null {
   try {
     const value = window.localStorage.getItem(LAST_RID_KEY);
-    return isRivieraId(value) ? value : null;
+    if (isRivieraId(value)) return value;
+    if (value !== null) window.localStorage.removeItem(LAST_RID_KEY);
+    return null;
   } catch {
     return null;
   }

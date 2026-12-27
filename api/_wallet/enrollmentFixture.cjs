@@ -65,7 +65,9 @@ module.exports = async function exercise(t, db, sql, p, rid, session) {
   t.after(() => { process.env=old; });
   const provider = t.mock.method(require("web-push"),"sendNotification",async (_,body) => {
     assert.deepEqual(Object.keys(JSON.parse(body)).sort(),["cta_url","id","title","type"]);
-    throw Object.assign(Error(),{statusCode: body.includes("Jornada") ? 410 : 503});
+    const notice = JSON.parse(body);
+    assert.equal(notice.title, "Has sido inscrito en una convocatoria");
+    throw Object.assign(Error(),{statusCode: notice.id === rows[0].id ? 410 : 503});
   });
   const adapter = { rpc: async (name,args) => ({ data: name==="card_enrollment_batch"
     ? await sql("card_enrollment_batch()")

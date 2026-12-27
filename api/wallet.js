@@ -103,6 +103,7 @@ async function admin(db, req, res) {
       db
         .from("riviera_official_player_identity")
         .select("riviera_id,canonical_riviera_jugador_id")
+        .not("riviera_id", "is", null)
         .order("riviera_id")
         .range(offset, offset + 24),
     );
@@ -544,7 +545,8 @@ const web = handler(async (req, res, db) => {
       return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,coaching:view.state.plan==="BLACK"&&process.env.RIVIERA_BLACK_COACHING==="true",checkins,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
-      check(credential.selected_at, 403);
+      check(credential.selected_at && credential.activated_at, 403);
+      await limit(db, req, "qr:" + credential.id, 10);
       return res.json(membership.token(credential.id, session));
     }
     const state = await membership.member(db, session, rivieraId, action);
