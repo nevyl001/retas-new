@@ -1,0 +1,199 @@
+.rid-wallet--player .rc29 :is(.rp-panel, .rp-strip) {
+  --rp-line: rgba(255, 255, 255, 0.1);
+  --rp-muted: #a1a1aa;
+  --rp-silver: #d4d4d8;
+  --rp-surface: #0e0e12;
+  --rp-ink: #060608;
+  color: #fff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.rc29 .rp-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  background: var(--rp-ink);
+}
+.rc29 .rp-panel .rp-heading,
+.rc29 .rp-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rc29 .rp-panel .rp-heading {
+  padding: 6px 2px;
+  color: var(--rp-silver);
+  font-size: 13px;
+}
+.rc29 .rp-panel h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  color: white;
+}
+.rc29 :is(.rp-panel, .rp-strip) button {
+  appearance: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  text-align: left;
+}
+.rc29 .rp-filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px 0 7px;
+}
+.rc29 .rp-filters::-webkit-scrollbar {
+  display: none;
+}
+.rc29 .rp-panel .rp-filters button,
+.rc29 .rp-badge {
+  border-radius: 100px;
+  border: 1px solid var(--rp-line);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rp-silver);
+  padding: 0 12px;
+  min-height: 36px;
+  flex: none;
+}
+.rc29 .rp-panel .rp-filters button[aria-pressed="true"] {
+  background: white;
+  color: var(--rp-ink);
+}
+.rc29 :is(.rp-club, .rp-strip, .rp-offer) {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-line);
+  border-radius: 16px;
+}
+.rc29 .rp-panel .rp-toggle,
+.rc29 .rp-strip button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 13px;
+  box-sizing: border-box;
+}
+.rc29 .rp-name {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+}
+.rc29 .rp-name > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rc29 .rp-name strong {
+  font-size: 15px;
+  letter-spacing: -0.015em;
+}
+.rc29 .rp-panel small,
+.rc29 .rp-strip small,
+.rc29 .rp-meta {
+  font-size: 12px;
+  color: var(--rp-muted);
+  font-weight: 500;
+}
+.rc29 .rp-strip button > span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rp-silver);
+}
+.rc29 .rp-strip strong {
+  font-size: 13px;
+}
+.rc29 .rp-badge {
+  min-height: 0;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.rc29 .rp-chevron {
+  width: 6px;
+  height: 6px;
+  border: solid var(--rp-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: -3px 2px 0;
+}
+.rc29 [aria-expanded="true"] .rp-chevron {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+.rc29 .rp-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
+}
+.rc29 .rp-panel li,
+.rc29 .rp-offer {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rp-line);
+  overflow-wrap: anywhere;
+}
+.rc29 .rp-offer {
+  padding: 14px;
+}
+.rc29 .rp-title small {
+  flex: none;
+  color: var(--rp-silver);
+}
+.rc29 .rp-title strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.rc29 .rp-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.rc29 .rp-club > .rp-meta {
+  padding: 0 14px 12px;
+}
+.rc29 .rp-track {
+  height: 3px;
+  flex: 1 0 32px;
+  background: var(--rp-line);
+  border-radius: 4px;
+}
+.rc29 .rp-track i {
+  display: block;
+  height: 100%;
+  background: var(--rp-silver);
+  border-radius: inherit;
+}
+.rc29 .rp-panel .rp-action {
+  justify-self: start;
+  padding: 8px 0;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rc29 .rp-note,
+.rid-wallet--player .rc29 .rp-panel .rc29-cycle,
+.rid-wallet--player .rc29 .rp-panel .rc29-cycle > * {
+  font-size: 12px;
+  color: var(--rp-silver);
+}
+.rc29 :is(.rp-panel, .rp-strip) :focus-visible {
+  outline: 2px solid var(--rp-silver);
+  outline-offset: -3px;
+}

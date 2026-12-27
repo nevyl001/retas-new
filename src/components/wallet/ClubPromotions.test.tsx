@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ClubPromotions } from "./ClubPromotions";
 import { supabase } from "../../lib/supabaseClient";
 import { request } from "./client";
@@ -89,6 +89,7 @@ test("Promociones refresca escalones nuevos del club y cruza los check-ins del c
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   expect(await screen.findByText("Bebida Gratis")).toBeVisible();
   expect(screen.getByText("50% Descuento 1 hora cancha")).toBeVisible();
   expect(screen.getByText("Gorra del club")).toBeVisible();
@@ -98,7 +99,7 @@ test("Promociones refresca escalones nuevos del club y cruza los check-ins del c
   expect(screen.getByText("2 check-ins")).toBeVisible();
   expect(screen.getAllByText("Solo BLACK").length).toBeGreaterThan(0);
   expect(screen.getByText(/Desde 2/)).toBeVisible();
-  expect(screen.getAllByText("Todos los planes").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Todos los planes")).toBeNull();
   expect(screen.queryByText("Promo vencida")).toBeNull();
   await waitFor(() => expect(api.mock.calls.filter(([body]) => body.operation === "steps").length).toBeGreaterThan(1));
 });
@@ -133,6 +134,7 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
     return { messages: [] };
   });
   const view = render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   expect(await screen.findByText("Desbloqueado")).toBeVisible();
   view.unmount();
 
@@ -165,6 +167,7 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
     return { messages: [] };
   });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   expect(await screen.findByText(/Beneficio adquirido/)).toBeVisible();
   expect(screen.getByText("0/2")).toBeVisible();
 });
@@ -206,6 +209,7 @@ test.each([
       reward_label: "Agua", redeem_whatsapp_url: own }],
   }] });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   const href = (await screen.findByRole("link", { name: "Canjear por WhatsApp" })).getAttribute("href");
   expect(href).toEqual(own || expect.stringMatching(/^https:\/\/wa\.me\/525550000000\?text=/));
 });
@@ -215,6 +219,7 @@ test("sin destino de canje muestra aviso en lugar de navegar a actividad", async
     { id: "one", status: "unlocked", eligibility: "ALL", min_checkins: 1, reward_label: "Agua" },
   ] }] });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   expect(await screen.findByText("Canjea tu promo en caja")).toBeVisible();
   expect(screen.queryByText(/WhatsApp no disponible/)).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
@@ -229,6 +234,7 @@ test("dos promociones usan enlaces distintos y solo la tercera usa el respaldo",
   }));
   api.mockResolvedValue({ plan: "ID", clubs: [{ ...club, visits: 3, whatsapp: "525550000000", steps }] });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   const links = await screen.findAllByRole("link", { name: "Canjear por WhatsApp" });
   expect(links).toHaveLength(3);
   expect(links[0]).toHaveAttribute("href", first);
@@ -249,6 +255,7 @@ test("la señal de sede revalida y descarta canjes de promociones retiradas", as
     .mockResolvedValue({ clubs: [{ ...club, steps: [{ ...step, status: "paused" }], claims }] });
   try {
     render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
     expect(await screen.findByText("Agua")).toBeVisible();
     expect(supabase.channel).toHaveBeenCalledWith("club-promos-c-padelito");
     await act(async () => { channel.on.mock.calls[0][2](); });
@@ -268,10 +275,42 @@ test("una promoción vence con la pantalla abierta sin esperar la siguiente cons
       ends_at: new Date(Date.now() + 1000).toISOString() };
     api.mockResolvedValue({ clubs: [{ ...club, steps: [step] }] });
     render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
     expect(await screen.findByText("Agua")).toBeVisible();
     act(() => { jest.advanceTimersByTime(1001); });
     expect(screen.queryByText("Agua")).toBeNull();
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("diez sedes cerradas, filtros por escalón y vigencia común por sede", async () => {
+  const clubs = Array.from({ length: 10 }, (_, i) => ({
+    ...club, club: String(i), name: "Club " + i,
+    steps: [
+      { id: "a", min_checkins: 1, reward_label: "Agua", eligibility: "ALL",
+        status: i === 0 ? "unlocked" : "locked", ends_at: "2099-12-31T12:00:00Z" },
+      { id: "b", min_checkins: 5, reward_label: "Raqueta", eligibility: "BLACK",
+        status: "locked", ends_at: "2099-12-31T12:00:00Z" },
+    ],
+  }));
+  api.mockResolvedValue({ clubs, plan: "ID" });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  expect(await screen.findByText("10 clubes")).toBeVisible();
+  expect(screen.getAllByRole("button", { expanded: false })).toHaveLength(10);
+  expect(screen.queryByText("Agua")).toBeNull();
+  fireEvent.click(screen.getByText("Club 0"));
+  expect(screen.getAllByText(/Vigente hasta/)).toHaveLength(1);
+  fireEvent.click(screen.getByText("Listas"));
+  expect(screen.getByText("1 club")).toBeVisible();
+  expect(screen.getByText("Agua")).toBeVisible();
+  expect(screen.queryByText("Raqueta")).toBeNull();
+  fireEvent.click(screen.getByText("Por desbloquear"));
+  fireEvent.click(screen.getByText("Club 0"));
+  expect(screen.queryByText("Agua")).toBeNull();
+  fireEvent.click(screen.getByText("BLACK"));
+  fireEvent.click(screen.getByText("Club 1"));
+  expect(screen.getByText("Raqueta")).toBeVisible();
+  expect(screen.queryByText("Agua")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
 });

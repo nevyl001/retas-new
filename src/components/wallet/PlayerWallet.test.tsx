@@ -1067,7 +1067,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
   });
 });
 
-test("Promociones agrupa escalones por sede y la card muestra hitos de la sede activa", async () => {
+test("Promociones agrupa escalones por sede y la card resume el mejor estado de la sede activa", async () => {
   promoCatalog.plan = "ID";
   promoCatalog.personal = [{ id: "offer", name: "Club Norte", perk: {
     label: "Hora de cortesía", eligibility: "BLACK", unlocked: false, until: "2099-12-31",
@@ -1095,11 +1095,11 @@ test("Promociones agrupa escalones por sede y la card muestra hitos de la sede a
     render(<PlayerWallet rivieraId={rivieraId} />);
     fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     const venue = await screen.findByRole("region", { name: "Check-ins en Padelito Warehouse" });
-    expect(within(venue).getByText("Desbloqueado · Bebida gratis")).toBeInTheDocument();
-    expect(within(venue).getByText(/50 % de descuento en reta/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
+    expect(within(venue).getByText("1 lista para canjear")).toBeInTheDocument();
+    expect(within(venue).queryByText(/50 % de descuento en reta/)).toBeNull();
+    fireEvent.click(within(venue).getByText("Ver promos →"));
     const promos = await screen.findByRole("region", { name: "Promociones" });
-    expect(within(promos).getByText("Padelito Warehouse")).toBeInTheDocument();
+    fireEvent.click(await within(promos).findByText("Padelito Warehouse"));
     expect(within(promos).getByText("4/5")).toBeInTheDocument();
     expect(within(promos).getAllByText("Solo BLACK").length).toBeGreaterThan(0);
     expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
@@ -1134,12 +1134,13 @@ test("El canje reinicia solo la bebida y conserva las visitas y el avance del ot
     render(<PlayerWallet rivieraId={rivieraId} />);
     fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     const card = await screen.findByRole("region", { name: "Check-ins en Club Norte" });
-    expect(within(card).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
-    expect(within(card).getByText("4/5")).toBeVisible();
+    expect(within(card).queryByText(/Nuevo ciclo/)).toBeNull();
+    expect(within(card).getByText("Siguiente: Cancha en 1 check-in")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const panel = await screen.findByRole("region", { name: "Promociones" });
+    fireEvent.click(await within(panel).findByText("Club Norte"));
     expect(await within(panel).findByText(/Beneficio adquirido · 24/)).toBeVisible();
-    expect(within(panel).getByText("4 check-ins acumulados")).toBeVisible();
+    expect(within(panel).getByText("4 check-ins")).toBeVisible();
     expect(within(panel).getByText("Nuevo ciclo iniciado · 0/2 check-ins")).toBeVisible();
     expect(within(panel).queryByText("Desbloqueado")).toBeNull();
   } finally {
@@ -1201,6 +1202,7 @@ test("Promociones vuelve a pedir los escalones al abrir la pestaña y Mi tarjeta
     fireEvent.click(screen.getByRole("button", { name: "Mi tarjeta" }));
     fireEvent.click(screen.getByRole("button", { name: "Promociones" }));
     const refreshed = await screen.findByRole("region", { name: "Promociones" });
+    fireEvent.click(await within(refreshed).findByText("Padelito Warehouse"));
     expect(await within(refreshed).findByText("Bebida Gratis")).toBeVisible();
     expect(within(refreshed).getByText("1/2")).toBeVisible();
     expect(within(refreshed).getByText("1/5")).toBeVisible();
@@ -1217,7 +1219,7 @@ test("Sede activa y Promociones descartan el canje huérfano cuando se quita la 
     enqueueMock().mockResolvedValueOnce(view).mockResolvedValue({ messages: [], push: false, clubs: [] });
     render(<PlayerWallet rivieraId={rivieraId} />);
     fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
-    expect(await screen.findByText("Desbloqueado · Agua")).toBeVisible();
+    expect(await screen.findByText("1 lista para canjear")).toBeVisible();
     promoCatalog.clubs = [{ ...venue, steps: [] }];
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(screen.queryByRole("region", { name: "Check-ins en Club Norte" })).toBeNull();

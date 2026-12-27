@@ -522,6 +522,7 @@ test("PlayerInbox abre directamente focusMessageId, agrupa acciones y enlaza a P
   expect(screen.getByRole("button", { name: "Preferencias" })).toBeVisible();
   const promoBtn = screen.getByRole("button", { name: "Promociones" });
   expect(promoBtn).toBeVisible();
+  expect(screen.queryByRole("group", { name: "Filtrar promociones" })).toBeNull();
   fireEvent.click(promoBtn);
   expect(onPromotions).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Siguiente →" })).toBeVisible();
