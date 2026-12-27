@@ -1,3 +1,4 @@
+import { CardCoaching } from "./CardCoaching";
 import { EnrollmentNotices, type Enrollment } from "./EnrollmentNotices";
 import { HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { ClubCheckinCard, ClubPromotions } from "./ClubPromotions";
@@ -22,6 +23,7 @@ import "./membership.css";
 import "./compact.css";
 
 export type Entitlement = {
+  coaching?: boolean;
   arrivals?: { name: string; expires: string; logo?: string | null }[] | null;
   validations?: { id: string; at: string; name: string; logo?: string | null }[] | null;
   checkins?: CheckinStamp[] | null;
@@ -181,6 +183,8 @@ export function Membership({
     window.addEventListener("hashchange", openInvitation);
     return () => window.removeEventListener("hashchange", openInvitation);
   }, []);
+  const [coaching, showCoaching] = useState(false);
+  const closeCoaching = React.useCallback(() => showCoaching(false), []);
   const [detail, load] = useState<View>();
   const [failed, fail] = useState(false);
   const full = page === "Mi actividad";
@@ -292,6 +296,10 @@ export function Membership({
           .filter((x): x is string => !!x)
           .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const black = s.plan === "BLACK" && (!expiry || Date.parse(expiry) > now);
+  useEffect(() => {
+    if (!black || !s.selected) showCoaching(false);
+  }, [black, s.selected]);
+  const openCoaching = black && s.coaching ? () => showCoaching(true) : undefined;
   const retaDiscount = resolveRetaDiscountState(s, now);
   if (!s.selected)
     return (
@@ -371,6 +379,11 @@ export function Membership({
       )}
     </div>
   );
+  if (coaching && openCoaching && s.selected) {
+    return <div className="rm rc29">
+      <CardCoaching key={rid} rid={rid} close={closeCoaching} />
+    </div>;
+  }
   return (
     <div className="rm rc29">
       <nav aria-label="Riviera Privileges">
@@ -506,7 +519,8 @@ export function Membership({
                 <button
                   type="button"
                   className="rc29-black-shortcut"
-                  onClick={() => navigate("Privileges")}
+                  disabled={!openCoaching}
+                  onClick={openCoaching}
                 >
                   Riviera Coaching →
                 </button>
@@ -556,6 +570,7 @@ export function Membership({
         <Privileges
           key={c.rid + s.plan}
           view={view}
+          onCoaching={black ? openCoaching : undefined}
           onOpenClubMessages={openClubMessages}
         />
       )}
@@ -736,7 +751,8 @@ export function Membership({
                 <button
                   type="button"
                   className="rc29-pro-chip"
-                  onClick={() => navigate("Privileges")}
+                  disabled={!openCoaching}
+                  onClick={openCoaching}
                 >
                   Riviera Coaching →
                 </button>

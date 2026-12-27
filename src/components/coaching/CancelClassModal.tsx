@@ -73,7 +73,7 @@ export const CancelClassModal: React.FC<CancelClassModalProps> = ({
       onSuccess(session.id);
       onClose();
     } catch (err: any) {
-      console.error("[coaching] error cancelling class:", err);
+      console.error("[coaching] error cancelling class:");
       setError(err?.message || "No se pudo cancelar la clase.");
     } finally {
       setSaving(false);

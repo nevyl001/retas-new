@@ -110,18 +110,6 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
   >("ALL");
   const [isCoachUser, setIsCoachUser] = useState<boolean>(false);
 
-  // Credenciales generadas para nuevo coach
-  const [createdCoachCredentials, setCreatedCoachCredentials] = useState<{
-    nombre: string;
-    coachCode: string;
-    email: string;
-    password: string;
-    verificationUrl?: string | null;
-  } | null>(null);
-  const [copiedPassword, setCopiedPassword] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedAll, setCopiedAll] = useState(false);
-
   // Eliminación de coach del club (desde cualquier estado)
   const [coachToRemove, setCoachToRemove] = useState<CoachingCoach | null>(null);
   const [removalReasonInput, setRemovalReasonInput] = useState("");
@@ -214,7 +202,7 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
       });
       setAgendaSessions(data);
     } catch (e: any) {
-      console.error("[coaching] error loading agenda:", e);
+      console.error("[coaching] error loading agenda:");
       setAgendaError(e?.message || "No se pudo cargar la agenda del club.");
     } finally {
       setAgendaLoading(false);
@@ -235,7 +223,7 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
       const data = await fetchClubClassLedger(orgId);
       setLedgerEntries(data);
     } catch (e) {
-      console.error("[coaching] error loading ledger", e);
+      console.error("[coaching] error loading ledger");
       setLedgerError(
         e instanceof Error
           ? e.message
@@ -281,8 +269,6 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
   // Coach form (mismos datos base que jugador + fuerzas/especialidades)
   const [coachNombre, setCoachNombre] = useState("");
   const [coachEmail, setCoachEmail] = useState("");
-  const [coachPassword, setCoachPassword] = useState("");
-  const [showCoachPassword, setShowCoachPassword] = useState(false);
   const [coachTelefono, setCoachTelefono] = useState("");
   const [coachPais, setCoachPais] = useState("MX");
   const [coachGenero, setCoachGenero] = useState<RivieraJugadorGenero>("M");
@@ -471,8 +457,6 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
   const resetCoachForm = () => {
     setCoachNombre("");
     setCoachEmail("");
-    setCoachPassword("");
-    setShowCoachPassword(false);
     setCoachTelefono("");
     setCoachPais("MX");
     setCoachGenero("M");
@@ -504,17 +488,12 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
       setFormError("Selecciona al menos una fuerza que entrena el coach.");
       return;
     }
-    if (coachPassword.trim().length < 8) {
-      setFormError("Define una contraseña inicial de al menos 8 caracteres.");
-      return;
-    }
     setBusy(true);
     setFormError(null);
     try {
       const res = await inviteClubCoach(organizadorId, {
         nombre: coachNombre.trim(),
         email,
-        password: coachPassword,
         telefono: coachTelefono.trim() || undefined,
         paisCodigo: coachPais || null,
         genero: coachGenero,
@@ -530,7 +509,7 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
       setIsCoachModalOpen(false);
       setSuccessMessage(
         res.message ||
-          `Coach activo en tu club. Código ${res.coachCode}. Entra con el correo y la contraseña que definiste.`
+          `Coach activo en tu club. Código ${res.coachCode}. El entrenador gestiona su propio acceso.`
       );
     } catch (err) {
       setFormError(
@@ -1280,29 +1259,6 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
                       autoComplete="off"
                       disabled={busy}
                       required
-                    />
-                  </label>
-                  <label className="coaching-field">
-                    <span className="coaching-field__label-row">
-                      <span>Contraseña inicial *</span>
-                      <button
-                        type="button"
-                        className="coaching-password-toggle"
-                        onClick={() => setShowCoachPassword((visible) => !visible)}
-                        aria-pressed={showCoachPassword}
-                      >
-                        {showCoachPassword ? "Ocultar" : "Ver contraseña"}
-                      </button>
-                    </span>
-                    <input
-                      type={showCoachPassword ? "text" : "password"}
-                      value={coachPassword}
-                      onChange={(e) => setCoachPassword(e.target.value)}
-                      placeholder="Mínimo 8 caracteres"
-                      autoComplete="new-password"
-                      disabled={busy}
-                      required
-                      minLength={8}
                     />
                   </label>
                   <label className="coaching-field">
@@ -2506,178 +2462,6 @@ export const CoachingClubPage: React.FC<{ pathname: string }> = ({
             </div>
           </form>
         ) : null}
-      </Modal>
-
-      {/* Modal: Credenciales Generadas para Nuevo Coach */}
-      <Modal
-        open={Boolean(createdCoachCredentials)}
-        onClose={() => setCreatedCoachCredentials(null)}
-        title="Credenciales de acceso para el entrenador"
-        size="md"
-      >
-        {createdCoachCredentials && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-            <div
-              style={{
-                background: "rgba(16, 185, 129, 0.12)",
-                border: "1px solid rgba(16, 185, 129, 0.35)",
-                borderRadius: "8px",
-                padding: "1rem",
-                color: "#6ee7b7",
-                fontSize: "0.88rem",
-                lineHeight: 1.5,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "0.25rem" }}>
-                <TablerIcon name="shield-check" size={18} />
-                <span>¡Cuenta creada con éxito!</span>
-              </div>
-              <p style={{ margin: 0 }}>
-                Comparte estas credenciales con tu entrenador. <strong>Esta contraseña solo se mostrará una vez.</strong>
-              </p>
-            </div>
-
-            <div
-              style={{
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgba(255, 255, 255, 0.1)",
-                borderRadius: "8px",
-                padding: "1rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.85rem",
-              }}
-            >
-              <div>
-                <span style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--ro-text-muted)", letterSpacing: "0.05em" }}>
-                  Nombre del Coach
-                </span>
-                <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "var(--ro-text-main)" }}>
-                  {createdCoachCredentials.nombre}{" "}
-                  <span style={{ color: "#38bdf8", fontSize: "0.85rem", fontFamily: "monospace" }}>
-                    ({createdCoachCredentials.coachCode})
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <span style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--ro-text-muted)", letterSpacing: "0.05em" }}>
-                  Correo electrónico de acceso
-                </span>
-                <div style={{ fontSize: "0.95rem", fontFamily: "monospace", color: "var(--ro-text-main)" }}>
-                  {createdCoachCredentials.email}
-                </div>
-              </div>
-
-              <div>
-                <span style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--ro-text-muted)", letterSpacing: "0.05em" }}>
-                  Contraseña definitiva asignada
-                </span>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    background: "rgba(0, 0, 0, 0.35)",
-                    padding: "0.5rem 0.75rem",
-                    borderRadius: "6px",
-                    marginTop: "0.25rem",
-                  }}
-                >
-                  <span style={{ fontFamily: "monospace", fontSize: "1.05rem", fontWeight: 700, letterSpacing: "0.05em", color: "#38bdf8" }}>
-                    {createdCoachCredentials.password}
-                  </span>
-                  <button
-                    type="button"
-                    className="coaching-btn coaching-btn--secondary"
-                    style={{ fontSize: "0.75rem", padding: "0.25rem 0.5rem" }}
-                    onClick={() => {
-                      navigator.clipboard.writeText(createdCoachCredentials.password);
-                      setCopiedPassword(true);
-                      setTimeout(() => setCopiedPassword(false), 2000);
-                    }}
-                  >
-                    <TablerIcon name={copiedPassword ? "check" : "copy"} size={14} />
-                    {copiedPassword ? "Copiada" : "Copiar"}
-                  </button>
-                </div>
-              </div>
-
-              {createdCoachCredentials.verificationUrl && (
-                <div>
-                  <span style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--ro-text-muted)", letterSpacing: "0.05em" }}>
-                    Enlace de activación rápida (acceso directo)
-                  </span>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      background: "rgba(0, 0, 0, 0.35)",
-                      padding: "0.5rem 0.75rem",
-                      borderRadius: "6px",
-                      marginTop: "0.25rem",
-                      gap: "0.5rem",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: "monospace",
-                        fontSize: "0.8rem",
-                        color: "#38bdf8",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        flex: 1,
-                      }}
-                      title={createdCoachCredentials.verificationUrl}
-                    >
-                      {createdCoachCredentials.verificationUrl}
-                    </span>
-                    <button
-                      type="button"
-                      className="coaching-btn coaching-btn--secondary"
-                      style={{ fontSize: "0.75rem", padding: "0.25rem 0.5rem", flexShrink: 0 }}
-                      onClick={() => {
-                        navigator.clipboard.writeText(createdCoachCredentials.verificationUrl!);
-                        setCopiedLink(true);
-                        setTimeout(() => setCopiedLink(false), 2000);
-                      }}
-                    >
-                      <TablerIcon name={copiedLink ? "check" : "copy"} size={14} />
-                      {copiedLink ? "Copiado" : "Copiar"}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              <button
-                type="button"
-                className="coaching-btn coaching-btn--secondary"
-                onClick={() => {
-                  const text = `Credenciales de Riviera Coaching:\nNombre: ${createdCoachCredentials.nombre}\nCódigo: ${createdCoachCredentials.coachCode}\nEmail: ${createdCoachCredentials.email}\nContraseña: ${createdCoachCredentials.password}\nAcceso: https://appriviera.rivieraopen.com/coaching/mi-espacio${createdCoachCredentials.verificationUrl ? `\nEnlace directo: ${createdCoachCredentials.verificationUrl}` : ""}`;
-                  navigator.clipboard.writeText(text);
-                  setCopiedAll(true);
-                  setTimeout(() => setCopiedAll(false), 2000);
-                }}
-              >
-                <TablerIcon name={copiedAll ? "check" : "copy"} size={16} />
-                {copiedAll ? "¡Credenciales copiadas!" : "Copiar credenciales completas"}
-              </button>
-
-              <button
-                type="button"
-                className="coaching-btn coaching-btn--primary"
-                onClick={() => setCreatedCoachCredentials(null)}
-              >
-                <TablerIcon name="check" size={16} />
-                Entendido, ya guardé las credenciales
-              </button>
-            </div>
-          </div>
-        )}
       </Modal>
 
       {/* Modal: Confirmación de Eliminación Atómica de Coach */}

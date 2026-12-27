@@ -58,9 +58,7 @@ export function useCoachingNavRoles(): CoachingNavRoles {
             }
           } catch (settingsErr) {
             console.warn(
-              "[coachingNav] No se pudo verificar configuracion de organizador, denegando acceso administrativo por seguridad:",
-              settingsErr
-            );
+              "[coachingNav] No se pudo verificar configuracion de organizador, denegando acceso administrativo por seguridad:");
             clubAccess = false;
           }
         }
@@ -92,7 +90,7 @@ export function useCoachingNavRoles(): CoachingNavRoles {
           }
         }
       } catch (err) {
-        console.warn("[coachingNav] error evaluating coaching roles:", err);
+        console.warn("[coachingNav] error evaluating coaching roles:");
       } finally {
         if (isMounted) {
           setCanAccessClubCoaching(clubAccess);

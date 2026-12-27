@@ -87,7 +87,7 @@ export async function loadCoachingClubSnapshot(
       .eq("organizador_id", organizadorId);
 
     if (error) {
-      console.error("[coaching] memberships load error", error.message);
+      console.error("[coaching] memberships load error");
       throw new Error(
         "No se pudieron cargar los coaches del club: " + error.message
       );
@@ -172,7 +172,7 @@ export async function loadCoachingClubSnapshot(
         .in("coach_id", coachIds);
 
       if (relError) {
-        console.error("[coaching] relationships load error", relError.message);
+        console.error("[coaching] relationships load error");
         throw new Error(
           "No se pudieron cargar los alumnos del club: " + relError.message
         );
@@ -192,7 +192,7 @@ export async function loadCoachingClubSnapshot(
           .eq("organizador_id", organizadorId);
 
         if (balanceError) {
-          console.error("[coaching] balances load error", balanceError.message);
+          console.error("[coaching] balances load error");
           throw new Error(
             "No se pudieron cargar los saldos de clases: " + balanceError.message
           );
@@ -239,7 +239,7 @@ export async function loadCoachingClubSnapshot(
 
     return { coaches, links, source: "live" };
   } catch (e) {
-    console.error("[coaching] load snapshot error", e);
+    console.error("[coaching] load snapshot error");
     throw e instanceof Error
       ? e
       : new Error("No se pudo cargar la información de coaching del club.");
@@ -280,7 +280,6 @@ export async function inviteClubCoach(
         fuerzas: input.fuerzas,
         especialidades: input.especialidades,
         bio: input.bio || null,
-        password: input.password,
       },
       headers: {
         Authorization: `Bearer ${session.access_token}`,
@@ -301,8 +300,6 @@ export async function inviteClubCoach(
     error?: string;
     coachCode?: string;
     isNewUser?: boolean;
-    initialPassword?: string | null;
-    verificationUrl?: string | null;
     membershipStatus?: CoachMembershipStatus;
     message?: string;
     alreadyMember?: boolean;
@@ -322,9 +319,7 @@ export async function inviteClubCoach(
     snapshot = await loadCoachingClubSnapshot(organizadorId);
   } catch (refreshErr) {
     console.warn(
-      "[coaching] coach registrado en backend pero falló la recarga del snapshot:",
-      refreshErr
-    );
+      "[coaching] coach registrado en backend pero falló la recarga del snapshot:");
     snapshot = {
       coaches: [
         {
@@ -355,8 +350,6 @@ export async function inviteClubCoach(
     snapshot,
     coachCode: res.coachCode || "",
     isNewUser: res.isNewUser ?? false,
-    initialPassword: res.initialPassword ?? null,
-    verificationUrl: res.verificationUrl ?? null,
     membershipStatus,
     message: res.message,
     alreadyMember: res.alreadyMember,
@@ -586,42 +579,6 @@ export async function acceptCoachClubInvitation(
     success: false,
     error: "El club administra el acceso de sus coaches. No hay invitaciones que aceptar.",
   };
-}
-
-/**
- * El club define una nueva contraseña. La clave no se guarda en la base de la app.
- */
-export async function setClubCoachPassword(
-  coachId: string,
-  password: string
-): Promise<void> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-
-  if (!session?.access_token) {
-    throw new Error("Sesión de organizador requerida para restablecer la contraseña.");
-  }
-
-  const { data, error } = await supabase.functions.invoke("coaching-invite-coach", {
-    body: {
-      action: "reset_password",
-      coachId,
-      password,
-    },
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-    },
-  });
-
-  if (error) {
-    throw new Error(error.message || "No se pudo restablecer la contraseña.");
-  }
-
-  const res = data as { ok?: boolean; error?: string };
-  if (!res || res.ok !== true) {
-    throw new Error(res?.error || "No se pudo restablecer la contraseña.");
-  }
 }
 
 /** Alias para compatibilidad con código existente */
@@ -1132,7 +1089,7 @@ export async function fetchClubClassLedger(
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("[coaching] error fetching ledger", error);
+    console.error("[coaching] error fetching ledger");
     throw new Error(
       "No se pudo cargar el historial de clases del club: " + error.message
     );
@@ -1232,7 +1189,7 @@ export async function fetchCoachAssignedStudents(
 
   const { data: rels, error } = await query.neq("status", "ENDED");
   if (error) {
-    console.error("[coaching] error loading coach player relationships", error);
+    console.error("[coaching] error loading coach player relationships");
     throw new Error(
       "No se pudieron cargar los alumnos vinculados: " + error.message
     );
@@ -1251,7 +1208,7 @@ export async function fetchCoachAssignedStudents(
     );
 
   if (balanceError) {
-    console.error("[coaching] error loading class balances", balanceError);
+    console.error("[coaching] error loading class balances");
     throw new Error(
       "No se pudieron consultar los saldos de clases: " + balanceError.message
     );
@@ -1312,7 +1269,7 @@ export async function updateCoachStudentRelationshipStatus(
   );
 
   if (error) {
-    console.error("[coaching] error updating relationship status:", error);
+    console.error("[coaching] error updating relationship status:");
     throw new Error(
       "No se pudo actualizar el estado de la relación: " + error.message
     );
@@ -1531,7 +1488,7 @@ export async function fetchStudentCoachingOverview(): Promise<StudentCoachingOve
   const { data, error } = await supabase.rpc("get_student_coaching_overview");
 
   if (error) {
-    console.error("[coaching] error fetching student overview:", error);
+    console.error("[coaching] error fetching student overview:");
     throw new Error("No se pudo cargar la información de Mi Coaching: " + error.message);
   }
 
@@ -1639,7 +1596,7 @@ export async function linkStudentAccountByRivieraId(
   });
 
   if (error) {
-    console.error("[coaching] error linking student by riviera id:", error);
+    console.error("[coaching] error linking student by riviera id:");
     throw new Error(error.message);
   }
 
@@ -1683,7 +1640,7 @@ export async function linkCoachStudentByClub(
   });
 
   if (error) {
-    console.error("[coaching] error linking student by club:", error);
+    console.error("[coaching] error linking student by club:");
     throw new Error(error.message);
   }
 
@@ -1717,7 +1674,7 @@ export async function fetchClubCoachDetail(
   });
 
   if (error) {
-    console.error("[coaching] error fetching club coach detail:", error);
+    console.error("[coaching] error fetching club coach detail:");
     throw new Error(error.message);
   }
 
@@ -1904,7 +1861,7 @@ export async function updateCoachClubMembershipSettings(
   );
 
   if (error) {
-    console.error("[coaching] error updating membership settings:", error);
+    console.error("[coaching] error updating membership settings:");
     throw new Error(error.message);
   }
 
@@ -1936,7 +1893,7 @@ export async function cancelCoachClubInvitation(
   });
 
   if (error) {
-    console.error("[coaching] error cancelling invitation:", error);
+    console.error("[coaching] error cancelling invitation:");
     throw new Error(error.message);
   }
 
@@ -1969,7 +1926,7 @@ export async function archiveCoachFromClub(
   });
 
   if (error) {
-    console.error("[coaching] error archiving coach:", error);
+    console.error("[coaching] error archiving coach:");
     throw new Error(error.message);
   }
 
@@ -2002,7 +1959,7 @@ export async function unarchiveCoachFromClub(
   });
 
   if (error) {
-    console.error("[coaching] error unarchiving coach:", error);
+    console.error("[coaching] error unarchiving coach:");
     throw new Error(error.message);
   }
 
@@ -2041,7 +1998,7 @@ export async function removeCoachFromClub(
   });
 
   if (error) {
-    console.error("[coaching] error removing coach from club:", error);
+    console.error("[coaching] error removing coach from club:");
     throw new Error(error.message);
   }
 
@@ -2082,7 +2039,7 @@ export async function lookupStudentByRivieraId(
   });
 
   if (error) {
-    console.error("[coaching] error looking up student:", error);
+    console.error("[coaching] error looking up student:");
     throw new Error(error.message);
   }
 
@@ -2152,7 +2109,7 @@ export async function finalizeCoachRemovalFromClub(
   });
 
   if (error) {
-    console.error("[coaching] error finalizing coach removal:", error);
+    console.error("[coaching] error finalizing coach removal:");
     throw new Error(error.message);
   }
 
@@ -2188,7 +2145,7 @@ export async function reassignStudentCoach(
   });
 
   if (error) {
-    console.error("[coaching] error reassigning student coach:", error);
+    console.error("[coaching] error reassigning student coach:");
     throw new Error(error.message);
   }
 
@@ -2231,7 +2188,7 @@ export async function adjustCoachStudentClasses(
   });
 
   if (error) {
-    console.error("[coaching] error adjusting classes:", error);
+    console.error("[coaching] error adjusting classes:");
     throw new Error(error.message);
   }
 
@@ -2279,7 +2236,7 @@ export async function revertCoachClassSession(
   });
 
   if (error) {
-    console.error("[coaching] error reverting session:", error);
+    console.error("[coaching] error reverting session:");
     throw new Error(error.message);
   }
 
@@ -2324,7 +2281,7 @@ export async function scheduleCoachClass(params: {
   });
 
   if (error) {
-    console.error("[coaching] error scheduling class:", error);
+    console.error("[coaching] error scheduling class:");
     throw new Error(error.message);
   }
 
@@ -2366,7 +2323,7 @@ export async function rescheduleCoachClass(params: {
   });
 
   if (error) {
-    console.error("[coaching] error rescheduling class:", error);
+    console.error("[coaching] error rescheduling class:");
     throw new Error(error.message);
   }
 
@@ -2401,7 +2358,7 @@ export async function cancelCoachClass(params: {
   });
 
   if (error) {
-    console.error("[coaching] error cancelling class:", error);
+    console.error("[coaching] error cancelling class:");
     throw new Error(error.message);
   }
 
@@ -2432,7 +2389,7 @@ export async function saveCoachSessionPreparation(
   });
 
   if (error) {
-    console.error("[coaching] error saving coach session preparation:", error);
+    console.error("[coaching] error saving coach session preparation:");
     throw new Error(error.message);
   }
 
@@ -2472,7 +2429,7 @@ export async function fetchClubCoachingAgenda(params: {
   });
 
   if (error) {
-    console.error("[coaching] error fetching club coaching agenda:", error);
+    console.error("[coaching] error fetching club coaching agenda:");
     throw new Error("No se pudo cargar la agenda de coaching: " + error.message);
   }
 
@@ -2530,7 +2487,7 @@ export async function fetchCoachAgenda(params?: {
   });
 
   if (error) {
-    console.error("[coaching] error fetching coach agenda:", error);
+    console.error("[coaching] error fetching coach agenda:");
     throw new Error("No se pudo cargar la agenda del coach: " + error.message);
   }
 
@@ -2584,7 +2541,7 @@ export async function getClubStudentAccessStatus(
   });
 
   if (error) {
-    console.error("[coaching] error getting student access status:", error);
+    console.error("[coaching] error getting student access status:");
     throw new Error(error.message);
   }
 
@@ -2634,7 +2591,7 @@ export async function createOrInviteStudentAccess(
   });
 
   if (error) {
-    console.error("[coaching] error creating student access:", error);
+    console.error("[coaching] error creating student access:");
     throw new Error(error.message || "Error al invocar la función de invitación.");
   }
 
@@ -2687,7 +2644,7 @@ export async function deactivateStudentAccess(
   });
 
   if (error) {
-    console.error("[coaching] error deactivating student access:", error);
+    console.error("[coaching] error deactivating student access:");
     throw new Error(error.message);
   }
 
@@ -2716,7 +2673,7 @@ export async function reactivateStudentAccess(
   });
 
   if (error) {
-    console.error("[coaching] error reactivating student access:", error);
+    console.error("[coaching] error reactivating student access:");
     throw new Error(error.message);
   }
 
@@ -2743,7 +2700,7 @@ export async function verifyStudentInvitation(
   });
 
   if (error) {
-    console.error("[coaching] error verifying student invitation:", error);
+    console.error("[coaching] error verifying student invitation:");
     return { ok: false, error: error.message };
   }
 
@@ -2781,7 +2738,7 @@ export async function activateStudentInvitation(
   });
 
   if (error) {
-    console.error("[coaching] error activating student invitation:", error);
+    console.error("[coaching] error activating student invitation:");
     return {
       ok: false,
       error: error.message || "Error de comunicación al activar la cuenta.",
@@ -2818,7 +2775,7 @@ export async function claimStudentInvitation(
   });
 
   if (error) {
-    console.error("[coaching] error claiming student invitation:", error);
+    console.error("[coaching] error claiming student invitation:");
     return { ok: false, error: error.message };
   }
 
@@ -2865,7 +2822,7 @@ export async function loginStudentWithIdentifier(
     });
 
     if (error) {
-      console.error("[coaching] error in student_login:", error);
+      console.error("[coaching] error in student_login:");
       return {
         ok: false,
         error: error.message || "Error al iniciar sesión. Intenta nuevamente.",
@@ -2887,7 +2844,7 @@ export async function loginStudentWithIdentifier(
       });
 
       if (setSessionErr) {
-        console.error("[coaching] error setting session after student login:", setSessionErr);
+        console.error("[coaching] error setting session after student login:");
         return {
           ok: false,
           error: "Error al registrar la sesión de alumno.",
@@ -2935,7 +2892,7 @@ export async function requestStudentPasswordReset(
     });
 
     if (error) {
-      console.error("[coaching] error in request_password_reset:", error);
+      console.error("[coaching] error in request_password_reset:");
       return {
         ok: false,
         error: error.message || "Error al solicitar la recuperación de contraseña.",
@@ -2978,7 +2935,7 @@ export async function requestStudentAccessLink(
     });
 
     if (error) {
-      console.error("[coaching] error in request_student_access_link:", error);
+      console.error("[coaching] error in request_student_access_link:");
       return {
         ok: false,
         error: error.message || "Error al solicitar enlace de acceso.",

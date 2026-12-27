@@ -31,8 +31,6 @@ export type CreateCoachInput = {
   /** Enfoque de entrenamiento (schema `especialidades`). */
   especialidades: string[];
   bio?: string | null;
-  /** Contraseña inicial. Solo viaja a la función segura y no se guarda en la app. */
-  password?: string;
 };
 
 export type CoachingCoach = {
@@ -156,8 +154,6 @@ export type InviteCoachResult = {
   snapshot: CoachingClubSnapshot;
   coachCode: string;
   isNewUser: boolean;
-  initialPassword?: string | null;
-  verificationUrl?: string | null;
   membershipStatus: CoachMembershipStatus;
   message?: string;
   alreadyMember?: boolean;

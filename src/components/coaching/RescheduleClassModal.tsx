@@ -85,7 +85,7 @@ export const RescheduleClassModal: React.FC<RescheduleClassModalProps> = ({
       onSuccess(session.id);
       onClose();
     } catch (err: any) {
-      console.error("[coaching] error rescheduling class:", err);
+      console.error("[coaching] error rescheduling class:");
       setError(err?.message || "No se pudo reprogramar la clase.");
     } finally {
       setSaving(false);

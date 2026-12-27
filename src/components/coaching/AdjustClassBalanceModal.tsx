@@ -144,7 +144,7 @@ export const AdjustClassBalanceModal: React.FC<AdjustClassBalanceModalProps> = (
       onSuccess(resolvedBalance, computedDelta, prevBalance);
       onClose();
     } catch (err: any) {
-      console.error("[coaching] error submitting balance adjustment:", err);
+      console.error("[coaching] error submitting balance adjustment:");
       // Si el servidor detectó que el saldo cambió concurrentemente
       if (err?.currentBalance != null && typeof err.currentBalance === "number") {
         setServerCurrentBalance(err.currentBalance);

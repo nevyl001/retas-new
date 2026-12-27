@@ -456,6 +456,13 @@ const web = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  if (action === "coaching") {
+    check(membership.enabled() && credential.selected_at && credential.activated_at, 403, "inactive");
+    check(process.env.RIVIERA_BLACK_COACHING === "true", 503, "maintenance");
+    const records = await data(db.rpc("card_black_coaching", { p_session: session, p_rid: rivieraId }));
+    check(Array.isArray(records), 403, "inactive");
+    return res.json({ records });
+  }
   if (action === "clubInbox") {
     check(membership.enabled() && credential.selected_at && credential.activated_at, 403);
     return res.json(await require("./_wallet/inbox").inbox(db, req.body, null, session, credential.id));
@@ -534,7 +541,7 @@ const web = handler(async (req, res, db) => {
       const checkins=await readCycleCheckins(db, session, credential, view.state)
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
       const retaDiscount=require("./_wallet/benefits").evaluateSteppedRetaDiscount(view.state)
-      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,checkins,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
+      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,coaching:view.state.plan==="BLACK"&&process.env.RIVIERA_BLACK_COACHING==="true",checkins,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at, 403);
@@ -561,6 +568,7 @@ const web = handler(async (req, res, db) => {
       native: require("./_wallet/native").available(),
       state: {
         ...state,
+        coaching: state.plan === "BLACK" && process.env.RIVIERA_BLACK_COACHING === "true",
         checkins,
         retaDiscount: require("./_wallet/benefits").evaluateSteppedRetaDiscount(state),
       },

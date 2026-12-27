@@ -6,7 +6,7 @@ import {
   readSecretCredential,
 } from "../_shared/supabaseCredentials.ts";
 import { newCorrelationId, logError, logWarn } from "../_shared/logger.ts";
-import { safeClientMessage, internalErrorDetail } from "../_shared/errors.ts";
+import { safeClientMessage } from "../_shared/errors.ts";
 import { checkRateLimit, rateLimitedResponse } from "../_shared/rateLimit.ts";
 import { sendByResend, resendApiKeyConfigured } from "../_shared/resendEmail.ts";
 import { renderStudentCoachingInviteEmail } from "../_shared/studentCoachingInviteEmail.ts";
@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
   const jsonResponse = (status: number, payload: unknown): Response =>
     new Response(JSON.stringify(payload), {
       status,
-      headers: { ...cors, "Content-Type": "application/json" },
+      headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
 
   if (req.method === "OPTIONS") {
@@ -140,7 +140,7 @@ Deno.serve(async (req: Request) => {
   // 2. Rate limit por organizador (20 invitaciones por 10 min)
   const rl = await checkRateLimit(supabaseAdmin, `${MODULE}:${caller.id}`, 20, 600);
   if (!rl.allowed) {
-    logWarn({ correlationId, module: MODULE, event: "rate_limited", actorId: caller.id });
+    logWarn({ correlationId, module: MODULE, event: "rate_limited" });
     return rateLimitedResponse(rl, cors);
   }
 
@@ -190,11 +190,15 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (jugador.email && jugador.email.trim().toLowerCase() !== email) {
+      return jsonResponse(403, { ok: false, error: "Verifica el correo registrado del alumno." });
+    }
     const { data: relRow, error: relError } = await supabaseAdmin
       .from("coach_player_relationships")
       .select("id, coach_id, status")
       .eq("organizador_id", organizadorId)
       .eq("jugador_id", jugadorId)
+      .eq("status", "ACTIVE")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -205,6 +209,12 @@ Deno.serve(async (req: Request) => {
         error: "El alumno no tiene una relación deportiva registrada en este club.",
       });
     }
+
+    const { data: membership } = await supabaseAdmin
+      .from("coach_club_memberships").select("coach_id")
+      .eq("organizador_id", organizadorId).eq("coach_id", relRow.coach_id)
+      .eq("status", "ACTIVE").maybeSingle();
+    if (!membership) return jsonResponse(403, { ok: false, error: "Vínculo no disponible." });
 
     // Obtener nombres para emails y vistas con resolución de nombre comercial
     const { data: displayName } = await supabaseAdmin.rpc(
@@ -226,7 +236,6 @@ Deno.serve(async (req: Request) => {
       .select("nombre")
       .eq("id", relRow.coach_id)
       .maybeSingle();
-    const coachName = coachRow?.nombre || "Tu Entrenador";
 
     // 5. Comprobar si ya existe vínculo activo para este club
     const { data: existingLink } = await supabaseAdmin
@@ -276,7 +285,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "account_check_failed",
-        detail: acctCheckErr?.message || "Error al verificar cuenta de correo",
       });
       return jsonResponse(500, {
         ok: false,
@@ -336,7 +344,6 @@ Deno.serve(async (req: Request) => {
           correlationId,
           module: MODULE,
           errorType: "generate_invite_link_failed",
-          detail: internalErrorDetail(linkError),
         });
         return jsonResponse(500, {
           ok: false,
@@ -414,7 +421,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "invitation_insert_failed",
-        detail: internalErrorDetail(invError),
       });
       return jsonResponse(500, {
         ok: false,
@@ -472,7 +478,6 @@ Deno.serve(async (req: Request) => {
           correlationId,
           module: MODULE,
           errorType: "resend_send_failed",
-          detail: sendResult.error || sendResult.responseBody,
         });
         return jsonResponse(502, {
           ok: false,
@@ -484,7 +489,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "resend_exception",
-        detail: emailErr instanceof Error ? emailErr.stack ?? emailErr.message : String(emailErr),
       });
       return jsonResponse(502, {
         ok: false,
@@ -497,9 +501,6 @@ Deno.serve(async (req: Request) => {
       ok: true,
       invitationId: invitation.id,
       isExistingAccount,
-      email,
-      studentName: jugador.nombre,
-      rivieraId: officialRivieraId,
       expiresAt: invitation.expires_at,
       message: needsPassword
         ? "El servicio de correo aceptó la invitación. El alumno debe abrirla, activar su cuenta y crear su contraseña."
@@ -510,7 +511,6 @@ Deno.serve(async (req: Request) => {
       correlationId,
       module: MODULE,
       errorType: "unexpected_exception",
-      detail: err instanceof Error ? err.stack ?? err.message : String(err),
     });
     return jsonResponse(500, {
       ok: false,

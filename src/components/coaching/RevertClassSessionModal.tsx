@@ -92,7 +92,7 @@ export const RevertClassSessionModal: React.FC<RevertClassSessionModalProps> = (
       onSuccess(session.id, res.newBalance);
       onClose();
     } catch (err: any) {
-      console.error("[coaching] error reverting class session:", err);
+      console.error("[coaching] error reverting class session:");
       setError(err?.message || "No se pudo revertir la sesión.");
     } finally {
       setSaving(false);

@@ -3121,3 +3121,19 @@
   color: inherit;
   font-weight: 700;
 }
+
+.rid-wallet--player .rc29 .rc29-coaching {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.rid-wallet--player .rc29 .rc29-coaching article {
+  border-top: 1px solid currentColor;
+  margin-block: 1rem;
+}
+.rid-wallet--player .rc29 .rc29-coaching button {
+  color: inherit;
+  white-space: normal;
+  max-width: 100%;
+  min-height: 44px;
+}

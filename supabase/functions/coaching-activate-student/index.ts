@@ -6,7 +6,7 @@ import {
   readSecretCredential,
 } from "../_shared/supabaseCredentials.ts";
 import { newCorrelationId, logError, logWarn } from "../_shared/logger.ts";
-import { safeClientMessage, internalErrorDetail } from "../_shared/errors.ts";
+import { safeClientMessage } from "../_shared/errors.ts";
 import { checkRateLimit, rateLimitedResponse } from "../_shared/rateLimit.ts";
 import { sendByResend, resendApiKeyConfigured } from "../_shared/resendEmail.ts";
 
@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   const jsonResponse = (status: number, payload: unknown): Response =>
     new Response(JSON.stringify(payload), {
       status,
-      headers: { ...cors, "Content-Type": "application/json" },
+      headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
 
   if (req.method === "OPTIONS") {
@@ -173,7 +173,7 @@ Deno.serve(async (req: Request) => {
         .eq("auth_user_id", authData.user.id);
 
       if (accessLinkError) {
-        await supabaseAnonAuth.auth.signOut();
+        await supabaseAnonAuth.auth.signOut({ scope: "local" });
         return jsonResponse(500, {
           ok: false,
           error: "No se pudo comprobar el acceso del alumno.",
@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
       const linkRows = accessLinks ?? [];
       const hasActiveAccess = linkRows.some((row) => row.is_active === true);
       if (!hasActiveAccess) {
-        await supabaseAnonAuth.auth.signOut();
+        await supabaseAnonAuth.auth.signOut({ scope: "local" });
         return jsonResponse(403, {
           ok: false,
           error: linkRows.length > 0
@@ -208,6 +208,7 @@ Deno.serve(async (req: Request) => {
         roles.includes("coach");
 
       if (isPrivileged) {
+        await supabaseAnonAuth.auth.signOut({ scope: "local" });
         return jsonResponse(403, {
           ok: false,
           error: "Esta cuenta pertenece a un organizador o entrenador. Inicia sesión en el portal correspondiente.",
@@ -221,12 +222,6 @@ Deno.serve(async (req: Request) => {
           refresh_token: authData.session.refresh_token,
           expires_in: authData.session.expires_in,
           token_type: authData.session.token_type,
-          user: {
-            id: authData.user.id,
-            email: authData.user.email,
-            user_metadata: authData.user.user_metadata,
-            app_metadata: authData.user.app_metadata,
-          },
         },
       });
     } catch (loginErr) {
@@ -234,7 +229,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "student_login_exception",
-        detail: loginErr instanceof Error ? loginErr.stack ?? loginErr.message : String(loginErr),
       });
       return jsonResponse(500, {
         ok: false,
@@ -287,7 +281,7 @@ Deno.serve(async (req: Request) => {
 
       if (emailToSend) {
         const siteUrl = "https://appriviera.rivieraopen.com";
-        const redirectTo = body.redirectTo || `${siteUrl}/auth/reset-password`;
+        const redirectTo = `${siteUrl}/auth/reset-password`;
         await supabaseAdmin.auth.resetPasswordForEmail(emailToSend, {
           redirectTo,
         });
@@ -304,7 +298,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "password_reset_exception",
-        detail: resetErr instanceof Error ? resetErr.stack ?? resetErr.message : String(resetErr),
       });
       return jsonResponse(200, {
         ok: true,
@@ -388,7 +381,6 @@ Deno.serve(async (req: Request) => {
             correlationId,
             module: MODULE,
             errorType: "generate_access_link_failed",
-            detail: internalErrorDetail(magicErr || inviteErr),
           });
           return jsonResponse(500, {
             ok: false,
@@ -431,7 +423,6 @@ Deno.serve(async (req: Request) => {
           correlationId,
           module: MODULE,
           errorType: "resend_send_failed",
-          detail: sendResult.error || sendResult.responseBody,
         });
         return jsonResponse(502, {
           ok: false,
@@ -449,7 +440,6 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "request_access_link_exception",
-        detail: resendErr instanceof Error ? resendErr.stack ?? resendErr.message : String(resendErr),
       });
       return jsonResponse(500, {
         ok: false,
@@ -533,7 +523,6 @@ Deno.serve(async (req: Request) => {
       correlationId,
       module: MODULE,
       event: "rate_limited",
-      actorId: caller.id,
     });
     return rateLimitedResponse(rl, cors);
   }
@@ -550,11 +539,10 @@ Deno.serve(async (req: Request) => {
         correlationId,
         module: MODULE,
         errorType: "claim_rpc_failed",
-        detail: internalErrorDetail(claimError),
       });
       return jsonResponse(400, {
         ok: false,
-        error: claimError.message || "No se pudo vincular la invitación.",
+        error: "No se pudo vincular la invitación.",
       });
     }
 
@@ -567,9 +555,6 @@ Deno.serve(async (req: Request) => {
 
     return jsonResponse(200, {
       ok: true,
-      email: caller.email,
-      studentName: claimData.student_name,
-      rivieraId: claimData.riviera_id,
       message:
         claimData.message ||
         "¡Cuenta activada y vinculada exitosamente a Riviera Coaching!",
@@ -579,7 +564,6 @@ Deno.serve(async (req: Request) => {
       correlationId,
       module: MODULE,
       errorType: "unexpected_exception",
-      detail: err instanceof Error ? err.stack ?? err.message : String(err),
     });
     return jsonResponse(500, {
       ok: false,

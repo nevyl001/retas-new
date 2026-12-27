@@ -269,6 +269,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.getByText("Pertenecer tiene sus privilegios.")).toBeInTheDocument();
   const blackList = screen.getByRole("list", { name: "Beneficios RIVIERA BLACK" });
   expect(within(blackList).getByText("30 check-ins/mes")).toBeInTheDocument();
+  expect(screen.queryByText(/Abrir mi coaching/)).toBeNull();
   expect(within(blackList).getByText("Riviera Coaching")).toBeInTheDocument();
   expect(
     within(blackList).getByText(
@@ -961,6 +962,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       ...view,
       state: {
         ...state,
+        coaching: true,
         plan: "BLACK" as const,
         quota: 30,
         used: 6,
@@ -990,6 +992,10 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
       if (isSteps({ action, operation })) return promoCatalog;
       if (action === "status") return { active: true, hasSession: true };
+      if (action === "coaching") return { records: [{
+        club: "Club de prueba", next: null,
+        history: [{ starts: "2030-02-01T10:00:00Z", progress: "Mejor control de volea" }],
+      }] };
       if (action === "compact" || action === "view") return blackRichView;
       if (action === "clubInbox")
         return operation === "steps"
@@ -1027,7 +1033,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       screen.getByRole("button", { name: "Riviera Coaching →" }),
     );
     expect(
-      await screen.findByText(/Descuento escalonado en retas oficiales|Retas oficiales Riviera Open/),
+      await screen.findByText("Mejor control de volea"),
     ).toBeInTheDocument();
   });
 

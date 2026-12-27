@@ -122,7 +122,7 @@ export const ScheduleClassModal: React.FC<ScheduleClassModalProps> = ({
         }
       })
       .catch((err) => {
-        console.error("[coaching] error loading coach students for schedule:", err);
+        console.error("[coaching] error loading coach students for schedule:");
       })
       .finally(() => {
         if (isMounted) setLoadingStudents(false);
@@ -179,7 +179,7 @@ export const ScheduleClassModal: React.FC<ScheduleClassModalProps> = ({
       }
       onClose();
     } catch (err: any) {
-      console.error("[coaching] error scheduling class:", err);
+      console.error("[coaching] error scheduling class:");
       setError(err?.message || "No se pudo agendar la clase.");
     } finally {
       setSaving(false);

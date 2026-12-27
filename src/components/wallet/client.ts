@@ -84,7 +84,7 @@ export function nextVisit(payload: Retry | null, reception = false) {
     : "Ya registraste una visita en este club. " + when + " Puedes visitar otro club de la red.";
 }
 
-export async function request<T>(body: Record<string, unknown>): Promise<T> {
+export async function request<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -94,6 +94,7 @@ export async function request<T>(body: Record<string, unknown>): Promise<T> {
     headers.Authorization = "Bearer " + data.session.access_token;
   }
   const response = await fetch("/api/wallet", {
+    signal,
     method: "POST",
     headers,
     credentials: "same-origin",

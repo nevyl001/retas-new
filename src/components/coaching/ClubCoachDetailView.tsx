@@ -8,7 +8,6 @@ import {
   unarchiveCoachFromClub,
   assignCoachClasses,
   removeCoachFromClub,
-  setClubCoachPassword,
   generateCoachingIdempotencyKey,
   loadCoachingClubSnapshot,
   fetchClubCoachingAgenda,
@@ -62,8 +61,6 @@ export const ClubCoachDetailView: React.FC<ClubCoachDetailViewProps> = ({
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [nextPassword, setNextPassword] = useState("");
-  const [showNextPassword, setShowNextPassword] = useState(false);
 
   // Modales
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -148,7 +145,7 @@ export const ClubCoachDetailView: React.FC<ClubCoachDetailViewProps> = ({
       });
       setCoachAgendaSessions(list);
     } catch (e) {
-      console.error("[coaching] error loading coach agenda:", e);
+      console.error("[coaching] error loading coach agenda:");
     } finally {
       setCoachAgendaLoading(false);
     }
@@ -192,7 +189,7 @@ export const ClubCoachDetailView: React.FC<ClubCoachDetailViewProps> = ({
       setEditNotas(mem.clubNotas || "");
       setEditDisponibilidad(mem.clubDisponibilidad || "");
     } catch (err) {
-      console.error("[coaching] error loading coach detail:", err);
+      console.error("[coaching] error loading coach detail:");
       setError(
         err instanceof Error
           ? err.message
@@ -1892,64 +1889,6 @@ export const ClubCoachDetailView: React.FC<ClubCoachDetailViewProps> = ({
               </button>
             </div>
           )}
-
-          {membership.status !== "REMOVED" ? (
-            <form
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (nextPassword.trim().length < 8) {
-                  setActionError("La nueva contraseña necesita al menos 8 caracteres.");
-                  return;
-                }
-                if (!window.confirm("Se reemplaza la contraseña de acceso de este coach.")) {
-                  return;
-                }
-                setBusy(true);
-                setActionError(null);
-                try {
-                  await setClubCoachPassword(coach.id, nextPassword);
-                  setNextPassword("");
-                  setShowNextPassword(false);
-                  setActionSuccess("Contraseña actualizada. El coach entra con la nueva clave.");
-                } catch (err) {
-                  setActionError(err instanceof Error ? err.message : "No se pudo restablecer la contraseña.");
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}
-            >
-              <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Restablecer contraseña</h4>
-              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--ro-text-secondary)" }}>
-                La clave no se vuelve a mostrar. Entrégala al coach por el canal del club.
-              </p>
-              <label className="coaching-field">
-                <span className="coaching-field__label-row">
-                  <span>Nueva contraseña</span>
-                  <button
-                    type="button"
-                    className="coaching-password-toggle"
-                    onClick={() => setShowNextPassword((visible) => !visible)}
-                    aria-pressed={showNextPassword}
-                  >
-                    {showNextPassword ? "Ocultar" : "Ver contraseña"}
-                  </button>
-                </span>
-                <input
-                  type={showNextPassword ? "text" : "password"}
-                  value={nextPassword}
-                  onChange={(e) => setNextPassword(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Mínimo 8 caracteres"
-                  minLength={8}
-                  disabled={busy}
-                />
-              </label>
-              <button type="submit" className="coaching-btn coaching-btn--secondary" disabled={busy}>
-                Guardar nueva contraseña
-              </button>
-            </form>
-          ) : null}
 
           {membership.status === "ACTIVE" && (
             <div style={{ background: "rgba(255, 71, 87, 0.08)", border: "1px solid rgba(255, 71, 87, 0.25)", padding: "1rem", borderRadius: "8px" }}>

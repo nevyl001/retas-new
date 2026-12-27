@@ -56,6 +56,10 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
       assert.equal(payload.p_rid, rivieraId);
       return Response.json({ plan: "ID", selected: true });
     }
+    if (path === "card_black_coaching") {
+      assert.deepEqual(payload, { p_session: session, p_rid: rivieraId });
+      return Response.json([]);
+    }
     if (path === "membership_card29") {
       assert.equal(payload.p_session, session);
       assert.equal(payload.p_rid, rivieraId);
@@ -275,6 +279,13 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     (await send({ action: "session" }, { cookie, origin: "https://evil.example" })).code,
     403,
   );
+  const coaching = { action: "coaching", rivieraId, jugadorId: "ignored" };
+  assert.equal((await send(coaching)).code, 401);
+  delete process.env.RIVIERA_BLACK_COACHING;
+  assert.equal((await send(coaching, { cookie })).code, 503);
+  process.env.RIVIERA_BLACK_COACHING = "true";
+  assert.deepEqual((await send(coaching, { cookie })).body, { records: [] });
+  delete process.env.RIVIERA_BLACK_COACHING;
   const web = await send({ action: "view", rivieraId }, { cookie });
   assert.equal(web.code, 200);
   assert.equal(web.body.card.qr, undefined);

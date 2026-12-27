@@ -144,11 +144,11 @@ export const CoachPortalPage: React.FC = () => {
         for (const row of digest) map[row.relationshipId] = row;
         setDigestByRelationship(map);
       } catch (digestErr) {
-        console.error("[coaching] followup digest", digestErr);
+        console.error("[coaching] followup digest");
         setDigestByRelationship({});
       }
     } catch (err) {
-      console.error("[coaching] error loading students", err);
+      console.error("[coaching] error loading students");
       setStudentsError(
         err instanceof Error
           ? err.message
@@ -169,7 +169,7 @@ export const CoachPortalPage: React.FC = () => {
       });
       setUpcomingSessions(sessions);
     } catch (err) {
-      console.error("[coaching] error loading coach upcoming classes:", err);
+      console.error("[coaching] error loading coach upcoming classes:");
       setUpcomingError(
         err instanceof Error ? err.message : "No se pudieron cargar las próximas clases."
       );
@@ -232,7 +232,7 @@ export const CoachPortalPage: React.FC = () => {
           }
         }
       } catch (err) {
-        console.error("[coaching] error fetching coach profile", err);
+        console.error("[coaching] error fetching coach profile");
         if (isMounted) setProfile(null);
       } finally {
         if (isMounted) setLoading(false);
@@ -335,7 +335,7 @@ export const CoachPortalPage: React.FC = () => {
       setSuccessMessage("Preparación guardada. El alumno ya puede verla en su próxima clase.");
       setDetailsSession(null);
     } catch (err: any) {
-      console.error("[coaching] error saving coach preparation:", err);
+      console.error("[coaching] error saving coach preparation:");
       setPrepError(err?.message || "No se pudo guardar la preparación de la clase.");
     } finally {
       setSavingPrep(false);

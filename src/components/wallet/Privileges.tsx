@@ -234,9 +234,11 @@ const TARIFF_REASONS: Record<RetaTariffSummary["reason"], string> = {
 
 export function Privileges({
   view,
+  onCoaching,
   onOpenClubMessages,
 }: {
   view: View;
+  onCoaching?: () => void;
   onOpenClubMessages?: () => void;
 }) {
   const rid = view.card.rid;
@@ -414,6 +416,9 @@ export function Privileges({
               </span>
               <span className="rc29-priv-list__content">
                 <span className="rc29-priv-list__title">{benefit.title ?? benefit.label}</span>
+                {benefit.label === "Riviera Coaching" && (black && onCoaching ?
+                  <button type="button" className="rc29-inline-link" onClick={onCoaching}>Abrir mi coaching →</button> :
+                  <small className="rc29-priv-list__desc">{black ? "Acceso aún no habilitado" : "Disponible solo con BLACK"}</small>)}
                 {benefit.desc && (
                   <small className="rc29-priv-list__desc">{benefit.desc}</small>
                 )}

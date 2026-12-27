@@ -78,7 +78,7 @@ export const StudentAccessPage: React.FC = () => {
             window.history.replaceState(null, "", cleanUrl);
           })
           .catch((err) => {
-            console.warn("[StudentAccess] Error restaurando sesión desde hash:", err);
+            console.warn("[StudentAccess] Error restaurando sesión desde hash:");
           });
       }
     }
@@ -88,7 +88,7 @@ export const StudentAccessPage: React.FC = () => {
     const code = searchParams.get("code");
     if (code) {
       void supabase.auth.exchangeCodeForSession(code).catch((err) => {
-        console.warn("[StudentAccess] Error en intercambio de código PKCE:", err);
+        console.warn("[StudentAccess] Error en intercambio de código PKCE:");
       });
     }
 
@@ -96,6 +96,9 @@ export const StudentAccessPage: React.FC = () => {
     const paramToken = searchParams.get("token");
     if (paramToken && paramToken.trim()) {
       setToken(paramToken.trim());
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("token");
+      window.history.replaceState(window.history.state, "", cleanUrl);
       setMode("activate");
       void handleVerifyToken(paramToken.trim());
     } else {
@@ -551,10 +554,10 @@ export const StudentAccessPage: React.FC = () => {
                   <div className="student-activation-card">
                     <div className="student-activation-card-header">
                       <span className="student-activation-name">
-                        {invitationData.studentName}
+                        {invitationData.studentName || "Invitación de alumno"}
                       </span>
                       <span className="student-riviera-badge">
-                        {invitationData.rivieraId || "SIN-ID"}
+                        {invitationData.rivieraId || "Riviera Coaching"}
                       </span>
                     </div>
 
@@ -693,7 +696,7 @@ export const StudentAccessPage: React.FC = () => {
                       >
                         <strong>Verificación de Correo Requerida</strong>
                         <p style={{ marginTop: "6px", marginBottom: "0" }}>
-                          Hemos enviado un enlace de confirmación a <strong>{invitationData.email}</strong>. Por seguridad y para verificar la posesión de tu correo, abre el enlace en tu correo para verificar tu cuenta y definir tu contraseña.
+                          Hemos enviado un enlace de confirmación a <strong>{invitationData.email || "tu correo"}</strong>. Por seguridad y para verificar la posesión de tu correo, abre el enlace en tu correo para verificar tu cuenta y definir tu contraseña.
                         </p>
                       </div>
 

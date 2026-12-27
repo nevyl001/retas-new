@@ -63,14 +63,18 @@ beforeEach(() => {
 test("BLACK con 3 check-ins muestra estado bloqueado 3 / 5, Riviera Coaching, WhatsApp sin Clip y acceso a promociones", async () => {
   api.mockResolvedValueOnce({ items: [] });
   const openClubMessages = jest.fn();
+  const openCoaching = jest.fn();
 
   render(
     <Privileges
       view={makeView({ plan: "BLACK", used: 3 })}
+      onCoaching={openCoaching}
       onOpenClubMessages={openClubMessages}
     />,
   );
 
+  fireEvent.click(screen.getByText(/Abrir mi coaching/));
+  expect(openCoaching).toHaveBeenCalledTimes(1);
   expect(screen.getAllByText("Riviera Coaching").length).toBeGreaterThanOrEqual(2);
   expect(
     screen.getByText(/Seguimiento técnico, retroalimentación de partidos/),
@@ -206,6 +210,7 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
 
   render(<Privileges view={makeView({ plan: "ID", used: 8 })} />);
 
+  expect(screen.queryByText(/Abrir mi coaching/)).toBeNull();
   expect(screen.getByText("Exclusivo BLACK")).toBeInTheDocument();
   expect(screen.getByText("QR y Geo Check-in")).toBeInTheDocument();
   expect(screen.getByText("Foto y etiquetas")).toBeInTheDocument();
