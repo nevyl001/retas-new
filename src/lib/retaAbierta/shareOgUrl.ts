@@ -6,8 +6,7 @@
  *   ${BASE}?dest=<pathname>
  *
  * SIN esa variable:
- *   convocatoria → /s/:slug (API Vercel sin og:image; evita el banner
- *   negro del icono 512 que WhatsApp inventa al scrapear /jugar).
+ *   convocatoria → /s/:slug (API Vercel con imagen por formato).
  *   otros destinos → URL SPA real.
  *
  * NUNCA usar /share/public ni /share/reta como fallback: la SPA no
@@ -74,7 +73,7 @@ export function normalizePublicDestPath(urlOrPath: string): string {
   return path.split("#")[0] || "/";
 }
 
-/** Preview compacta en Vercel (sin imagen) para convocatorias. */
+/** Preview en Vercel con imagen por formato para convocatorias. */
 export function buildCompactConvocatoriaSharePath(slug: string): string {
   const s = slug.trim();
   if (!s) return "";
@@ -104,7 +103,7 @@ export function buildSharePublicOgUrl(target: SharePublicOgTarget): string {
   return o ? `${o}${dest}` : dest;
 }
 
-/** Compat convocatoria: slug → OG compacto (Edge o /s/:slug). */
+/** Compat convocatoria: slug → vista previa (Edge o /s/:slug). */
 export function buildShareRetaOgUrl(
   slug: string,
   opts?: ShareOgUrlOptions
@@ -117,7 +116,7 @@ export function buildShareRetaOgUrl(
 
 /**
  * A partir de la URL SPA, genera la URL a copiar para WhatsApp.
- * Con Edge configurada → share-reta-og; si no → /s/:slug (compacto).
+ * Con Edge configurada → share-reta-og; si no → /s/:slug.
  */
 export function buildSharePublicOgUrlFromPlayUrl(
   playUrl: string,

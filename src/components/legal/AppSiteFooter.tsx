@@ -38,7 +38,7 @@ export const AppSiteFooter: React.FC<AppSiteFooterProps> = ({
           Aviso de Privacidad y Términos y Condiciones
         </button>
       ) : null}
-      <p className="app-site-foot__brand">Riviera Open · Organiza. Juega. Compite.</p>
+      <p className="app-site-foot__brand">Riviera Open · Elevando el nivel del pádel.</p>
     </footer>
   );
 };

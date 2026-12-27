@@ -1,6 +1,7 @@
+import { buildPublicOg } from "../retaAbierta/publicOg";
 import { useEffect } from "react";
 
-export const RIVIERA_FALLBACK_OG_IMAGE_PATH = "/logo-riviera.png";
+export const RIVIERA_FALLBACK_OG_IMAGE_PATH = "/og-reta.png?v=2";
 
 export interface TorneoExpressOgInput {
   torneoNombre: string;
@@ -28,30 +29,14 @@ function resolveFallbackOgImage(): string {
 export function buildTorneoExpressOgMeta(
   input: TorneoExpressOgInput
 ): TorneoExpressOgMeta {
-  const nombre = input.torneoNombre.trim() || "Torneo Express";
-  const categoria = (input.categoria ?? "").trim();
-  const title = categoria
-    ? `${nombre} · ${categoria} | Riviera Open`
-    : `${nombre} | Riviera Open`;
-
-  const gruposCount =
-    typeof input.gruposCount === "number" && input.gruposCount > 0
-      ? input.gruposCount
-      : 0;
-  const parejasCount =
-    typeof input.parejasCount === "number" && input.parejasCount > 0
-      ? input.parejasCount
-      : 0;
-
-  const description =
-    gruposCount > 0 && parejasCount > 0
-      ? `Consulta ${parejasCount} ${parejasCount === 1 ? "pareja" : "parejas"}, ${gruposCount} ${gruposCount === 1 ? "grupo" : "grupos"}, horarios y resultados en vivo en Riviera Open.`
-      : "Consulta parejas, grupos, horarios y resultados en vivo en Riviera Open.";
-
-  const cleanBanner = (input.bannerUrl ?? "").trim();
-  const hasBanner = Boolean(cleanBanner);
-  const image = hasBanner ? cleanBanner : resolveFallbackOgImage();
-  const twitterCard = hasBanner ? "summary_large_image" : "summary";
+  const { title, description, image: path } = buildPublicOg({
+    mode_type: "torneo_express",
+    nombre: input.torneoNombre,
+    categoria: input.categoria,
+    banner_url: input.bannerUrl,
+  });
+  const image = path.startsWith("/") ? resolveFallbackOgImage() : path;
+  const twitterCard = "summary_large_image";
   const url =
     typeof window !== "undefined" && window.location?.href
       ? window.location.href

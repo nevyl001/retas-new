@@ -24,7 +24,7 @@ export function isRivieraOwnAccountName(
   );
 }
 
-export const RIVIERA_DEFAULT_SLOGAN = "Organiza. Juega. Compite." as const;
+export const RIVIERA_DEFAULT_SLOGAN = "Elevando el nivel del pádel." as const;
 
 export type BrandAttributionStyle = "by";
 

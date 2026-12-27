@@ -8,10 +8,10 @@ import { formatMatchCourtLabel } from "../../lib/matchCourt";
 import { useRetryableImage } from "../../hooks/useRetryableImage";
 import {
   isPhotographicSplitVsFoto,
-  playerAvatarHashTone,
   splitPlayerDisplayName,
 } from "../liga/jornada-public/ligaJornadaMatchNames";
 import { JugadorRatingChip } from "../jugadores/JugadorRatingChip";
+import { OfficialClubPortrait } from "./split-vs/PublicSplitVsPlayerPanel";
 import { PublicDuelMatchBoard } from "./PublicDuelMatchBoard";
 import "../jugadores/riviera-jugadores.css";
 import "./reta-public-scoreboard.css";
@@ -40,7 +40,6 @@ function shortTeamLabel(name: string): string {
 /** Retrato grande para el duelo por equipos. */
 function EqDuelPortrait({ player }: { player: PublicRetaPairPlayer }) {
   const { primary, secondary } = splitPlayerDisplayName(player.name);
-  const tone = playerAvatarHashTone(player.name);
   const initials = `${primary.charAt(0)}${
     secondary?.charAt(0) ?? primary.charAt(1) ?? ""
   }`.toUpperCase();
@@ -72,21 +71,9 @@ function EqDuelPortrait({ player }: { player: PublicRetaPairPlayer }) {
       className={`reta-eq-duel__portrait${
         showPhoto ? " reta-eq-duel__portrait--photo" : " reta-eq-duel__portrait--fallback"
       }`}
-      style={
-        showPhoto
-          ? undefined
-          : ({
-              ["--eq-duel-fallback-bg" as string]: tone.background,
-              ["--eq-duel-fallback-fg" as string]: tone.color,
-            } as React.CSSProperties)
-      }
       aria-label={player.name}
     >
-      {!showPhoto ? (
-        <span className="reta-eq-duel__initials" aria-hidden>
-          {initials}
-        </span>
-      ) : null}
+      {!showPhoto && <OfficialClubPortrait initials={initials} />}
       {candidate && !failed ? (
         <img
           ref={imgRef}
@@ -159,7 +146,7 @@ function EqDuelSide({
         {p2 ? <EqDuelPortrait player={p2} /> : null}
         {!p1 && !p2 ? (
           <div className="reta-eq-duel__portrait reta-eq-duel__portrait--fallback">
-            <span className="reta-eq-duel__initials">?</span>
+            <OfficialClubPortrait initials="" />
           </div>
         ) : null}
 

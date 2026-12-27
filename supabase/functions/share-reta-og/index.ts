@@ -19,10 +19,10 @@ import { checkRateLimit } from "../_shared/rateLimit.ts";
 import { newCorrelationId, logWarn } from "../_shared/logger.ts";
 
 const MODULE = "share-reta-og";
-const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com/icon-512x512.png";
-const RIVIERA_TITLE = "Riviera Open — Tu Riviera ID";
+const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com/og-home.png?v=2";
+const RIVIERA_TITLE = "Riviera Open · Pádel";
 const RIVIERA_DESC =
-  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
+  "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada.";
 const APP_ORIGIN =
   Deno.env.get("PUBLIC_APP_ORIGIN") || "https://appriviera.rivieraopen.com";
 
@@ -41,8 +41,8 @@ function shouldExpose(enabled: unknown, status: unknown): boolean {
   return true;
 }
 
-/** Preview compacta: sin og:image (evita el banner negro grande de Riviera). */
 function htmlPage(opts: {
+  image: string;
   title: string;
   description: string;
   playUrl: string;
@@ -59,7 +59,9 @@ function htmlPage(opts: {
   <meta property="og:title" content="${escapeHtml(opts.title)}" />
   <meta property="og:description" content="${escapeHtml(opts.description)}" />
   <meta property="og:url" content="${escapeHtml(opts.canonical)}" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="${escapeHtml(opts.image)}" />
+  <meta name="twitter:image" content="${escapeHtml(opts.image)}" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(opts.title)}" />
   <meta name="twitter:description" content="${escapeHtml(opts.description)}" />
   <link rel="canonical" href="${escapeHtml(opts.canonical)}" />
@@ -67,7 +69,7 @@ function htmlPage(opts: {
 </head>
 <body>
   <p><a href="${escapeHtml(opts.playUrl)}">Abrir enlace</a></p>
-  <script>setTimeout(function(){ location.replace(${JSON.stringify(opts.playUrl)}); }, 8500);</script>
+  <script>setTimeout(function(){ location.replace(${JSON.stringify(opts.playUrl).replace(/</g, "\\u003c")}); }, 8500);</script>
 </body>
 </html>`;
 }
@@ -330,7 +332,27 @@ serve(async (req) => {
 
   if (resolved instanceof Response) return resolved;
 
-  const branded = await applyPremiumBrand(sb, resolved);
+  // Reuse the public renderer after the existing exposure and rate checks.
+  // Only the public path is forwarded, never the caller's headers or credentials.
+  const endpoint = new URL("/api/share-og", APP_ORIGIN);
+  if (slug) endpoint.searchParams.set("slug", slug);
+  else endpoint.searchParams.set("dest", new URL(playUrl).pathname);
+  let branded: { title: string; description: string; image: string };
+  try {
+    const result = await fetch(endpoint, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!result.ok) throw new Error("Unavailable preview");
+    branded = await result.json();
+    if (!branded.image || branded.title === RIVIERA_TITLE) throw new Error("Missing preview");
+  } catch {
+    branded = await applyPremiumBrand(sb, resolved);
+    // Never publish unsanitized organizer copy if the renderer is unavailable.
+    const excluded = /ecosistema|circuito|tu\s+riviera\s+id|#(?:dfc07a|d4ff00)|[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/iu;
+    if (excluded.test(branded.title)) branded.title = RIVIERA_TITLE;
+    if (excluded.test(branded.description)) branded.description = RIVIERA_DESC;
+  }
   const shareBase =
     Deno.env.get("PUBLIC_SHARE_CANONICAL_BASE") ||
     `${supabaseUrl}/functions/v1/share-reta-og`;
@@ -341,6 +363,7 @@ serve(async (req) => {
   return new Response(
     htmlPage({
       title: branded.title,
+      image: branded.image,
       description: branded.description,
       playUrl,
       canonical,

@@ -22,7 +22,7 @@ describe("share-reta-og HTML + URL", () => {
     appOrigin: "https://appriviera.rivieraopen.com",
   };
 
-  it("25. HTML premium contiene metadatos del club sin imagen grande", () => {
+  it("25. HTML premium contiene metadatos del club con imagen grande", () => {
     const html = buildShareRetaOgHtml({
       ...basePayload,
       brand: {
@@ -33,26 +33,26 @@ describe("share-reta-og HTML + URL", () => {
     });
     expect(html).toMatch(/og:title/);
     expect(html).toMatch(/Club Demo/);
-    expect(html).not.toMatch(/og:image/);
-    expect(html).not.toMatch(/twitter:image/);
-    expect(html).toMatch(/twitter:card" content="summary"/);
+    expect(html).toMatch(/og:image/);
+    expect(html).toMatch(/twitter:image/);
+    expect(html).toMatch(/twitter:card" content="summary_large_image"/);
     expect(html).toMatch(/http-equiv="refresh" content="8;/);
     expect(html).toMatch(/Abrir convocatoria/);
   });
 
-  it("26. HTML básico contiene metadatos Riviera (Opción 2) sin banner", () => {
+  it("26. HTML básico contiene metadatos Riviera (Opción B) con banner", () => {
     const html = buildShareRetaOgHtml({
       ...basePayload,
       title: "",
       description: "",
       brand: { premiumBrandingEnabled: false, brandingKey: null },
     });
-    expect(RIVIERA_OG_TITLE).toBe("Riviera Open — Tu Riviera ID");
+    expect(RIVIERA_OG_TITLE).toBe("Riviera Open · Pádel");
     expect(RIVIERA_OG_DESCRIPTION).toBe(
-      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar."
+      "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada."
     );
-    expect(html).not.toContain(RIVIERA_OG_IMAGE);
-    expect(html).not.toMatch(/og:image/);
+    expect(html).toContain(RIVIERA_OG_IMAGE);
+    expect(html).toMatch(/og:image/);
     expect(html).toContain(`<title>${RIVIERA_OG_TITLE}</title>`);
     expect(html).toContain(`property="og:title" content="${RIVIERA_OG_TITLE}"`);
     expect(html).toContain(
@@ -86,7 +86,7 @@ describe("share-reta-og HTML + URL", () => {
       ...basePayload,
       brand: { premiumBrandingEnabled: false, brandingKey: null },
     });
-    expect(html).not.toMatch(/property="og:image"/);
+    expect(html).toMatch(/property="og:image"/);
   });
 
   it("premium sin imagen club → path absoluto (fallback Riviera si falta key)", () => {
@@ -113,7 +113,7 @@ describe("share-reta-og HTML + URL", () => {
     process.env.REACT_APP_SHARE_OG_BASE_URL = prev;
   });
 
-  it("sin REACT_APP_SHARE_OG_BASE_URL: fallback /s/:slug (preview compacta)", () => {
+  it("sin REACT_APP_SHARE_OG_BASE_URL: fallback /s/:slug (preview pública)", () => {
     const prev = process.env.REACT_APP_SHARE_OG_BASE_URL;
     delete process.env.REACT_APP_SHARE_OG_BASE_URL;
     const url = buildShareRetaOgUrl("ra-c09d3480e5");

@@ -2152,7 +2152,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 12%;
+  object-position: center top;
   opacity: 0;
   transition: opacity 220ms ease;
 }
@@ -2163,23 +2163,6 @@
 
 .reta-eq-duel__photo.is-visible {
   opacity: 1;
-}
-
-.reta-eq-duel__initials {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display, var(--ro-font-heading), "Segoe UI", sans-serif);
-  font-size: clamp(1.1rem, 22cqi, 1.85rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--eq-duel-fallback-fg, #f7f4ee);
-  opacity: 0.16;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-  transform: none;
 }
 
 /* Banda oscura inferior: cara libre arriba, nombre/rating legibles */
@@ -2838,7 +2821,7 @@
 }
 
 .reta-sb-card--split-vs .pub-split-vs-pair--compact .pub-split-vs-panel__photo {
-  object-position: center 12%;
+  object-position: center top;
   transform: scale(1.08);
   transform-origin: center 14%;
 }
@@ -3361,7 +3344,7 @@
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
-  object-position: center 18% !important;
+  object-position: center top !important;
   transform: none !important;
 }
 
@@ -3631,16 +3614,6 @@
   border-radius: 11px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
-}
-
-.te-public--reta .reta-sb-card--am-court .am-portrait__photo {
-  object-position: center 16%;
-}
-
-.te-public--reta .reta-sb-card--am-court .am-portrait__initials {
-  inset: 0 0 30%;
-  font-size: clamp(1.05rem, 14cqi, 1.55rem);
-  font-weight: 700;
 }
 
 .te-public--reta .reta-sb-card--am-court .am-portrait__scrim {

@@ -136,71 +136,32 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
     expect(msg).toContain("✓ Pareja 1: Zaid D (2.93) / Nevyl (3.56)");
   });
 
-  it("builds live OG title and compact summary description in api/share-og.js", () => {
-    const openMeta = shareOg.buildConvocatoriaOgMeta({
-      ok: true,
-      ...baseRetaDominguera,
-    });
-    expect(openMeta.title).toBe("Reta Dominguera");
-    expect(openMeta.description).toBe(
-      "Padelito Warehouse · 3/8 jugadores inscritos · 5 lugares disponibles"
-    );
-
-    const fullMeta = shareOg.buildConvocatoriaOgMeta({
-      ok: true,
-      ...baseRetaDominguera,
-      confirmed_count: 8,
-      spots_left: 0,
-      waitlist_count: 2,
-    });
-    expect(fullMeta.title).toBe("Reta Dominguera");
-    expect(fullMeta.description).toBe(
-      "Padelito Warehouse · 8/8 jugadores inscritos · Cupo completo · 2 en espera"
-    );
-
-    const pairsMeta = shareOg.buildConvocatoriaOgMeta({
-      ok: true,
-      ...baseRetaDominguera,
-      name: "Torneo Parejas",
-      tournament_format: "parejas",
-      capacity: 8,
-      confirmed_count: 3,
-      spots_left: 5,
-    });
-    expect(pairsMeta.title).toBe("Torneo Parejas");
-    expect(pairsMeta.description).toBe(
-      "Padelito Warehouse · 3/8 parejas inscritas · 5 parejas disponibles"
-    );
-
-    // spots_left stale no debe contradecir confirmed_count (bug WhatsApp 2 vs 3).
-    const staleSpots = shareOg.buildConvocatoriaOgMeta({
-      ok: true,
-      ...baseRetaDominguera,
-      confirmed_count: 3,
-      spots_left: 6,
-      entries: [
-        { status: "confirmed" },
-        { status: "confirmed" },
-        { status: "confirmed" },
-      ],
-    });
-    expect(staleSpots.description).toBe(
-      "Padelito Warehouse · 3/8 jugadores inscritos · 5 lugares disponibles"
-    );
+  it("distingue formato y cupo real aunque spots_left esté desactualizado", () => {
+    const dto = { ...baseRetaDominguera, ok: true };
+    const meta = shareOg.buildConvocatoriaOgMeta(dto);
+    expect(meta.title).toBe("Convocatoria · Reta | Riviera Open");
+    expect(meta.description).toMatch(/^Lugar abierto · 5ta Fuerza · 29 nov.* · Padelito Warehouse$/);
+    expect(meta.image).toBe("/og-inv-reta.png?v=2");
+    expect(shareOg.buildConvocatoriaOgMeta({ ...dto, confirmed_count: 8 }).description)
+      .toMatch(/^Cupo completo/);
+    expect(shareOg.buildConvocatoriaOgMeta({ ...dto, tournament_format: "parejas" }).title)
+      .toBe("Convocatoria · Parejas fijas | Riviera Open");
   });
 
-  it("uses synchronized Option 2 fallback metadata in api/share-og.js without emojis or Wallet claims", async () => {
-    const expectedTitle = "Riviera Open — Tu Riviera ID";
+  it("uses synchronized Option B fallback metadata in api/share-og.js without emojis or Wallet claims", async () => {
+    const expectedTitle = "Riviera Open · Pádel";
     const expectedDescription =
-      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
+      "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada.";
 
     expect(shareOg.buildConvocatoriaOgMeta(null)).toEqual({
       title: expectedTitle,
       description: expectedDescription,
+      image: "/og-home.png?v=2",
     });
     expect(shareOg.buildConvocatoriaOgMeta({ ok: false })).toEqual({
       title: expectedTitle,
       description: expectedDescription,
+      image: "/og-home.png?v=2",
     });
 
     const prevUrl = process.env.REACT_APP_SUPABASE_URL;
@@ -241,7 +202,7 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
     expect(body).toContain(`property="og:description" content="${expectedDescription}"`);
     expect(body).toContain(`name="twitter:title" content="${expectedTitle}"`);
     expect(body).toContain(`name="twitter:description" content="${expectedDescription}"`);
-    expect(body).not.toMatch(/og:image/);
+    expect(body).toContain("og-home.png?v=2");
     expect(body).not.toMatch(/Apple Wallet|Google Wallet/i);
   });
 });

@@ -130,53 +130,70 @@
   }
 }
 
+.pub-split-vs-panel--fallback,
+.reta-eq-duel__portrait--fallback,
+.am-portrait--fallback {
+  --portrait-surface: #0e0e12;
+  --portrait-shade: #060608;
+  --portrait-silver: #d4d4d8;
+  --portrait-hairline: rgba(255, 255, 255, 0.1);
+}
+
+/* Scope the override of legacy !important rating colors to photo-free cards. */
+@layer club-portrait {
+  :is(.pub-split-vs-panel--fallback, .reta-eq-duel__portrait--fallback, .am-portrait--fallback)
+    .jugador-rating-chip {
+    color: var(--portrait-silver) !important;
+    background: var(--portrait-surface) !important;
+    border-color: var(--portrait-hairline) !important;
+  }
+}
+
 .pub-split-vs-panel__fallback-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(
-    circle at 50% 38%,
-    rgba(255, 255, 255, 0.08) 0%,
-    #0e0e12 78%
-  );
+  background:
+    linear-gradient(transparent 48%, var(--portrait-shade)),
+    radial-gradient(circle at 50% 32%, var(--portrait-hairline), transparent 72%),
+    var(--portrait-surface);
   transition: opacity 160ms ease-out;
 }
 
 .pub-split-vs-panel__club-mark {
   position: absolute;
-  top: 40%;
+  top: 30%;
   left: 50%;
-  width: 52%;
+  width: 62%;
   max-height: 58%;
   height: auto;
   object-fit: contain;
   transform: translate(-50%, -50%);
   filter: brightness(0) invert(1);
-  opacity: 0.14;
+  opacity: 0.15;
   pointer-events: none;
   user-select: none;
 }
 
 .pub-split-vs-panel__initials-badge {
   position: absolute;
-  top: 40%;
+  top: clamp(25%, 66% - 33px, 48%);
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 38px;
-  height: 38px;
+  padding: 0.35em 0.8em;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--portrait-hairline);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 13px;
+  border: 1px solid var(--portrait-hairline);
+  font-size: clamp(10px, 3vw, 13px);
   font-weight: 600;
   letter-spacing: 0.03em;
   line-height: 1;
-  color: #e4e4e7;
+  color: white;
   text-transform: uppercase;
   user-select: none;
   pointer-events: none;
@@ -189,10 +206,6 @@
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
   pointer-events: none;
-}
-
-.pub-split-vs-panel--has-photo .pub-split-vs-panel__fallback-bg {
-  opacity: 0;
 }
 
 /* Foto en vuelo: se mantiene el fallback (isotipo + iniciales); no pantalla negra vacía */

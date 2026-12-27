@@ -22,9 +22,9 @@ export {
  * Título y descripción unificados: enlaces compartidos (OG/WhatsApp), manifest y cabeceras públicas.
  * Debe coincidir con `public/index.html` y `public/manifest.json`.
  */
-export const RIVIERA_PUBLIC_TITLE = "Riviera Open — Tu Riviera ID";
+export const RIVIERA_PUBLIC_TITLE = "Riviera Open · Pádel";
 export const RIVIERA_PUBLIC_DESCRIPTION =
-  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
+  "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada.";
 
 export const RIVIERA_SOCIAL_HANDLE = "@rivieraopen";
 

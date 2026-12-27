@@ -161,13 +161,13 @@ describe("index.html y scripts de PWA", () => {
     expect(html).not.toMatch(/rel=["']manifest["']/);
     expect(html.indexOf("pwa-scope.js")).toBeGreaterThan(-1);
     expect(html.indexOf("pwa-scope.js")).toBeLessThan(html.indexOf("static/js") === -1 ? html.length : html.indexOf("/static/js"));
-    expect(RIVIERA_PUBLIC_TITLE).toBe("Riviera Open — Tu Riviera ID");
+    expect(RIVIERA_PUBLIC_TITLE).toBe("Riviera Open · Pádel");
     expect(RIVIERA_PUBLIC_DESCRIPTION).toBe(
-      "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar."
+      "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada."
     );
     expect(html).toContain(`<title>${RIVIERA_PUBLIC_TITLE}</title>`);
     expect(html).toContain(`property="og:title" content="${RIVIERA_PUBLIC_TITLE}"`);
-    expect(html).toContain(`property="twitter:title" content="${RIVIERA_PUBLIC_TITLE}"`);
+    expect(html).toContain(`name="twitter:title" content="${RIVIERA_PUBLIC_TITLE}"`);
     expect(html).toMatch(
       new RegExp(
         `name="description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
@@ -180,10 +180,10 @@ describe("index.html y scripts de PWA", () => {
     );
     expect(html).toMatch(
       new RegExp(
-        `property="twitter:description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
+        `name="twitter:description"[\\s\\S]*?content="${RIVIERA_PUBLIC_DESCRIPTION}"`
       )
     );
-    expect(html).toMatch(/property="twitter:card" content="summary"/);
+    expect(html).toMatch(/name="twitter:card" content="summary_large_image"/);
     expect(html).toMatch(/rel="icon"/);
     expect(html).toContain("apple-touch-icon-180.png");
     expect(html).not.toMatch(/Apple Wallet|Google Wallet/i);

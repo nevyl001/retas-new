@@ -7,6 +7,22 @@ import { RIVIERA_ISOTIPO_SRC } from "../../jugadores/JugadorPhotoFallback";
 import { JugadorRatingChip } from "../../jugadores/JugadorRatingChip";
 import "./public-split-vs.css";
 
+export function OfficialClubPortrait({ initials }: { initials: string }) {
+  return (
+    <div className="pub-split-vs-panel__fallback-bg" aria-hidden>
+      <img
+        data-testid="pub-split-vs-club-mark"
+        className="pub-split-vs-panel__club-mark"
+        src={RIVIERA_ISOTIPO_SRC}
+        alt=""
+        draggable={false}
+        decoding="async"
+      />
+      {initials && <span className="pub-split-vs-panel__initials-badge">{initials}</span>}
+    </div>
+  );
+}
+
 export interface PublicSplitVsPlayerPanelProps {
   name: string;
   /** URL de foto; `undefined` = aún resolviendo. Nunca deja la tarjeta vacía. */
@@ -81,17 +97,7 @@ export const PublicSplitVsPlayerPanel: React.FC<
         .join(" ")}
     >
       <div className="pub-split-vs-panel__media" aria-hidden>
-        <div className="pub-split-vs-panel__fallback-bg">
-          <img
-            data-testid="pub-split-vs-club-mark"
-            className="pub-split-vs-panel__club-mark"
-            src={RIVIERA_ISOTIPO_SRC}
-            alt=""
-            draggable={false}
-            decoding="async"
-          />
-          <span className="pub-split-vs-panel__initials-badge">{initials}</span>
-        </div>
+        {!showPhoto && <OfficialClubPortrait initials={initials} />}
         {candidateFoto && !photoFailed ? (
           <img
             data-testid="pub-split-vs-photo"

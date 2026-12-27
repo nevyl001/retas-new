@@ -98,9 +98,9 @@ describe("TorneoExpressRouter compatibilidad y URL principal", () => {
       parejasCount: 15,
       bannerUrl: "https://cdn.example.com/flyer.webp",
     });
-    expect(withBanner.title).toBe("Daamn The Last Shot · Suma 9 | Riviera Open");
+    expect(withBanner.title).toBe("Daamn The Last Shot · Torneo Express | Riviera Open");
     expect(withBanner.description).toBe(
-      "Consulta 15 parejas, 5 grupos, horarios y resultados en vivo en Riviera Open."
+      "Marcadores, parejas y tabla · Suma 9"
     );
     expect(withBanner.image).toBe("https://cdn.example.com/flyer.webp");
     expect(withBanner.twitterCard).toBe("summary_large_image");
@@ -110,15 +110,15 @@ describe("TorneoExpressRouter compatibilidad y URL principal", () => {
       categoria: "Suma 9",
     });
     expect(withoutBanner.title).toBe(
-      "Daamn The Last Shot · Suma 9 | Riviera Open"
+      "Daamn The Last Shot · Torneo Express | Riviera Open"
     );
     expect(withoutBanner.description).toBe(
-      "Consulta parejas, grupos, horarios y resultados en vivo en Riviera Open."
+      "Marcadores, parejas y tabla · Suma 9"
     );
     expect(withoutBanner.image).toBe(
-      `${window.location.origin}/logo-riviera.png`
+      `${window.location.origin}/og-reta.png?v=2`
     );
-    expect(withoutBanner.twitterCard).toBe("summary");
+    expect(withoutBanner.twitterCard).toBe("summary_large_image");
   });
 
   it("permite acceso anónimo sin sesión en /torneo-express/:id y protege rutas administrativas", () => {

@@ -117,7 +117,7 @@ describe("TEPublicGrupos — Torneo Express redesign", () => {
     expect(screen.queryByText(/Clasifican/i)).toBeNull();
     expect(screen.queryByText(/Clasifica 1°/i)).toBeNull();
     expect(screen.getByText(/Fase de grupos · 5 grupos · 5 parejas/)).toBeTruthy();
-    expect(document.title).toBe("Daamn The Last Shot · Suma 9 | Riviera Open");
+    expect(document.title).toBe("Daamn The Last Shot · Torneo Express | Riviera Open");
 
     // No renderiza placeholder cuando no hay bannerUrl
     expect(screen.queryByRole("button", { name: /Ampliar flyer/i })).toBeNull();

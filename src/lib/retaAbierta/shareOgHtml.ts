@@ -9,11 +9,11 @@
  * No redirect inmediato: meta refresh ≥8s + enlace visible.
  */
 
-export const RIVIERA_OG_IMAGE =
-  "https://appriviera.rivieraopen.com/icon-512x512.png";
-export const RIVIERA_OG_TITLE = "Riviera Open — Tu Riviera ID";
-export const RIVIERA_OG_DESCRIPTION =
-  "Elevando el nivel del pádel. Tu identidad deportiva, ranking, check-ins y privilegios en un solo lugar.";
+import { cleanPreviewText, home } from "./publicOg";
+
+export const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com" + home.image;
+export const RIVIERA_OG_TITLE = home.title;
+export const RIVIERA_OG_DESCRIPTION = home.description;
 
 export type ShareOgBrand = {
   premiumBrandingEnabled: boolean;
@@ -73,17 +73,13 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/**
- * HTML OG de convocatoria: sin imagen grande.
- * WhatsApp muestra título + descripción compactos; el mensaje de texto
- * (cupo, nombres, huecos) es lo que debe motivar a unirse.
- */
 export function buildShareRetaOgHtml(payload: ShareOgPayload): string {
-  const title = resolveShareOgTitle({
+  const image = resolveShareOgImage(payload);
+  const title = cleanPreviewText(resolveShareOgTitle({
     eventTitle: payload.title,
     brand: payload.brand,
-  });
-  const description = payload.description || RIVIERA_OG_DESCRIPTION;
+  })) || RIVIERA_OG_TITLE;
+  const description = cleanPreviewText(payload.description) || RIVIERA_OG_DESCRIPTION;
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -96,7 +92,9 @@ export function buildShareRetaOgHtml(payload: ShareOgPayload): string {
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:url" content="${escapeHtml(payload.canonicalUrl)}" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="${escapeHtml(image)}" />
+  <meta name="twitter:image" content="${escapeHtml(image)}" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <link rel="canonical" href="${escapeHtml(payload.canonicalUrl)}" />
@@ -106,7 +104,7 @@ export function buildShareRetaOgHtml(payload: ShareOgPayload): string {
   <p><a href="${escapeHtml(payload.playUrl)}">Abrir convocatoria</a></p>
   <script>setTimeout(function(){ location.replace(${JSON.stringify(
     payload.playUrl
-  )}); }, 8500);</script>
+  ).replace(/</g, "\\u003c")}); }, 8500);</script>
 </body>
 </html>`;
 }
