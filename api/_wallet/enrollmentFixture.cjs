@@ -12,7 +12,7 @@ module.exports = async function exercise(t, db, sql, p, rid, session) {
     create table tournament_open_registration(id uuid,mode_type text,entity_id uuid,public_slug text,enabled boolean,status text,created_at timestamptz);
     create table tournament_open_registration_entries(registration_id uuid,status text,riviera_jugador_id uuid,official_player_key uuid);
     create table pairs(tournament_id uuid,player1_id uuid,player2_id uuid,is_virtual boolean);
-    create table duelos_2v2(id uuid,organizador_id uuid,nombre text,pareja_a_j1_id uuid,pareja_a_j2_id uuid,pareja_b_j1_id uuid,pareja_b_j2_id uuid);
+    create table duelos_2v2(id uuid,organizador_id uuid,nombre text,pareja_a_j1_id uuid,pareja_a_j2_id uuid,pareja_b_j1_id uuid,pareja_b_j2_id uuid,es_publico boolean default true);
     create table ligas(id uuid,organizador_id uuid,nombre text,es_publica boolean);
     create table liga_jornadas(id uuid,liga_id uuid,numero int);
     create table liga_jornada_participantes(jornada_id uuid,jugador_id uuid);
@@ -87,6 +87,7 @@ module.exports = async function exercise(t, db, sql, p, rid, session) {
     insert into pairs values ('${manual[0]}','${p}',null,false);
     insert into tournament_public_config values ('${manual[1]}','americano_dinamico','{"roster":[{"id":"${p}"}]}');
     insert into duelos_2v2 values ('${manual[2]}','${p}','Manual','${p}',null,null,null);
+    insert into duelos_2v2 values (gen_random_uuid(),'${p}','Privado','${p}',null,null,null,false);
     update tournament_public_config set americano_live=americano_live;
   `);
   const notices = await messages();

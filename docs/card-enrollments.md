@@ -1,8 +1,8 @@
 # Inscripciones en Riviera Card
 
-## Activación pendiente de autorización
+## Activación
 
-La propuesta `supabase/sql/proposal-card-enrollments.sql` queda fuera de las migraciones automáticas.
+La ruta `supabase/sql/proposal-card-enrollments.sql` apunta a la migración 0223. Aplicar una sola vez.
 Las pruebas usan PGlite en memoria y un proveedor simulado. No ejecutarla contra Supabase sin aprobación.
 Antes de activar, comparar el esquema real con la propuesta, revisar RLS y permisos de escritura
 en las tablas deportivas y validar los enlaces públicos de los clubes.
