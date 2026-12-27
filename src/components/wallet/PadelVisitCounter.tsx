@@ -34,7 +34,7 @@ export function PadelVisitCounter({
   compact?: boolean;
   checkins?: CheckinStamp[] | null;
 }) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const { quota, remaining, used } = balance;
   if (![quota, remaining, used].every((n) => Number.isSafeInteger(n) && n >= 0))
     return <small role="status">Saldo por actualizar</small>;
@@ -44,10 +44,8 @@ export function PadelVisitCounter({
   const stampMode = Array.isArray(checkins);
   const stamps = stampMode ? checkins : [];
 
-  const activeStamp =
-    selectedIndex != null && selectedIndex >= avail && selectedIndex < totalSlots
-      ? stamps[selectedIndex - avail] ?? null
-      : null;
+  const activeStamp = stamps.slice(0, Math.max(0, totalSlots - avail))
+    .find((stamp) => stamp.id === selectedId && stamp.name?.trim());
 
   return (
     <div
@@ -79,7 +77,10 @@ export function PadelVisitCounter({
       >
         {Array.from({ length: totalSlots }, (_, index) => {
           const isReady = index < remaining;
-          if (!stampMode || isReady) {
+          const usedOrder = index - avail;
+          const stamp = stamps[usedOrder];
+          const clubName = stamp?.name?.trim();
+          if (!stampMode || isReady || !stamp?.id || !clubName) {
             return (
               <svg
                 key={index}
@@ -100,21 +101,18 @@ export function PadelVisitCounter({
             );
           }
 
-          const usedOrder = index - avail;
-          const stamp = stamps[usedOrder];
-          const clubName = stamp?.name?.trim() || "Sede sin identificar";
           const formattedDate =
             stamp?.at && Number.isFinite(Date.parse(stamp.at))
               ? stampDate.format(new Date(stamp.at))
               : null;
-          const isSelected = selectedIndex === index;
+          const isSelected = selectedId === stamp.id;
           const label = formattedDate
             ? `Check-in ${usedOrder + 1}: ${clubName} · ${formattedDate}`
             : `Check-in ${usedOrder + 1}: ${clubName}`;
 
           return (
             <button
-              key={stamp?.id || `stamp-${index}`}
+              key={stamp.id}
               type="button"
               className={
                 "rv-stamp" + (isSelected ? " rv-stamp--selected" : "")
@@ -123,11 +121,11 @@ export function PadelVisitCounter({
               aria-pressed={isSelected}
               title={label}
               onClick={() =>
-                setSelectedIndex((prev) => (prev === index ? null : index))
+                setSelectedId(isSelected ? null : stamp.id)
               }
             >
               <ClubEmblem
-                name={stamp?.name?.trim() || "—"}
+                name={clubName}
                 logo={stamp?.logo}
                 size="xs"
               />
@@ -136,20 +134,20 @@ export function PadelVisitCounter({
         })}
       </div>
 
-      {stampMode && selectedIndex != null && selectedIndex >= avail && (
+      {activeStamp && (
         <div className="rv-stamp-detail" aria-label="Detalle del check-in">
           <div className="rv-stamp-detail__main">
             <ClubEmblem
-              name={activeStamp?.name?.trim() || "—"}
+              name={activeStamp.name}
               logo={activeStamp?.logo}
               size="sm"
             />
             <div className="rv-stamp-detail__meta">
-              <strong>{activeStamp?.name?.trim() || "Sede sin identificar"}</strong>
+              <strong>{activeStamp.name}</strong>
               <span>
                 {activeStamp?.at && Number.isFinite(Date.parse(activeStamp.at))
                   ? `${stampDate.format(new Date(activeStamp.at))} · ${formatStatusLabel(activeStamp.method)}`
-                  : "Validado · Red Riviera Open"}
+                  : formatStatusLabel(activeStamp.method)}
               </span>
             </div>
           </div>
@@ -157,7 +155,7 @@ export function PadelVisitCounter({
             type="button"
             className="rv-stamp-detail__close"
             aria-label="Cerrar detalle de check-in"
-            onClick={() => setSelectedIndex(null)}
+            onClick={() => setSelectedId(null)}
           >
             ×
           </button>

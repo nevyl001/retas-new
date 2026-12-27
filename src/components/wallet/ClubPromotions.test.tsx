@@ -215,7 +215,8 @@ test("sin destino de canje muestra aviso en lugar de navegar a actividad", async
     { id: "one", status: "unlocked", eligibility: "ALL", min_checkins: 1, reward_label: "Agua" },
   ] }] });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
-  expect(await screen.findByText(/WhatsApp no disponible/)).toBeVisible();
+  expect(await screen.findByText("Canjea tu promo en caja")).toBeVisible();
+  expect(screen.queryByText(/WhatsApp no disponible/)).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
 });
 

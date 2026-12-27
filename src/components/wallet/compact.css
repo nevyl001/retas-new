@@ -3088,3 +3088,21 @@
 .rid-wallet--player .rc29 .rc29-activity-history > details + details {
   border-top: 1px solid var(--rc-divider);
 }
+
+.rid-wallet--player .rc29 .rc29-promos .rc29-counter-claim {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--rc-paper);
+  font-size: 0.82rem;
+  font-weight: 560;
+  line-height: 1.45;
+}
+.rid-wallet--player .rc29 .rc29-promos .rc29-counter-claim::before {
+  content: "";
+  width: 1.25rem;
+  height: 1px;
+  background: var(--rc-muted);
+}

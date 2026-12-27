@@ -207,7 +207,7 @@ export function ClubPromotions({
     if (tone !== "ready") return null;
     const text = "Quiero canjear esta promoción de " + club.name + ": " + label + " (Riviera ID: " + rid + ").";
     const href = redeemHref(own, club.whatsapp, text);
-    if (!href) return <small>WhatsApp no disponible. Pídelo en caja.</small>;
+    if (!href) return <span className="rc29-counter-claim">Canjea tu promo en caja</span>;
     return (
       <a className="rc29-promo-club__cta rc29-promo-club__cta--ready"
         href={href}

@@ -335,21 +335,10 @@ export function Membership({
       ? { label: "Club de registro", value: c.registration.name }
       : null,
   ].filter((item): item is { label: string; value: string } => item !== null);
-  const cycleCheckins: CheckinStamp[] = (() => {
-    const seen = new Set<string>();
-    const combined: CheckinStamp[] = [];
-    for (const item of [...(s.checkins || []), ...(s.validations || [])]) {
-      if (!item?.id || seen.has(item.id)) continue;
-      seen.add(item.id);
-      combined.push(item);
-    }
-    combined.sort((a, b) => {
-      const ta = a.at ? Date.parse(a.at) : 0;
-      const tb = b.at ? Date.parse(b.at) : 0;
-      return ta - tb;
-    });
-    return combined.slice(-Math.min(s.used, 30));
-  })();
+  // Las notificaciones pueden caducar o pertenecer a otro mes.
+  const cycleCheckins = [...(s.checkins ?? [])].sort(
+    (a, b) => Date.parse(a.at || "") - Date.parse(b.at || ""),
+  );
   const cardActions = (
     <div className="rc29-card-actions">
       <GeoCheckin
