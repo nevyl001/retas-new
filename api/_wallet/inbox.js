@@ -1,3 +1,4 @@
+const enrollments = require("./enrollments");
 const { visiblePromotions, pendingClaims } = require("../../src/lib/visiblePromotions");
 const { normalizeRedeemUrl } = require("../../src/lib/redeemWhatsapp");
 const { check, origin, data, rid, uuid } = require("./core");
@@ -33,13 +34,13 @@ function subscription(input) {
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
 // The send RPC commits the inbox entry before returning the session-bound subscription.
-async function push(db, sub, id) {
+async function push(db, sub, id, notice) {
   if (!sub) return "off";
   if (!pushKey() || !uuid.test(id)) return "failed";
   try {
     await require("web-push").sendNotification(
       subscription(sub),
-      JSON.stringify({ id }),
+      JSON.stringify(notice || { id }),
       {
         TTL: 3600,
         timeout: 4500,
@@ -55,7 +56,7 @@ async function push(db, sub, id) {
     if (error?.statusCode === 404 || error?.statusCode === 410) {
       // Never delete by recipient alone: the browser may have registered a replacement.
       try {
-        await data(db.rpc("club_inbox_expire_push", {
+        await data(db.rpc(notice ? "card_enrollment_expire" : "club_inbox_expire_push", {
           p_message: id,
           p_subscription: sub,
         }));
@@ -320,8 +321,13 @@ async function inbox(db, body, actor, session, credentialId = null) {
     const message = current.messages.find((item) => item.id === x.id);
     check(message && (!message.perk || message.perk.unlocked), 403, "unavailable");
   }
+  const sports = !actor && enrollments.enabled() &&
+    (op === "inbox" || op === "push" || (body.enrollment === true && ["read", "hide"].includes(op)));
+  if (sports && op === "push" && body.explicit === true) x.explicit = true;
   const result = await data(
-    actor && op === "send"
+    sports
+      ? db.rpc("card_enrollment_inbox", { sess: session, rid: body.rivieraId, op, x })
+      : actor && op === "send"
       ? db.rpc("club_invitation_send", { p_actor: actor, x })
       : !actor && (op === "inbox" || op === "accept")
       ? db.rpc("club_inbox_card", { sess: session, rid: body.rivieraId, op, x })
@@ -381,4 +387,4 @@ async function inbox(db, body, actor, session, credentialId = null) {
   }
   return result;
 }
-module.exports = { inbox, subscription };
+module.exports = { inbox, subscription, dispatchEnrollments: db => enrollments.dispatch(db, push) };

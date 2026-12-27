@@ -67,6 +67,9 @@ test("Buzón · visitas, consentimiento, aislamiento, límites, lectura y revoca
  update riviera_jugadores set organizador_id='${p}',email='test@example.org',telefono='5550000000';
  insert into wallet_credentials(official_player_key,verified_profile,riviera_id,activated_at,selected_at,session_hash,session_until)
  select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+interval '1 hour' from riviera_official_player_identity`);
+  await t.test("Inscripciones idempotentes, opt-out, caída del proveedor y 410", async child => {
+    await require("./enrollmentFixture.cjs")(child, db, sql, p, rid, session);
+  });
   for (const hour of ["15:39", "23:59", "00:01"]) {
     assert.equal(await sql("wallet_next_club_day($1) = '2027-01-01 00:01-06'::timestamptz",
       "2026-12-31 " + hour + "-06"), true);
@@ -319,6 +322,18 @@ for (const worker of ["public/sw.js", "public/mi-riviera-card/sw.js"]) {
     session = { active: false };
     await click();
     assert.equal(opened[1], "/");
+    const notice = { id, type: "enrollment", title: "Has sido inscrito en Domingo · Americano" };
+    for (const path of ["//example.org", "/mi-riviera-card/RIV-12345678", "/jugar/.."]) {
+      send(() => ({ ...notice, cta_url: path }));
+    }
+    assert.equal(alerts.length, 2);
+    send(() => ({ ...notice, cta_url: "/jugar/domingo" }));
+    assert.match(alerts[2].body, /Toca para ver la convocatoria/);
+    let pending;
+    listeners.notificationclick({ notification: { ...alerts[2], close() {} },
+      waitUntil: promise => { pending = promise; } });
+    await pending;
+    assert.equal(opened[2], "/jugar/domingo");
   });
 }
 
@@ -631,4 +646,36 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal(upcoming.claims.some((claim) => claim.reward_label === "Gorra"), false, "no se desbloquea antes de starts_at");
   await db.exec(`update club_promo_steps set starts_at=now()-interval '2 days', ends_at=now()-interval '1 hour' where club='${other}'`);
   assert.equal(((await asPlayer()).clubs.find((v) => v.club === other)?.steps || []).length, 0, "un escalón vencido no se muestra");
+});
+
+test("Inscripción · descarta datos de contacto y destinos ajenos a la convocatoria", () => {
+  const { payload } = require("./enrollments");
+  const row = { id: randomUUID(), cta_url: "/jugar/domingo", subscription: { endpoint: "private" } };
+  for (const name of ["correo@example.org", "+52 5555555555", "RIV-12345678", "token_abcdef123456"]) {
+    const notice = payload({ ...row, title: "Has sido inscrito en " + name + " · Americano" });
+    assert.equal(notice.title, "Has sido inscrito en una convocatoria");
+    assert.equal("subscription" in notice, false);
+  }
+  for (const cta_url of ["/jugar/..", "/mi-riviera-card/RIV-12345678", "https://example.org", "/jugar/test?token=private"]) {
+    assert.equal(payload({ ...row, cta_url }), null);
+  }
+});
+
+test("La tarjeta utiliza las RPC deportivas solo para operaciones del titular", async t => {
+  const original = process.env;
+  process.env = { ...original, RIVIERA_ENROLLMENTS:"true" };
+  t.after(() => { process.env = original; });
+  const rid = "RIV-12345678", id = randomUUID();
+  const calls = [];
+  const db = { rpc: async (name, args) => {
+    calls.push({ name, args });
+    return { data: { messages: [], enrollments: [{ id }], pushOff: true } };
+  }};
+  const result = await inbox(db, {operation:"inbox",rivieraId:rid}, null,"session");
+  assert.equal(result.enrollments[0].id,id);
+  assert.equal(result.pushOff,true);
+  await inbox(db, {operation:"hide",rivieraId:rid,id,enrollment:true},null,"session");
+  await inbox(db, {operation:"read",rivieraId:rid,id},null,"session");
+  assert.deepEqual(calls.map(c => c.name),["card_enrollment_inbox","card_enrollment_inbox","club_inbox_promo"]);
+  assert.equal(calls[1].args.x.id,id);
 });

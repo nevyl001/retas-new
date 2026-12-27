@@ -3106,3 +3106,18 @@
   height: 1px;
   background: var(--rc-muted);
 }
+
+.rid-wallet--player .rc29 .rc29-enrollment {
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rid-wallet--player .rc29 .rc29-enrollment > div {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.rid-wallet--player .rc29 .rc29-enrollment a {
+  color: inherit;
+  font-weight: 700;
+}

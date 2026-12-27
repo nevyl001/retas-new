@@ -5,14 +5,30 @@
   const cardId = /^RIV-\d{8}$/;
   const valid = (pattern, value) => typeof value === "string" && pattern.test(value);
 
+  const eventPath = path => typeof path === "string" && (
+    /^\/jugar\/[\w-]+(?:\.[\w-]+)*$/.test(path) ||
+    /^\/public\/(?:(?:duelo-2v2|americano)\/)?[a-f0-9-]{36}$/.test(path) ||
+    /^\/public\/liga\/[a-f0-9-]{36}\/jornada\/[1-9]\d*$/.test(path)
+  );
+
   globalThis.addEventListener("push", (event) => {
-    let id;
+    let id, notice;
     try {
-      id = event.data?.json()?.id;
+      notice = event.data?.json();
+      id = notice?.id;
     } catch {
       return;
     }
     if (!valid(messageId, id)) return;
+    if (notice.type === "enrollment") {
+      if (!eventPath(notice.cta_url) || typeof notice.title !== "string") return;
+      event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
+        body: notice.title + "\nToca para ver la convocatoria.",
+        tag: "riviera-enrollment-" + id,
+        data: { id, cta_url: notice.cta_url },
+      }));
+      return;
+    }
     event.waitUntil(globalThis.registration.showNotification("Riviera Open", {
       body: "Recibiste una invitación de un club. Toca para verla en Riviera Privileges.",
       tag: "riviera-clubs-" + id,
@@ -67,6 +83,20 @@
 
   globalThis.addEventListener("notificationclick", event => {
     const id = event.notification.data?.id;
+    const path = event.notification.data?.cta_url;
+    if (valid(messageId, id) && event.notification.tag === "riviera-enrollment-" + id && eventPath(path)) {
+      event.notification.close();
+      event.waitUntil((async () => {
+        const clients = globalThis.clients;
+        try {
+          const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
+          const current = windows.find(w => w.url === globalThis.location.origin + path);
+          if (current) return await current.focus();
+        } catch { /* Fall through if the window closed. */ }
+        return clients.openWindow(path);
+      })());
+      return;
+    }
     if (!valid(messageId, id) || event.notification.tag !== "riviera-clubs-" + id) return;
     event.notification.close();
     event.waitUntil(openMessage(id));

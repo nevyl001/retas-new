@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { notices, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
@@ -219,7 +219,10 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
 
-  enqueueMock().mockResolvedValueOnce({ messages: [], push: false });
+  enqueueMock().mockResolvedValueOnce({ messages: [], push: false, enrollments: [{
+    id: "event-1", type: "enrollment", title: "Has sido inscrito en Domingo · Americano",
+    sent_at: "2030-02-01T10:00:00Z", name: "Club Sur", cta_url: "/jugar/domingo",
+  }] });
   // Mi actividad contiene el contador, partidos disputados, Mis notificaciones (incluidos avisos) y Consultar mis visitas
   enqueueMock().mockResolvedValueOnce({
     ...view,
@@ -246,7 +249,15 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   ).toBeTruthy();
   expect(screen.getByRole("region", { name: "Resumen de actividad" })).toHaveTextContent("Check-ins: 8 / 10");
   expect(screen.getByText("21")).toBeInTheDocument();
-  expect(screen.getByText("Mis notificaciones")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Mis notificaciones"));
+  expect(await screen.findByText("Has sido inscrito en Domingo · Americano")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Ver convocatoria →" })).toHaveAttribute("href", "/jugar/domingo");
+  enqueueMock().mockResolvedValueOnce({ok:true});
+  fireEvent.click(screen.getByText("Marcar como leída"));
+  await waitFor(() => expect(screen.queryByText("Marcar como leída")).toBeNull());
+  enqueueMock().mockResolvedValueOnce({ok:true});
+  fireEvent.click(screen.getByText("Descartar"));
+  await waitFor(() => expect(screen.queryByText("Ver convocatoria →")).toBeNull());
   expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();
   expect(screen.getByText("Consultar mis visitas")).toBeInTheDocument();
 

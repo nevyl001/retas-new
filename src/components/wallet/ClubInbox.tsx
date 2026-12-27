@@ -1,3 +1,4 @@
+import type { Enrollment } from "./EnrollmentNotices";
 import { useInvitationAlerts } from "./InvitationAlerts";
 import { ClubPromoClaims, ClubPromoSteps } from "./ClubPromotions";
 import React, { useState, useEffect } from "react";
@@ -40,6 +41,8 @@ type Audience = {
   promo_version?: string;
 };
 type Inbox = {
+  enrollments?: Enrollment[];
+  pushOff?: boolean;
   clubs?: {
     club: string;
     name: string;
@@ -1010,6 +1013,7 @@ function Composer({ version }: { version: number }) {
 export function PlayerInbox({
   rid,
   plan = "ID",
+  onEnrollments,
   defaultOpen = false,
   focusMessageId,
   focusNonce = 0,
@@ -1017,6 +1021,7 @@ export function PlayerInbox({
 }: {
   rid: string;
   plan?: "ID" | "BLACK";
+  onEnrollments?: (items: Enrollment[]) => void;
   defaultOpen?: boolean;
   focusMessageId?: string;
   focusNonce?: number;
@@ -1032,7 +1037,10 @@ export function PlayerInbox({
     target ? { [target]: true } : {},
   );
   const autoReadRef = React.useRef<Set<string>>(new Set());
-  const alerts = useInvitationAlerts(rid, data?.publicKey, data?.push);
+  const alerts = useInvitationAlerts(rid, data?.publicKey, data?.push, data?.pushOff);
+  useEffect(() => {
+    if (data) onEnrollments?.(data.enrollments || []);
+  }, [data, onEnrollments]);
   const unread = data?.messages.filter((m) => !m.read_at).length || 0;
   useEffect(() => {
     if (defaultOpen || target) showAll(true);
@@ -1152,7 +1160,7 @@ export function PlayerInbox({
             </small>
           )}
         </div>
-          {data && alerts.toggle}
+          {data && !prefs && alerts.toggle}
       </div>
       {data ? (
         <fieldset disabled={busy}>
@@ -1365,7 +1373,7 @@ export function PlayerInbox({
               )}
             </div>
           )}
-          {prefs && alerts.preferences}
+          {prefs && <>{alerts.preferences}{alerts.toggle}</>}
         </fieldset>
       ) : (
         !status && <p className="ci-empty">Consultando mensajes…</p>
@@ -1391,7 +1399,9 @@ export function HomeInvitations({
   plan: "BLACK" | "ID";
   onInbox: (messageId?: string, expandAll?: boolean) => void;
 }) {
-  const [allMessages, setAllMessages] = useState<Inbox["messages"]>([]);
+  const [home, setHome] = useState<Inbox>();
+  const allMessages = home?.messages || [];
+  useInvitationAlerts(rid, home?.publicKey, home?.push, home?.pushOff);
   useEffect(() => {
     let current = true;
     async function refresh() {
@@ -1403,10 +1413,10 @@ export function HomeInvitations({
           operation: "inbox",
         });
         if (current && Array.isArray(data?.messages)) {
-          setAllMessages(data.messages);
+          setHome(data);
         }
       } catch {
-        if (current) setAllMessages([]);
+        if (current) setHome(undefined);
       }
     }
     void refresh();
@@ -1422,10 +1432,16 @@ export function HomeInvitations({
   const unread = allMessages.filter((m) => !m.read_at);
   const primaryTarget = unread[0] || allMessages[0];
 
-  if (!allMessages.length) return null;
+  const sports = home?.enrollments?.filter(item => !item.read_at) || [];
+  if (!allMessages.length && !sports.length) return null;
 
   return (
     <div className="ci-home-wrap">
+      {sports.length > 0 && (
+        <a className="ci-home-strip ci-home-strip--unread" href={sports[0].cta_url}>
+          Inscripciones · {sports.length} sin leer · Ver convocatoria →
+        </a>
+      )}
       {primaryTarget && (
         <button
           type="button"

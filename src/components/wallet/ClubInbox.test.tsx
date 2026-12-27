@@ -596,6 +596,12 @@ test.each(["default", "denied", "granted"] as const)(
       render(<PlayerInbox rid={rid} />);
       expect(await screen.findByRole("switch")).toHaveAttribute("aria-checked", "false");
       expect(screen.getByText("Club Sur")).toBeVisible();
+      expect(subscribe).toHaveBeenCalledTimes(expected);
+      const again = screen.getByRole("switch");
+      fireEvent.click(again);
+      await waitFor(() => expect(again).toBeEnabled());
+      expect(again).toHaveAttribute("aria-checked", permission === "denied" ? "false" : "true");
+      expect(subscribe).toHaveBeenCalledTimes(expected * 2);
     } finally {
       restore.forEach(fn => fn());
       window.history.replaceState(null, "", "/");
@@ -843,5 +849,44 @@ test("un reintento sin confirmación conserva el identificador y el borrador", a
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
     else Reflect.deleteProperty(globalThis, "crypto");
+  }
+});
+
+test("La baja en servidor prevalece sin almacenamiento local y se reutiliza la suscripción al reactivar", async () => {
+  const rid = "RIV-00000056";
+  const subscribe = jest.fn();
+  const requestPermission = jest.fn();
+  const existing = { endpoint: "test", toJSON: () => ({endpoint: "test"}) };
+  const restore = ([
+    [window, "Notification", {permission:"granted", requestPermission}],
+    [window, "PushManager", class {}],
+    [navigator, "serviceWorker", {getRegistration: async () => ({
+      active:true, pushManager:{getSubscription:async () => existing,subscribe},
+    })}],
+  ] as const).map(([host,key,value]) => {
+    const descriptor = Object.getOwnPropertyDescriptor(host,key);
+    Object.defineProperty(host,key,{configurable:true,value});
+    return () => descriptor ? Object.defineProperty(host,key,descriptor) : Reflect.deleteProperty(host,key);
+  });
+  window.history.replaceState(null, "", "/mi-riviera-card/"+rid);
+  localStorage.clear();
+  try {
+    api.mockReset().mockResolvedValue({publicKey:"key",pushOff:true,push:false,messages:[]});
+    render(<PlayerInbox rid={rid} />);
+    fireEvent.click(await screen.findByText("Preferencias"));
+    const toggle = screen.getByRole("switch");
+    expect(toggle).toHaveAttribute("aria-checked","false");
+    fireEvent.focus(window);
+    expect(api.mock.calls.filter(([b]) => b.operation === "push")).toHaveLength(0);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked","true"));
+    expect(api.mock.calls.filter(([b]) => b.operation === "push")).toHaveLength(1);
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({explicit:true,subscription:{endpoint:"test"}}));
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(requestPermission).not.toHaveBeenCalled();
+  } finally {
+    restore.forEach(fn=>fn());
+    window.history.replaceState(null,"","/");
+    localStorage.clear();
   }
 });

@@ -288,16 +288,21 @@ const credentialSelect =
 
 const web = handler(async (req, res, db) => {
   if (req.method === "POST" && req.body?.action === "worker") {
-    check(membership.legacy() || Object.values(require("./_wallet/native").available()).some(Boolean), 404);
+    const passes = membership.legacy() || Object.values(require("./_wallet/native").available()).some(Boolean);
+    const sports = membership.enabled() && require("./_wallet/enrollments").enabled();
+    check(passes || sports, 404);
     await require("./_wallet/worker").authorizeWorker(db, req.headers.authorization);
     // Acotar cada invocación. Las instancias pueden trabajar en paralelo.
-    const jobs = await Promise.allSettled(
-      Array.from({ length: 4 }, () => processPass(db)),
-    );
+    const jobs = await Promise.allSettled([
+      ...(passes ? Array.from({ length: 4 }, () => processPass(db)) : []),
+      ...(sports ? [require("./_wallet/inbox").dispatchEnrollments(db)] : []),
+    ]);
     const failed = jobs.filter((j) => j.status === "rejected").length;
-    return res
-      .status(failed ? 503 : 200)
-      .json({ failed, processed: jobs.filter((j) => j.value).length });
+    const processed = jobs.reduce((count, job) => {
+      if (job.status !== "fulfilled" || !job.value) return count;
+      return count + (Array.isArray(job.value) ? job.value.length : 1);
+    }, 0);
+    return res.status(failed ? 503 : 200).json({ failed, processed });
   }
   browser(req);
   check(membership.enabled() || membership.legacy(), 404);

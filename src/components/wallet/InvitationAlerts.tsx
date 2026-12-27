@@ -22,23 +22,30 @@ function save(key: string, value: string) {
 }
 
 // Preference belongs to this browser and player. OS permission is independent.
-export function useInvitationAlerts(rid: string, publicKey?: string | null, push?: boolean) {
+export function useInvitationAlerts(rid: string, publicKey?: string | null, push?: boolean, serverOff?: boolean) {
   const key = "rc.invitationAlerts." + rid;
   const [enabled, enable] = useState(() => stored(key) !== "off");
+  useEffect(() => {
+    if (serverOff) {
+      save(key, "off");
+      enable(false);
+    }
+  }, [key, serverOff]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [linked, link] = useState(false);
   const syncing = useRef(false);
   const asked = useRef(false);
   const syncedEndpoint = useRef("");
-  const sync = useCallback(async (next: boolean, gesture: boolean) => {
+  const justEnabled = useRef(false);
+  const sync = useCallback(async (next: boolean, gesture: boolean, explicit = false) => {
     if (syncing.current) return;
     syncing.current = true;
     setBusy(true);
     setError("");
     try {
       const update = (subscription?: PushSubscriptionJSON) =>
-        request({ action: "clubInbox", operation: "push", rivieraId: rid, subscription });
+        request<{off?: boolean}>({ action: "clubInbox", operation: "push", rivieraId: rid, subscription, explicit });
       if (!next) {
         await update();
         syncedEndpoint.current = "";
@@ -58,11 +65,24 @@ export function useInvitationAlerts(rid: string, publicKey?: string | null, push
             userVisibleOnly: true, applicationServerKey: publicKey,
           });
           if (gesture || !existing || (!push && syncedEndpoint.current !== subscription.endpoint)) {
-            await update(subscription.toJSON());
+            const result = await update(subscription.toJSON());
+            if (result?.off) {
+              save(key, "off");
+              enable(false);
+              link(false);
+              return;
+            }
           }
           syncedEndpoint.current = subscription.endpoint;
+          justEnabled.current = explicit;
           link(true);
-        } else link(false);
+        } else {
+          link(false);
+          return;
+        }
+      } else if (next) {
+        setError("Abre la tarjeta en un dispositivo compatible para activar las alertas.");
+        return;
       }
       enable(next);
       save(key, next ? "on" : "off");
@@ -75,15 +95,16 @@ export function useInvitationAlerts(rid: string, publicKey?: string | null, push
   }, [key, publicKey, push, rid]);
 
   useEffect(() => {
-    if (!enabled || !publicKey || !supported()) return;
+    if (serverOff || !enabled || !publicKey || !supported()) return;
     const resume = () => {
       if (Notification.permission === "granted") void sync(true, false);
       else link(false);
     };
-    resume();
+    if (!justEnabled.current) resume();
+    justEnabled.current = false;
     window.addEventListener("focus", resume);
     return () => window.removeEventListener("focus", resume);
-  }, [enabled, publicKey, sync]);
+  }, [enabled, publicKey, sync, serverOff]);
 
   function promptOnce() {
     if (enabled && supported() && publicKey && Notification.permission === "default" &&
@@ -91,23 +112,23 @@ export function useInvitationAlerts(rid: string, publicKey?: string | null, push
   }
   const toggle = (
     <button type="button" role="switch" aria-checked={enabled} disabled={busy}
-      onClick={() => void sync(!enabled, true)}>
+      onClick={() => void sync(!enabled, true, true)}>
       Alertas <span aria-hidden="true" />
     </button>
   );
   const preferences = (
     <div className="ci-settings">
-      {!enabled ? "Alertas desactivadas en este dispositivo." :
+      {!enabled ? "Alertas desactivadas. Tus avisos siguen en la bandeja." :
         linked ? "Avisos en este celular y en Riviera Privileges." :
         "Recibes las invitaciones en Riviera Privileges."}
       {enabled && !window.location.pathname.startsWith("/mi-riviera-card/") ?
         <a href={"/mi-riviera-card/" + rid + "#mensajes"}>Abrir tarjeta para configurar alertas →</a> :
         enabled && !supported() && iosBrowser() ?
           <span>En iPhone, los avisos llegan solo con Riviera Privileges en tu pantalla de inicio: toca Compartir → Agregar a inicio.</span> :
-        enabled && supported() && Notification.permission === "denied" ?
+        supported() && Notification.permission === "denied" ?
           <span>Permite las notificaciones en los ajustes del dispositivo.</span> :
           enabled && supported() && publicKey && !linked &&
-            <button type="button" disabled={busy} onClick={() => void sync(true, true)}>Activar en este celular</button>}
+            <button type="button" disabled={busy} onClick={() => void sync(true, true, true)}>Activar en este celular</button>}
     </div>
   );
   return { toggle, preferences, promptOnce, error };

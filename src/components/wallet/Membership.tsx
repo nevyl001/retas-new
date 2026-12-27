@@ -1,3 +1,4 @@
+import { EnrollmentNotices, type Enrollment } from "./EnrollmentNotices";
 import { HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { ClubCheckinCard, ClubPromotions } from "./ClubPromotions";
 import { InstallCard } from "./InstallCard";
@@ -149,6 +150,7 @@ export function Membership({
   embedded?: boolean;
   onClose?: () => void;
 }) {
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [clearFailed, setClearFailed] = useState(false);
   const [page, go] = useState<Tab>(() =>
     /^#mensajes(?:\/|$)/.test(window.location.hash)
@@ -322,8 +324,8 @@ export function Membership({
         </button>
       </div>
     );
-  const notifCount = (s.validations?.length || 0) + (s.notices?.length || 0);
-  const hasNotifications = notifCount > 0;
+  const notifCount = enrollments.filter(item => !item.read_at).length + (s.validations?.length || 0) + (s.notices?.length || 0);
+  const hasNotifications = notifCount > 0 || enrollments.length > 0;
   const basicFacts = [
     c.courtPosition ? { label: "Posición", value: c.courtPosition } : null,
     c.rating != null ? { label: "Rating", value: c.rating.toFixed(2) } : null,
@@ -563,6 +565,7 @@ export function Membership({
             key={rid + invitation}
             rid={rid}
             plan={black ? "BLACK" : "ID"}
+            onEnrollments={setEnrollments}
             defaultOpen={openClubInbox}
             focusMessageId={inboxFocus?.id}
             focusNonce={inboxFocus?.nonce || 0}
@@ -741,7 +744,7 @@ export function Membership({
             </section>
           )}
           <div className="rc29-activity-history">
-            {(s.notifications || !!s.validations?.length) && (
+            {(s.notifications || !!s.validations?.length || enrollments.length > 0) && (
               <details className="rm-box rc29-details rc29-notifs">
                 <summary className="rc29-accordion__head">
                   <span className="rc29-accordion__title">Mis notificaciones</span>
@@ -753,6 +756,7 @@ export function Membership({
                   </span>
                 </summary>
                 <div className="rc29-accordion__body">
+                  <EnrollmentNotices items={enrollments} rid={rid} update={setEnrollments} />
                   {!!s.validations?.length && (
                     <div className="rc29-validation-list">
                       {s.validations.map((item) => (
