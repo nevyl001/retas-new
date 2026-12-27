@@ -1,4 +1,6 @@
 // Shared by the Vercel renderer and the SPA. Only public display fields go into previews.
+const { classifyMode, modes } = require("./ogMode.cjs");
+
 const home = {
   title: "Riviera Open · Pádel",
   description: "Tu historial oficial, rankings por club y nacional, ligas y retas sin que se pierda nada.",
@@ -14,19 +16,20 @@ function clean(value) {
 
 function model(row) {
   switch (row.mode_type || row.modalidad) {
-    case "americano": return ["Americano", "americano"];
-    case "duelo_2v2": return ["Duelo 2 vs 2", "duelo"];
     case "flex_league": return ["Liga Flex", "flex"];
     case "liga": return ["Liga", "liga"];
     case "torneo_express": return ["Torneo Express", "express"];
     default: break;
   }
-  if (row.team_config?.championshipEnabled || row.championship_enabled) return ["Remontada", "remontada"];
+  const mode = classifyMode(row);
+  if ((!mode || mode === "round_robin") && (row.team_config?.championshipEnabled || row.championship_enabled)) {
+    return ["Remontada", "remontada"];
+  }
+  if (mode) return [modes[mode].label, modes[mode].asset];
   switch (row.tournament_format || row.format) {
-    case "americano": return ["Americano", "americano"];
     case "teams": return ["Reta por equipos", "equipos"];
     case "parejas":
-    case "parejas_fijas": return ["Parejas fijas", "parejas"];
+      return ["Parejas fijas", "parejas"];
     case "remontada": return ["Remontada", "remontada"];
     default: return ["Reta", "reta"];
   }
@@ -59,10 +62,13 @@ function availability(row) {
 function buildPublicOg(row, invitation = false) {
   const [label, key] = model(row);
   const name = clean(row.name || row.nombre);
-  const category = clean(row.category_label || row.nivel || (row.mode_type === "duelo_2v2" ? row.descripcion : row.categoria));
+  const category = clean(row.category_label || row.nivel || (key === "duelo" ? row.descripcion || row.categoria : row.categoria));
   const venue = row.mostrar_lugar === false ? "" : clean(row.location_label || row.lugar || row.sede);
   const date = schedule(row, invitation);
   const banner = String(row.banner_url || "").trim();
+  const specific = Object.values(modes).some(mode => mode.asset === key);
+  const image = specific ? "/og-" + (invitation ? "inv-" : "") + key + ".png?v=3"
+    : invitation ? "/og-inv-" + key + ".png?v=2" : "/og-reta.png?v=2";
   const title = invitation ? "Convocatoria · " + label
     : [name !== label && name, label].filter(Boolean).join(" · ");
   const fields = invitation ? [availability(row), category, date, venue]
@@ -70,8 +76,7 @@ function buildPublicOg(row, invitation = false) {
   return {
     title: title + " | Riviera Open",
     description: fields.filter(Boolean).join(" · ") || "Convocatoria de " + label,
-    image: invitation ? "/og-inv-" + key + ".png?v=2"
-      : /^https:\/\/[^\s/]+\//i.test(banner) ? banner : "/og-reta.png?v=2",
+    image: !invitation && /^https:\/\/[^\s/]+\//i.test(banner) ? banner : image,
   };
 }
 

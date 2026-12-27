@@ -1,5 +1,6 @@
 // Only the public key is used here. Never resolve a caller-supplied table or URL.
 const { home, buildPublicOg } = require("../src/lib/retaAbierta/publicOg");
+const { modePath } = require("../src/lib/retaAbierta/ogMode.cjs");
 const ORIGIN = "https://appriviera.rivieraopen.com";
 
 function escapeHtml(s) {
@@ -8,7 +9,9 @@ function escapeHtml(s) {
 }
 
 function publicRoute(path) {
-  const match = /^\/(public\/(?:vista-publica\/)?americano|public\/duelo-2v2|public\/liga|public|torneo-express|eventos)\/([\w-]+)(.*)$/.exec(path);
+  const explicit = modePath(path);
+  if (explicit) return { ...explicit, table: explicit.mode === "duelo_2v2" ? "duelos_2v2" : "tournaments" };
+  const match = /^\/(public\/liga|public|torneo-express|eventos)\/([\w-]+)(.*)$/.exec(path);
   if (!match) return null;
   const [, prefix, id, tail] = match;
   if (prefix === "public/liga") {
@@ -20,8 +23,7 @@ function publicRoute(path) {
   }
   if (tail) return null;
   if (prefix === "eventos") return { table: "torneo_express_evento", id, mode: "torneo_express" };
-  if (prefix === "public/duelo-2v2") return { table: "duelos_2v2", id, mode: "duelo_2v2" };
-  return { table: "tournaments", id, mode: prefix.endsWith("americano") ? "americano" : "reta" };
+  return { table: "tournaments", id };
 }
 
 async function readPublic(path, signal, payload) {
@@ -65,10 +67,11 @@ async function eventMeta(route, signal) {
   const rows = await readPublic(table + "?" + filter + "=eq." + id + "&limit=1", signal);
   const row = rows?.[0];
   if (!row || row.enabled === false || ["draft", "cancelled"].includes(row.status || row.estado)) return home;
-  const event = { ...row, mode_type: row.modalidad === "flex_league" ? "flex_league" : mode };
+  const event = { ...row, mode_type: row.modalidad === "flex_league" ? "flex_league" : mode || row.mode_type };
   if (table === "tournaments") {
     const config = await tournamentConfig(id, signal);
     event.format = config?.format || row.format;
+    event.tournament_format = config?.format || row.tournament_format;
     event.championship_enabled = config?.championship_config?.championshipEnabled === true;
   }
   if (!round) return buildPublicOg(event);

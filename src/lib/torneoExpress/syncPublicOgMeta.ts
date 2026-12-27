@@ -5,6 +5,7 @@ export const RIVIERA_FALLBACK_OG_IMAGE_PATH = "/og-reta.png?v=2";
 
 export interface TorneoExpressOgInput {
   torneoNombre: string;
+  modalidad?: string | null;
   categoria?: string | null;
   gruposCount?: number;
   parejasCount?: number;
@@ -19,23 +20,23 @@ export interface TorneoExpressOgMeta {
   url: string;
 }
 
-function resolveFallbackOgImage(): string {
+function resolveFallbackOgImage(path: string): string {
   if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}${RIVIERA_FALLBACK_OG_IMAGE_PATH}`;
+    return `${window.location.origin}${path}`;
   }
-  return RIVIERA_FALLBACK_OG_IMAGE_PATH;
+  return path;
 }
 
 export function buildTorneoExpressOgMeta(
   input: TorneoExpressOgInput
 ): TorneoExpressOgMeta {
   const { title, description, image: path } = buildPublicOg({
-    mode_type: "torneo_express",
+    mode_type: input.modalidad || "torneo_express",
     nombre: input.torneoNombre,
     categoria: input.categoria,
     banner_url: input.bannerUrl,
   });
-  const image = path.startsWith("/") ? resolveFallbackOgImage() : path;
+  const image = path.startsWith("/") ? resolveFallbackOgImage(path) : path;
   const twitterCard = "summary_large_image";
   const url =
     typeof window !== "undefined" && window.location?.href
@@ -81,6 +82,7 @@ export function useTorneoExpressOgMeta(
 ): void {
   const {
     torneoNombre,
+    modalidad,
     categoria = null,
     gruposCount = 0,
     parejasCount = 0,
@@ -95,6 +97,7 @@ export function useTorneoExpressOgMeta(
 
     const meta = buildTorneoExpressOgMeta({
       torneoNombre,
+      modalidad,
       categoria,
       gruposCount,
       parejasCount,
@@ -126,5 +129,5 @@ export function useTorneoExpressOgMeta(
         restore();
       }
     };
-  }, [bannerUrl, categoria, enabled, gruposCount, parejasCount, torneoNombre]);
+  }, [bannerUrl, categoria, enabled, gruposCount, parejasCount, torneoNombre, modalidad]);
 }

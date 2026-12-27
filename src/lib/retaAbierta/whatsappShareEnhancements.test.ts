@@ -139,9 +139,9 @@ describe("Convocatoria WhatsApp share & OG preview improvements", () => {
   it("distingue formato y cupo real aunque spots_left esté desactualizado", () => {
     const dto = { ...baseRetaDominguera, ok: true };
     const meta = shareOg.buildConvocatoriaOgMeta(dto);
-    expect(meta.title).toBe("Convocatoria · Reta | Riviera Open");
+    expect(meta.title).toBe("Convocatoria · Round Robin | Riviera Open");
     expect(meta.description).toMatch(/^Lugar abierto · 5ta Fuerza · 29 nov.* · Padelito Warehouse$/);
-    expect(meta.image).toBe("/og-inv-reta.png?v=2");
+    expect(meta.image).toBe("/og-inv-round-robin.png?v=3");
     expect(shareOg.buildConvocatoriaOgMeta({ ...dto, confirmed_count: 8 }).description)
       .toMatch(/^Cupo completo/);
     expect(shareOg.buildConvocatoriaOgMeta({ ...dto, tournament_format: "parejas" }).title)

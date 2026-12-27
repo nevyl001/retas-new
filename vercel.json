@@ -3,7 +3,7 @@
     { "source": "/api/wallet-pass/v1/:walletPath*", "destination": "/api/wallet?walletPath=:walletPath*" },
     { "source": "/s/:slug", "destination": "/api/share-og?slug=:slug" },
     {
-      "source": "/:ogPath((?:public/(?:[a-zA-Z0-9_-]+|(?:vista-publica/)?americano/[a-zA-Z0-9_-]+|duelo-2v2/[a-zA-Z0-9_-]+|liga/[a-zA-Z0-9_-]+(?:/jornada/[0-9]+)?)|torneo-express/[a-zA-Z0-9_/-]+|(?:eventos|jugar|reta-abierta)/[a-zA-Z0-9_.-]+)/?)",
+      "source": "/:ogPath((?:public/(?:[a-zA-Z0-9_-]+|(?:vista-publica/)?(?:americano|padel|p%C3%A1del|round|pareja|duelo|2)[a-zA-Z0-9_%-]*/[a-zA-Z0-9_-]+|liga/[a-zA-Z0-9_-]+(?:/jornada/[0-9]+)?)|torneo-express/[a-zA-Z0-9_/-]+|(?:eventos|jugar|reta-abierta)/[a-zA-Z0-9_.-]+)/?)",
       "has": [
         {
           "type": "header",

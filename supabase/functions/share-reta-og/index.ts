@@ -18,6 +18,8 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit } from "../_shared/rateLimit.ts";
 import { newCorrelationId, logWarn } from "../_shared/logger.ts";
 
+import { modePath, normalizeMode } from "../../../src/lib/retaAbierta/ogMode.cjs";
+
 const MODULE = "share-reta-og";
 const RIVIERA_OG_IMAGE = "https://appriviera.rivieraopen.com/og-home.png?v=2";
 const RIVIERA_TITLE = "Riviera Open · Pádel";
@@ -131,7 +133,8 @@ async function resolveFromSlug(
   let description = RIVIERA_DESC;
   let organizadorId: string | null = null;
 
-  if (reg.mode_type === "reta" || reg.mode_type === "americano") {
+  const mode = normalizeMode(reg.mode_type);
+  if (reg.mode_type === "reta" || mode === "americano" || mode === "round_robin") {
     const { data: t } = await sb
       .from("tournaments")
       .select("id, name, user_id, lugar, description")
@@ -144,7 +147,7 @@ async function resolveFromSlug(
         .filter(Boolean)
         .join(" · ") || description;
     organizadorId = t.user_id;
-  } else if (reg.mode_type === "duelo_2v2") {
+  } else if (mode === "duelo_2v2") {
     const { data: d } = await sb
       .from("duelos_2v2")
       .select("id, nombre, organizador_id, lugar")
@@ -172,11 +175,9 @@ async function resolveFromDest(
     return resolveFromSlug(sb, decodeURIComponent(jugar[1]));
   }
 
-  const americano = path.match(
-    /^\/public\/(?:vista-publica\/)?americano\/([^/]+)$/i
-  );
-  if (americano?.[1]) {
-    const id = decodeURIComponent(americano[1]);
+  const explicit = modePath(path);
+  if (explicit && explicit.mode !== "duelo_2v2") {
+    const id = explicit.id;
     const { data: t } = await sb
       .from("tournaments")
       .select("id, name, user_id, lugar, description")
@@ -191,9 +192,8 @@ async function resolveFromDest(
     };
   }
 
-  const duelo = path.match(/^\/public\/duelo-2v2\/([^/]+)$/i);
-  if (duelo?.[1]) {
-    const id = decodeURIComponent(duelo[1]);
+  if (explicit?.mode === "duelo_2v2") {
+    const id = explicit.id;
     const { data: d } = await sb
       .from("duelos_2v2")
       .select("id, nombre, organizador_id, lugar")

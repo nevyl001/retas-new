@@ -50,7 +50,7 @@ it("usa el modelo y banner del evento sin separadores vacíos", async () => {
 
 it("reconoce una convocatoria y conserva la URL humana", async () => {
   const html = await preview({ slug: "ra-prueba" }, [{ ok: true, mode_type: "americano", capacity: 8, category_label: "Mixta" }]);
-  check(html, "Convocatoria · Americano | Riviera Open", "Lugar abierto · Mixta", "/og-inv-americano.png?v=2");
+  check(html, "Convocatoria · Americano | Riviera Open", "Lugar abierto · Mixta", "/og-inv-americano.png?v=3");
   expect(html).toContain("/jugar/ra-prueba");
 });
 
@@ -63,13 +63,13 @@ it("distingue convocatoria Flex y jornada con partidos", async () => {
     "Norte · Liga Flex | Riviera Open", "Marcadores, parejas y tabla", "/og-reta.png?v=2");
 });
 
-it("mantiene la paleta monocroma en las nueve imágenes oficiales", () => {
+it("mantiene la paleta monocroma en todas las imágenes oficiales", () => {
   // Jest 27 cannot resolve the platform exports of sharp. Decode in native Node.
   const report = execFileSync(process.execPath, ["-e", `(async () => {
   const sharp = require("sharp");
   const results = [];
   const files = ["home", "reta", "inv-reta", "inv-equipos", "inv-remontada", "inv-americano",
-    "inv-parejas", "inv-flex", "inv-duelo"];
+    "inv-parejas", "inv-flex", "inv-duelo", "round-robin", "inv-round-robin", "americano", "duelo"];
   for (const key of files) {
     const { data, info } = await sharp("public/og-" + key + ".png").removeAlpha().raw()
       .toBuffer({ resolveWithObject: true });
@@ -95,4 +95,32 @@ it("resuelve formatos de una RPC anterior y descarta texto ajeno a la marca", as
     [{ format: "round_robin", championship_config: { championshipEnabled: true } }],
   ]);
   check(html, "Convocatoria · Remontada | Riviera Open", "Lugar abierto · Norte", "/og-inv-remontada.png?v=2");
+});
+
+describe.each([
+  { label: "Round Robin", asset: "round-robin", aliases: ["round_robin", "round-robin", "round robin", "pareja fija", "parejas_fijas"] },
+  { label: "Americano", asset: "americano", aliases: ["americano", "padel americano", "americano dinámico"] },
+  { label: "Duelo 2 vs 2", asset: "duelo", aliases: ["2vs2", "2 v 2", "duelo_2v2", "duelo-2v2", "duelo 2 vs 2"] },
+])("$label", ({ label, asset, aliases }) => {
+  it.each(aliases)("clasifica %s en URL, datos públicos y convocatoria", async (alias) => {
+    const row = { name: "Final", lugar: "Norte", format: "round_robin" };
+    const title = "Final · " + label + " | Riviera Open";
+    const description = "Marcadores, parejas y tabla · Norte";
+    const image = "/og-" + asset + ".png?v=3";
+    check(await preview({ dest: "/public/" + encodeURIComponent(alias) + "/abc" }, [[row]]),
+      title, description, image);
+    check(await preview({ dest: "/public/abc" }, [[{ ...row, mode_type: alias }]]),
+      title, description, image);
+    const dto = { ok: true, capacity: 4, mode_type: "reta", tournament_format: alias };
+    check(await preview({ dest: "/reta-abierta/demo" }, [dto]),
+      "Convocatoria · " + label + " | Riviera Open", "Lugar abierto", "/og-inv-" + asset + ".png?v=3");
+    expect(buildPublicOg({ ...row, mode_type: alias, banner_url: "https://cdn.example.org/a.png" }).image)
+      .toBe("https://cdn.example.org/a.png");
+  });
+});
+
+it("no deduce el formato del título ni confunde un duelo con el formato subyacente", () => {
+  expect(buildPublicOg({ name: "Americano", format: "desconocido" }).title).toBe("Americano · Reta | Riviera Open");
+  expect(buildPublicOg({ mode_type: "2vs2", tournament_format: "americano" }, true).title)
+    .toBe("Convocatoria · Duelo 2 vs 2 | Riviera Open");
 });
