@@ -467,7 +467,22 @@ const FlexPublicJornadaBody: React.FC<{
               className="flex-pub-toolbar__back"
               href={publicLigaUrl(detalle.id)}
             >
-              Volver a la liga
+              <svg
+                className="flex-pub-toolbar__back-icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5" />
+                <path d="m12 19-7-7 7-7" />
+              </svg>
+              <span>Volver a la liga</span>
             </a>
           </PublicModeShell>
         </div>
@@ -781,44 +796,7 @@ const FlexPublicJornadaBody: React.FC<{
             </header>
           )}
 
-          <div className="flex-pub-toolbar">
-            <div className="flex-pub-toolbar__meta">
-              <a
-                className="flex-pub-toolbar__back"
-                href={publicLigaUrl(detalle.id)}
-              >
-                <span className="flex-pub-toolbar__back-icon" aria-hidden="true">
-                  ←
-                </span>
-                Volver a la liga
-              </a>
-              <div className="flex-pub-toolbar__pills">
-                <span className="flex-pub-toolbar__pill">
-                  {convocatoriaAbierta ? "Convocatoria" : `Jornada ${String(jornada.numero).padStart(2, "0")}`}
-                </span>
-                {convocatoriaAbierta ? (
-                  <span className="flex-pub-toolbar__pill">{whenLabel}</span>
-                ) : (
-                  <>
-                    <span className="flex-pub-toolbar__pill">
-                      {flex?.canchas ?? canchasEnRonda} canchas
-                    </span>
-                    {programmedRounds.length > 0 ? (
-                      <span className="flex-pub-toolbar__pill">
-                        {programmedRounds.length}{" "}
-                        {programmedRounds.length === 1 ? "ronda" : "rondas"}
-                      </span>
-                    ) : null}
-                    <span className="flex-pub-toolbar__pill">
-                      {convocados.length} participantes
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-pub-tabs-bar">
+          <nav className="flex-pub-toolbar" aria-label="Navegación de la jornada">
             <div
               className="flex-pub-tabs"
               role="tablist"
@@ -862,7 +840,29 @@ const FlexPublicJornadaBody: React.FC<{
                 ) : null}
               </button>
             </div>
-          </div>
+
+            <a
+              className="flex-pub-toolbar__back"
+              href={publicLigaUrl(detalle.id)}
+            >
+              <svg
+                className="flex-pub-toolbar__back-icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5" />
+                <path d="m12 19-7-7 7-7" />
+              </svg>
+              <span>Volver a la liga</span>
+            </a>
+          </nav>
 
           {activeTab === "jornada" ? (
           <div
