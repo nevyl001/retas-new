@@ -1,3 +1,4 @@
+import { idBatches, readPages } from "../lib/db/readPages";
 import { anonRestGet, supabase, supabasePublicRead } from "../lib/supabaseClient";
 import { isMissingColumnError } from "../lib/db/schemaHelpers";
 import {
@@ -656,149 +657,60 @@ export async function fetchTorneosExpressByOrganizador(
   // Default: solo torneos sueltos (sin Evento). Categorías van en el detalle del Evento.
   const standaloneOnly = opts?.standaloneOnly !== false;
 
-  const applyStandaloneFilter = <T extends { is: (col: string, val: null) => T }>(
-    query: T,
-    enabled: boolean
-  ): T => (enabled ? query.is("evento_id", null) : query);
-
-  const mapJoinedRows = (
-    rows: Record<string, unknown>[]
-  ): TorneoExpressListItem[] => {
-    const mapped = rows.map((row) => {
-      const grupos = (
-        row as { torneo_express_grupos?: { id: string }[] }
-      ).torneo_express_grupos;
-      const { torneo_express_grupos: _g, ...torneo } = row as unknown as TorneoExpress & {
-        torneo_express_grupos?: { id: string }[];
-      };
-      void _g;
-      return {
-        ...(torneo as TorneoExpress),
-        grupoCount: Array.isArray(grupos) ? grupos.length : 0,
-        parejaCount: 0,
-      };
-    });
-    // Cinturón: si el filtro SQL falló o no aplicó, no listar categorías de Evento.
-    const scoped = standaloneOnly
-      ? mapped.filter((t) => !t.evento_id)
-      : mapped;
-    return scoped;
-  };
-
-  let joined = applyStandaloneFilter(
-    supabase
-      .from("torneo_express")
-      .select("*, torneo_express_grupos(id)")
-      .eq("organizador_id", user.id)
-      .order("created_at", { ascending: false }),
-    standaloneOnly
-  );
-  let { data, error } = await joined;
-
-  // Solo si la columna evento_id no existe: reintentar sin filtro (todo es “suelto”).
-  if (
-    error &&
-    standaloneOnly &&
-    isMissingColumnError(error, "torneo_express", "evento_id")
-  ) {
-    ({ data, error } = await supabase
-      .from("torneo_express")
-      .select("*, torneo_express_grupos(id)")
-      .eq("organizador_id", user.id)
-      .order("created_at", { ascending: false }));
+  const fields = "id,nombre,categoria,organizador_id,estado,created_at,fase_torneo,fase_eliminacion";
+  const banner = "banner_url,banner_fit,banner_position_y";
+  let withEvent = true;
+  let withBanner = true;
+  const load = () => readPages<TorneoExpress>((from, to) => {
+    const projection = [fields, withEvent && "evento_id", withBanner && banner].filter(Boolean).join(",");
+    let q = supabase.from("torneo_express").select(projection).eq("organizador_id", user.id);
+    if (standaloneOnly && withEvent) q = q.is("evento_id", null);
+    return q.order("created_at", { ascending: false }).order("id").range(from, to);
+  });
+  let list: TorneoExpress[];
+  // Each schema compatibility path can run once. Never relax the organizer filter.
+  for (;;) {
+    try {
+      list = await load();
+      break;
+    } catch (error) {
+      const err = error as {code: string; message: string};
+      if (!["42703", "PGRST204"].includes(err.code)) throw error;
+      if (withEvent && isMissingColumnError(err, "torneo_express", "evento_id")) {
+        withEvent = false;
+      } else if (withBanner && banner.split(",").some(col => isMissingColumnError(err, "torneo_express", col))) {
+        withBanner = false;
+      } else throw error;
+    }
   }
-
-  if (!error && data) {
-    return enrichTorneoListWithParejaCounts(
-      mapJoinedRows(data as Record<string, unknown>[])
+  const scoped = standaloneOnly ? list.filter(t => !t.evento_id) : list;
+  const byId = new Map(scoped.map(t => [t.id, {
+    ...t, source_tournament_id: t.source_tournament_id ?? null, grupoCount: 0, parejaCount: 0,
+  }]));
+  const owner = new Map<string, string>();
+  for (const batch of idBatches(Array.from(byId.keys()))) {
+    const groups = await readPages<{id: string; torneo_id: string}>((from, to) =>
+      supabase.from("torneo_express_grupos").select("id,torneo_id")
+        .in("torneo_id", batch).order("id").range(from, to)
     );
+    for (const group of groups) {
+      const item = byId.get(group.torneo_id);
+      if (!item) continue;
+      item.grupoCount++;
+      owner.set(group.id, item.id);
+    }
   }
-
-  let flat = applyStandaloneFilter(
-    supabase
-      .from("torneo_express")
-      .select("*")
-      .eq("organizador_id", user.id)
-      .order("created_at", { ascending: false }),
-    standaloneOnly
-  );
-  let { data: torneos, error: tErr } = await flat;
-
-  if (
-    tErr &&
-    standaloneOnly &&
-    isMissingColumnError(tErr, "torneo_express", "evento_id")
-  ) {
-    ({ data: torneos, error: tErr } = await supabase
-      .from("torneo_express")
-      .select("*")
-      .eq("organizador_id", user.id)
-      .order("created_at", { ascending: false }));
+  for (const batch of idBatches(Array.from(owner.keys()))) {
+    const pairs = await readPages<{grupo_id: string}>((from, to) =>
+      supabase.from("torneo_express_grupo_parejas").select("grupo_id")
+        .in("grupo_id", batch).order("id").range(from, to)
+    );
+    for (const pair of pairs) {
+      const item = byId.get(owner.get(pair.grupo_id) ?? "");
+      if (item) item.parejaCount++;
+    }
   }
-
-  throwIfError(tErr ?? error, "fetchTorneosExpressByOrganizador");
-
-  let list = (torneos ?? []) as TorneoExpress[];
-  if (standaloneOnly) {
-    list = list.filter((t) => !t.evento_id);
-  }
-  if (list.length === 0) return [];
-
-  const ids = list.map((t) => t.id);
-  const { data: grupos, error: gErr } = await supabase
-    .from("torneo_express_grupos")
-    .select("id, torneo_id")
-    .in("torneo_id", ids);
-  throwIfError(gErr, "fetchTorneosExpressByOrganizador.grupos");
-
-  const countByTorneo = new Map<string, number>();
-  (grupos ?? []).forEach((g: { torneo_id: string }) => {
-    countByTorneo.set(g.torneo_id, (countByTorneo.get(g.torneo_id) ?? 0) + 1);
-  });
-
-  const withGrupos = list.map((t) => ({
-    ...t,
-    grupoCount: countByTorneo.get(t.id) ?? 0,
-    parejaCount: 0,
-  }));
-  return enrichTorneoListWithParejaCounts(withGrupos);
-}
-
-async function enrichTorneoListWithParejaCounts(
-  list: TorneoExpressListItem[]
-): Promise<TorneoExpressListItem[]> {
-  if (list.length === 0) return list;
-  const ids = list.map((t) => t.id);
-  const { data: grupos, error: gErr } = await supabase
-    .from("torneo_express_grupos")
-    .select("id, torneo_id")
-    .in("torneo_id", ids);
-  throwIfError(gErr, "fetchTorneosExpress.parejaCounts.grupos");
-
-  const grupoRows = (grupos ?? []) as { id: string; torneo_id: string }[];
-  const grupoToTorneo = new Map(
-    grupoRows.map((g) => [g.id, g.torneo_id] as const)
-  );
-  const grupoIds = grupoRows.map((g) => g.id);
-  if (grupoIds.length === 0) return list;
-
-  const { data: parejas, error: pErr } = await supabase
-    .from("torneo_express_grupo_parejas")
-    .select("grupo_id")
-    .in("grupo_id", grupoIds);
-  throwIfError(pErr, "fetchTorneosExpress.parejaCounts.parejas");
-
-  const countByTorneo = new Map<string, number>();
-  (parejas ?? []).forEach((row: { grupo_id: string }) => {
-    const torneoId = grupoToTorneo.get(row.grupo_id);
-    if (!torneoId) return;
-    countByTorneo.set(torneoId, (countByTorneo.get(torneoId) ?? 0) + 1);
-  });
-
-  return list.map((t) => ({
-    ...t,
-    parejaCount: countByTorneo.get(t.id) ?? 0,
-  }));
+  return Array.from(byId.values());
 }
 
 export async function finalizeTorneoExpress(
@@ -4052,18 +3964,18 @@ export async function createEvento(input: {
 
 export async function fetchEventosByOrganizador(): Promise<TorneoExpressEvento[]> {
   const user = await requireAuthUser();
-  const { data, error } = await supabase
-    .from("torneo_express_evento")
-    .select("*")
-    .eq("organizador_id", user.id)
-    .order("created_at", { ascending: false });
-
-  if (isEventoTableMissing(error)) {
-    console.warn("[torneoExpress] torneo_express_evento no disponible:", error?.message);
-    return [];
+  try {
+    const rows = await readPages<Record<string, unknown>>((from, to) =>
+      supabase.from("torneo_express_evento")
+        .select("id,nombre,organizador_id,slug,estado,flyer_url,logo_source,timezone,fecha_inicio,fecha_fin,clasificacion_modo,partido_formato,created_at")
+        .eq("organizador_id", user.id)
+        .order("created_at", { ascending: false }).order("id").range(from, to)
+    );
+    return rows.map(mapTorneoExpressEvento);
+  } catch (error) {
+    if (["42P01", "PGRST205"].includes((error as {code: string}).code)) return [];
+    throw error;
   }
-  throwIfError(error, "fetchEventosByOrganizador");
-  return ((data ?? []) as Record<string, unknown>[]).map(mapTorneoExpressEvento);
 }
 
 export async function fetchEventoById(

@@ -1,3 +1,5 @@
+import { log as writeLog } from "node:console";
+import { idleQueueCap, nextQueueDelay } from "./jobsBackoff";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -38,7 +40,6 @@ import { runCmd } from "./runCmd";
 import { processVodCoverageCycle } from "./vodCoverage";
 import {
   buildR2WarmMeta,
-  hydrateUploadedFromR2,
   pauseWarmupForDemand,
   processR2WarmupCycle,
   pruneR2OnConnectorStart,
@@ -59,7 +60,8 @@ function heartbeatIntervalMs(): number {
   const raw = Number(process.env.RIVIERACAM_HEARTBEAT_INTERVAL_MS || 30_000);
   return Math.max(
     5_000,
-    Math.min(120_000, Number.isFinite(raw) ? raw : 30_000)
+    // Playback considers the connector stale after 120 s. Keep margin for jitter.
+    Math.min(60_000, Number.isFinite(raw) ? raw : 30_000)
   );
 }
 
@@ -71,14 +73,7 @@ let lastFullMetaSentAt = 0;
 
 /** Polling de cola de jobs independiente del heartbeat (15s → … → max). */
 const JOBS_POLL_MIN_MS = 15_000;
-/** Cap idle bajo (default 20s): evita esperas de 60s en cola sin subir a poll 5s. */
-const JOBS_POLL_MAX_MS = (() => {
-  const raw = Number(process.env.RIVIERACAM_JOBS_POLL_MAX_MS || 20_000);
-  return Math.max(
-    JOBS_POLL_MIN_MS,
-    Math.min(60_000, Number.isFinite(raw) ? raw : 20_000)
-  );
-})();
+const JOBS_POLL_MAX_MS = idleQueueCap(process.env.RIVIERACAM_JOBS_POLL_MAX_MS);
 /** Mientras meta.fastPollUntil esté activo (clip recién creado). */
 const JOBS_FAST_POLL_MS = (() => {
   const raw = Number(process.env.RIVIERACAM_JOBS_FAST_POLL_MS || 1_000);
@@ -193,7 +188,7 @@ export async function runDoctor(cfg: ConnectorConfig): Promise<number> {
   const logo = assertWatermarkLogoAvailable();
   lines.push(`watermark_logo=${logo.ok ? "ok" : "missing"}`);
 
-  console.log(lines.join("\n"));
+  writeLog(lines.join("\n"));
   return hb.ok && ping.code === 0 && ff.code === 0 && fp.code === 0 && logo.ok
     ? 0
     : 1;
@@ -247,7 +242,7 @@ function jobTimeoutMs(): number {
 
 function logJobMetric(payload: Record<string, unknown>): void {
   // Log estructurado de una línea (sin credenciales, tokens ni URLs firmadas).
-  console.log(
+  writeLog(
     JSON.stringify({
       event: "clip_job",
       ts: new Date().toISOString(),
@@ -283,32 +278,29 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
   const doJobs = now >= nextJobsAt;
   if (!doHeartbeat && !doJobs) return;
 
-  // Una sola consulta de cola por ciclo de jobs (backoff 15→30→60s si vacía;
-  // 2 s mientras fastPollUntil esté armado por un clip recién creado).
+  // 15 → 30 → 60 → 120 s in idle. Schedule before I/O so a network
+  // failure cannot turn the outer loop into a rapid retry.
   let jobs: Awaited<ReturnType<typeof listJobs>>["jobs"] = [];
   if (doJobs) {
+    nextJobsAt = now + JOBS_POLL_MIN_MS;
     const listed = await listJobs(cfg);
     jobs = listed.jobs;
     noteFastPollUntil(listed.fastPollUntil);
-    // Si hay cola, forzar ventana fast aunque la API no mande ISO.
-    if (listed.hasPendingJobs || jobs.length > 0) {
+    const active = listed.hasPendingJobs || jobs.length > 0;
+    if (active) {
       noteFastPollUntil(new Date(Date.now() + 120_000).toISOString());
     }
     lastHadDemandJobs = jobs.some((j) =>
       isDemandJobOrigin(String(j.origin || "dvr"))
     );
-    if (jobs.length === 0) {
-      jobsPollIntervalMs = Math.min(
-        JOBS_POLL_MAX_MS,
-        Math.max(JOBS_POLL_MIN_MS, jobsPollIntervalMs * 2)
-      );
-    } else {
-      jobsPollIntervalMs = JOBS_POLL_MIN_MS;
-    }
+    jobsPollIntervalMs = nextQueueDelay(
+      jobsPollIntervalMs, active, JOBS_POLL_MIN_MS, JOBS_POLL_MAX_MS
+    );
     nextJobsAt = Date.now() + jobsPollDelayMs();
   }
 
   if (doHeartbeat) {
+  nextHeartbeatAt = Date.now() + heartbeatIntervalMs();
   const live = getLiveState();
   if (live.running) persistLiveStateFile();
   const presence = resolveLivePresence();
@@ -842,7 +834,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
             uploadMs,
             totalMs,
           };
-          console.log(
+          writeLog(
             JSON.stringify({
               event: "clip_timings",
               jobId: job.id,
@@ -965,7 +957,7 @@ export async function processOnce(cfg: ConnectorConfig): Promise<void> {
 }
 
 export async function runLoop(cfg: ConnectorConfig): Promise<void> {
-  console.log(
+  writeLog(
     JSON.stringify({
       event: "connector_started",
       ts: new Date().toISOString(),

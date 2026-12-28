@@ -1,3 +1,4 @@
+import { poolColumns, readPages } from "./db/readPages";
 import { supabase, supabasePublicRead } from "./supabaseClient";
 import { debugLog } from "./debug/debugLog";
 import { GLOBAL_TOURNAMENT_ID, isMissingColumnError } from "./db/schemaHelpers";
@@ -941,16 +942,10 @@ export const fetchLegacyPlayersPool = async (
   userId?: string
 ): Promise<Player[]> => {
   if (!userId) {
-    const { data, error } = await supabase
-      .from("players")
-      .select("*")
-      .order("name", { ascending: true });
-    if (error) {
-      const retry = await supabase.from("players").select("*");
-      if (retry.error) throw retry.error;
-      return dedupeLegacyPlayersById((retry.data ?? []) as Player[]);
-    }
-    return dedupeLegacyPlayersById((data ?? []) as Player[]);
+    const rows = await readPages<Player>((from, to) =>
+      supabase.from("players").select(poolColumns).order("id").range(from, to)
+    );
+    return dedupeLegacyPlayersById(rows);
   }
 
   const existing = inflightLegacyPoolByUser.get(userId);

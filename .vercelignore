@@ -3,3 +3,6 @@ tmp/
 .tmp-shots/
 *.md
 !README.md
+
+# Web/PWA only: never package the legacy issuer as another function.
+api/wallet-pass.js

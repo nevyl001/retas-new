@@ -1,3 +1,4 @@
+import { readPages } from "../db/readPages";
 import { isMissingColumnError, sanitizeUuid } from "../db/schemaHelpers";
 import { toMexicoCalendarDate } from "../matchDate";
 import { supabase, supabasePublicRead } from "../supabaseClient";
@@ -881,6 +882,8 @@ type ListRivieraJugadoresOpts = {
   genero?: RivieraJugadorGenero;
   /** Omite RPC de carrera por jugador (lista / sync legacy). Default false. */
   skipCareerEnrich?: boolean;
+  /** Narrow projection used only by legacy player selection and sync. */
+  legacyPool?: boolean;
 };
 
 /**
@@ -899,29 +902,35 @@ export async function listRivieraJugadoresPrivate(
     getCachedRivieraJugadoresList,
     setCachedRivieraJugadoresList,
   } = await import("./playersPoolCache");
-  const cacheKey = buildRivieraListCacheKeyPrivate(organizadorId, opts);
+  const key = buildRivieraListCacheKeyPrivate(organizadorId, opts);
+  const cacheKey = key && opts?.legacyPool ? key + "|legacy-pool" : key;
   if (cacheKey) {
     const cached = getCachedRivieraJugadoresList(cacheKey);
     if (cached) return cached;
   }
 
-  const { data, error } = await supabase.rpc(
-    "riviera_jugadores_privados_listar",
-    {
-      p_organizador_id: organizadorId,
-      p_genero: opts?.genero ?? null,
-      p_search: opts?.search?.trim() || null,
-      p_nivel: opts?.nivel || null,
+  const query = () => supabase.rpc("riviera_jugadores_privados_listar", {
+    p_organizador_id: organizadorId,
+    p_genero: opts?.genero ?? null,
+    p_search: opts?.search?.trim() || null,
+    p_nivel: opts?.nivel || null,
+  });
+  let records: Record<string, unknown>[];
+  if (opts?.legacyPool) {
+    // Keep the owner-checked RPC, including the email used to reconcile legacy
+    // contacts. Omit stats, social accounts, phone numbers and date of birth.
+    records = await readPages((from, to) => query()
+      .select("id,organizador_id,nombre,foto_url,email,nivel,categoria,genero,estado,legacy_player_id")
+      .order("nombre").order("id").range(from, to));
+  } else {
+    const { data, error } = await query();
+    if (error) {
+      if (isMissingTableError(error) || isMissingRpcError(error)) return [];
+      throw error;
     }
-  );
-  if (error) {
-    if (isMissingTableError(error) || isMissingRpcError(error)) return [];
-    throw error;
+    records = data ?? [];
   }
-
-  let rows = ((data ?? []) as unknown as Record<string, unknown>[]).map(
-    (row) => mapJugadorRowFromService(row)
-  );
+  let rows = records.map(mapJugadorRowFromService);
   if (opts?.genero) {
     rows = rows.filter((row) =>
       isJugadorInGeneroBracket(row.genero, opts.genero!)
@@ -2276,6 +2285,25 @@ export async function getRivieraJugadorPublicById(
   );
 }
 
+async function readOfficialRankingFallback(
+  categoria: string, genero: RivieraJugadorGenero, organizadorId?: string
+): Promise<RivieraJugadorWithStats[]> {
+  const columns = "id,organizador_id,nombre,slug,foto_url,categoria,genero,pais_codigo,club,estado,visible_publico,suma_ranking,rating,rating_partidos,rating_fiabilidad,puntos_totales,total_partidos,victorias";
+  try {
+    const rows = await readPages<Record<string, unknown>>((from, to) => {
+      let query = supabase.from("riviera_jugadores_sitio_oficial")
+        .select(columns).eq("categoria", categoria);
+      if (organizadorId !== undefined) query = query.eq("organizador_id", organizadorId);
+      query = genero === "F" ? query.eq("genero", "F") : query.or("genero.eq.M,genero.is.null");
+      return query.order("nombre").order("id").range(from, to);
+    });
+    return rows.map(mapSitioOficialRow);
+  } catch (error) {
+    if (["42P01", "PGRST205"].includes((error as { code: string }).code)) return [];
+    throw error;
+  }
+}
+
 /** Ranking oficial global (todos los clubs con jugadores publicados). */
 export async function listOfficialSiteJugadoresRankingGlobal(
   categoria: string,
@@ -2295,35 +2323,10 @@ export async function listOfficialSiteJugadoresRankingGlobal(
     );
   }
 
-  if (
-    error &&
-    !isMissingTableError(error) &&
-    !error.message?.includes("riviera_ranking_sitio_oficial_global")
-  ) {
-    throw error;
+  if (!error || !["PGRST202", "42883"].includes(error.code)) {
+    throw error ?? new Error("Ranking incompleto");
   }
-
-  let q = supabase.from("riviera_jugadores_sitio_oficial").select("*").eq("categoria", categoria);
-
-  if (genero === "F") {
-    q = q.eq("genero", "F");
-  } else {
-    q = q.or("genero.eq.M,genero.is.null");
-  }
-
-  const { data: viewData, error: viewError } = await q.order("nombre");
-
-  if (viewError) {
-    if (
-      isMissingTableError(viewError) ||
-      viewError.message?.includes("riviera_jugadores_sitio_oficial")
-    ) {
-      return [];
-    }
-    throw viewError;
-  }
-
-  const rows = ((viewData ?? []) as Record<string, unknown>[]).map(mapSitioOficialRow);
+  const rows = await readOfficialRankingFallback(categoria, genero);
   const filtered = rows.filter((row) =>
     isJugadorInGeneroBracket(row.genero, genero)
   );
@@ -2356,39 +2359,10 @@ export async function listOfficialSiteJugadoresRanking(
     );
   }
 
-  if (
-    error &&
-    !isMissingTableError(error) &&
-    !error.message?.includes("riviera_ranking_sitio_oficial_por_organizador")
-  ) {
-    throw error;
+  if (!error || !["PGRST202", "42883"].includes(error.code)) {
+    throw error ?? new Error("Ranking incompleto");
   }
-
-  let q = supabase
-    .from("riviera_jugadores_sitio_oficial")
-    .select("*")
-    .eq("organizador_id", organizadorId)
-    .eq("categoria", categoria);
-
-  if (genero === "F") {
-    q = q.eq("genero", "F");
-  } else {
-    q = q.or("genero.eq.M,genero.is.null");
-  }
-
-  const { data: viewData, error: viewError } = await q.order("nombre");
-
-  if (viewError) {
-    if (
-      isMissingTableError(viewError) ||
-      viewError.message?.includes("riviera_jugadores_sitio_oficial")
-    ) {
-      return [];
-    }
-    throw viewError;
-  }
-
-  const rows = ((viewData ?? []) as Record<string, unknown>[]).map(mapSitioOficialRow);
+  const rows = await readOfficialRankingFallback(categoria, genero, organizadorId);
   const filtered = rows.filter((row) =>
     isJugadorInGeneroBracket(row.genero, genero)
   );

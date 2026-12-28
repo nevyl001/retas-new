@@ -1,3 +1,4 @@
+import { idBatches, poolColumns } from "../db/readPages";
 import { waitForSupabaseSession } from "../waitForSupabaseSession";
 import { debugLog } from "../debug/debugLog";
 import type { Player } from "../db/types";
@@ -39,7 +40,7 @@ function isRealEmail(email: string | null | undefined): boolean {
 async function fetchPlayerById(id: string): Promise<Player | null> {
   const { data, error } = await supabase
     .from("players")
-    .select("*")
+    .select(poolColumns)
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
@@ -48,24 +49,14 @@ async function fetchPlayerById(id: string): Promise<Player | null> {
 
 /** Lectura batch pura: mismo shape que fetchPlayerById, sin efectos secundarios. */
 async function fetchPlayersByIds(ids: string[]): Promise<Map<string, Player>> {
-  const unique = Array.from(
-    new Set(ids.map((id) => id.trim()).filter(Boolean))
-  );
   const byId = new Map<string, Player>();
-  if (!unique.length) return byId;
-
-  const { data, error } = await supabase
-    .from("players")
-    .select("*")
-    .in("id", unique);
-
-  if (error) {
-    console.warn("fetchPlayersByIds:", error.message);
-    return byId;
-  }
-
-  for (const row of (data ?? []) as Player[]) {
-    byId.set(row.id, row);
+  for (const batch of idBatches(ids.map(id => id.trim()).filter(Boolean))) {
+    const { data, error } = await supabase.from("players")
+      .select(poolColumns).in("id", batch).limit(batch.length);
+    // An unavailable batch must not be mistaken for missing links to repair.
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Lote de jugadores incompleto");
+    for (const row of data) byId.set(row.id, row);
   }
   return byId;
 }
@@ -192,14 +183,10 @@ export async function buildLegacyPlayersFromRivieraRegistry(
   // y el único que pagaba el costo caro).
   const registry = await listRivieraJugadoresPrivate(organizadorId, {
     skipCareerEnrich: true,
+    legacyPool: true,
   });
 
-  const { fetchRivieraIdMapForJugadorIds } = await import("./rivieraIdDisplay");
-  const rivieraIdMap = await fetchRivieraIdMapForJugadorIds(
-    registry.map((row) => row.id),
-    { ensureLimit: 0 }
-  );
-
+  // The private registry already resolves Riviera IDs, including granted profiles.
   const linkedIds = registry
     .map((row) => row.legacy_player_id?.trim())
     .filter((id): id is string => Boolean(id));
@@ -208,8 +195,7 @@ export async function buildLegacyPlayersFromRivieraRegistry(
   const seenLegacyIds = new Set<string>();
   const resolved = await Promise.all(
     registry.map(async (row) => {
-      const rid = rivieraIdMap.get(row.id);
-      let canonical = rid ? { ...row, riviera_id: rid } : row;
+      let canonical = row;
       let legacy: Player | null = null;
 
       if (canonical.legacy_player_id) {
@@ -341,6 +327,7 @@ export async function syncLegacyPlayersFromRivieraRegistry(
 
   const registry = await listRivieraJugadoresPrivate(organizadorId, {
     skipCareerEnrich: true,
+    legacyPool: true,
   });
   for (const rj of registry) {
     if (shouldSkipBulkLegacyEnsure(rj)) continue;

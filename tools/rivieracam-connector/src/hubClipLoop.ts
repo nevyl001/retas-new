@@ -1,3 +1,5 @@
+import { log as writeLog } from "node:console";
+import { nextQueueDelay } from "./jobsBackoff";
 /**
  * Clip jobs multi-club: un ConnectorConfig por club con token en endpoints.
  */
@@ -27,7 +29,7 @@ import { assertWatermarkLogoAvailable, PIPELINE_VERSION, WATERMARK_VERSION } fro
 import { ensureDirs, tempDir } from "./paths";
 
 function log(event: string, extra: Record<string, unknown>): void {
-  console.log(
+  writeLog(
     JSON.stringify({ event, ts: new Date().toISOString(), ...extra })
   );
 }
@@ -278,6 +280,7 @@ export function startHubClipLoop(input: {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const recovered = new Set<string>();
+  const polls = new Map<string, { delay: number; due: number }>();
 
   const schedule = (ms: number) => {
     if (stopped) return;
@@ -296,7 +299,17 @@ export function startHubClipLoop(input: {
         endpoints.map((e) => [e.clubId, e.clubSlug] as const)
       );
 
+      for (const id of polls.keys()) {
+        if (!slugByClub.has(id)) polls.delete(id);
+      }
       for (const cfg of configs) {
+        const previous = polls.get(cfg.clubId);
+        if (previous && previous.due > Date.now()) continue;
+        const base = input.hub.clipPollMs;
+        // Back off per club even on network failures. A busy club cannot
+        // force empty queue reads for all the other clubs on this hub.
+        const delay = nextQueueDelay(previous?.delay ?? base, false, base, 60_000);
+        polls.set(cfg.clubId, { delay, due: Date.now() + delay });
         if (!recovered.has(cfg.clubId)) {
           const r = await recoverStaleJobs(cfg, { onStartup: true });
           recovered.add(cfg.clubId);
@@ -308,6 +321,9 @@ export function startHubClipLoop(input: {
           }
         }
         const listed = await listJobs(cfg);
+        if (listed.hasPendingJobs || listed.jobs.length || Date.parse(listed.fastPollUntil ?? "") > Date.now()) {
+          polls.set(cfg.clubId, { delay: base, due: Date.now() + base });
+        }
         const slug = slugByClub.get(cfg.clubId) || "padelito";
         for (const job of listed.jobs) {
           // Filtrar a canales que este hub conoce para el club.
