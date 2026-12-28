@@ -17,7 +17,6 @@ import { ActivityPanel } from "./Network";
 import { BlackPayment } from "./BlackPayment";
 import { Privileges } from "./Privileges";
 import { request } from "./client";
-import { NativeSave } from "./NativeSave";
 import { RetaDiscountState, resolveRetaDiscountState } from "./clubPerks";
 import "./membership.css";
 import "./compact.css";
@@ -125,8 +124,8 @@ export function notices(s: Entitlement) {
 const operations: Record<string, string> = {
   gift_expired: "Fin de cortesía",
   paid_expired: "Fin del periodo pagado",
-  order: "Solicitud de pago creada",
-  confirm: "Pago de BLACK confirmado",
+  order: "Solicitud de BLACK registrada",
+  confirm: "Pago de BLACK verificado por el equipo",
   gift: "Beneficio BLACK asignado",
   reject: "Solicitud BLACK rechazada",
   remove: "Cortesía retirada",
@@ -547,7 +546,9 @@ export function Membership({
             now={now}
             onDismissValidated={() => setJustValidated(null)}
           />
-          <NativeSave view={base} />
+          {black && base.nativeWallet?.status === "pending_confirmation" && (
+            <small className="rc-web" role="note">Confirma tus datos por correo.</small>
+          )}
           {s.notifications &&
             notices(s)
               .filter((m) => !m.startsWith("Tu beneficio BLACK"))

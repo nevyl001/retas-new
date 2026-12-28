@@ -166,6 +166,12 @@ function summary(club: PromoClub, plan: string) {
     const benefit = next.reward_label.match(/^\d+\s*%/)?.[0] || next.reward_label;
     return { badge: "A " + remaining, text: "Siguiente: " + benefit + " en " + remaining };
   }
+  if (club.steps.length && club.steps.every(s => stepState(club, s, plan).tone === "black")) {
+    return { badge: "Solo BLACK", text: "Promociones exclusivas BLACK" };
+  }
+  if (club.steps.length && club.steps.every(s => stepStartsLater(s))) {
+    return { badge: "Próximamente", text: "Promociones próximas" };
+  }
   return { badge: "Ver promos", text: checkins(club.visits) };
 }
 

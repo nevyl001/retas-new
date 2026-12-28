@@ -2,6 +2,7 @@ import "@testing-library/jest-dom";
 import React from "react";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
+import { VisitQr } from "./VisitQr";
 import { notices, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
 import { openPath } from "./session";
@@ -217,7 +218,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText(/Ver perfil/)).toBeNull();
   expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
-  expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
+  expect(screen.queryByText("Solicitar BLACK por WhatsApp")).toBeNull();
 
   enqueueMock().mockResolvedValueOnce({ messages: [], push: false, enrollments: [{
     id: "event-1", type: "enrollment", title: "Has sido inscrito en Domingo · Americano",
@@ -287,16 +288,16 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   ).toBeInTheDocument();
   expect(within(blackList).queryByText(/Wallet/i)).toBeNull();
   const walletBlock = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletBlock).toHaveTextContent("Próximamente · Pase Wallet");
-  expect(walletBlock).toHaveTextContent("No disponible por ahora");
+  expect(walletBlock).toHaveTextContent("Riviera Card web");
+  expect(walletBlock).toHaveTextContent("no están habilitados");
   expect(walletBlock).not.toHaveTextContent(/\bDisponible\b/);
-  expect(walletBlock).not.toHaveTextContent(/están habilitados/i);
+
   expect(screen.queryByText(/Estamos preparando nuevas experiencias/)).toBeNull();
   expect(screen.getByText("Comparar ESSENTIAL vs BLACK")).toBeInTheDocument();
   expect(screen.queryByText(/Clip/i)).toBeNull();
   const wa = new URL(
     screen
-      .getByRole("link", { name: "Activar BLACK por WhatsApp" })
+      .getByRole("link", { name: "Solicitar BLACK por WhatsApp" })
       .getAttribute("href")!,
   );
   expect(wa.origin + wa.pathname).toBe("https://wa.me/525514745677");
@@ -321,7 +322,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText("Ver mi perfil")).toBeNull();
   expect(screen.queryByText("Continuar en el celular")).toBeNull();
   expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
-  expect(screen.queryByText("Activar BLACK por WhatsApp")).toBeNull();
+  expect(screen.queryByText("Solicitar BLACK por WhatsApp")).toBeNull();
 });
 test("actualiza la fotografía y el QR web", async () => {
   const photo = "data:image/jpeg;base64,dGVzdA==";
@@ -351,6 +352,25 @@ test("actualiza la fotografía y el QR web", async () => {
   expect(screen.queryByText("Sin foto oficial")).toBeNull();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
+test("el QR desaparece a los 90 s y no se renueva solo", async () => {
+  jest.useFakeTimers();
+  try {
+    const deadline = Date.now() + 90000;
+    routedMock().mockResolvedValueOnce({ qr: "RO2.prueba", deadline });
+    render(<VisitQr rid={rivieraId} refresh={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar mi QR" }));
+    await screen.findByTitle("QR temporal de check-in");
+    act(() => { jest.advanceTimersByTime(deadline - Date.now() - 1); });
+    expect(screen.getByTitle("QR temporal de check-in")).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(screen.queryByTitle("QR temporal de check-in")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("El QR venció.");
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("el QR de visita se pide bajo demanda y se borra al salir de la pantalla", async () => {
   enqueueMock().mockResolvedValueOnce({ ...view, card: { ...view.card, qr: undefined, deadline: undefined } });
   render(<PlayerWallet rivieraId={rivieraId} />);
@@ -412,7 +432,7 @@ test("un pedido sin emisión no entrega QR, conserva la referencia y no activa B
   expect(screen.queryByRole("button", { name: "Mostrar mi QR" })).toBeNull();
   expect(screen.queryByText(/Clip/i)).toBeNull();
   expect(
-    screen.getByRole("button", { name: "Activar BLACK por WhatsApp" }),
+    screen.getByRole("button", { name: "Solicitar BLACK por WhatsApp" }),
   ).toBeDisabled();
   expect(screen.queryByAltText("Foto del titular")).toBeNull();
 });
@@ -424,7 +444,7 @@ test("en piloto sin cobros no se muestran enlaces de pago", async () => {
   render(<PlayerWallet rivieraId={rivieraId} />);
   fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
   expect(
-    await screen.findByRole("button", { name: "Activar BLACK por WhatsApp" }),
+    await screen.findByRole("button", { name: "Solicitar BLACK por WhatsApp" }),
   ).toBeDisabled();
   expect(screen.queryByText(/Clip/i)).toBeNull();
   expect(screen.getByText("Obtener mi Essential")).toBeEnabled();
@@ -467,7 +487,7 @@ test.each(["mismatch", "provider", "legacy"])(
   },
 );
 
-test("solo ofrece proveedores habilitados y nunca confirma una instalación por un clic",async()=>{
+test("no solicita emisión aunque el servidor anuncie un proveedor",async()=>{
  const original=Object.getOwnPropertyDescriptor(window,"isSecureContext")
  const transport=window.fetch
  try{
@@ -476,13 +496,9 @@ test("solo ofrece proveedores habilitados y nunca confirma una instalación por 
    enqueueMock().mockResolvedValueOnce({...view,state:{...state,plan:"BLACK"},native:{google:true,apple:false}})
    render(<PlayerWallet rivieraId={rivieraId}/>)
    fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"))
-   const btn=await screen.findByRole("button",{name:"Añadir a Google Wallet"})
-   expect(screen.queryByText("Descargar copia identificativa")).toBeNull()
-   expect(screen.queryByRole("button",{name:/Apple Wallet/})).toBeNull()
-   fireEvent.click(btn)
-   expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo preparar/)
-   expect(screen.queryByText(/instalada|guardada/i)).toBeNull()
-   expect(window.fetch).toHaveBeenCalledWith("/api/wallet",expect.objectContaining({credentials:"same-origin",cache:"no-store",body:JSON.stringify({action:"issue",provider:"google",rivieraId})}))
+   expect(await screen.findByText("Realizar check-in")).toBeInTheDocument()
+   expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
+   expect(window.fetch).not.toHaveBeenCalled()
  }finally{
    window.fetch=transport
    if(original)Object.defineProperty(window,"isSecureContext",original)
@@ -528,30 +544,10 @@ describe("Wallet tras confirmar datos y titularidad",()=>{
    expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
    expect(screen.getByText("Realizar check-in")).toBeInTheDocument()
  })
- test("confirmado y elegible: habilita solo el emisor configurado",async()=>{
-   await openCard({...view,state:black,nativeWallet:{status:"ready",providers:{google:true,apple:false}},native:{google:true,apple:false}})
-   expect(await screen.findByRole("button",{name:"Añadir a Google Wallet"})).toBeEnabled()
-   expect(screen.queryByRole("button",{name:/Apple Wallet/})).toBeNull()
-   expect(screen.queryByText(/Confirma tus datos|no está disponible/)).toBeNull()
- })
- test("sin configuración: estado informativo, sin botones muertos",async()=>{
-   await openCard({...view,state:black,nativeWallet:{status:"not_configured",providers:none},native:none})
-   expect(await screen.findByText(/Wallet no está disponible por ahora/)).toBeInTheDocument()
+ test.each(["ready", "not_configured"])("BLACK %s mantiene QR sin emitir pases",async status=>{
+   await openCard({...view,state:black,nativeWallet:{status,providers:{google:true,apple:true}},native:{google:true,apple:true}})
+   expect(await screen.findByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
    expect(screen.queryByRole("button",{name:/Google Wallet|Apple Wallet/})).toBeNull()
-   expect(screen.getByRole("button",{name:"Mostrar mi QR"})).toBeInTheDocument()
- })
- test("503 not_configured al emitir: mensaje claro, sin datos técnicos",async()=>{
-   const transport=window.fetch
-   try{
-     window.fetch=jest.fn().mockResolvedValue({ok:false,status:503})
-     await openCard({...view,state:black,nativeWallet:{status:"ready",providers:{google:true,apple:false}},native:{google:true,apple:false}})
-     fireEvent.click(await screen.findByRole("button",{name:"Añadir a Google Wallet"}))
-     const alert=await screen.findByRole("alert")
-     expect(alert).toHaveTextContent(/no está disponible por ahora/)
-     expect(alert.textContent).not.toMatch(/GOOGLE_|APPLE_|WALLET_|503/)
-   }finally{
-     window.fetch=transport
-   }
  })
 })
 

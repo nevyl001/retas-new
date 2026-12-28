@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { request } from "./client";
 import { BlackPayment } from "./BlackPayment";
-import { NativeSave } from "./NativeSave";
 import type { View } from "./Membership";
 import {
   ClubPerk,
@@ -340,20 +339,6 @@ export function Privileges({
     { label: "Mensajes de clubes", essential: "Incluido", black: "Incluido" },
   ];
 
-  const walletFlagEnabled =
-    process.env.REACT_APP_RIVIERA_NATIVE_WALLET === "true";
-  const walletProviders = view.nativeWallet?.providers ?? view.native;
-  const walletStatus =
-    view.nativeWallet?.status ??
-    (walletProviders?.apple || walletProviders?.google
-      ? "ready"
-      : "not_configured");
-  const walletIssuanceActive =
-    walletFlagEnabled &&
-    black &&
-    walletStatus === "ready" &&
-    Boolean(walletProviders?.apple || walletProviders?.google);
-
   const hasCatalog = error || (items !== undefined && items.length > 0);
   const pct = Math.min(100, Math.round((discount.progress / discount.threshold) * 100));
 
@@ -427,6 +412,9 @@ export function Privileges({
           ))}
         </ul>
 
+        <p className="rc29-wa-note">
+          Activación asistida por WhatsApp. Sin cobros en la app ni renovación automática.
+        </p>
         <div className="rc29-black-showcase__cta">
           <BlackPayment
             view={view}
@@ -606,31 +594,11 @@ export function Privileges({
         className="rm-box rc29-wallet-pass"
         aria-label="Pase Wallet"
       >
-        <div className="rc29-wallet-pass__head">
-          <span className="rm-cap">
-            {walletIssuanceActive
-              ? "Pase Wallet"
-              : "Próximamente · Pase Wallet"}
-          </span>
-          {!walletIssuanceActive && (
-            <span className="rc29-wallet-pass__badge">
-              No disponible por ahora
-            </span>
-          )}
-        </div>
-        {walletIssuanceActive ? (
-          <div className="rc29-wallet-pass__actions">
-            <p className="rc29-muted rc29-wallet-pass__copy">
-              Guarda tu tarjeta de Riviera Privileges en Wallet desde este dispositivo.
-            </p>
-            <NativeSave view={view} />
-          </div>
-        ) : (
-          <p className="rc29-muted rc29-wallet-pass__copy">
-            El pase para Apple Wallet y Google Wallet no está disponible por
-            ahora. Tu tarjeta web, QR y Geo Check-in operan con normalidad.
-          </p>
-        )}
+        <span className="rm-cap">Riviera Card web</span>
+        <p className="rc29-muted rc29-wallet-pass__copy">
+          Usa tu QR temporal y Geo Check-in desde la web o la pantalla de inicio.
+          Los pases de Apple Wallet y Google Wallet no están habilitados.
+        </p>
       </section>
 
       {hasCatalog && (

@@ -8,6 +8,7 @@ export function VisitQr({ rid, refresh }: { rid: string; refresh: () => void }) 
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const generation = useRef(0);
+  const ticketPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const counter = generation;
     function clear() {
@@ -25,6 +26,7 @@ export function VisitQr({ rid, refresh }: { rid: string; refresh: () => void }) 
   }, []);
   useEffect(() => {
     if (!ticket) return;
+    ticketPanel.current?.scrollIntoView?.({ block: "center" });
     const timer = setTimeout(() => {
       set(undefined);
       fail("El QR venció.");
@@ -52,7 +54,7 @@ export function VisitQr({ rid, refresh }: { rid: string; refresh: () => void }) 
     }
   }
   return (
-    <div className="rc-ticket">
+    <div ref={ticketPanel} className="rc-ticket">
       {ticket && (
         <div className="rc-ticket__frame">
           <QRCodeSVG

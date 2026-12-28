@@ -151,6 +151,7 @@ export function GeoCheckin({
   }, []);
   useEffect(() => {
     if (!near) return;
+    anchor.current?.scrollIntoView?.({ block: "center" });
     const timer = setTimeout(
       () => {
         setNear(undefined);
