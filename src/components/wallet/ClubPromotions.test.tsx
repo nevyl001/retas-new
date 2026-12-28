@@ -309,8 +309,21 @@ test("diez sedes cerradas, filtros por escalón y vigencia común por sede", asy
   fireEvent.click(screen.getByText("Club 0"));
   expect(screen.queryByText("Agua")).toBeNull();
   fireEvent.click(screen.getByText("BLACK"));
+  expect(screen.getAllByText("Solo BLACK")).toHaveLength(10);
+  expect(screen.queryByText("Ver promos")).toBeNull();
   fireEvent.click(screen.getByText("Club 1"));
   expect(screen.getByText("Raqueta")).toBeVisible();
   expect(screen.queryByText("Agua")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("una sede con promociones exclusivamente futuras no ofrece canje anticipado", async () => {
+  const steps = [{ id: "future", min_checkins: 1, reward_label: "Agua",
+    eligibility: "ALL", status: "unlocked", starts_at: "2099-12-30T00:00:00Z" }];
+  api.mockResolvedValue({ clubs: [{ ...club, steps }], plan: "ID" });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByText("Próximamente"));
+  expect(screen.getByText(/Desde/)).toBeVisible();
+  expect(screen.queryByText("Desbloqueado")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
 });

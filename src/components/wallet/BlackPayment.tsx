@@ -39,7 +39,7 @@ export function BlackPayment({
   const { card: c, state: s } = view;
   const label = renew
     ? "Gestionar BLACK por WhatsApp"
-    : "Activar BLACK por WhatsApp";
+    : "Solicitar BLACK por WhatsApp";
   if (!s.payments || !s.price || !c.name || !s.selected) {
     return (
       <button type="button" className="rc29-join rc29-join--disabled" disabled>
@@ -52,8 +52,8 @@ export function BlackPayment({
     <div className="rc29-wa-block">
       {!compact && (
         <p className="rc29-wa-note">
-          RIVIERA BLACK · ${s.price} MXN / mes · Activación directa por WhatsApp
-          con el club.
+          RIVIERA BLACK · ${s.price} MXN / mes · Activación asistida por WhatsApp.
+          Sin cobros en la app ni renovación automática.
         </p>
       )}
       <a

@@ -242,10 +242,10 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   expect(within(benefitsList).queryByText(/Wallet/i)).toBeNull();
 
   const walletSection = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletSection).toHaveTextContent("Próximamente · Pase Wallet");
-  expect(walletSection).toHaveTextContent("No disponible por ahora");
+  expect(walletSection).toHaveTextContent("Riviera Card web");
+  expect(walletSection).toHaveTextContent("no están habilitados");
   expect(walletSection).not.toHaveTextContent(/\bDisponible\b/);
-  expect(walletSection).not.toHaveTextContent(/están habilitados/i);
+  expect(screen.getByText(/Sin cobros en la app ni renovación automática/)).toBeInTheDocument();
 
   expect(
     await screen.findByText("Calentamiento con bola oficial"),
@@ -259,7 +259,7 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   ).toHaveAttribute("href", "#rc29-club-promos");
 });
 
-test("Pase Wallet nunca muestra Disponible y solo habilita emisión cuando el flag real está activo", async () => {
+test("Pase Wallet nunca muestra Disponible y mantiene la emisión apagada incluso con el flag activo", async () => {
   const original = Object.getOwnPropertyDescriptor(window, "isSecureContext");
   const prevFlag = process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
   try {
@@ -285,8 +285,8 @@ test("Pase Wallet nunca muestra Disponible y solo habilita emisión cuando el fl
     const futureSection = await screen.findByRole("region", {
       name: "Pase Wallet",
     });
-    expect(futureSection).toHaveTextContent("Próximamente · Pase Wallet");
-    expect(futureSection).toHaveTextContent("No disponible por ahora");
+    expect(futureSection).toHaveTextContent("Riviera Card web");
+    expect(futureSection).toHaveTextContent("no están habilitados");
     expect(futureSection).not.toHaveTextContent(/\bDisponible\b/);
     expect(
       within(futureSection).queryByRole("button", {
@@ -313,10 +313,10 @@ test("Pase Wallet nunca muestra Disponible y solo habilita emisión cuando el fl
     });
     expect(activeSection).not.toHaveTextContent(/\bDisponible\b/);
     expect(
-      within(activeSection).getByRole("button", {
+      within(activeSection).queryByRole("button", {
         name: "Añadir a Google Wallet",
       }),
-    ).toBeEnabled();
+    ).toBeNull();
   } finally {
     if (prevFlag === undefined) delete process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
     else process.env.REACT_APP_RIVIERA_NATIVE_WALLET = prevFlag;

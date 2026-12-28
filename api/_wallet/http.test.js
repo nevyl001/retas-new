@@ -313,6 +313,12 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     (await send({ action: "order", rivieraId }, { cookie })).code,
     400,
   );
+  const appleDisabled = await send(
+    { action: "issue", rivieraId, provider: "apple" },
+    { cookie },
+  );
+  assert.equal(appleDisabled.code, 503);
+  assert.deepEqual(appleDisabled.body, { error: "not_configured" });
   const unconfigured = await send(
     { action: "issue", rivieraId, provider: "google" },
     { cookie },

@@ -457,6 +457,8 @@ const web = handler(async (req, res, db) => {
       .maybeSingle(),
   );
   check(credential, 401, "session");
+  // Solo tarjeta web/PWA. Bloquear también clientes antiguos y la ruta legacy.
+  check(action !== "issue", 503, "not_configured");
   if (action === "coaching") {
     check(membership.enabled() && credential.selected_at && credential.activated_at, 403, "inactive");
     check(process.env.RIVIERA_BLACK_COACHING === "true", 503, "maintenance");

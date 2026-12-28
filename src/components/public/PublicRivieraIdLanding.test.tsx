@@ -259,6 +259,16 @@ describe("PublicRivieraIdLanding", () => {
     );
   });
 
+  it("PWA con ID guardado y sin sesión abre solo el perfil público una vez", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    window.localStorage.setItem("riviera_last_id", "RIV-00000011");
+    render(<PublicRivieraIdLanding />);
+    await waitFor(() => expect(mockOpenPath).toHaveBeenCalledWith("/ranking/jugador/RIV-00000011", true));
+    expect(mockOpenPath).toHaveBeenCalledTimes(1);
+    expect(mockCurrentSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Riviera ID")).toBeNull();
+  });
+
   it("installed PWA without session (401) shows the landing", async () => {
     mockIsStandalone.mockReturnValue(true);
     render(<PublicRivieraIdLanding />);
