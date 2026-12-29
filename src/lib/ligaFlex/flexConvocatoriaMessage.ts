@@ -8,6 +8,7 @@ export type FlexConvocatoriaTopPlayer = {
 export const FLEX_CONVOCATORIA_RESERVE_SLOTS = 2;
 
 export type FlexConvocatoriaInput = {
+  ligaNombre?: string;
   jornadaNumero: number;
   totalJornadas: number;
   categoria: string;
@@ -214,7 +215,8 @@ function linkLine(input: FlexConvocatoriaInput): string[] {
 export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): string {
   const categoria = input.categoria.trim();
   const sede = input.sede.trim() || "el club";
-  const header = `🎾 *RIVIERA LEAGUE FLEX · JORNADA ${input.jornadaNumero} DE ${input.totalJornadas}*`;
+  const title = (input.ligaNombre?.trim() || "Riviera League Flex").toUpperCase();
+  const header = `🎾 *${title} · JORNADA ${input.jornadaNumero} DE ${input.totalJornadas}*`;
   const blocks: string[][] = [];
 
   if (input.template === "corta") {

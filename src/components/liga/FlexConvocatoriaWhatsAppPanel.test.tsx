@@ -30,6 +30,7 @@ function renderPanel() {
     root.render(
       <FlexConvocatoriaWhatsAppPanel
         ligaId="liga-1"
+        ligaNombre="Liga Norte"
         jornadaId="jornada-4"
         jornadaNumero={4}
         totalJornadas={12}
@@ -78,14 +79,26 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     jest.useRealTimers();
   });
 
+  it("preserva una categoría personalizada para la jornada", () => {
+    window.localStorage.setItem("ro-flex-convocatoria:liga-1:jornada-4", JSON.stringify({
+      categoria: "Mixta", categoriaPersonalizada: true,
+    }));
+    const { host, root } = renderPanel();
+    expect(host.querySelector("textarea")?.value).toContain("Mixta");
+    act(() => root.unmount());
+    host.remove();
+  });
+
   it("updates the message, blocks an invalid window and copies the spaced convocatoria text", async () => {
+    window.localStorage.setItem("ro-flex-convocatoria:liga-1:jornada-4", JSON.stringify({ categoria: "Anterior" }));
     const { host, root } = renderPanel();
     const message = host.querySelector("textarea") as HTMLTextAreaElement;
     const bodyText = host.querySelector(".liga-flex-wa__body")?.textContent ?? "";
     expect(bodyText.indexOf("Copiar mensaje")).toBeGreaterThanOrEqual(0);
     expect(bodyText.indexOf("Copiar mensaje")).toBeLessThan(bodyText.indexOf("Jornada"));
     expect(host.textContent).not.toContain("Abrir WhatsApp");
-    expect(message.value).toContain("JORNADA 4 DE 12");
+    expect(message.value).toContain("LIGA NORTE · JORNADA 4 DE 12");
+    expect(message.value).toContain("5ta fuerza");
     expect(message.value).toContain("7:00 – 9:00 p.m.");
     expect(message.value).toContain("Confirma tu lugar:\n1. Ana López\n2. Luis Pérez\n3.\n");
     expect(message.value).toContain("\n12.");
@@ -140,7 +153,9 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
       jest.advanceTimersByTime(250);
       await Promise.resolve();
     });
-    expect(renderCard).toHaveBeenCalled();
+    expect(renderCard).toHaveBeenCalledWith(expect.objectContaining({
+      ligaNombre: "Liga Norte", categoria: "5ta fuerza",
+    }));
     const imagePanel = host.querySelector("details.liga-flex-wa__image") as HTMLDetailsElement;
     imagePanel.open = true;
     const share = Array.from(host.querySelectorAll("button")).find((button) =>

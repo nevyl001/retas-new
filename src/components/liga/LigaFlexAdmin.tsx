@@ -58,12 +58,14 @@ import { navigateJugadoresLista } from "../jugadores/jugadoresGeneroNav";
 import { navigateLiga } from "./ligaNav";
 import { publicLigaJornadaUrl, publicLigaUrl } from "../../services/ligaService";
 import { FlexConvocatoriaWhatsAppPanel } from "./FlexConvocatoriaWhatsAppPanel";
+import { FlexLeagueEditor } from "./FlexLeagueEditor";
 import "./liga-flex.css";
 
 type Props = {
   detalle: LigaDetalle;
   pool: LigaJugadorPoolItem[];
   onReload: () => void;
+  onDatosGuardados?: (datos: Pick<LigaDetalle, "nombre" | "fecha_inicio">) => void;
 };
 
 export type FlexAdminTab = "jornadas" | "clasificacion" | "jugadores" | "resumen";
@@ -159,7 +161,7 @@ function FlexPlayerAvatar({
   );
 }
 
-export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
+export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDatosGuardados }) => {
   const clubEyebrow =
     typeof clubExperience.useClubModeEyebrow === "function"
       ? clubExperience.useClubModeEyebrow()
@@ -179,6 +181,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
   const [pickedRound, setPickedRound] = useState<number | null>(null);
   const [confirmedRounds, setConfirmedRounds] = useState<number[]>([]);
   const [resetOpen, setResetOpen] = useState(false);
+  const [editingLeague, setEditingLeague] = useState(false);
   const [resetText, setResetText] = useState("");
   const [query, setQuery] = useState("");
   const [directoryQuery, setDirectoryQuery] = useState("");
@@ -1068,6 +1071,16 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
             </Button>
 
             <div className="liga-flex-header__top-actions">
+              <button
+                type="button"
+                className="liga-flex-header__add-btn"
+                disabled={busy}
+                aria-haspopup="dialog"
+                onClick={() => setEditingLeague(true)}
+              >
+                <TablerIcon name="pencil" size={15} />
+                <span>Editar liga</span>
+              </button>
               <a
                 className="liga-flex-public-btn"
                 href={
@@ -2202,6 +2215,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
                         </p>
                         <FlexConvocatoriaWhatsAppPanel
                           ligaId={detalle.id}
+                          ligaNombre={detalle.nombre}
                           jornadaId={jornada.id}
                           jornadaNumero={jornada.numero}
                           totalJornadas={totalJornadas}
@@ -2982,6 +2996,23 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload }) => {
           </section>
         ) : null}
       </div>
+      {editingLeague && (
+        <FlexLeagueEditor
+          key={detalle.id}
+          liga={detalle}
+          categoria={bundle?.config.ligaId === detalle.id ? bundle.config.categoria : undefined}
+          onDetailsSaved={onDatosGuardados ?? onReload}
+          onCategorySaved={(categoria) => {
+            setBundle((current) => current && ({
+              ...current, config: { ...current.config, categoria },
+            }));
+          }}
+          onClose={(saved) => {
+            setEditingLeague(false);
+            if (saved) setNotice("Datos de la liga actualizados.");
+          }}
+        />
+      )}
       <Modal
         open={resetOpen && jornada != null}
         onClose={() => {

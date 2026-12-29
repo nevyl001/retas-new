@@ -12,6 +12,7 @@ export type FlexCardPlayer = FlexConvocatoriaTopPlayer & {
 };
 
 export type FlexCardInput = {
+  ligaNombre?: string;
   format: FlexCardFormat;
   jornadaNumero: number;
   categoria: string;
@@ -325,7 +326,10 @@ function paintCard(
 
   if (logo) ctx.drawImage(logo, margin - 8, 26, 80, 80);
   const titleX = logo ? margin + 84 : margin;
-  label(ctx, "RIVIERA LEAGUE FLEX", titleX, 78, 34, 590);
+  const title = (input.ligaNombre?.trim() || "Riviera League Flex").toUpperCase();
+  ctx.font = `700 34px ${typeface}`;
+  const titleSize = Math.max(24, Math.min(34, Math.floor(34 * 590 / Math.max(1, ctx.measureText(title).width))));
+  label(ctx, title, titleX, 78, titleSize, 590);
   label(ctx, "TABLA GENERAL", right, 77, 26, 330, muted, 600, "right");
   ctx.fillStyle = rule;
   ctx.fillRect(margin, 125, span, 2);

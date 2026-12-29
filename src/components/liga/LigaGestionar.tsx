@@ -792,7 +792,14 @@ export const LigaGestionar: React.FC<LigaGestionarProps> = ({ ligaId }) => {
 
   if (isFlexLeague(detalle.modalidad)) {
     return (
-      <LigaFlexAdmin detalle={detalle} pool={jugadoresPool} onReload={() => void load()} />
+      <LigaFlexAdmin
+        detalle={detalle}
+        pool={jugadoresPool}
+        onReload={() => void load()}
+        onDatosGuardados={(datos) => {
+          setDetalle((prev) => prev?.id === detalle.id ? { ...prev, ...datos } : prev);
+        }}
+      />
     );
   }
 

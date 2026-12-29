@@ -292,6 +292,18 @@
   gap: 1rem;
 }
 
+.liga-flex-header__identity {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.liga-flex-editor .liga-field input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .liga-flex-header__title {
   font-size: clamp(1.75rem, 3vw, 2.25rem);
   font-weight: 800;

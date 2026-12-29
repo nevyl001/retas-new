@@ -265,6 +265,30 @@ export async function loadFlexLeague(ligaId: string): Promise<FlexBundle> {
   };
 }
 
+/** Solo datos descriptivos. La fecha de inicio no reprograma jornadas. */
+export async function updateFlexLeagueDetails(
+  ligaId: string,
+  patch: { nombre?: string; fecha_inicio?: string | null }
+): Promise<{ nombre: string; fecha_inicio: string | null }> {
+  const owner = await requireUserId();
+  const row: { nombre?: string; fecha_inicio?: string | null } = {};
+  if (patch.nombre !== undefined) {
+    row.nombre = patch.nombre.trim();
+    if (!row.nombre) throw new Error("El nombre es obligatorio.");
+  }
+  if (patch.fecha_inicio !== undefined) row.fecha_inicio = patch.fecha_inicio;
+  const { data, error } = await supabase
+    .from("ligas")
+    .update(row)
+    .eq("id", ligaId)
+    .eq("modalidad", "flex_league")
+    .eq("organizador_id", owner)
+    .select("nombre,fecha_inicio")
+    .single();
+  if (error || !data) throw new Error("No se pudo guardar la ficha de la liga.");
+  return { nombre: data.nombre, fecha_inicio: data.fecha_inicio };
+}
+
 export async function updateFlexSeasonConfig(
   ligaId: string,
   patch: Partial<Pick<FlexConfigRow, "categoria" | "horarioSugerido" | "inscripcionTemporadaMxn" | "participacionJornadaMxn" | "premioCampeon" | "premioSubcampeon" | "premioTercer" | "jornadasPlaneadas">>
@@ -291,7 +315,11 @@ export async function updateFlexSeasonConfig(
     }
     row.jornadas_planeadas = next;
   }
-  const { error } = await supabase.from("liga_flex_config").update(row).eq("liga_id", ligaId);
+  const query = supabase.from("liga_flex_config").update(row).eq("liga_id", ligaId);
+  // Si RLS no permite la edición, una actualización de cero filas no es éxito.
+  const { error } = patch.categoria !== undefined
+    ? await query.select("liga_id").single()
+    : await query;
   if (error) throw new Error(error.message);
 }
 

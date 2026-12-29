@@ -35,6 +35,7 @@ export type FlexConvocatoriaStanding = {
 
 type Props = {
   ligaId: string;
+  ligaNombre?: string;
   jornadaId: string;
   jornadaNumero: number;
   totalJornadas: number;
@@ -66,6 +67,7 @@ type Draft = {
   horaFin: string;
   sede: string;
   categoria: string;
+  categoriaPersonalizada?: boolean;
   includeNumberedList: boolean;
   preloadConfirmed: boolean;
   includeTop3: boolean;
@@ -124,6 +126,10 @@ function readDraft(
     return {
       ...defaults,
       ...parsed,
+      // Los borradores antiguos copiaban incluso la categoría predeterminada.
+      categoria: parsed.categoriaPersonalizada && typeof parsed.categoria === "string"
+        ? parsed.categoria
+        : defaults.categoria,
       // El cupo se guarda por jornada en BD; un borrador local nunca lo reemplaza.
       maxText: defaults.maxText,
       horaInicio: normalizeFlexClock(
@@ -146,6 +152,7 @@ function readDraft(
 
 export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   ligaId,
+  ligaNombre,
   jornadaId,
   jornadaNumero,
   totalJornadas,
@@ -240,6 +247,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     }))
   );
   const generated = buildFlexConvocatoriaMessage({
+    ligaNombre,
     jornadaNumero,
     totalJornadas,
     categoria: draft.categoria,
@@ -265,6 +273,12 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   const message = customMessage ?? generated;
   const fileName = flexConvocatoriaFileName(jornadaNumero, format);
 
+  // No compartir la versión anterior mientras se regeneran los datos de la liga.
+  useEffect(() => {
+    setPreviewBlob(null);
+    setPreviewUrl(null);
+  }, [ligaNombre, draft.categoria]);
+
   useEffect(() => {
     if (!validation.ok) return undefined;
     let cancelled = false;
@@ -273,6 +287,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
         try {
           const blob = await renderFlexConvocatoriaPng({
             format,
+            ligaNombre,
             jornadaNumero,
             categoria: draft.categoria,
             sede: draft.sede,
@@ -317,6 +332,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     draft.sede,
     format,
     jornadaNumero,
+    ligaNombre,
     leaders.notice,
     maxJugadores,
     minJugadores,
@@ -499,7 +515,10 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
             Categoría
             <input
               value={draft.categoria}
-              onChange={(event) => patch({ categoria: event.target.value })}
+              onChange={(event) => patch({
+                categoria: event.target.value,
+                categoriaPersonalizada: event.target.value.trim() !== categoriaDefault.trim(),
+              })}
             />
           </label>
         </div>

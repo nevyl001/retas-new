@@ -113,11 +113,12 @@ describe("flex convocatoria card", () => {
   it.each(["convocatoria", "top3"] as const)("aligns scores and uses the lower area in %s", async (format) => {
     const rows = new Map<string, number>();
     const canvas = stubCanvas(0, (text, _x, y) => rows.set(text, y));
-    await renderFlexConvocatoriaPng(input({ format }), {
+    await renderFlexConvocatoriaPng(input({ format, ligaNombre: "Liga Sur" }), {
       canvas,
       fontsReady: Promise.resolve(),
       loadImage: async () => null,
     });
+    expect(rows.has("LIGA SUR")).toBe(true);
     expect(rows.has("AL")).toBe(true);
     expect(rows.has("TOP 3")).toBe(true);
     const scoreY = rows.get("180 pts")!;
