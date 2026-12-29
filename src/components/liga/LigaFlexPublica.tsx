@@ -22,7 +22,7 @@ import {
   loadFlexLeague,
   type FlexBundle,
 } from "../../services/ligaFlexService";
-import { publicLigaJornadaUrl } from "../../services/ligaService";
+import { getLigaById, publicLigaJornadaUrl } from "../../services/ligaService";
 import { PublicModeShell } from "../platform/PublicModeShell";
 import { JugadorAvatar } from "../jugadores/JugadorAvatar";
 import { buildPublicJugadorByRivieraIdPath } from "../jugadores/jugadoresPublicNav";
@@ -166,8 +166,11 @@ export const LigaFlexPublica: React.FC<{ detalle: LigaDetalle }> = ({
 );
 
 const LigaFlexPublicaBody: React.FC<{ detalle: LigaDetalle }> = ({
-  detalle,
+  detalle: initialDetalle,
 }) => {
+  const [freshDetalle, setFreshDetalle] = useState<LigaDetalle | null>(null);
+  const detalle =
+    freshDetalle?.id === initialDetalle.id ? freshDetalle : initialDetalle;
   const searchInputId = useId();
   const [bundle, setBundle] = useState<FlexBundle | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -180,14 +183,25 @@ const LigaFlexPublicaBody: React.FC<{ detalle: LigaDetalle }> = ({
   }, []);
   useFlexPublicTitle(`${detalle.nombre} · Riviera Flex League`);
 
+  const reloadSeq = useRef(0);
   const reload = React.useCallback(async () => {
-    try {
-      setBundle(await loadFlexLeague(detalle.id));
+    const seq = ++reloadSeq.current;
+    const [nextBundle, nextDetalle] = await Promise.allSettled([
+      loadFlexLeague(detalle.id),
+      getLigaById(detalle.id, true),
+    ]);
+    if (seq !== reloadSeq.current) return;
+    if (nextBundle.status === "fulfilled") {
+      setBundle(nextBundle.value);
       setError(null);
-    } catch (err) {
+    } else {
+      const reason = nextBundle.reason;
       setError(
-        err instanceof Error ? err.message : "No se pudo cargar la liga."
+        reason instanceof Error ? reason.message : "No se pudo cargar la liga."
       );
+    }
+    if (nextDetalle.status === "fulfilled" && nextDetalle.value) {
+      setFreshDetalle(nextDetalle.value);
     }
   }, [detalle.id]);
   useVisiblePolling({

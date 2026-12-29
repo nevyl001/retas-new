@@ -13,7 +13,15 @@ import { honorResolution, rankFlexSeason } from "../../../lib/liga/flex/season";
 import { aplicarRatingsPendientesFlex } from "../../../lib/rivieraJugadores/aplicarRatingPartido";
 import { rankFlexJornada } from "../../../lib/liga/flex/standings";
 import { flexPublicJornadaEstado } from "../../../lib/liga/flex/publicView";
-import { LIGA_PUBLIC_POLL_INTERVAL_MS } from "../../../lib/liga/publicPoll";
+import {
+  LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS,
+  LIGA_PUBLIC_POLL_INTERVAL_MS,
+} from "../../../lib/liga/publicPoll";
+import {
+  flexPublicFocusRound,
+  flexPublicLiveJornadaNumero,
+  shouldFollowFlexPublicJornada,
+} from "../../../lib/liga/flex/publicLiveFocus";
 import { resolveLigaJugadorPublicProfiles } from "../../../lib/liga/publicParejaAvatars";
 import type {
   LigaDetalle,
@@ -28,6 +36,7 @@ import {
 } from "../../../services/ligaFlexService";
 import { resolveFlexJornadaCupo } from "../../../lib/liga/flex/cupo";
 import { getLigaById, publicLigaUrl } from "../../../services/ligaService";
+import { navigateLiga, publicLigaJornadaPath } from "../ligaNav";
 import { PublicModeShell } from "../../platform/PublicModeShell";
 import { StatusBadge } from "../../platform/StatusBadge";
 import { PublicHero } from "../../public/peds";
@@ -210,6 +219,9 @@ const FlexPublicJornadaBody: React.FC<{
   const [dataStale, setDataStale] = useState(false);
   const [activeTab, setActiveTab] = useState<FlexPublicViewTab>(readInitialFlexPublicTab);
   const [participantsOpen, setParticipantsOpen] = useState(false);
+  const reloadSeq = useRef(0);
+  const followLiveRef = useRef(false);
+  const followArmedRef = useRef(false);
 
   const handleSelectTab = React.useCallback((nextTab: FlexPublicViewTab) => {
     setActiveTab(nextTab);
@@ -238,10 +250,12 @@ const FlexPublicJornadaBody: React.FC<{
   );
 
   const reload = React.useCallback(async () => {
+    const seq = ++reloadSeq.current;
     const [nextBundle, nextDetalle] = await Promise.allSettled([
       loadFlexLeague(detalle.id),
       getLigaById(detalle.id, true),
     ]);
+    if (seq !== reloadSeq.current) return;
     if (nextBundle.status === "fulfilled") setBundle(nextBundle.value);
     if (nextDetalle.status === "fulfilled" && nextDetalle.value) {
       setFreshDetalle(nextDetalle.value);
@@ -253,12 +267,15 @@ const FlexPublicJornadaBody: React.FC<{
 
   useVisiblePolling({
     callback: reload,
-    intervalMs: LIGA_PUBLIC_POLL_INTERVAL_MS,
+    intervalMs:
+      jornada?.estado === "completed"
+        ? LIGA_PUBLIC_POLL_INTERVAL_MS
+        : LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS,
   });
 
   const jornadaIdsForRealtime = useMemo(
-    () => (jornada?.id ? [jornada.id] : []),
-    [jornada?.id]
+    () => detalle.jornadas.map((item) => item.id),
+    [detalle.jornadas]
   );
   useLigaRealtime({
     ligaId: detalle.id,
@@ -266,8 +283,32 @@ const FlexPublicJornadaBody: React.FC<{
     onUpdate: () => {
       void reload();
     },
-    enabled: Boolean(jornada?.id),
+    enabled: jornadaIdsForRealtime.length > 0,
   });
+
+  useEffect(() => {
+    if (!jornada || followArmedRef.current) return;
+    followArmedRef.current = true;
+    followLiveRef.current = jornada.estado !== "completed";
+  }, [jornada]);
+
+  useEffect(() => {
+    if (!jornada) return;
+    const liveNumero = flexPublicLiveJornadaNumero(detalle.jornadas);
+    if (
+      !shouldFollowFlexPublicJornada({
+        followingLive: followLiveRef.current,
+        viewedNumero: numero,
+        liveNumero,
+      })
+    ) {
+      return;
+    }
+    const base = publicLigaJornadaPath(detalle.id, liveNumero!);
+    const path = pantalla ? `${base}/pantalla` : base;
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    navigateLiga(`${path}${search}`);
+  }, [detalle.id, detalle.jornadas, jornada, numero, pantalla]);
 
   useEffect(() => {
     void reload();
@@ -514,17 +555,7 @@ const FlexPublicJornadaBody: React.FC<{
     new Set(partidos.map((partido) => partido.ronda))
   ).sort((a, b) => a - b);
 
-  const focusRound =
-    programmedRounds.find((ronda) =>
-      partidos
-        .filter((partido) => partido.ronda === ronda)
-        .some(
-          (partido) =>
-            partido.score_pareja1 == null || partido.score_pareja2 == null
-        )
-    ) ??
-    programmedRounds[programmedRounds.length - 1] ??
-    null;
+  const focusRound = flexPublicFocusRound(partidos);
 
   const visibleRound = pantalla
     ? focusRound

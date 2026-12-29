@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PublicEventBrandIdentity } from "../../../club-experience";
 import type { FlexAward } from "../../../lib/liga/flex/season";
 import type { FlexHonorRow } from "../../../services/ligaFlexService";
@@ -175,6 +175,7 @@ export const FlexPublicLiveBoard: React.FC<FlexPublicLiveBoardProps> = ({
 }) => {
   const [historyRound, setHistoryRound] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const focusRoundRef = useRef(focusRound);
 
   useEffect(() => {
     const sync = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -199,6 +200,12 @@ export const FlexPublicLiveBoard: React.FC<FlexPublicLiveBoardProps> = ({
       setHistoryRound(null);
     }
   }, [historyRound, rounds]);
+
+  useEffect(() => {
+    if (focusRoundRef.current === focusRound) return;
+    focusRoundRef.current = focusRound;
+    setHistoryRound(null);
+  }, [focusRound]);
 
   const viewingHistory = historyRound != null && historyRound !== focusRound;
   const visibleRound = viewingHistory ? historyRound : focusRound;

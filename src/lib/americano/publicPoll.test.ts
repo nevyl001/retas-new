@@ -2,7 +2,10 @@ import {
   AMERICANO_PUBLIC_POLL_INTERVAL_MS,
   AMERICANO_RESULTS_BOARD_POLL_INTERVAL_MS,
 } from "./publicPoll";
-import { LIGA_PUBLIC_POLL_INTERVAL_MS } from "../liga/publicPoll";
+import {
+  LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS,
+  LIGA_PUBLIC_POLL_INTERVAL_MS,
+} from "../liga/publicPoll";
 import { RIVIERA_RANKING_PUBLIC_POLL_INTERVAL_MS } from "../rivieraJugadores/publicPoll";
 import { DUELO_2V2_PUBLIC_POLL_INTERVAL_MS } from "../duelo2v2/publicPoll";
 import { PUBLIC_TOURNAMENT_POLL_INTERVAL_MS } from "../publicTournament/publicPoll";
@@ -21,6 +24,13 @@ describe("public poll intervals (egress phase 1)", () => {
 
   it("liga públicas / detalle usan 60 s de respaldo", () => {
     expect(LIGA_PUBLIC_POLL_INTERVAL_MS).toBe(60_000);
+  });
+
+  it("jornada Flex en juego refresca antes de 60 s", () => {
+    expect(LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS).toBe(10_000);
+    expect(LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS).toBeLessThan(
+      LIGA_PUBLIC_POLL_INTERVAL_MS
+    );
   });
 
   it("ranking público usa 60 s", () => {

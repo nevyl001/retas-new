@@ -243,6 +243,111 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     expect(screen.queryByText("RONDA 01")).toBeNull();
   });
 
+  it("aunque se esté viendo una ronda anterior, salta a la ronda nueva al generarse", async () => {
+    const scoredRound1 = buildMockDetalle({ round1Scored: true });
+    const nextRound = buildMockDetalle({ round1Scored: true });
+    const jornada = nextRound.jornadas[0]!;
+    jornada.partidos = [
+      ...(jornada.partidos ?? []).map((partido) =>
+        partido.ronda === 2
+          ? {
+              ...partido,
+              score_pareja1: 6,
+              score_pareja2: 1,
+              estado: "completed" as const,
+            }
+          : partido
+      ),
+      {
+        id: "m-r3-c1",
+        jornada_id: "j1",
+        ronda: 3,
+        cancha: 1,
+        pareja1_id: "par-r1-c1-a",
+        pareja2_id: "par-r1-c2-b",
+        score_pareja1: null,
+        score_pareja2: null,
+        estado: "upcoming" as const,
+        created_at: "2026-11-01T00:00:00Z",
+      },
+    ];
+
+    mockLoadFlexLeague.mockResolvedValue({
+      config: null,
+      jornadas: [
+        {
+          jornadaId: "j1", ligaId: "liga-flex-1", canchas: 3, rondas: 5, duracionRondaMin: 20,
+          descansoMin: 3, horaInicio: "18:00", horaFin: "20:00", seed: 101,
+          programacionEstado: "confirmada", advertencia: null, esFinal: false, calidad: null,
+        },
+      ],
+      participantes: { j1: Array.from({ length: 12 }, (_, idx) => `p${idx + 1}`) },
+      posiciones: [],
+      honores: null,
+    });
+    mockGetLigaById.mockResolvedValue(scoredRound1);
+
+    render(<FlexPublicJornada detalle={scoredRound1} numero={1} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("RONDA 02")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /RONDA 1/i }));
+    expect(screen.getByText("RONDA 01")).toBeInTheDocument();
+
+    mockGetLigaById.mockResolvedValue(nextRound);
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "RONDA 03" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("heading", { name: "RONDA 01" })).toBeNull();
+  });
+
+  it("si la jornada en juego termina, la vista pública pasa a la jornada siguiente", async () => {
+    const current = buildMockDetalle({ round1Scored: true });
+    current.jornadas[0]!.estado = "in_progress";
+    const next = buildMockDetalle({ round1Scored: false });
+    next.jornadas = [
+      {
+        ...current.jornadas[0]!,
+        estado: "completed",
+      },
+      {
+        ...next.jornadas[0]!,
+        id: "j2",
+        numero: 2,
+        estado: "in_progress",
+        partidos: (next.jornadas[0]!.partidos ?? []).map((partido) => ({
+          ...partido,
+          id: `${partido.id}-j2`,
+          jornada_id: "j2",
+        })),
+      },
+    ];
+
+    mockLoadFlexLeague.mockResolvedValue({
+      config: null,
+      jornadas: [],
+      participantes: {},
+      posiciones: [],
+      honores: null,
+    });
+    mockGetLigaById.mockResolvedValue(current);
+
+    render(<FlexPublicJornada detalle={current} numero={1} />);
+    await waitFor(() => {
+      expect(screen.getByText("RONDA 02")).toBeInTheDocument();
+    });
+
+    mockGetLigaById.mockResolvedValue(next);
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/public/liga/liga-flex-1/jornada/2");
+    });
+  });
+
   it("prioriza los partidos antes que los participantes, muestra fichas horizontales compactas y evita pósters verticales", async () => {
     const detalle = buildMockDetalle({ round1Scored: false });
     mockLoadFlexLeague.mockResolvedValue({

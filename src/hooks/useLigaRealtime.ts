@@ -112,11 +112,13 @@ export const useLigaRealtime = ({
               filter: buildJornadaInFilter(chunk),
             },
             (payload) => {
-              const row = (payload.new ?? payload.old) as
-                | { jornada_id?: string }
-                | null;
-              const jornadaId = row?.jornada_id;
-              if (jornadaId && jornadaIdsRef.current.has(jornadaId)) {
+              const next = payload.new as { jornada_id?: string } | null;
+              const prev = payload.old as { jornada_id?: string } | null;
+              const jornadaId = next?.jornada_id ?? prev?.jornada_id;
+              // El canal ya está filtrado a estas jornadas. Si el evento
+              // llega sin jornada_id, igual hay que recargar: descartarlo
+              // deja la vista pública en la ronda anterior.
+              if (!jornadaId || jornadaIdsRef.current.has(jornadaId)) {
                 debugLog("🔄 Cambio en liga_partidos de esta liga");
                 debounced.schedule();
               }

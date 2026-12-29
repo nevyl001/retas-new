@@ -35,6 +35,12 @@ jest.mock("../../services/ligaFlexService", () => {
   };
 });
 
+const mockGetLigaById = jest.fn();
+jest.mock("../../services/ligaService", () => ({
+  ...jest.requireActual("../../services/ligaService"),
+  getLigaById: (...args: unknown[]) => mockGetLigaById(...args),
+}));
+
 jest.mock("../../lib/liga/publicParejaAvatars", () => ({
   resolveLigaJugadorPublicProfiles: jest.fn(),
 }));
@@ -189,6 +195,8 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
       })),
       honores: null,
     });
+
+    mockGetLigaById.mockResolvedValue(undefined);
 
     mockedProfiles.resolveLigaJugadorPublicProfiles.mockResolvedValue(
       Object.fromEntries(
@@ -614,5 +622,33 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
       "data-desktop-cols",
       "7"
     );
+  });
+
+  it("actualiza la jornada en curso cuando la liga pública se refresca", async () => {
+    const inicial = makeDetalle();
+    inicial.jornadas[0]!.estado = "in_progress";
+    inicial.jornadas[1]!.estado = "upcoming";
+    const siguiente = makeDetalle();
+    siguiente.jornadas[0]!.estado = "completed";
+    siguiente.jornadas[1]!.estado = "in_progress";
+    siguiente.jornadas[1]!.fecha = "2026-11-24";
+
+    mockGetLigaById.mockResolvedValue(inicial);
+    render(<LigaFlexPublica detalle={inicial} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: /Ver jornada/i }).getAttribute("href")
+      ).toContain("/public/liga/liga-flex-pub-1/jornada/1");
+    });
+
+    mockGetLigaById.mockResolvedValue(siguiente);
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: /Ver jornada/i }).getAttribute("href")
+      ).toContain("/public/liga/liga-flex-pub-1/jornada/2");
+    });
   });
 });
