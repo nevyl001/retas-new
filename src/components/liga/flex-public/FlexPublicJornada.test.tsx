@@ -874,11 +874,16 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     );
     expect(gridScope.getAllByText("J1").length).toBeGreaterThanOrEqual(1);
 
-    const p2Photo = gridScope.getByTestId("flex-portrait-photo");
+    const p2Photo = await gridScope.findByTestId("flex-portrait-photo");
     expect(p2Photo).toHaveAttribute("src", "https://cdn.example.com/p2.jpg");
     fireEvent.error(p2Photo);
-    expect(gridScope.queryByTestId("flex-portrait-photo")).toBeNull();
-    expect(portraitCards[1]).toHaveClass("is-fallback");
+    // La tarjeta también usa is-fallback mientras carga. Espera a que React retire la foto fallida.
+    await waitFor(() => {
+      expect(gridScope.queryByTestId("flex-portrait-photo")).not.toBeInTheDocument();
+    });
+    const p2Card = gridScope.getByText("Jugador 2").closest('[data-testid="flex-portrait-card"]');
+    expect(p2Card).toHaveClass("is-fallback");
+    expect(p2Card).toHaveTextContent("J2");
 
     // Todas las canchas mantienen VS en el divisor; 3 pendientes muestran Por jugar y Cancha 04 muestra marcador 6 – 3
     expect(gridScope.getAllByText("VS")).toHaveLength(4);
