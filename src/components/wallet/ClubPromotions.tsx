@@ -54,6 +54,7 @@ const shortDate = new Intl.DateTimeFormat("es-MX", {
 });
 
 export const PROMO_REFRESH_EVENT = "riviera-promo-refresh";
+const PROMO_FALLBACK_MS = 60_000;
 
 export function notifyPromoRefresh() {
   window.dispatchEvent(new Event(PROMO_REFRESH_EVENT));
@@ -106,6 +107,7 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
     setFailed(false);
     let version = 0;
     const refresh = () => {
+      if (document.hidden) return;
       const current = ++version;
       void request<PromoCatalog>({ action: "clubInbox", rivieraId: rid, operation: "steps" })
         .then((v) => {
@@ -123,17 +125,16 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
         });
     };
     refresh();
-    const visible = () => { if (!document.hidden) refresh(); };
-    document.addEventListener("visibilitychange", visible);
-    window.addEventListener("focus", visible);
-    window.addEventListener("pageshow", visible);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
     window.addEventListener(PROMO_REFRESH_EVENT, refresh);
-    const timer = window.setInterval(visible, 8000);
+    const timer = window.setInterval(refresh, PROMO_FALLBACK_MS);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("focus", visible);
-      window.removeEventListener("pageshow", visible);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
       window.removeEventListener(PROMO_REFRESH_EVENT, refresh);
       live = false;
     };
@@ -618,7 +619,7 @@ export function ClubPromoClaims() {
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
     window.addEventListener(PROMO_REFRESH_EVENT, refresh);
-    const timer = window.setInterval(refresh, 8000);
+    const timer = window.setInterval(refresh, PROMO_FALLBACK_MS);
     let alive = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
     if (typeof supabase.auth?.getSession === "function" && typeof supabase.channel === "function") {

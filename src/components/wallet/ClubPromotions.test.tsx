@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ClubPromotions } from "./ClubPromotions";
+import { ClubPromotions, ClubPromoClaims, notifyPromoRefresh } from "./ClubPromotions";
 import { supabase } from "../../lib/supabaseClient";
 import { request } from "./client";
 
@@ -248,6 +248,46 @@ test("dos promociones usan enlaces distintos y solo la tercera usa el respaldo",
   );
   expect(links[1]).toHaveAttribute("href", second + "&text=" + message("Pista"));
   expect(links[2]).toHaveAttribute("href", "https://wa.me/525550000000?text=" + message("Bolas"));
+});
+
+test.each([
+  { panel: "jugador", calls: 1 },
+  { panel: "club", calls: 2 },
+])("respaldo de 60 s en $panel, pausa en segundo plano y actualización por eventos", async ({ panel, calls }) => {
+  jest.useFakeTimers();
+  const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    api.mockResolvedValue({ plan: "ID", clubs: [], claims: [], steps: [] });
+    const { unmount } = render(panel === "club" ? <ClubPromoClaims /> : (
+      <ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />
+    ));
+    await act(async () => { jest.advanceTimersByTime(59_999); });
+    expect(api).toHaveBeenCalledTimes(calls);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(api).toHaveBeenCalledTimes(2 * calls);
+    hidden.mockReturnValue(true);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      notifyPromoRefresh();
+      jest.advanceTimersByTime(60_000);
+    });
+    expect(api).toHaveBeenCalledTimes(2 * calls);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(api).toHaveBeenCalledTimes(3 * calls);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(api).toHaveBeenCalledTimes(4 * calls);
+    await act(async () => { notifyPromoRefresh(); });
+    expect(api).toHaveBeenCalledTimes(5 * calls);
+    unmount();
+    notifyPromoRefresh();
+    jest.advanceTimersByTime(60_000);
+    expect(api).toHaveBeenCalledTimes(5 * calls);
+  } finally {
+    hidden.mockRestore();
+    jest.useRealTimers();
+  }
 });
 
 test("la señal de sede revalida y descarta canjes de promociones retiradas", async () => {

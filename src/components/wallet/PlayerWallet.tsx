@@ -61,6 +61,7 @@ export default function PlayerWallet({
   const generation = useRef(0);
   const [code, setCode] = useState("");
   const [retryView, setRetryView] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
   const [message, setMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<"contact" | "otp" | "mismatch">("contact");
@@ -82,6 +83,7 @@ export default function PlayerWallet({
     setStatusFailed(false);
     setOtherRid(null);
     setRetryView(false);
+    setLogoutPending(false);
     setMessage("");
     setCode("");
     setEmail("");
@@ -216,6 +218,8 @@ export default function PlayerWallet({
   }
   async function run(action: string) {
     if (busy) return;
+    // Oculta los datos privados e invalida las lecturas anteriores antes de revocar.
+    if (action === "logout") reset();
     const reqGen = ++generation.current;
     setBusy(true);
     setPendingAction(action);
@@ -224,12 +228,21 @@ export default function PlayerWallet({
     setMessage("");
     try {
       if (action === "logout") {
-        reset();
         setHasSession(false);
         setOtherRid(null);
         forgetRid();
         markAccountSwitch();
-        await request({ action, rivieraId }).catch(() => undefined);
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        try {
+          const result = await request<{ ok: boolean }>({ action, rivieraId }, controller.signal);
+          if (reqGen !== generation.current) return;
+          if (result?.ok !== true) throw new Error("Cierre sin confirmar");
+        } finally {
+          window.clearTimeout(timeout);
+        }
+        setLogoutPending(false);
+        setMessage("Sesión cerrada.");
         if (shortcut) openPath("/");
         return;
       }
@@ -283,6 +296,10 @@ export default function PlayerWallet({
       if (action !== "view") dialog.current?.scrollTo(0, 0);
     } catch (err) {
       if (reqGen !== generation.current) return;
+      if (action === "logout") {
+        setLogoutPending(true);
+        return;
+      }
       if (action === "sendOtp") {
         setCode("");
         setStep(err instanceof IdentityMismatch ? "mismatch" : "contact");
@@ -321,7 +338,7 @@ export default function PlayerWallet({
     if (desktop) return;
     // Si el servidor ya confirmó que no hay cookie de sesión activa, abre directo
     // el acceso OTP sin disparar un 401 ruidoso ni esperar otra ida a la red.
-    if (hasSession === false) return;
+    if (hasSession === false || logoutPending) return;
     void run("view");
   }
 
@@ -404,7 +421,7 @@ export default function PlayerWallet({
         disabled={busy || !invited}
         onClick={openAccess}
       >
-        <span>{toggleLabel}</span>
+        <span>{logoutPending ? "Revisar cierre pendiente" : toggleLabel}</span>
         {editorial && invited !== null && (
           <span className="rid-wallet__toggle-arrow" aria-hidden="true">
             →
@@ -499,10 +516,27 @@ export default function PlayerWallet({
                     ? "Verificando código…"
                     : pendingAction === "view"
                       ? "Cargando Riviera Privileges…"
-                      : "Procesando…"}
+                      : pendingAction === "logout"
+                        ? "Cerrando sesión…"
+                        : "Procesando…"}
               </p>
             )}
             {message && <p role="status">{message}</p>}
+            {!busy && logoutPending && (
+              <>
+                <p role="alert">
+                  Cierre pendiente. Tu sesión podría seguir activa en el servidor.
+                  Si usas un dispositivo compartido, confirma el cierre antes de dejarlo.
+                </p>
+                <button
+                  className="rid-wallet__primary"
+                  type="button"
+                  onClick={() => void run("logout")}
+                >
+                  Reintentar cierre de sesión
+                </button>
+              </>
+            )}
             {!view && !busy && retryView && (
               <button type="button" onClick={() => void run("view")}>
                 Reintentar carga
@@ -535,7 +569,7 @@ export default function PlayerWallet({
                 </div>
               </form>
             )}
-            {!view && !busy && !retryView && step !== "mismatch" && (
+            {!view && !busy && !logoutPending && !retryView && step !== "mismatch" && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
