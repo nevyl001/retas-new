@@ -3582,12 +3582,43 @@
   outline: none;
 }
 
+.liga-flex-wa__preview-col {
+  container-type: inline-size;
+}
+
 .liga-flex-wa__preview-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+
+.liga-flex-wa__preview-actions button.liga-flex-wa__save {
+  margin-inline-start: auto;
+  min-height: 42px;
+  border-color: var(--lf-border-strong);
+  background: var(--lf-surface-elevated);
+  color: var(--lf-text);
+}
+
+@container (max-width: 480px) {
+  .liga-flex-wa__preview-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .liga-flex-wa__preview-actions button {
+    width: 100%;
+    padding-inline: 6px;
+    line-height: 1.2;
+  }
+
+  .liga-flex-wa__preview-actions .liga-flex-wa__reset {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    width: auto;
+  }
 }
 
 .liga-flex-wa button.liga-flex-wa__copy {

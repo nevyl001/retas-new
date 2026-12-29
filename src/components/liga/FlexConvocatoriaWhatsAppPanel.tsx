@@ -150,7 +150,15 @@ function readDraft(
   }
 }
 
-export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
+// Una jornada nueva debe arrancar con sus propios datos antes de ejecutar
+// los efectos de guardado, incluso si el panel permanece montado.
+export function FlexConvocatoriaWhatsAppPanel(props: Props) {
+  const storageKey = flexConvocatoriaStorageKey(props.ligaId, props.jornadaId);
+  return <JornadaPanel key={storageKey} {...props} messageKey={storageKey + ":mensaje"} />;
+}
+
+const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
+  messageKey,
   ligaId,
   ligaNombre,
   jornadaId,
@@ -191,7 +199,16 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   const [draft, setDraft] = useState<Draft>(() =>
     readDraft(ligaId, jornadaId, defaults)
   );
-  const [customMessage, setCustomMessage] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(messageKey);
+    } catch {
+      return null;
+    }
+  });
+  const [customMessage, setCustomMessage] = useState(savedMessage);
+  const [messageError, setMessageError] = useState("");
+  const messageRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
@@ -202,14 +219,17 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
 
   useEffect(() => {
     setDraft(readDraft(ligaId, jornadaId, defaults));
-    setCustomMessage(null);
   }, [defaults, jornadaId, ligaId]);
 
   useEffect(() => {
-    window.localStorage.setItem(
-      flexConvocatoriaStorageKey(ligaId, jornadaId),
-      JSON.stringify(draft)
-    );
+    try {
+      window.localStorage.setItem(
+        flexConvocatoriaStorageKey(ligaId, jornadaId),
+        JSON.stringify(draft)
+      );
+    } catch {
+      // Si el navegador bloquea el almacenamiento, aún se puede editar y copiar.
+    }
   }, [draft, jornadaId, ligaId]);
 
   const minJugadores = wholeNumber(draft.minText);
@@ -271,6 +291,32 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     template: draft.template,
   });
   const message = customMessage ?? generated;
+  const dirty = customMessage !== savedMessage;
+  const canCopy = validation.ok && Boolean(message.trim());
+
+  function saveMessage() {
+    if (!dirty || !customMessage?.trim()) return;
+    try {
+      window.localStorage.setItem(messageKey, customMessage);
+      setSavedMessage(customMessage);
+      setMessageError("");
+    } catch {
+      setMessageError("No se pudo guardar en este navegador. Copia el texto antes de salir.");
+    }
+  }
+
+  function resetMessage() {
+    if (!window.confirm("¿Descartar el texto personalizado de esta jornada y volver a la plantilla automática?")) return;
+    try {
+      if (savedMessage !== null) window.localStorage.removeItem(messageKey);
+      setSavedMessage(null);
+      setCustomMessage(null);
+      setMessageError("");
+      setCopied(false);
+    } catch {
+      setMessageError("No se pudo restablecer la plantilla en este navegador.");
+    }
+  }
   const fileName = flexConvocatoriaFileName(jornadaNumero, format);
 
   // No compartir la versión anterior mientras se regeneran los datos de la liga.
@@ -348,15 +394,12 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
   );
 
   const patch = (partial: Partial<Draft>) => {
-    setCustomMessage(null);
     setDraft((current) => ({ ...current, ...partial }));
   };
 
   const copyMessage = async () => {
-    if (!validation.ok) return;
-    const area = document.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Mensaje de convocatoria"]'
-    );
+    if (!canCopy) return;
+    const area = messageRef.current;
     const text = (area?.value ?? message).replace(/\r\n/g, "\n");
     const copiedOk = await copyConvocatoriaText(text);
     if (copiedOk) {
@@ -420,7 +463,7 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
     <button
       type="button"
       className="liga-flex-wa__copy"
-      disabled={!validation.ok}
+      disabled={!canCopy}
       onClick={() => void copyMessage()}
     >
       {copied ? "✓ Copiado" : "Copiar mensaje"}
@@ -586,14 +629,32 @@ export const FlexConvocatoriaWhatsAppPanel: React.FC<Props> = ({
           <p className="liga-flex-wa__group-title">Vista previa para WhatsApp</p>
           <div className="liga-flex-wa__bubble">
             <textarea
+              ref={messageRef}
               aria-label="Mensaje de convocatoria"
               value={message}
-              onChange={(event) => setCustomMessage(event.target.value)}
+              onChange={(event) => {
+                setCustomMessage(event.target.value);
+                setMessageError("");
+                setCopied(false);
+              }}
             />
           </div>
+          <p className="liga-flex-wa__note" role="status">
+            {messageError || (
+              customMessage === null ? "Plantilla automática"
+              : !message.trim() ? "Escribe un mensaje para guardarlo."
+              : dirty ? "Cambios sin guardar · Solo en este navegador"
+              : "Mensaje guardado en este navegador · No se actualiza automáticamente"
+            )}
+          </p>
           <div className="liga-flex-wa__preview-actions">
-            <button type="button" className="liga-flex-wa__reset" onClick={() => setCustomMessage(null)}>
+            <button type="button" className="liga-flex-wa__reset"
+              disabled={customMessage === null} onClick={resetMessage}>
               Restablecer plantilla
+            </button>
+            <button type="button" className="liga-flex-wa__save"
+              disabled={!dirty || !message.trim()} onClick={saveMessage}>
+              Guardar mensaje
             </button>
             {copyButton}
           </div>

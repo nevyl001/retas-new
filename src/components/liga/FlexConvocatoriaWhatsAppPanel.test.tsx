@@ -4,6 +4,7 @@
 /* eslint-disable testing-library/no-unnecessary-act */
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { fireEvent, within } from "@testing-library/react";
 import { FlexConvocatoriaWhatsAppPanel } from "./FlexConvocatoriaWhatsAppPanel";
 import { renderFlexConvocatoriaPng } from "../../lib/ligaFlex/flexConvocatoriaCard";
 
@@ -26,13 +27,13 @@ function renderPanel() {
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   const onSelectJornada = jest.fn();
-  act(() => {
+  const show = (numero = 4, ligaId = "liga-1") => act(() => {
     root.render(
       <FlexConvocatoriaWhatsAppPanel
-        ligaId="liga-1"
+        ligaId={ligaId}
         ligaNombre="Liga Norte"
-        jornadaId="jornada-4"
-        jornadaNumero={4}
+        jornadaId={`jornada-${numero}`}
+        jornadaNumero={numero}
         totalJornadas={12}
         fecha="2026-12-18"
         horaInicio="19:00"
@@ -59,7 +60,8 @@ function renderPanel() {
       />
     );
   });
-  return { host, root, onSelectJornada };
+  show();
+  return { host, root, onSelectJornada, show };
 }
 
 describe("FlexConvocatoriaWhatsAppPanel", () => {
@@ -76,7 +78,76 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("guarda y copia el texto exacto por liga y jornada, aun al cambiar opciones", async () => {
+    const { host, root, show } = renderPanel();
+    const panel = within(host);
+    const text = () => panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    const save = () => panel.getByRole("button", { name: "Guardar mensaje" }) as HTMLButtonElement;
+    const custom = "🎾 *Nueva convocatoria*\n\n  Nos vemos en la cancha.";
+    expect(save().disabled).toBe(true);
+    fireEvent.change(text(), { target: { value: custom } });
+    expect(host.textContent).toContain("Cambios sin guardar");
+    fireEvent.click(save());
+    expect(host.textContent).toContain("Mensaje guardado en este navegador");
+    fireEvent.click(panel.getByRole("button", { name: "Corta" }));
+    expect(text().value).toBe(custom);
+    show(5);
+    expect(text().value).toContain("JORNADA 5 DE 12");
+    fireEvent.change(text(), { target: { value: "Solo jornada 5" } });
+    fireEvent.click(save());
+    show(4, "otra-liga");
+    expect(text().value).not.toBe(custom);
+    show(4);
+    expect(text().value).toBe(custom);
+    await act(async () => {
+      panel.getAllByRole("button", { name: "Copiar mensaje" })[0].click();
+    });
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(custom);
+    show(5);
+    expect(text().value).toBe("Solo jornada 5");
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("solo restablece la plantilla al confirmar y no recupera el mensaje borrado", () => {
+    const { host, root, show } = renderPanel();
+    const panel = within(host);
+    const text = () => panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    const reset = panel.getByRole("button", { name: "Restablecer plantilla" });
+    const original = text().value;
+    fireEvent.change(text(), { target: { value: "Texto personal" } });
+    fireEvent.click(panel.getByRole("button", { name: "Guardar mensaje" }));
+    jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(reset);
+    expect(text().value).toBe("Texto personal");
+    fireEvent.click(reset);
+    expect(text().value).toBe(original);
+    show(5);
+    show(4);
+    expect(text().value).toBe(original);
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("evita guardar texto vacío y conserva la edición si falla el almacenamiento", () => {
+    jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    const { host, root } = renderPanel();
+    const panel = within(host);
+    const text = panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    const save = panel.getByRole("button", { name: "Guardar mensaje" }) as HTMLButtonElement;
+    fireEvent.change(text, { target: { value: "   " } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(text, { target: { value: "Nuevo texto" } });
+    fireEvent.click(save);
+    expect(text.value).toBe("Nuevo texto");
+    expect(host.textContent).toContain("No se pudo guardar");
+    expect(save.disabled).toBe(false);
+    act(() => root.unmount());
+    host.remove();
   });
 
   it("preserva una categoría personalizada para la jornada", () => {
@@ -84,7 +155,8 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
       categoria: "Mixta", categoriaPersonalizada: true,
     }));
     const { host, root } = renderPanel();
-    expect(host.querySelector("textarea")?.value).toContain("Mixta");
+    const message = within(host).getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    expect(message.value).toContain("Mixta");
     act(() => root.unmount());
     host.remove();
   });
@@ -92,8 +164,9 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
   it("updates the message, blocks an invalid window and copies the spaced convocatoria text", async () => {
     window.localStorage.setItem("ro-flex-convocatoria:liga-1:jornada-4", JSON.stringify({ categoria: "Anterior" }));
     const { host, root } = renderPanel();
-    const message = host.querySelector("textarea") as HTMLTextAreaElement;
-    const bodyText = host.querySelector(".liga-flex-wa__body")?.textContent ?? "";
+    const panel = within(host);
+    const message = panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    const bodyText = host.textContent ?? "";
     expect(bodyText.indexOf("Copiar mensaje")).toBeGreaterThanOrEqual(0);
     expect(bodyText.indexOf("Copiar mensaje")).toBeLessThan(bodyText.indexOf("Jornada"));
     expect(host.textContent).not.toContain("Abrir WhatsApp");
@@ -112,28 +185,14 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     expect(message.value).not.toContain("Mín.");
     expect(message.value).not.toContain("Máx.");
 
-    const close = Array.from(host.querySelectorAll('input[type="time"]'))[1] as HTMLInputElement;
-    const copy = Array.from(host.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("Copiar mensaje")
-    ) as HTMLButtonElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(close, "18:00");
-      close.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    const close = panel.getByLabelText("Cierre");
+    const copy = panel.getAllByRole("button", { name: "Copiar mensaje" })[0] as HTMLButtonElement;
+    fireEvent.change(close, { target: { value: "18:00" } });
     expect(host.textContent).toContain("La hora de cierre debe ser posterior a la hora de inicio.");
     expect(copy.disabled).toBe(true);
 
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(close, "21:00");
-      close.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(close, "22:00");
-      close.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    fireEvent.change(close, { target: { value: "21:00" } });
+    fireEvent.change(close, { target: { value: "22:00" } });
     expect(message.value).toContain("7:00 – 10:00 p.m.");
 
     await act(async () => {
@@ -156,11 +215,8 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     expect(renderCard).toHaveBeenCalledWith(expect.objectContaining({
       ligaNombre: "Liga Norte", categoria: "5ta fuerza",
     }));
-    const imagePanel = host.querySelector("details.liga-flex-wa__image") as HTMLDetailsElement;
-    imagePanel.open = true;
-    const share = Array.from(host.querySelectorAll("button")).find((button) =>
-      button.textContent === "Compartir"
-    ) as HTMLButtonElement;
+    fireEvent.click(panel.getByText("Imagen PNG del Top 3"));
+    const share = panel.getByRole("button", { name: "Compartir" });
     await act(async () => {
       share.click();
     });
