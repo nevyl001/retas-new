@@ -54,6 +54,15 @@ it("reconoce una convocatoria y conserva la URL humana", async () => {
   expect(html).toContain("/jugar/ra-prueba");
 });
 
+it("da a la liga Flex su propia portada sin repetir la modalidad ni mostrar la fecha inicial", async () => {
+  const row = { nombre: "Riviera League Flex", modalidad: "flex_league", fecha_inicio: "2026-11-24" };
+  check(await preview({ dest: "/public/liga/test", v: "flex2" }, [[row]]),
+    "Riviera League Flex | Riviera Open", "Jornadas y ranking de la temporada · Resultados por fecha",
+    "/og-liga-flex.png?v=1");
+  check(await preview({ dest: "/public/liga/test" }, [[{ nombre: "Norte", modalidad: "parejas_fijas" }]]),
+    "Norte · Liga | Riviera Open", "Marcadores, parejas y tabla", "/og-reta.png?v=2");
+});
+
 it("distingue convocatoria Flex y jornada con partidos", async () => {
   const query = { dest: "/public/liga/test/jornada/2" };
   const data = [[{ nombre: "Norte", modalidad: "flex_league" }], [{ id: "day", estado: "open" }]];
@@ -68,7 +77,7 @@ it("mantiene la paleta monocroma en todas las imágenes oficiales", () => {
   const report = execFileSync(process.execPath, ["-e", `(async () => {
   const sharp = require("sharp");
   const results = [];
-  const files = ["home", "reta", "inv-reta", "inv-equipos", "inv-remontada", "inv-americano",
+  const files = ["home", "liga-flex", "reta", "inv-reta", "inv-equipos", "inv-remontada", "inv-americano",
     "inv-parejas", "inv-flex", "inv-duelo", "round-robin", "inv-round-robin", "americano", "duelo"];
   for (const key of files) {
     const { data, info } = await sharp("public/og-" + key + ".png").removeAlpha().raw()

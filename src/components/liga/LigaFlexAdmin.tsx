@@ -1047,6 +1047,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
     });
   };
 
+  const leagueUrl = publicLigaUrl(detalle.id);
+  // Una URL estable y versionada evita reutilizar la tarjeta anterior al compartir.
+  const leagueShareUrl = leagueUrl + "?v=flex2";
   const headerEyebrow =
     detalle.nombre.trim().toLowerCase() === "riviera league flex"
       ? "Liga Flexible · Temporada Oficial"
@@ -1083,11 +1086,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
               </button>
               <a
                 className="liga-flex-public-btn"
-                href={
-                  jornada
-                    ? publicLigaJornadaUrl(detalle.id, jornada.numero)
-                    : publicLigaUrl(detalle.id)
-                }
+                href={leagueUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -1098,14 +1097,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                 type="button"
                 className={`liga-flex-copy-btn${copiedLinkKey === "liga" ? " is-copied" : ""}`}
                 aria-label="Copiar enlace público de la liga"
-                onClick={() =>
-                  void copyLink(
-                    jornada
-                      ? publicLigaJornadaUrl(detalle.id, jornada.numero)
-                      : publicLigaUrl(detalle.id),
-                    "liga"
-                  )
-                }
+                onClick={() => void copyLink(leagueShareUrl, "liga")}
               >
                 <TablerIcon
                   name={copiedLinkKey === "liga" ? "check" : "copy"}
@@ -1395,14 +1387,14 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => window.open(publicLigaUrl(detalle.id), "_blank", "noopener")}
+                  onClick={() => window.open(leagueUrl, "_blank", "noopener")}
                 >
                   Ver liga pública
                 </Button>
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => void copyLink(publicLigaUrl(detalle.id), "liga")}
+                  onClick={() => void copyLink(leagueShareUrl, "liga")}
                 >
                   Copiar enlace de liga
                 </Button>

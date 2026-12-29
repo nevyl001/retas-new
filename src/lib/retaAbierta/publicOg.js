@@ -62,6 +62,13 @@ function availability(row) {
 function buildPublicOg(row, invitation = false) {
   const [label, key] = model(row);
   const name = clean(row.name || row.nombre);
+  if (key === "flex" && row.leagueOverview && !invitation) {
+    return {
+      title: (name || label) + " | Riviera Open",
+      description: "Jornadas y ranking de la temporada · Resultados por fecha",
+      image: "/og-liga-flex.png?v=1",
+    };
+  }
   const category = clean(row.category_label || row.nivel || (key === "duelo" ? row.descripcion || row.categoria : row.categoria));
   const venue = row.mostrar_lugar === false ? "" : clean(row.location_label || row.lugar || row.sede);
   const date = schedule(row, invitation);

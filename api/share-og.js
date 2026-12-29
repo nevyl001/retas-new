@@ -74,7 +74,7 @@ async function eventMeta(route, signal) {
     event.tournament_format = config?.format || row.tournament_format;
     event.championship_enabled = config?.championship_config?.championshipEnabled === true;
   }
-  if (!round) return buildPublicOg(event);
+  if (!round) return buildPublicOg({ ...event, leagueOverview: table === "ligas" });
 
   const rounds = await readPublic("liga_jornadas?liga_id=eq." + id + "&numero=eq." + round + "&limit=1", signal);
   const day = rounds?.[0];

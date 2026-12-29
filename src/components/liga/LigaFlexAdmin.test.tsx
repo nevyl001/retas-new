@@ -464,6 +464,12 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       );
     });
 
+    const leagueLink = container.querySelector(".liga-flex-header__top-actions .liga-flex-public-btn");
+    expect(leagueLink?.getAttribute("href")).toBe(window.location.origin + "/public/liga/liga-flex-1");
+    const leagueCopy = container.querySelector<HTMLButtonElement>('[aria-label="Copiar enlace público de la liga"]');
+    await act(async () => { leagueCopy?.click(); });
+    expect(writeText).toHaveBeenLastCalledWith(window.location.origin + "/public/liga/liga-flex-1?v=flex2");
+
     const headerLink = container.querySelector(
       ".liga-flex-workspace__main .liga-flex-public-btn"
     ) as HTMLAnchorElement | null;
