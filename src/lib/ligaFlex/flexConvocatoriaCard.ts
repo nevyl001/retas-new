@@ -184,69 +184,6 @@ function paintBackground(
   ctx.fillRect(0, 0, width, height);
 }
 
-function paintClubCard(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  nombre: string,
-  logo: CanvasImage | null
-): void {
-  ctx.save();
-  roundedRect(ctx, x, y, size, size, 28);
-  ctx.clip();
-  const glow = ctx.createRadialGradient(
-    x + size * 0.5,
-    y + size * 0.35,
-    10,
-    x + size * 0.5,
-    y + size * 0.45,
-    size * 0.7
-  );
-  glow.addColorStop(0, "#1c1c22");
-  glow.addColorStop(1, "#070709");
-  ctx.fillStyle = glow;
-  ctx.fillRect(x, y, size, size);
-  if (logo) {
-    ctx.save();
-    ctx.globalAlpha = 0.14;
-    const mark = size * 0.42;
-    ctx.drawImage(logo, x + (size - mark) / 2, y + size * 0.22, mark, mark);
-    ctx.restore();
-  }
-  ctx.beginPath();
-  ctx.arc(x + size / 2, y + size * 0.62, size * 0.16, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.08)";
-  ctx.fill();
-  ctx.fillStyle = "#FAFAFA";
-  ctx.font = `600 ${Math.round(size * 0.09)}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(initials(nombre), x + size / 2, y + size * 0.62);
-  ctx.restore();
-}
-
-function paintPhoto(
-  ctx: CanvasRenderingContext2D,
-  image: CanvasImage,
-  x: number,
-  y: number,
-  size: number
-): void {
-  const sourceWidth = image.width || size;
-  const sourceHeight = image.height || size;
-  const scale = Math.max(size / sourceWidth, size / sourceHeight);
-  const drawnWidth = sourceWidth * scale;
-  const drawnHeight = sourceHeight * scale;
-  const offsetX = x + (size - drawnWidth) / 2;
-  const offsetY = y;
-  ctx.save();
-  roundedRect(ctx, x, y, size, size, 28);
-  ctx.clip();
-  ctx.drawImage(image, offsetX, offsetY, drawnWidth, drawnHeight);
-  ctx.restore();
-}
-
 function roundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -265,6 +202,114 @@ function roundedRect(
   ctx.closePath();
 }
 
+// The export has its own dark print surface. Never put text in a club's
+// accent color over a photo: the uploaded images can have any luminance.
+const ink = "#FAFAFA";
+const muted = "#A1A1AA";
+const rule = "rgba(255,255,255,0.18)";
+const margin = 48;
+const gap = 18;
+const typeface = 'Inter, system-ui, sans-serif';
+
+function label(
+  ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
+  size: number, width: number, color = ink, weight = 700,
+  align: CanvasTextAlign = "left"
+): void {
+  ctx.fillStyle = color;
+  ctx.font = `${weight} ${size}px ${typeface}`;
+  ctx.textAlign = align;
+  ctx.fillText(truncate(ctx, text, width), x, y);
+}
+
+function paintPortrait(
+  ctx: CanvasRenderingContext2D, photo: CanvasImage | null,
+  player: FlexCardPlayer, rank: number, x: number, y: number,
+  width: number, height: number
+): void {
+  ctx.save();
+  roundedRect(ctx, x, y, width, height, 22);
+  ctx.clip();
+  if (photo) {
+    const w = photo.width || width;
+    const h = photo.height || height;
+    const scale = Math.max(width / w, height / h);
+    // Center horizontally and preserve the headroom of vertical portraits.
+    ctx.drawImage(photo, x + (width - w * scale) / 2, y, w * scale, h * scale);
+  } else {
+    const glow = ctx.createRadialGradient(x + width / 2, y, 0, x + width / 2, y, height);
+    glow.addColorStop(0, "#1c1c22");
+    glow.addColorStop(1, "#070709");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, width, height);
+    label(ctx, initials(player.nombre), x + width / 2, y + height * 0.53,
+      Math.round(Math.min(width, height) * 0.31), width, ink, 700, "center");
+  }
+  const shade = ctx.createLinearGradient(0, y + height * 0.53, 0, y + height);
+  shade.addColorStop(0, "rgba(0,0,0,0)");
+  shade.addColorStop(1, "rgba(0,0,0,0.88)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(x, y, width, height);
+  label(ctx, String(rank).padStart(2, "0"), x + 21, y + height - 24, 89, width - 42);
+  ctx.restore();
+}
+
+// Keep names on a shared two-line baseline, shrinking before eliding long surnames.
+function paintName(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, width: number) {
+  const words = name.trim().split(/\s+/);
+  for (let size = 39; size >= 29; size -= 2) {
+    ctx.font = `700 ${size}px ${typeface}`;
+    const lines = [words[0]];
+    for (const word of words.slice(1)) {
+      const last = lines.length - 1;
+      const next = lines[last] + " " + word;
+      if (ctx.measureText(next).width <= width) lines[last] = next;
+      else lines.push(word);
+    }
+    if (size > 29 && (lines.length > 2 || lines.some(line => ctx.measureText(line).width > width))) continue;
+    label(ctx, lines[0], x, y, size, width);
+    if (lines.length > 1) label(ctx, lines.slice(1).join(" "), x, y + 46, size, width);
+    return;
+  }
+}
+
+function paintLeaders(
+  ctx: CanvasRenderingContext2D, plan: FlexCardPlan,
+  photos: readonly (CanvasImage | null)[], top: number, bottom: number
+): void {
+  const { width, leaders } = plan;
+  const count = leaders.length;
+  if (!count) {
+    label(ctx, plan.notice || "", width / 2, (top + bottom) / 2, 39,
+      width - 2 * margin, ink, 600, "center");
+    return;
+  }
+  const available = width - 2 * margin;
+  const column = Math.min(570, (available - (count - 1) * gap) / count);
+  const start = (width - count * column - (count - 1) * gap) / 2;
+  const photoHeight = bottom - top - 232;
+
+  leaders.forEach((player, index) => {
+    const x = start + (column + gap) * index;
+    paintPortrait(ctx, photos[index], player, index + 1, x, top, column, photoHeight);
+    paintName(ctx, player.nombre, x, top + photoHeight + 59, column);
+    ctx.fillStyle = rule;
+    ctx.fillRect(x, bottom - 102, column, 2);
+    const detail = player.detalle?.trim() ||
+      (player.jornadasJugadas != null ? `${player.jornadasJugadas} JJ` : "");
+    const detailWidth = detail ? Math.min(130, column * 0.38) : 0;
+    const score = `${player.puntos} pts`;
+    const scoreWidth = column - detailWidth - 10;
+    ctx.font = `700 48px ${typeface}`;
+    const size = Math.min(48, Math.floor(48 * scoreWidth / Math.max(1, ctx.measureText(score).width)));
+    label(ctx, score, x, bottom - 32, size, scoreWidth);
+    if (detail) {
+      const offset = Math.min(scoreWidth, ctx.measureText(score).width) + 14;
+      label(ctx, `· ${detail}`, x + offset, bottom - 34, 29, column - offset, muted, 600);
+    }
+  });
+}
+
 function paintCard(
   ctx: CanvasRenderingContext2D,
   plan: FlexCardPlan,
@@ -272,126 +317,42 @@ function paintCard(
   photos: readonly (CanvasImage | null)[],
   logo: CanvasImage | null
 ): void {
-  const { width, height } = plan;
+  const { width, height, leaders } = plan;
+  const right = width - margin;
+  const span = width - 2 * margin;
   paintBackground(ctx, width, height);
-  ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
-  if (logo) {
-    ctx.drawImage(logo, 72, 64, 56, 56);
-  }
-  ctx.fillStyle = "#FAFAFA";
-  ctx.font = "600 28px Inter, system-ui, sans-serif";
-  ctx.fillText("RIVIERA LEAGUE FLEX", logo ? 148 : 72, 102);
-  ctx.fillStyle = "#A1A1AA";
-  ctx.font = "500 22px Inter, system-ui, sans-serif";
-  const categoria = input.categoria.trim();
-  ctx.fillText(
-    categoria
-      ? `Jornada ${input.jornadaNumero} · ${categoria}`
-      : `Jornada ${input.jornadaNumero}`,
-    72,
-    146
-  );
+  if (logo) ctx.drawImage(logo, margin - 8, 26, 80, 80);
+  const titleX = logo ? margin + 84 : margin;
+  label(ctx, "RIVIERA LEAGUE FLEX", titleX, 78, 34, 590);
+  label(ctx, "TABLA GENERAL", right, 77, 26, 330, muted, 600, "right");
+  ctx.fillStyle = rule;
+  ctx.fillRect(margin, 125, span, 2);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.10)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(72, 180);
-  ctx.lineTo(width - 72, 180);
-  ctx.stroke();
+  const heading = leaders.length ? `TOP ${leaders.length}` : "TOP 3";
+  label(ctx, heading, margin - 5, 258, 126, 428);
+  const category = input.categoria.trim();
+  label(ctx, `JORNADA ${input.jornadaNumero}`, right, category ? 207 : 232, 45, 535, ink, 700, "right");
+  if (category) label(ctx, category, right, 257, 35, 535, muted, 500, "right");
 
-  if (plan.leaders.length === 0) {
-    ctx.fillStyle = "#FAFAFA";
-    ctx.font = "600 40px Inter, system-ui, sans-serif";
-    const notice = plan.notice ?? "Aún no hay Top 3 definido en la tabla general";
-    wrapText(ctx, notice, 72, 280, width - 144, 52);
-  } else {
-    paintLeaders(ctx, plan, photos, logo, width);
-  }
+  const bottom = height - (plan.showLogistics ? 302 : 24);
+  paintLeaders(ctx, plan, photos, 305, bottom);
+  if (!plan.showLogistics) return;
 
-  if (plan.showLogistics) {
-    const fecha = input.fecha.trim()
-      ? formatFlexFecha(input.fecha)
-      : "Fecha por confirmar";
-    const sede = input.sede.trim() || "Sede por confirmar";
-    const horario = formatFlexTimeRange(input.horaInicio, input.horaFin);
-    ctx.fillStyle = "#D4FF00";
-    ctx.fillRect(72, height - 210, 42, 3);
-    ctx.fillStyle = "#FAFAFA";
-    ctx.font = "600 28px Inter, system-ui, sans-serif";
-    ctx.fillText(`${fecha} · ${horario}`, 72, height - 150);
-    ctx.fillStyle = "#A1A1AA";
-    ctx.font = "500 24px Inter, system-ui, sans-serif";
-    ctx.fillText(sede, 72, height - 108);
-    ctx.fillText(input.domain.trim() || "rivieraopen.com", 72, height - 68);
-  }
-}
-
-function paintLeaders(
-  ctx: CanvasRenderingContext2D,
-  plan: FlexCardPlan,
-  photos: readonly (CanvasImage | null)[],
-  logo: CanvasImage | null,
-  width: number
-): void {
-  const count = plan.leaders.length;
-  const gap = 28;
-  const cardWidth =
-    count === 1 ? 420 : Math.min(300, Math.floor((width - 144 - gap * (count - 1)) / count));
-  const total = cardWidth * count + gap * (count - 1);
-  let x = Math.round((width - total) / 2);
-  const y = plan.format === "top3" ? 280 : 240;
-  plan.leaders.forEach((player, index) => {
-    const photo = photos[index] ?? null;
-    ctx.fillStyle = "#D4FF00";
-    ctx.font = "700 28px Inter, system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(`#${index + 1}`, x, y);
-    const portraitY = y + 24;
-    if (photo) paintPhoto(ctx, photo, x, portraitY, cardWidth);
-    else paintClubCard(ctx, x, portraitY, cardWidth, player.nombre, logo);
-    const textY = portraitY + cardWidth + 48;
-    ctx.fillStyle = "#FAFAFA";
-    ctx.font = "600 28px Inter, system-ui, sans-serif";
-    ctx.fillText(truncate(ctx, player.nombre, cardWidth), x, textY);
-    ctx.fillStyle = "#D4FF00";
-    ctx.font = "700 26px Inter, system-ui, sans-serif";
-    ctx.fillText(`${player.puntos} pts`, x, textY + 40);
-    const detail =
-      player.detalle?.trim() ||
-      (player.jornadasJugadas != null ? `${player.jornadasJugadas} JJ` : "");
-    if (detail) {
-      ctx.fillStyle = "#A1A1AA";
-      ctx.font = "500 20px Inter, system-ui, sans-serif";
-      ctx.fillText(truncate(ctx, detail, cardWidth), x, textY + 72);
-    }
-    x += cardWidth + gap;
-  });
-}
-
-function wrapText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number
-): void {
-  const words = text.split(/\s+/);
-  let line = "";
-  let cursor = y;
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > maxWidth && line) {
-      ctx.fillText(line, x, cursor);
-      line = word;
-      cursor += lineHeight;
-    } else {
-      line = next;
-    }
-  }
-  if (line) ctx.fillText(line, x, cursor);
+  const date = input.fecha.trim() ? formatFlexFecha(input.fecha) : "Fecha por confirmar";
+  const time = formatFlexTimeRange(input.horaInicio, input.horaFin);
+  const venue = input.sede.trim() || "Sede por confirmar";
+  ctx.fillStyle = rule;
+  ctx.fillRect(margin, bottom + 10, span, 2);
+  ctx.fillStyle = typeof window === "undefined" ? ink :
+    window.getComputedStyle(document.documentElement).getPropertyValue("--brand-accent").trim() || ink;
+  ctx.fillRect(margin, bottom + 8, 120, 6);
+  label(ctx, "CONVOCATORIA", margin, bottom + 80, 28, span, muted);
+  label(ctx, date, margin, bottom + 145, 43, span);
+  label(ctx, time, margin, bottom + 202, 42, span);
+  label(ctx, venue, margin, bottom + 255, 29, 542, ink, 600);
+  label(ctx, input.domain.trim() || "rivieraopen.com", right, bottom + 255, 26, 420, muted, 500, "right");
 }
 
 async function loadLeaderPhotos(

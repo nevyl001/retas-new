@@ -3398,8 +3398,9 @@
   align-self: flex-start;
 }
 
-.liga-flex-wa__preview {
+.liga-flex-wa__image > .liga-flex-wa__preview {
   display: block;
+  margin-block: 14px;
   width: min(100%, 360px);
   height: auto;
   border: 1px solid rgba(255, 255, 255, 0.1);

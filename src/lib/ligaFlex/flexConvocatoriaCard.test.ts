@@ -28,13 +28,14 @@ function input(patch: Partial<FlexCardInput> = {}): FlexCardInput {
   };
 }
 
-function stubContext(): CanvasRenderingContext2D {
+function stubContext(drawText?: CanvasRenderingContext2D["fillText"]): CanvasRenderingContext2D {
   const gradient = { addColorStop: () => undefined };
   return new Proxy(
     {},
     {
       get: (_target, prop) => {
         if (prop === "canvas") return null;
+        if (prop === "fillText" && drawText) return drawText;
         return (..._args: unknown[]) => {
           if (prop === "createRadialGradient" || prop === "createLinearGradient") return gradient;
           if (prop === "measureText") return { width: 12 };
@@ -46,12 +47,12 @@ function stubContext(): CanvasRenderingContext2D {
   ) as CanvasRenderingContext2D;
 }
 
-function stubCanvas(failures: number): HTMLCanvasElement & { exports: number } {
+function stubCanvas(failures: number, drawText?: CanvasRenderingContext2D["fillText"]): HTMLCanvasElement & { exports: number } {
   const canvas = {
     width: 0,
     height: 0,
     exports: 0,
-    getContext: () => stubContext(),
+    getContext: () => stubContext(drawText),
     toBlob(callback: (blob: Blob | null) => void) {
       canvas.exports += 1;
       if (canvas.exports <= failures) {
@@ -107,6 +108,28 @@ describe("flex convocatoria card", () => {
       { nombre: "Luis", puntos: 0 },
     ]);
     expect(selected.leaders.map((row) => row.nombre)).toEqual(["Ana"]);
+  });
+
+  it.each(["convocatoria", "top3"] as const)("aligns scores and uses the lower area in %s", async (format) => {
+    const rows = new Map<string, number>();
+    const canvas = stubCanvas(0, (text, _x, y) => rows.set(text, y));
+    await renderFlexConvocatoriaPng(input({ format }), {
+      canvas,
+      fontsReady: Promise.resolve(),
+      loadImage: async () => null,
+    });
+    expect(rows.has("AL")).toBe(true);
+    expect(rows.has("TOP 3")).toBe(true);
+    const scoreY = rows.get("180 pts")!;
+    expect(scoreY).toBeGreaterThan(canvas.height * 0.7);
+    expect(rows.get("160 pts")).toBe(scoreY);
+    expect(rows.get("140 pts")).toBe(scoreY);
+    expect(rows.has("CONVOCATORIA")).toBe(format === "convocatoria");
+    expect(rows.has("Hack Pádel")).toBe(format === "convocatoria");
+    const gap = (rows.get("CONVOCATORIA") ?? canvas.height) - scoreY;
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(140);
+    expect(rows.get("Hack Pádel") ?? scoreY).toBeGreaterThan(canvas.height - 80);
   });
 
   it("falls back to the club card when a photo fails and when the canvas is tainted", async () => {
