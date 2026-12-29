@@ -162,7 +162,7 @@ test("solo revela la tarjeta tras validar el código y evita botones sin configu
   expect(screen.getByRole("button", { name: /Cerrar sesión/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Usar otro Riviera ID/ })).toBeNull();
   expect(screen.queryByText("Descargar copia identificativa")).toBeNull();
-  expect(screen.queryByText("Ver mi Riviera Card")).toBeNull();
+  expect(screen.queryByText("Ver mi Riviera Privileges")).toBeNull();
   expect(screen.queryByText("Ver ficha pública")).toBeNull();
 });
 
@@ -216,7 +216,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.queryByText(/Check-in validado/)).toBeNull();
   expect(screen.queryByText(/Avisos de visitas/)).toBeNull();
   expect(screen.queryByText(/Ver perfil/)).toBeNull();
-  expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
+  expect(screen.queryByText("Instalar mi Riviera Privileges")).toBeNull();
   expect(screen.queryByText(/RIVIERA BLACK · \$99/i)).toBeNull();
   expect(screen.queryByText("Solicitar BLACK por WhatsApp")).toBeNull();
 
@@ -262,7 +262,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.getByText(/Check-in validado · Riviera Open/)).toBeInTheDocument();
   expect(screen.getByText("Consultar mis visitas")).toBeInTheDocument();
 
-  // Privileges prioriza solo diferenciales BLACK vs ESSENTIAL y separa Pase Wallet
+  // Privileges prioriza solo diferenciales BLACK vs ESSENTIAL y separa Riviera Privileges en la web
   fireEvent.click(screen.getByRole("button", { name: "Privileges" }));
   expect(
     await screen.findByText(/RIVIERA BLACK · \$99 MXN \/ mes/),
@@ -287,8 +287,9 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
     within(blackList).getByText("Perks ampliados"),
   ).toBeInTheDocument();
   expect(within(blackList).queryByText(/Wallet/i)).toBeNull();
-  const walletBlock = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletBlock).toHaveTextContent("Riviera Card web");
+  const walletBlock = screen.getByRole("region", { name: "Riviera Privileges en la web" });
+  expect(walletBlock).toHaveTextContent("Riviera Privileges en la web");
+  expect(document.body).not.toHaveTextContent(/riviera\s+card\b/i);
   expect(walletBlock).toHaveTextContent("no están habilitados");
   expect(walletBlock).not.toHaveTextContent(/\bDisponible\b/);
 
@@ -317,7 +318,7 @@ test("la elección y la orden pendiente no simulan BLACK y mantienen cada pesta�
   expect(screen.getByRole("button", { name: /Cerrar sesión/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Usar otro Riviera ID/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Cerrar acceso/ })).toBeNull();
-  expect(screen.queryByText("Ver mi Riviera Card")).toBeNull();
+  expect(screen.queryByText("Ver mi Riviera Privileges")).toBeNull();
   expect(screen.queryByText("Ver ficha pública")).toBeNull();
   expect(screen.queryByText("Ver mi perfil")).toBeNull();
   expect(screen.queryByText("Continuar en el celular")).toBeNull();
@@ -713,7 +714,7 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
     expect(screen.getByText("26 disponibles")).toBeInTheDocument();
     expect(screen.getByText("Bloqueado hasta tu 5.º check-in")).toBeInTheDocument();
     expect(screen.getByText("4 / 5")).toBeInTheDocument();
-    expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
+    expect(screen.queryByText("Instalar mi Riviera Privileges")).toBeNull();
     expect(screen.queryByText("Gestionar BLACK por WhatsApp")).toBeNull();
 
     // La pestaña Privileges es donde vive el único CTA de WhatsApp
@@ -770,10 +771,10 @@ describe("variante editorial oscura y acceso sin 401 ruidoso", () => {
       ).toBeInTheDocument();
 
       // Nunca renderiza las 4 pestañas ni acciones móviles operativas en escritorio
-      expect(screen.queryByRole("navigation", { name: "Riviera Card" })).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Riviera Privileges" })).toBeNull();
       expect(screen.queryByText("Mostrar mi QR")).toBeNull();
       expect(screen.queryByText("Realizar check-in")).toBeNull();
-      expect(screen.queryByText("Instalar mi Riviera Card")).toBeNull();
+      expect(screen.queryByText("Instalar mi Riviera Privileges")).toBeNull();
       expect(screen.queryByText(/Google Wallet/)).toBeNull();
       expect(api).not.toHaveBeenCalledWith({ action: "compact", rivieraId });
 
@@ -1092,6 +1093,8 @@ test("Promociones agrupa escalones por sede y la card resume el mejor estado de 
     fireEvent.click(await screen.findByText("Obtener mi Riviera Privileges"));
     const venue = await screen.findByRole("region", { name: "Check-ins en Padelito Warehouse" });
     expect(within(venue).getByText("1 lista para canjear")).toBeInTheDocument();
+    expect(venue).toHaveClass("rp-ready");
+    expect(within(venue).getByText("Desbloqueado")).toBeVisible();
     expect(within(venue).queryByText(/50 % de descuento en reta/)).toBeNull();
     fireEvent.click(within(venue).getByText("Ver promos →"));
     const promos = await screen.findByRole("region", { name: "Promociones" });
@@ -1099,6 +1102,8 @@ test("Promociones agrupa escalones por sede y la card resume el mejor estado de 
     expect(within(promos).getByText("4/5")).toBeInTheDocument();
     expect(within(promos).getAllByText("Solo BLACK").length).toBeGreaterThan(0);
     expect(within(promos).getByText("Desbloqueado")).toBeInTheDocument();
+    expect(within(promos).getByText("3/3 check-ins")).toBeVisible();
+    expect(promos).not.toHaveTextContent(/riviera\s+card\b/i);
     const link = within(promos).getByRole("link", { name: "Canjear por WhatsApp" });
     const url = new URL(link.getAttribute("href")!);
     expect(url.origin + url.pathname).toBe("https://wa.me/525559876543");

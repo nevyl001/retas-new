@@ -212,7 +212,7 @@ describe("index.html y scripts de PWA", () => {
     expect(legacy).not.toMatch(/caches\./);
   });
 
-  it("preserva solo la instalación de Riviera Card durante la limpieza de ambos scripts", async () => {
+  it("preserva solo la instalación de Riviera Privileges durante la limpieza de ambos scripts", async () => {
     for (const source of [scope, legacy]) {
       const origin = "https://test.example";
       const events: Record<string, () => void> = {};

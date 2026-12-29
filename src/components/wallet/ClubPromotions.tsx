@@ -156,7 +156,7 @@ function summary(club: PromoClub, plan: string) {
   const ready = club.steps.filter(s => stepState(club, s, plan).tone === "ready").length;
   if (ready) {
     const badge = ready === 1 ? "1 lista" : ready + " listas";
-    return { badge, text: badge + " para canjear" };
+    return { badge, text: badge + " para canjear", ready: true };
   }
   const missing = (s: PromoStep) => Math.max(0, s.min_checkins - (s.checkins ?? club.visits));
   const next = club.steps.filter(s => !stepStartsLater(s) && stepState(club, s, plan).tone === "wait")
@@ -261,12 +261,13 @@ export function ClubPromotions({
         ))}
       </div>
       {personal.map(({ id, name, perk, locked, whatsapp }) => (
-        <article className="rp-offer" key={id}>
+        <article className={locked ? "rp-offer" : "rp-offer rp-ready"} key={id}>
           <small>{name} · Invitación personal</small>
           <strong>{perk.label}</strong>
           <small>{perk.eligibility === "BLACK" && "Solo BLACK · "}
-            Hasta {shortDate.format(new Date(perk.until + "T12:00:00Z"))} · <span>{locked ? "Bloqueada" : "Desbloqueado"}</span>
+            Hasta {shortDate.format(new Date(perk.until + "T12:00:00Z"))}
           </small>
+          <span className={locked ? "rp-note" : "rp-unlocked"}>{locked ? "Bloqueada" : "Desbloqueado"}</span>
           {action({ name, whatsapp }, perk.label, locked ? "black" : "ready")}
         </article>
       ))}
@@ -276,7 +277,7 @@ export function ClubPromotions({
       )}
       {clubs.map(club => {
         const open = expanded[club.club] ?? (filter === "Listas");
-        const { badge } = summary(club, effectivePlan);
+        const { badge, ready } = summary(club, effectivePlan);
         const first = club.steps[0];
         const sharedEnd = club.steps.every(s => s.ends_at === first.ends_at) && first.ends_at;
         const sharedStart = stepStartsLater(first) && club.steps.every(s => s.starts_at === first.starts_at) && first.starts_at;
@@ -287,7 +288,7 @@ export function ClubPromotions({
               onClick={() => setExpanded(prev => ({ ...prev, [club.club]: !open }))}>
               <ClubEmblem name={club.name} size="sm" />
               <span className="rp-name"><strong>{club.name}</strong><small>{checkins(club.visits)}</small></span>
-              <span className="rp-badge">{badge}</span>
+              <span className={ready ? "rp-badge rp-ready" : "rp-badge"}>{badge}</span>
               <span aria-hidden="true" className="rp-chevron" />
             </button>
             {open && <>
@@ -299,17 +300,20 @@ export function ClubPromotions({
               <ol>
                 {club.steps.map(step => {
                   const state = stepState(club, step, effectivePlan);
-                  const progress = state.tone === "ready" ? 100 :
-                    Math.min(100, (step.checkins ?? club.visits) / step.min_checkins * 100);
+                  const unlocked = state.tone === "ready";
+                  const progress = Math.min(100, (step.checkins ?? club.visits) / step.min_checkins * 100);
                   return (
-                    <li key={step.id}>
-                      <div className="rp-title"><strong>{step.reward_label}</strong><small>{checkins(step.min_checkins)}</small></div>
+                    <li key={step.id} className={unlocked ? "rp-ready" : undefined}>
+                      <div className="rp-title">
+                        <strong>{step.reward_label}</strong>
+                        <small>{unlocked ? `${step.min_checkins}/` : ""}{checkins(step.min_checkins)}</small>
+                      </div>
                       <div className="rp-meta">
                         {!sharedBlack && step.eligibility === "BLACK" && <span>Solo BLACK</span>}
                         {!sharedStart && stepStartsLater(step) && step.starts_at && <span>Desde {shortDate.format(new Date(step.starts_at))}</span>}
                         {!sharedEnd && step.ends_at && <span>Vigente hasta {shortDate.format(new Date(step.ends_at))}</span>}
-                        {state.tone !== "black" && <span className="rp-track" aria-hidden="true"><i style={{ width: progress + "%" }} /></span>}
-                        <span>{state.label}</span>
+                        {state.tone === "wait" && <span className="rp-track" aria-hidden="true"><i style={{ width: progress + "%" }} /></span>}
+                        <span className={unlocked ? "rp-unlocked" : undefined}>{state.label}</span>
                       </div>
                       <CycleReceipt club={club} step={step} />
                       {action(club, step.reward_label, state.tone, step.redeem_whatsapp_url)}
@@ -728,12 +732,15 @@ export function ClubCheckinCard({
   const club = catalog?.clubs[0];
   if (!club) return null;
 
-  const { text } = summary(club, catalog?.plan === "BLACK" ? plan : "ID");
+  const { text, ready } = summary(club, catalog?.plan === "BLACK" ? plan : "ID");
   return (
-    <section className="rp-strip" aria-label={"Check-ins en " + club.name}>
+    <section className={ready ? "rp-strip rp-ready" : "rp-strip"} aria-label={"Check-ins en " + club.name}>
       <button type="button" onClick={onOpenPromotions}>
         <span className="rp-name"><small>Sede activa · {club.name}</small><strong>{text}</strong></span>
-        <span>Ver promos →</span>
+        <span className="rp-strip-link">
+          {ready && <span className="rp-unlocked">Desbloqueado</span>}
+          <span>Ver promos →</span>
+        </span>
       </button>
     </section>
   );

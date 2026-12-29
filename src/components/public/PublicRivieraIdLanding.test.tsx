@@ -220,7 +220,7 @@ describe("PublicRivieraIdLanding", () => {
     expect(screen.queryByLabelText("Riviera ID")).toBeNull();
   });
 
-  it("arranque con sesión OTP activa abre directo la Riviera Card", async () => {
+  it("arranque con sesión OTP activa abre directo Riviera Privileges", async () => {
     window.localStorage.setItem("riviera_last_id", "RIV-00000099");
     mockCurrentSession.mockResolvedValue("RIV-00000011");
     render(<PublicRivieraIdLanding />);

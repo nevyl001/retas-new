@@ -592,9 +592,9 @@ export function Privileges({
 
       <section
         className="rm-box rc29-wallet-pass"
-        aria-label="Pase Wallet"
+        aria-label="Riviera Privileges en la web"
       >
-        <span className="rm-cap">Riviera Card web</span>
+        <span className="rm-cap">Riviera Privileges en la web</span>
         <p className="rc29-muted rc29-wallet-pass__copy">
           Usa tu QR temporal y Geo Check-in desde la web o la pantalla de inicio.
           Los pases de Apple Wallet y Google Wallet no están habilitados.

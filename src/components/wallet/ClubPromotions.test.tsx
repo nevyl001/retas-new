@@ -135,7 +135,10 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
   });
   const view = render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
-  expect(await screen.findByText("Desbloqueado")).toBeVisible();
+  expect(await screen.findByText("Desbloqueado")).toHaveClass("rp-unlocked");
+  expect(screen.getByRole("listitem")).toHaveClass("rp-ready");
+  expect(screen.getByText("2/2 check-ins")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Promociones" })).not.toHaveTextContent(/riviera\s+card\b/i);
   view.unmount();
 
   api.mockImplementation(async (body: { operation?: string }) => {
@@ -169,6 +172,8 @@ test("Promociones muestra Desbloqueado y Beneficio adquirido según el ciclo", a
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
   expect(await screen.findByText(/Beneficio adquirido/)).toBeVisible();
+  expect(screen.getByRole("listitem")).not.toHaveClass("rp-ready");
+  expect(screen.queryByText("Desbloqueado")).toBeNull();
   expect(screen.getByText("0/2")).toBeVisible();
 });
 
@@ -317,12 +322,25 @@ test("diez sedes cerradas, filtros por escalón y vigencia común por sede", asy
   expect(screen.queryByRole("link")).toBeNull();
 });
 
+test("no destaca una promoción BLACK sin plan activo aunque se alcance la meta", async () => {
+  const steps = [{ id: "black", min_checkins: 1, reward_label: "Bebida",
+    eligibility: "BLACK", status: "unlocked", checkins: 1 }];
+  api.mockResolvedValue({ clubs: [{ ...club, steps }], plan: "ID" });
+  render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Padelito Warehouse/ }));
+  expect(screen.getByRole("listitem")).not.toHaveClass("rp-ready");
+  expect(screen.getByText("Bloqueada")).toBeVisible();
+  expect(screen.queryByText("Desbloqueado")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
 test("una sede con promociones exclusivamente futuras no ofrece canje anticipado", async () => {
   const steps = [{ id: "future", min_checkins: 1, reward_label: "Agua",
     eligibility: "ALL", status: "unlocked", starts_at: "2099-12-30T00:00:00Z" }];
   api.mockResolvedValue({ clubs: [{ ...club, steps }], plan: "ID" });
   render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
   fireEvent.click(await screen.findByText("Próximamente"));
+  expect(screen.getByRole("listitem")).not.toHaveClass("rp-ready");
   expect(screen.getByText(/Desde/)).toBeVisible();
   expect(screen.queryByText("Desbloqueado")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();

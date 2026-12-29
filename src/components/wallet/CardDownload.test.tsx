@@ -127,7 +127,7 @@ function mockCanvasEnvironment(options?: {
 
   const origCreateObjectURL = URL.createObjectURL;
   const origRevokeObjectURL = URL.revokeObjectURL;
-  URL.createObjectURL = jest.fn(() => "blob:riviera-card-test");
+  URL.createObjectURL = jest.fn(() => "blob:privileges-test");
   URL.revokeObjectURL = jest.fn();
 
   const clickSpy = jest
@@ -193,7 +193,7 @@ function mockCanvasEnvironment(options?: {
   };
 }
 
-describe("CardDownload y resiliencia de Riviera Card", () => {
+describe("CardDownload y resiliencia de Riviera Privileges", () => {
   beforeEach(() => {
     api.mockReset().mockResolvedValue({ items: [] });
     HTMLDialogElement.prototype.scrollTo = jest.fn();
@@ -240,7 +240,7 @@ describe("CardDownload y resiliencia de Riviera Card", () => {
       expect(env.downloads).toEqual([
         {
           download: "Riviera-Black-RIV-00000011.png",
-          href: "blob:riviera-card-test",
+          href: "blob:privileges-test",
         },
       ]);
 

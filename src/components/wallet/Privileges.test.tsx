@@ -241,8 +241,11 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   expect(within(benefitsList).getByText("Perks ampliados")).toBeInTheDocument();
   expect(within(benefitsList).queryByText(/Wallet/i)).toBeNull();
 
-  const walletSection = screen.getByRole("region", { name: "Pase Wallet" });
-  expect(walletSection).toHaveTextContent("Riviera Card web");
+  const walletSection = screen.getByRole("region", { name: "Riviera Privileges en la web" });
+  expect(walletSection).toHaveTextContent("Riviera Privileges en la web");
+  expect(document.body).not.toHaveTextContent(/riviera\s+card\b/i);
+  expect(screen.queryAllByLabelText(/riviera\s+card\b/i)).toHaveLength(0);
+  expect(screen.queryAllByTitle(/riviera\s+card\b/i)).toHaveLength(0);
   expect(walletSection).toHaveTextContent("no están habilitados");
   expect(walletSection).not.toHaveTextContent(/\bDisponible\b/);
   expect(screen.getByText(/Sin cobros en la app ni renovación automática/)).toBeInTheDocument();
@@ -259,7 +262,7 @@ test("ESSENTIAL ve separación limpia de beneficios y perks multiclub con etique
   ).toHaveAttribute("href", "#rc29-club-promos");
 });
 
-test("Pase Wallet nunca muestra Disponible y mantiene la emisión apagada incluso con el flag activo", async () => {
+test("Riviera Privileges en la web nunca muestra Disponible y mantiene la emisión apagada incluso con el flag activo", async () => {
   const original = Object.getOwnPropertyDescriptor(window, "isSecureContext");
   const prevFlag = process.env.REACT_APP_RIVIERA_NATIVE_WALLET;
   try {
@@ -283,9 +286,9 @@ test("Pase Wallet nunca muestra Disponible y mantiene la emisión apagada inclus
       />,
     );
     const futureSection = await screen.findByRole("region", {
-      name: "Pase Wallet",
+      name: "Riviera Privileges en la web",
     });
-    expect(futureSection).toHaveTextContent("Riviera Card web");
+    expect(futureSection).toHaveTextContent("Riviera Privileges en la web");
     expect(futureSection).toHaveTextContent("no están habilitados");
     expect(futureSection).not.toHaveTextContent(/\bDisponible\b/);
     expect(
@@ -309,7 +312,7 @@ test("Pase Wallet nunca muestra Disponible y mantiene la emisión apagada inclus
       />,
     );
     const activeSection = await screen.findByRole("region", {
-      name: "Pase Wallet",
+      name: "Riviera Privileges en la web",
     });
     expect(activeSection).not.toHaveTextContent(/\bDisponible\b/);
     expect(

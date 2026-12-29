@@ -229,10 +229,10 @@ test("perks variables por sede/comunidad · tipos, vigencia, elegibilidad y lím
       eligibility: "ALL",
       until: "2099-06-30",
     },
-    "Válido presentando tu Riviera Card en sede.",
+    "Válido al mostrar Riviera Privileges en la sede.",
   );
   const parsedTerms = parseBenefitPerkTerms(terms, { plan: "ID" });
-  assert.equal(parsedTerms.terms, "Válido presentando tu Riviera Card en sede.");
+  assert.equal(parsedTerms.terms, "Válido al mostrar Riviera Privileges en la sede.");
   assert.equal(parsedTerms.perk.type, "early_access");
   assert.equal(parsedTerms.perk.eligibility, "ALL");
   assert.equal(parsedTerms.perk.unlocked, true);

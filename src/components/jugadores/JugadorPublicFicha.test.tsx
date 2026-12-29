@@ -426,7 +426,7 @@ describe("JugadorPublicFicha — resiliencia de carga (incidente 2026-08-05)", (
     });
   });
 
-  it("monta Riviera Card de inmediato en variante editorial al tener hero sin esperar detailLoading", async () => {
+  it("monta Riviera Privileges de inmediato en variante editorial al tener hero sin esperar detailLoading", async () => {
     const prevM = process.env.REACT_APP_RIVIERA_MEMBERSHIPS;
     const prevW = process.env.REACT_APP_RIVIERA_WALLET;
     process.env.REACT_APP_RIVIERA_MEMBERSHIPS = "true";

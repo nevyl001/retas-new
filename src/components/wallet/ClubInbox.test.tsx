@@ -85,7 +85,7 @@ test("La bandeja del jugador no muestra pantallas de consentimiento por club y c
   expect(screen.queryByText(/Preferencias de invitaciones/i)).toBeNull();
   expect(screen.queryByText(/Canal de correo/i)).toBeNull();
   expect(screen.queryByText(/Canal de teléfono/i)).toBeNull();
-  expect(screen.queryByText(/Solo en Riviera Card/i)).toBeNull();
+  expect(screen.queryByText(/Solo en Riviera Privileges/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi correo/i)).toBeNull();
   expect(screen.queryByText(/Compartir mi teléfono/i)).toBeNull();
   const alerts = screen.getByRole("switch", { name: "Alertas" });
@@ -611,7 +611,7 @@ test.each(["default", "denied", "granted"] as const)(
   },
 );
 
-test("En iPhone sin Riviera Card instalada explica cómo recibir avisos y conserva la bandeja", async () => {
+test("En iPhone sin instalar Riviera Privileges explica cómo recibir avisos y conserva la bandeja", async () => {
   const rid = "RIV-00000056";
   const agent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
   Object.defineProperty(window.navigator, "userAgent", {
