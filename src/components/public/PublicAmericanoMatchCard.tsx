@@ -97,6 +97,7 @@ export const PublicAmericanoMatchCard: React.FC<{
         scoreA={played ? (m.scoreA as number) : null}
         scoreB={played ? (m.scoreB as number) : null}
         hasResult={played}
+        showPairTags
       />
     </article>
   );

@@ -381,3 +381,183 @@
     transition: none;
   }
 }
+
+/* Americano: cada pareja vive en su propio recuadro con etiqueta y tono. */
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs {
+  --pub-pair-pad: 6px;
+  --pub-pair-max: 8.25rem;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card {
+  overflow: visible;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card__duel {
+  column-gap: 0.6rem !important;
+  padding: 0.4rem 0 0.25rem !important;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-pair-half--left {
+  --pub-pair-tone: var(--ro-pub-side-a);
+  --pub-pair-text: var(--ro-pub-side-a-text);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-pair-half--right {
+  --pub-pair-tone: var(--ro-pub-side-b);
+  --pub-pair-text: var(--ro-pub-side-b-text);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half__column {
+  box-sizing: border-box;
+  max-width: calc(var(--pub-pair-max) + 2 * var(--pub-pair-pad) + 2px) !important;
+  padding: 0 var(--pub-pair-pad) var(--pub-pair-pad);
+  border: 1px solid color-mix(in srgb, var(--pub-pair-tone) 34%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pub-pair-tone) 22%, transparent) 0%,
+    color-mix(in srgb, var(--pub-pair-tone) 10%, transparent) 45%,
+    color-mix(in srgb, var(--pub-pair-tone) 6%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--pub-pair-tone) 30%, transparent),
+    0 10px 28px -14px color-mix(in srgb, var(--pub-pair-tone) 55%, transparent);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half__grid {
+  position: relative;
+  max-width: none !important;
+  gap: 8px !important;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half__grid > .liga-jornada-match-player-panel.pub-split-vs-panel {
+  border-radius: 11px !important;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half .liga-jornada-match-pair-half__grid > .liga-jornada-match-player-panel.pub-split-vs-panel {
+  border-color: color-mix(in srgb, var(--pub-pair-tone) 26%, transparent) !important;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .pub-pair-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 9px 2px 8px;
+  font-family: var(--font-body, var(--ro-font-body));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--pub-pair-text);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .pub-pair-tag__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pub-pair-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pub-pair-tone) 20%, transparent);
+}
+
+/* Une a los dos compañeros en el borde compartido. */
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-pair-half__grid > .pub-pair-link {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px !important;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--pub-pair-tone) 60%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pub-pair-tone) 18%, var(--ro-pub-side-base));
+  box-shadow: 0 0 0 2px var(--ro-pub-side-base);
+  color: var(--pub-pair-text);
+  font-family: var(--font-body, var(--ro-font-body));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-pair-half--loss .liga-jornada-match-pair-half__column {
+  border-color: color-mix(in srgb, var(--pub-pair-tone) 20%, transparent);
+  background: color-mix(in srgb, var(--pub-pair-tone) 6%, transparent);
+  box-shadow: none;
+}
+
+/* Resultado: el marcador ganador toma el tono de su pareja. El acento por
+   defecto (--brand-accent oscuro) quedaba ilegible sobre la tarjeta. */
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-card__final-score {
+  margin: 0.5rem 0 0.15rem;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half--win .liga-jornada-match-pair-half__column {
+  border-color: color-mix(in srgb, var(--pub-pair-tone) 62%, transparent);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half--win .liga-jornada-match-pair-half__grid > .liga-jornada-match-player-panel.pub-split-vs-panel {
+  border: 1px solid color-mix(in srgb, var(--pub-pair-tone) 45%, transparent) !important;
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-num {
+  color: color-mix(in srgb, var(--ro-pub-score-text) 55%, transparent);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-num.is-draw {
+  color: var(--ro-pub-score-text);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-sep {
+  color: color-mix(in srgb, var(--ro-pub-score-text) 40%, transparent);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-num.is-win:first-child {
+  --pub-pair-win: var(--ro-pub-side-a);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-num.is-win:last-child {
+  --pub-pair-win: var(--ro-pub-side-b);
+}
+
+.te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-score__summary-num.is-win {
+  color: var(--pub-pair-win);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--pub-pair-win) 35%, transparent);
+}
+
+@media (min-width: 900px) {
+  .te-public--americano .am-pub-match .pub-duel-match-scope--pairs {
+    --pub-pair-max: 9.25rem;
+  }
+}
+
+@media (max-width: 719px) {
+  .te-public--americano .am-pub-match .pub-duel-match-scope--pairs {
+    --pub-pair-pad: 4px;
+    --pub-pair-max: 10rem;
+  }
+
+  .te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card__duel {
+    column-gap: 0.3rem !important;
+    padding: 0.2rem 0 0.1rem !important;
+  }
+
+  .te-public--americano .am-pub-match .pub-duel-match-scope--pairs .liga-jornada-match-card--duel-stacks .liga-jornada-match-pair-half__column {
+    border-radius: 14px;
+  }
+
+  .te-public--americano .am-pub-match .pub-duel-match-scope--pairs .pub-pair-tag {
+    padding: 8px 0 7px;
+    font-size: 0.625rem;
+    letter-spacing: 0.1em;
+  }
+}

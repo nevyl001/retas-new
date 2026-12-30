@@ -30,6 +30,15 @@
   --ro-pub-court-dim: rgba(248, 113, 113, 0.14);
   --ro-pub-court-border: rgba(248, 113, 113, 0.42);
 
+  /* Lados del partido (Pareja 1 / Pareja 2) — semánticos, iguales en todos
+     los clubes. Frío vs. cálido para distinguirlos también con daltonismo. */
+  --ro-pub-side-a: #7db4ff;
+  --ro-pub-side-a-text: #c4ddff;
+  --ro-pub-side-b: #ff9f7a;
+  --ro-pub-side-b-text: #ffd2c0;
+  --ro-pub-side-base: #12141a;
+  --ro-pub-score-text: #f4f4f5;
+
   /* Medallas podio público — heredan el token maestro */
   --ro-medal-silver: #b8bcc4;
   --ro-medal-bronze: #cd9a6a;

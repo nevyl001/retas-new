@@ -39,7 +39,18 @@ export const PublicDuelMatchBoard: React.FC<{
   scoreA: number | null;
   scoreB: number | null;
   hasResult: boolean;
-}> = ({ sideA, sideB, labelA, labelB, scoreA, scoreB, hasResult }) => {
+  /** Agrupa cada lado con etiqueta "Pareja 1/2" y un tono propio. */
+  showPairTags?: boolean;
+}> = ({
+  sideA,
+  sideB,
+  labelA,
+  labelB,
+  scoreA,
+  scoreB,
+  hasResult,
+  showPairTags = false,
+}) => {
   const played =
     hasResult &&
     scoreA != null &&
@@ -58,7 +69,11 @@ export const PublicDuelMatchBoard: React.FC<{
   const right = toSide(sideB, labelB);
 
   return (
-    <div className="liga-pantalla--jornada-fijas pub-duel-match-scope">
+    <div
+      className={`liga-pantalla--jornada-fijas pub-duel-match-scope${
+        showPairTags ? " pub-duel-match-scope--pairs" : ""
+      }`}
+    >
       <div
         className={`liga-jornada-match-card liga-jornada-match-card--final liga-jornada-match-card--broadcast liga-jornada-match-card--duel-row liga-jornada-match-card--duel-stacks${
           isTie ? " liga-jornada-match-card--draw" : ""
@@ -72,7 +87,8 @@ export const PublicDuelMatchBoard: React.FC<{
               tone={
                 isTie ? undefined : aWins ? "win" : played ? "loss" : undefined
               }
-              label={`${left.name1} y ${left.name2}`}
+              heading={showPairTags ? "Pareja 1" : undefined}
+              label={`${showPairTags ? "Pareja 1: " : ""}${left.name1} y ${left.name2}`}
             />
             <LigaJornadaMatchVsDivider />
             <LigaJornadaMatchPairStack
@@ -81,7 +97,8 @@ export const PublicDuelMatchBoard: React.FC<{
               tone={
                 isTie ? undefined : bWins ? "win" : played ? "loss" : undefined
               }
-              label={`${right.name1} y ${right.name2}`}
+              heading={showPairTags ? "Pareja 2" : undefined}
+              label={`${showPairTags ? "Pareja 2: " : ""}${right.name1} y ${right.name2}`}
             />
           </div>
           {played ? (
