@@ -625,9 +625,78 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
     fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
     await act(async () => undefined);
-    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId }, expect.any(AbortSignal));
+    expect(screen.getByText("Sesión cerrada.")).toBeInTheDocument();
     expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
     expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("1");
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  test("sin red oculta la credencial, advierte del riesgo y solo vuelve a inicio al confirmar el reintento", async () => {
+    const logout = jest.fn().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce({ ok: true });
+    routedMock().mockImplementation(async ({ action }) => {
+      if (action === "status") return { active: true, hasSession: true };
+      if (action === "compact") return view;
+      if (action === "logout") return logout();
+      return { items: [] };
+    });
+    render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    expect(window.localStorage.getItem("riviera_last_id")).toBe(rivieraId);
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+    const warning = await screen.findByRole("alert");
+    expect(warning).toHaveTextContent(/sesión podría seguir activa en el servidor/);
+    expect(warning).toHaveTextContent(/dispositivo compartido/);
+    expect(screen.queryByRole("button", { name: "Mi cuenta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enviar código" })).toBeNull();
+    expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
+    expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("1");
+    expect(openPath).not.toHaveBeenCalled();
+    expect(logout).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre de sesión" }));
+    await waitFor(() => expect(openPath).toHaveBeenCalledWith("/"));
+    expect(logout).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("si el servidor no responde permite reintentar tras 15 segundos sin redirigir", async () => {
+    jest.useFakeTimers();
+    try {
+      routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
+      render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+      api.mockImplementationOnce((_, signal: AbortSignal) => new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("timeout")));
+      }));
+      fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+      await act(async () => { jest.advanceTimersByTime(14_999); });
+      expect(screen.getByText("Cerrando sesión…")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Reintentar cierre/ })).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(screen.getByRole("alert")).toHaveTextContent("Cierre pendiente");
+      expect(screen.getByRole("button", { name: /Reintentar cierre/ })).toBeEnabled();
+      expect(openPath).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("una respuesta sin confirmación mantiene el cierre pendiente al reabrir el diálogo", async () => {
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true })
+      .mockResolvedValueOnce(view).mockResolvedValue({ ok: false });
+    render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Ingresar a Mi Espacio/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cierre pendiente");
+    expect(screen.queryByText("Sesión cerrada.")).toBeNull();
+    fireEvent(screen.getByRole("dialog"), new Event("close"));
+    fireEvent.click(await screen.findByRole("button", { name: /Revisar cierre pendiente/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Cierre pendiente");
+    enqueueMock().mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre de sesión" }));
+    expect(await screen.findByText("Sesión cerrada.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(openPath).not.toHaveBeenCalled();
   });
 
@@ -643,7 +712,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
     fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
     await act(async () => undefined);
-    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId });
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId }, expect.any(AbortSignal));
     expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
     expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("1");
     expect(openPath).toHaveBeenCalledWith("/");
