@@ -7,6 +7,7 @@ import {
   sortStandings,
   type MatchResult,
   type PairStanding,
+  type StandingsSortCriterion,
 } from "../utils/standings";
 
 export {
@@ -115,12 +116,13 @@ export function applyMatchToStandingStats(
 
 export function sortStandingsEntities<T extends StandingsEntity>(
   rows: T[],
-  h2hMatches: MatchResult[] = []
+  h2hMatches: MatchResult[] = [],
+  sortOrder?: readonly StandingsSortCriterion[]
 ): T[] {
   const pairStandings = rows.map((r, i) =>
     unifiedToPairStanding(r.id, r.label, r.seed ?? i, r.stats)
   );
-  const sorted = sortStandings(pairStandings, h2hMatches);
+  const sorted = sortStandings(pairStandings, h2hMatches, sortOrder);
   const order = new Map(sorted.map((s) => [s.pairId, s.posicion ?? 0]));
   return [...rows].sort(
     (a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)

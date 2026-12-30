@@ -3,7 +3,11 @@ import type { AmericanoDinamicoSnapshotV1 } from "../../lib/americanoDinamicoSto
 import { buildPublicVistaPublicaUrl } from "../../lib/publicVistaPublica";
 import { americanoRoundPhaseCaption } from "../../lib/americanoPhaseLabels";
 import { sortByMatchCourt } from "../../lib/matchCourt";
-import { resolveAmericanoRankingFromSnapshot } from "../../lib/americanoSnapshotRoster";
+import {
+  resolveAmericanoRankingFromSnapshot,
+  resolveAmericanoWinsFromSnapshot,
+} from "../../lib/americanoSnapshotRoster";
+import { normalizeAmericanoRankingCriterion } from "../../lib/americano/rankingCriterion";
 import { StandingsScoringHelp } from "../standings/StandingsScoringHelp";
 import { StandingsDifCell } from "../standings/StandingsDifCell";
 import { Button } from "../ui";
@@ -24,6 +28,9 @@ export const AmericanoTournamentSummary: React.FC<
   const isDisplay = variant === "display";
   const rankedRows = resolveAmericanoRankingFromSnapshot(snapshot);
   const podium = rankedRows.slice(0, 3);
+  const criterion = normalizeAmericanoRankingCriterion(snapshot.rankingCriterion);
+  const wins = resolveAmericanoWinsFromSnapshot(snapshot);
+  const showWins = wins.size > 0;
   const totalForPhaseLabels =
     snapshot.totalRounds != null && snapshot.totalRounds > 0
       ? snapshot.totalRounds
@@ -85,12 +92,17 @@ export const AmericanoTournamentSummary: React.FC<
 
       <div className="americano-summary__ranking-wrap">
         <h3 className="americano-summary__subtitle">Clasificación final</h3>
-        <StandingsScoringHelp compact mode="americano" />
+        <StandingsScoringHelp
+          compact
+          mode="americano"
+          americanoCriterion={criterion}
+        />
         <table className="americano-summary__table">
           <thead>
             <tr>
               <th title="Posición">POS</th>
               <th title="Nombre del jugador">JUGADOR</th>
+              {showWins ? <th title="Partidos ganados">PG</th> : null}
               <th title="Juegos anotados a favor">FAV</th>
               <th title="Juegos recibidos en contra">CON</th>
               <th title="Diferencia (FAV − CON)">DIF</th>
@@ -107,6 +119,7 @@ export const AmericanoTournamentSummary: React.FC<
                 >
                   <td>{index + 1}</td>
                   <td>{player.name}</td>
+                  {showWins ? <td>{wins.get(player.id) ?? 0}</td> : null}
                   <td>{ptsFav}</td>
                   <td>{ptsCon}</td>
                   <StandingsDifCell

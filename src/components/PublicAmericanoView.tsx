@@ -58,6 +58,7 @@ import { PublicAmericanoMatchCard } from "./public/PublicAmericanoMatchCard";
 import "./public/public-duel-match.css";
 import { PublicAmericanoPodiumCard } from "./public/PublicAmericanoPodiumCard";
 import { PublicAmericanoStandingsSection } from "./public/PublicAmericanoStandingsSection";
+import { normalizeAmericanoRankingCriterion } from "../lib/americano/rankingCriterion";
 import { PublicAmericanoPlayerPerformance } from "./public/PublicAmericanoPlayerPerformance";
 import {
   PublicRivieraCelebrateBrand,
@@ -627,6 +628,18 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
     snapshot
   );
   const rounds = snapshot?.rounds ?? [];
+  const rankingCriterion = normalizeAmericanoRankingCriterion(
+    snapshot?.rankingCriterion
+  );
+  const podiumStatLabel = (row: AmericanoRankedRow): string | null => {
+    if (rankingCriterion === "pg_fav_dif") {
+      const wins = liveStatsMap.get(row.id)?.pg ?? 0;
+      return `${wins} ${wins === 1 ? "victoria" : "victorias"}`;
+    }
+    return Number.isFinite(row.stats.pointsFor)
+      ? `${row.stats.pointsFor} pts`
+      : null;
+  };
   const inPlayRoundIndex = americanoInPlayRoundIndex(rounds);
   const [selectedRoundIndex, setSelectedRoundIndex] = useState(inPlayRoundIndex);
   const followedInPlayRef = useRef(inPlayRoundIndex);
@@ -937,11 +950,7 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
                       rank={1}
                       name={nameOf(rankedRows[0].id, rankedRows[0].name)}
                       fotoUrl={podiumAvatars[rankedRows[0].id]}
-                      statLabel={
-                        Number.isFinite(rankedRows[0].stats.pointsFor)
-                          ? `${rankedRows[0].stats.pointsFor} pts`
-                          : null
-                      }
+                      statLabel={podiumStatLabel(rankedRows[0])}
                     />
                   )}
                   {rankedRows[1] && (
@@ -951,11 +960,7 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
                       name={nameOf(rankedRows[1].id, rankedRows[1].name)}
                       fotoUrl={podiumAvatars[rankedRows[1].id]}
                       animationDelay="0.08s"
-                      statLabel={
-                        Number.isFinite(rankedRows[1].stats.pointsFor)
-                          ? `${rankedRows[1].stats.pointsFor} pts`
-                          : null
-                      }
+                      statLabel={podiumStatLabel(rankedRows[1])}
                     />
                   )}
                   {rankedRows[2] && (
@@ -965,11 +970,7 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
                       name={nameOf(rankedRows[2].id, rankedRows[2].name)}
                       fotoUrl={podiumAvatars[rankedRows[2].id]}
                       animationDelay="0.12s"
-                      statLabel={
-                        Number.isFinite(rankedRows[2].stats.pointsFor)
-                          ? `${rankedRows[2].stats.pointsFor} pts`
-                          : null
-                      }
+                      statLabel={podiumStatLabel(rankedRows[2])}
                     />
                   )}
                 </div>
@@ -990,6 +991,7 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
               playerFotos={playerFotos}
               liveStatsMap={liveStatsMap}
               onPlayerSelect={onPlayerSelect}
+              criterion={rankingCriterion}
             />
           )}
         </>

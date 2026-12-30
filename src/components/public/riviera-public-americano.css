@@ -959,6 +959,23 @@
   color: rgba(255, 255, 255, 0.42);
 }
 
+.te-public--americano .am-pub-standings__criterion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0 0 0.7rem;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.te-public--americano .am-pub-standings__criterion-lead,
+.te-public--americano .am-pub-standings__criterion strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
 .te-public--americano .am-pub-standings__divider {
   margin-bottom: 0.9rem;
 }
@@ -1247,6 +1264,16 @@
   font-variant-numeric: tabular-nums;
   color: #fafafa;
   line-height: 1;
+}
+
+.te-public--americano .am-pub-standings__stat--primary .am-pub-standings__stat-label {
+  color: var(--ro-chrome-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.te-public--americano .am-pub-standings__stat--primary .am-pub-standings__stat-value {
+  font-weight: 900;
 }
 
 .te-public--americano .am-pub-standings__dif {

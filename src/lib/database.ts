@@ -1,5 +1,9 @@
 import { poolColumns, readPages } from "./db/readPages";
 import { supabase, supabasePublicRead } from "./supabaseClient";
+import {
+  normalizeAmericanoRankingCriterion,
+  type AmericanoRankingCriterion,
+} from "./americano/rankingCriterion";
 import { debugLog } from "./debug/debugLog";
 import { GLOBAL_TOURNAMENT_ID, isMissingColumnError } from "./db/schemaHelpers";
 import {
@@ -541,6 +545,51 @@ export const applyAmericanoLiveMetadata = async (params: {
   } catch (e) {
     console.warn("applyAmericanoLiveMetadata:", e);
     return false;
+  }
+};
+
+export type SetAmericanoRankingCriterionResult =
+  | { status: "ok"; criterion: AmericanoRankingCriterion }
+  | { status: "locked"; criterion: AmericanoRankingCriterion }
+  | { status: "error"; message: string };
+
+/**
+ * Único camino para cambiar cómo se determina al ganador. No toca `rounds`
+ * y el servidor lo rechaza si el americano ya finalizó (migración 0227).
+ */
+export const setAmericanoRankingCriterion = async (
+  tournamentId: string,
+  criterion: AmericanoRankingCriterion
+): Promise<SetAmericanoRankingCriterionResult> => {
+  const fallback = "No se pudo guardar el criterio. Verifica tu conexión e intenta de nuevo.";
+  try {
+    const { data, error } = await supabase.rpc("set_americano_ranking_criterion", {
+      p_tournament_id: tournamentId,
+      p_criterion: criterion,
+    });
+    if (error) {
+      console.warn("setAmericanoRankingCriterion:", error);
+      return { status: "error", message: fallback };
+    }
+    const result = data as
+      | { ok: boolean; error?: string; criterion?: string }
+      | null;
+    if (result?.ok) {
+      return {
+        status: "ok",
+        criterion: normalizeAmericanoRankingCriterion(result.criterion),
+      };
+    }
+    if (result?.error === "locked") {
+      return {
+        status: "locked",
+        criterion: normalizeAmericanoRankingCriterion(result.criterion),
+      };
+    }
+    return { status: "error", message: fallback };
+  } catch (e) {
+    console.warn("setAmericanoRankingCriterion:", e);
+    return { status: "error", message: fallback };
   }
 };
 

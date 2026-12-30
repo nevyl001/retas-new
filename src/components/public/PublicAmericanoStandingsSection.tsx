@@ -8,6 +8,12 @@ import type { UnifiedStandingStats } from "../../lib/unifiedStandings";
 import { useRetryableImage } from "../../hooks/useRetryableImage";
 import { isPhotographicSplitVsFoto } from "../liga/jornada-public/ligaJornadaMatchNames";
 import { getJugadorInitials } from "../jugadores/JugadorAvatar";
+import {
+  AMERICANO_CRITERION_LABELS,
+  americanoCriterionLongOrder,
+  getAmericanoRankingCriterionOption,
+  type AmericanoRankingCriterion,
+} from "../../lib/americano/rankingCriterion";
 
 function DifValue({ ptsFav, ptsCon }: { ptsFav: number; ptsCon: number }) {
   const dif = computeStandingDif(ptsFav, ptsCon);
@@ -24,16 +30,18 @@ function StatCell({
   label,
   children,
   emphasize,
+  primary,
 }: {
   label: string;
   children: React.ReactNode;
   emphasize?: boolean;
+  primary?: boolean;
 }) {
   return (
     <span
       className={`am-pub-standings__stat${
         emphasize ? " am-pub-standings__stat--dif" : ""
-      }`}
+      }${primary ? " am-pub-standings__stat--primary" : ""}`}
     >
       <small className="am-pub-standings__stat-label">{label}</small>
       <span className="am-pub-standings__stat-value">{children}</span>
@@ -96,6 +104,8 @@ export const PublicAmericanoStandingsSection: React.FC<{
    * Filas accionables: abren el desempeño (Fase 2).
    */
   onPlayerSelect?: (playerId: string) => void;
+  /** Criterio de ganador elegido por el organizador. */
+  criterion?: AmericanoRankingCriterion;
 }> = ({
   rows,
   isFinished = false,
@@ -103,7 +113,10 @@ export const PublicAmericanoStandingsSection: React.FC<{
   playerFotos,
   liveStatsMap,
   onPlayerSelect,
+  criterion,
 }) => {
+  const criterionOption = getAmericanoRankingCriterionOption(criterion);
+  const winsFirst = criterionOption.value === "pg_fav_dif";
   const staggerBase = useMemo(() => 0.03, []);
   const resolvedTitle =
     title ?? (isFinished ? "Clasificación" : "Clasificación en vivo");
@@ -132,6 +145,25 @@ export const PublicAmericanoStandingsSection: React.FC<{
           <span>DIF</span>
         </p>
       </header>
+      {criterion ? (
+        <p
+          className="am-pub-standings__criterion"
+          title={americanoCriterionLongOrder(criterion)}
+        >
+          <span className="am-pub-standings__criterion-lead">
+            Gana quien tenga más {criterionOption.label.toLowerCase()}
+          </span>
+          <span className="am-pub-standings__criterion-order">
+            {criterionOption.order.map((c, i) => (
+              <span key={c}>
+                {i > 0 ? " → " : ""}
+                <strong>{AMERICANO_CRITERION_LABELS[c].short}</strong>{" "}
+                {AMERICANO_CRITERION_LABELS[c].long.toLowerCase()}
+              </span>
+            ))}
+          </span>
+        </p>
+      ) : null}
       <div
         className="te-public-section__divider am-pub-standings__divider"
         aria-hidden
@@ -217,8 +249,8 @@ export const PublicAmericanoStandingsSection: React.FC<{
 
                     <span className="am-pub-standings__stats">
                       <StatCell label="PJ">{pj}</StatCell>
-                      <StatCell label="PG">{pg}</StatCell>
-                      <StatCell label="FAV">{fav}</StatCell>
+                      <StatCell label="PG" primary={winsFirst}>{pg}</StatCell>
+                      <StatCell label="FAV" primary={Boolean(criterion) && !winsFirst}>{fav}</StatCell>
                       <StatCell label="CON">{con}</StatCell>
                       <StatCell label="DIF" emphasize>
                         <DifValue ptsFav={fav} ptsCon={con} />

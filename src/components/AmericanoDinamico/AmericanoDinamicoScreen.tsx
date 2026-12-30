@@ -13,6 +13,7 @@ import { useAmericanoDinamico } from "../../hooks/useAmericanoDinamico";
 import { PlayerRegistration } from "./PlayerRegistration";
 import { AmericanoRoundsPanel } from "./AmericanoRoundsPanel";
 import { LiveRanking } from "./LiveRanking";
+import { AmericanoRankingCriterionPanel } from "./AmericanoRankingCriterionPanel";
 import { RoundHistory } from "./RoundHistory";
 import {
   getPlayers,
@@ -110,6 +111,10 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
     seatBenchWithPartner,
     resetTournament,
     updateTotalRounds,
+    rankingCriterion,
+    rankingCriterionPending,
+    rankingCriterionError,
+    updateRankingCriterion,
     hydrating,
     remoteSyncReady,
     participacionSyncError,
@@ -218,12 +223,13 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
       rounds,
       phase,
       totalRounds,
-      rosterForUi
+      rosterForUi,
+      rankingCriterion
     );
     saveAmericanoDinamicoSnapshot(resolvedTournamentId, snap, {
       skipDispatch: true,
     });
-  }, [resolvedTournamentId, phase, rounds, ranking, totalRounds, rosterForUi]);
+  }, [resolvedTournamentId, phase, rounds, ranking, totalRounds, rosterForUi, rankingCriterion]);
 
   /** Registro: borrador → local + Supabase. */
   React.useEffect(() => {
@@ -240,7 +246,7 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
         }
         const plannedRounds = readRegistrationPlannedRounds(resolvedTournamentId);
         const plannedCourts = readRegistrationPlannedCourts(resolvedTournamentId);
-        if (plannedRounds > 0 || plannedCourts > 0) {
+        if (plannedRounds > 0 || plannedCourts > 0 || existing?.rankingCriterion) {
           const prepOnly = buildRegistrationPrepSnapshot(resolvedTournamentId, []);
           void persistAmericanoDinamicoSnapshot(resolvedTournamentId, prepOnly, {
             skipDispatch: true,
@@ -454,19 +460,38 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
     refreshAvailablePlayers,
   ]);
 
-  const liveRetaDetails = tournament ? (
-    <div className="qm-ws__details-inline americano-live-details">
-      <RetaConfigPanel
-        tournament={tournament}
-        matches={[]}
-        pairsCount={0}
-        showChampionship={false}
-        summary="facts"
-        subtitle="Si algo quedó mal, corrígelo aquí. Los partidos y marcadores no cambian."
-        onSaved={handleTournamentPatched}
-      />
-    </div>
-  ) : null;
+  const renderCriterionPanel = (variant: "inline" | "card") => (
+    <AmericanoRankingCriterionPanel
+      value={rankingCriterion}
+      onChange={updateRankingCriterion}
+      saving={rankingCriterionPending}
+      disabled={hydrating || roundSyncPending}
+      error={rankingCriterionError}
+      locked={phase === "finished"}
+      variant={variant}
+      roster={rosterForUi}
+      rounds={rounds}
+    />
+  );
+
+  const liveRetaDetails = (
+    <>
+      {tournament ? (
+        <div className="qm-ws__details-inline americano-live-details">
+          <RetaConfigPanel
+            tournament={tournament}
+            matches={[]}
+            pairsCount={0}
+            showChampionship={false}
+            summary="facts"
+            subtitle="Si algo quedó mal, corrígelo aquí. Los partidos y marcadores no cambian."
+            onSaved={handleTournamentPatched}
+          />
+        </div>
+      ) : null}
+      {renderCriterionPanel("card")}
+    </>
+  );
 
   const tournamentBanner =
     tournamentName || tournamentDescription ? (
@@ -519,6 +544,9 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
             "Selecciona jugadores del registro y define rondas y canchas."
           }
           userId={effectiveUserId}
+          criterionPanel={renderCriterionPanel("card")}
+          criterionSummary={renderCriterionPanel("inline")}
+          criterionSaving={rankingCriterionPending}
         />
       </AmericanoModeShell>
     );
@@ -684,6 +712,7 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
         </ModeSectionPanel>
         <ModeSectionPanel id="ranking" activeId={playingTab}>
           <LiveRanking
+            criterion={rankingCriterion}
             ranked={ranking}
             roster={rosterForUi}
             rounds={rounds}
@@ -718,6 +747,7 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
         </div>
         <div className="americano-playing__lower">
           <LiveRanking
+            criterion={rankingCriterion}
             ranked={ranking}
             roster={rosterForUi}
             rounds={rounds}
@@ -917,7 +947,12 @@ export const AmericanoDinamicoScreen: React.FC<AmericanoDinamicoScreenProps> = (
           </ul>
         </div>
       </div>
-      <LiveRanking ranked={ranking} roster={rosterForUi} rounds={rounds} />
+      <LiveRanking
+        ranked={ranking}
+        roster={rosterForUi}
+        rounds={rounds}
+        criterion={rankingCriterion}
+      />
       <div className="americano-screen__block">
         <RoundHistory
           rounds={rounds}

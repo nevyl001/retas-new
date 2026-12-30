@@ -1,6 +1,10 @@
 import type { AmericanoMatch, AmericanoPlayer, AmericanoRound } from "./db/types";
 import type { MatchResult } from "../utils/standings";
 import {
+  getAmericanoRankingCriterionOption,
+  type AmericanoRankingCriterion,
+} from "./americano/rankingCriterion";
+import {
   calcularPuntos,
   createEmptyStandingStats,
   sortStandingsEntities,
@@ -123,11 +127,14 @@ function statsFromLegacyPlayer(p: AmericanoPlayer): UnifiedStandingStats {
   };
 }
 
-/** Clasificación con las mismas reglas que Round Robin / Torneo Express. */
+/** Clasificación: FAV → DIF → PG por defecto, o el criterio elegido en la reta. */
 export function getAmericanoRanking(
   players: AmericanoPlayer[],
   rounds: AmericanoRound[] = [],
-  options?: { seedById?: Map<string, number> }
+  options?: {
+    seedById?: Map<string, number>;
+    criterion?: AmericanoRankingCriterion;
+  }
 ): AmericanoPlayer[] {
   const statsMap =
     rounds.length > 0
@@ -145,7 +152,13 @@ export function getAmericanoRanking(
     stats: statsMap.get(p.id) ?? createEmptyStandingStats(),
   }));
 
-  const sorted = sortStandingsEntities(entities, h2h);
+  const sorted = sortStandingsEntities(
+    entities,
+    h2h,
+    options?.criterion
+      ? getAmericanoRankingCriterionOption(options.criterion).order
+      : undefined
+  );
   const byId = new Map(players.map((p) => [p.id, p]));
   return sorted.map((e) => byId.get(e.id)!);
 }

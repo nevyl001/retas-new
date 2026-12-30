@@ -38,6 +38,7 @@ export const StandingsTableHeader: React.FC<StandingsTableHeaderProps> = ({
   const entityHeader = STANDINGS_ENTITY_HEADERS[entity];
   const isExpressSetto = criterionOrder === "express-setto";
   const isDualMeet = criterionOrder === "dual-meet";
+  const isWinsFirst = criterionOrder === "americano-pg";
 
   return (
     <tr>
@@ -58,7 +59,9 @@ export const StandingsTableHeader: React.FC<StandingsTableHeaderProps> = ({
         title={
           isExpressSetto
             ? "Partidos ganados. Cada uno vale 2 puntos"
-            : "Partidos ganados (3.er criterio de desempate)"
+            : isWinsFirst
+              ? "Partidos ganados (1.er criterio)"
+              : "Partidos ganados (3.er criterio de desempate)"
         }
       >
         PG
@@ -73,7 +76,9 @@ export const StandingsTableHeader: React.FC<StandingsTableHeaderProps> = ({
         title={
           isExpressSetto
             ? "Games a favor"
-            : "Juegos a favor (1.er criterio)"
+            : isWinsFirst
+              ? "Juegos a favor (2.º criterio)"
+              : "Juegos a favor (1.er criterio)"
         }
       >
         FAV
@@ -101,7 +106,9 @@ export const StandingsTableHeader: React.FC<StandingsTableHeaderProps> = ({
             ? "Diferencia FAV − CON (informativo)"
             : isExpressSetto
               ? "Games a favor menos en contra (2.º criterio)"
-              : "Diferencia FAV − CON (2.º criterio)"
+              : isWinsFirst
+                ? "Diferencia FAV − CON (3.er criterio)"
+                : "Diferencia FAV − CON (2.º criterio)"
         }
       >
         DIF

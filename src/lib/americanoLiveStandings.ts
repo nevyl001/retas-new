@@ -5,6 +5,7 @@ import {
   getAmericanoRanking,
 } from "./americanoStandings";
 import type { UnifiedStandingStats } from "./unifiedStandings";
+import type { AmericanoRankingCriterion } from "./americano/rankingCriterion";
 
 function createEmptyStats() {
   return {
@@ -103,12 +104,14 @@ export function rosterSeedMap(
 /** Clasificación en vivo desde partidos con marcador (no influye en emparejamientos). */
 export function computeAmericanoLiveRanking(
   roster: AmericanoPlayer[],
-  rounds: AmericanoRound[]
+  rounds: AmericanoRound[],
+  criterion?: AmericanoRankingCriterion
 ): AmericanoPlayer[] {
   if (roster.length === 0) return [];
   const { players } = rebuildAmericanoLiveState(roster, rounds);
   return getAmericanoRanking(players, rounds, {
     seedById: rosterSeedMap(roster),
+    criterion,
   });
 }
 

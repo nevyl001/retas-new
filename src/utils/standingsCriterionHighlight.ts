@@ -9,6 +9,7 @@ export type StandingsCriterionKey = "fav" | "dif" | "con" | "pg";
  */
 export type StandingsCriterionOrder =
   | "americano"
+  | "americano-pg"
   | "express"
   | "express-setto"
   | "dual-meet";
@@ -31,6 +32,13 @@ export function getDecidingCriterionBetween(
   h2hMatches: MatchResult[] = [],
   order: StandingsCriterionOrder = "americano"
 ): StandingsCriterionKey {
+  if (order === "americano-pg") {
+    if (higher.pg !== lower.pg) return "pg";
+    if (higher.fav !== lower.fav) return "fav";
+    if (standingsRowDiff(higher) !== standingsRowDiff(lower)) return "dif";
+    return "pg";
+  }
+
   if (order === "express") {
     if (higher.fav !== lower.fav) return "fav";
     if (standingsRowDiff(higher) !== standingsRowDiff(lower)) return "dif";
@@ -65,6 +73,11 @@ export function criterionRank(
   column: StandingsCriterionKey,
   order: StandingsCriterionOrder = "americano"
 ): 1 | 2 | 3 {
+  if (order === "americano-pg") {
+    if (column === "pg") return 1;
+    if (column === "fav") return 2;
+    return 3;
+  }
   if (order === "express") {
     if (column === "fav") return 1;
     if (column === "dif") return 2;

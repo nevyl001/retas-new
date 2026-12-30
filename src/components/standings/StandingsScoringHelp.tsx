@@ -5,6 +5,7 @@ import {
 } from "../../lib/standingsHelpMode";
 import { clasificacionOrderSummary } from "../../lib/torneoExpress/clasificacionModo";
 import type { TorneoExpressClasificacionModo } from "../../lib/torneoExpress/types";
+import type { AmericanoRankingCriterion } from "../../lib/americano/rankingCriterion";
 import "../../styles/standings-scoring-help.css";
 
 interface StandingsScoringHelpProps {
@@ -17,6 +18,8 @@ interface StandingsScoringHelpProps {
   mode?: StandingsHelpMode;
   /** Preset de desempate del evento (solo Express). */
   clasificacionModo?: TorneoExpressClasificacionModo;
+  /** Criterio de ganador elegido en el Americano. */
+  americanoCriterion?: AmericanoRankingCriterion;
 }
 
 function expressLead(modo: TorneoExpressClasificacionModo): React.ReactNode {
@@ -113,11 +116,13 @@ export const StandingsScoringHelp: React.FC<StandingsScoringHelpProps> = ({
   variant = "default",
   mode: modeProp,
   clasificacionModo = "dif_puntos",
+  americanoCriterion,
 }) => {
   const mode: StandingsHelpMode =
     modeProp ?? (variant === "express" ? "express" : "round-robin");
 
   const schedulingHint = getStandingsCompactSchedulingHint(mode);
+  const winsFirst = mode === "americano" && americanoCriterion === "pg_fav_dif";
 
   if (compact) {
     return (
@@ -125,13 +130,35 @@ export const StandingsScoringHelp: React.FC<StandingsScoringHelpProps> = ({
         className={`standings-scoring-help standings-scoring-help--compact ${className}`.trim()}
         aria-label="Cómo se calcula la clasificación"
       >
-        {buildCompactLine(variant, mode, clasificacionModo)}
+        {winsFirst ? (
+          <>
+            Gana con más <strong>PG</strong> (partidos ganados) · Orden:{" "}
+            <strong>PG</strong> → <strong>FAV</strong> → <strong>DIF</strong>
+          </>
+        ) : (
+          buildCompactLine(variant, mode, clasificacionModo)
+        )}
         {schedulingHint ? <> · {schedulingHint}</> : null}
       </p>
     );
   }
 
-  const { lead, order } = buildHelpCopy(variant, mode, clasificacionModo);
+  const { lead, order } = winsFirst
+    ? {
+        lead: (
+          <>
+            Gana quien tenga más <strong>partidos ganados (PG)</strong>.
+          </>
+        ),
+        order: (
+          <>
+            Luego <strong>FAV</strong> (games a favor) y por último{" "}
+            <strong>DIF</strong> (diferencia). Orden: <strong>PG</strong> →{" "}
+            <strong>FAV</strong> → <strong>DIF</strong>
+          </>
+        ),
+      }
+    : buildHelpCopy(variant, mode, clasificacionModo);
 
   return (
     <aside

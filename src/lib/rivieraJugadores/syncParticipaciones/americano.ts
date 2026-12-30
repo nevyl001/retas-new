@@ -7,6 +7,11 @@ import {
   getAmericanoRanking,
 } from "../../americanoStandings";
 import { isAmericanoTournament } from "../../gameModeMapping";
+import {
+  DEFAULT_AMERICANO_RANKING_CRITERION,
+  normalizeAmericanoRankingCriterion,
+  type AmericanoRankingCriterion,
+} from "../../americano/rankingCriterion";
 import { loadAmericanoDinamicoSnapshot } from "../../americanoDinamicoStorage";
 import { formatLugarOrdinal } from "../historialDisplay";
 import { buildAmericanoPartidosDetalleForPlayer } from "../buildAmericanoPartidosDetalle";
@@ -35,6 +40,26 @@ import {
   refreshJugadorStatsBatch,
 } from "./core";
 
+/**
+ * Criterio con el que se reparte el podio. El servidor manda: re-sincronizar
+ * con una caché vieja reescribiría puntos ya otorgados. `null` = no se pudo
+ * confirmar y no debe escribirse nada.
+ */
+async function resolveCriterionForSync(
+  sesionId: string
+): Promise<AmericanoRankingCriterion | null> {
+  const remote = await fetchAmericanoLivePublic(sesionId);
+  if (remote?.status === "ok") {
+    return normalizeAmericanoRankingCriterion(remote.snapshot.rankingCriterion);
+  }
+  if (remote?.status === "empty" || remote?.status === "missing_column") {
+    return normalizeAmericanoRankingCriterion(
+      loadAmericanoDinamicoSnapshot(sesionId)?.rankingCriterion
+    );
+  }
+  return null;
+}
+
 export async function syncAmericanoParticipaciones(
   sesionId: string,
   nombre: string,
@@ -46,7 +71,23 @@ export async function syncAmericanoParticipaciones(
   try {
     const statsMap = buildAmericanoPlayerStandingStats(jugadores, rounds);
     const eventoNombre = `Americano Dinámico - ${nombre.trim() || "Sesión"}`;
-    const ranked = getAmericanoRanking(jugadores, rounds);
+    const criterion = await resolveCriterionForSync(sesionId);
+    if (!criterion) {
+      return {
+        touchedJugadorIds: [],
+        participacionEventoId: sesionId,
+        syncFailures: [
+          {
+            code: "sync_failed",
+            severity: "critical",
+            message:
+              "No se pudo confirmar el criterio de ganador del americano. Reintenta el registro.",
+            details: { kind: "americano", eventoId: sesionId },
+          },
+        ],
+      };
+    }
+    const ranked = getAmericanoRanking(jugadores, rounds, { criterion });
     const fechaFallback = new Date().toISOString();
     const excluded = toExcludedJugadorIdSet(options?.excludeJugadorIds);
 
@@ -122,6 +163,9 @@ export async function syncAmericanoParticipaciones(
                 lugar: formatLugarOrdinal(currentPosicion, ranked.length),
                 modalidad: "americano",
                 modalidad_label: "Pádel Americano",
+                ...(criterion !== DEFAULT_AMERICANO_RANKING_CRITERION
+                  ? { criterio_ganador: criterion }
+                  : {}),
                 puntos_a_favor: jugador.stats.pointsFor,
                 puntos_en_contra: jugador.stats.pointsAgainst,
               }),

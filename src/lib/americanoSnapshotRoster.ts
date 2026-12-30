@@ -2,7 +2,11 @@ import type { AmericanoDinamicoSnapshotV1 } from "./americanoDinamicoStorage";
 import type { AmericanoSnapshotPlayer } from "./americanoDinamicoStorage";
 import type { AmericanoPlayer, AmericanoRound } from "./db/types";
 import { computeAmericanoLiveRanking } from "./americanoLiveStandings";
-import { applyAmericanoResult } from "./americanoStandings";
+import {
+  applyAmericanoResult,
+  buildAmericanoPlayerStandingStats,
+} from "./americanoStandings";
+import { normalizeAmericanoRankingCriterion } from "./americano/rankingCriterion";
 
 function createEmptyStats() {
   return {
@@ -149,7 +153,8 @@ function totalGamesPlayed(
 }
 
 /**
- * Clasificación desde rondas (FAV → DIF → PG).
+ * Clasificación desde rondas con el criterio elegido en la reta
+ * (FAV → DIF → PG por defecto).
  *
  * Si el `ranking` persistido refleja MÁS partidos que las rondas del blob
  * (caso típico: última ronda ya sumada en metadata local al finalizar, pero
@@ -170,7 +175,11 @@ export function resolveAmericanoRankingFromSnapshot(
           stats: { ...p.stats },
         }));
   }
-  const ranked = computeAmericanoLiveRanking(roster, rebuilt.rounds);
+  const ranked = computeAmericanoLiveRanking(
+    roster,
+    rebuilt.rounds,
+    normalizeAmericanoRankingCriterion(snap.rankingCriterion)
+  );
   const fromRounds = ranked.map((p) => ({
     id: p.id,
     name: p.name,
@@ -185,4 +194,14 @@ export function resolveAmericanoRankingFromSnapshot(
   }
 
   return fromRounds;
+}
+
+/** Partidos ganados por jugador según las rondas guardadas. */
+export function resolveAmericanoWinsFromSnapshot(
+  snap: AmericanoDinamicoSnapshotV1
+): Map<string, number> {
+  const rebuilt = rebuildAmericanoFromSnapshot(snap);
+  if (!rebuilt) return new Map();
+  const stats = buildAmericanoPlayerStandingStats(rebuilt.players, rebuilt.rounds);
+  return new Map(Array.from(stats.entries()).map(([id, s]) => [id, s.pg]));
 }

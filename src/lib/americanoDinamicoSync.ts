@@ -8,6 +8,8 @@ import {
   applyAmericanoLiveMatchScore,
   applyAmericanoLiveMetadata,
   applyAmericanoNewRound,
+  setAmericanoRankingCriterion,
+  type SetAmericanoRankingCriterionResult,
   type ApplyAmericanoLiveMatchScoreResult,
   type ApplyAmericanoNewRoundResult,
 } from "./database";
@@ -20,6 +22,11 @@ import type {
   AmericanoSnapshotTournamentPhase,
 } from "./americanoDinamicoStorage";
 import {
+  isAmericanoRankingCriterion,
+  type AmericanoRankingCriterion,
+} from "./americano/rankingCriterion";
+import {
+  cacheAmericanoRankingCriterion,
   loadAmericanoDinamicoSnapshot,
   saveAmericanoDinamicoSnapshot,
 } from "./americanoDinamicoStorage";
@@ -127,6 +134,34 @@ export async function fetchAmericanoDinamicoSnapshotRemote(
   return null;
 }
 
+/** El criterio solo cambia en el servidor: manda aunque gane la caché local. */
+export function withRemoteRankingCriterion(
+  chosen: AmericanoDinamicoSnapshotV1,
+  remote: AmericanoDinamicoSnapshotV1 | null
+): AmericanoDinamicoSnapshotV1 {
+  if (!remote || chosen.rankingCriterion === remote.rankingCriterion) {
+    return chosen;
+  }
+  const next = { ...chosen };
+  if (isAmericanoRankingCriterion(remote.rankingCriterion)) {
+    next.rankingCriterion = remote.rankingCriterion;
+  } else {
+    delete next.rankingCriterion;
+  }
+  return next;
+}
+
+export async function persistAmericanoRankingCriterion(
+  tournamentId: string,
+  criterion: AmericanoRankingCriterion
+): Promise<SetAmericanoRankingCriterionResult> {
+  const result = await setAmericanoRankingCriterion(tournamentId, criterion);
+  if (result.status !== "error") {
+    cacheAmericanoRankingCriterion(tournamentId, result.criterion);
+  }
+  return result;
+}
+
 /** Lee local + remoto y devuelve el más reciente (cachea local si gana remoto). */
 export async function loadAmericanoDinamicoSnapshotMerged(
   tournamentId: string
@@ -151,7 +186,10 @@ export async function loadAmericanoDinamicoSnapshotMerged(
     return { snapshot: null, source: "none", remoteAvailable };
   }
   const revisionDonor = base === local ? remote : local;
-  const chosen = mergeAmericanoScoreRevisions(base, revisionDonor);
+  const chosen = withRemoteRankingCriterion(
+    mergeAmericanoScoreRevisions(base, revisionDonor),
+    remote
+  );
 
   const source: "local" | "remote" | "none" =
     remote && pickNewerAmericanoSnapshot(local, remote) === remote
@@ -161,7 +199,10 @@ export async function loadAmericanoDinamicoSnapshotMerged(
         : "none";
 
   if (source === "remote" || chosen !== local) {
-    saveAmericanoDinamicoSnapshot(tid, chosen, { skipDispatch: true });
+    saveAmericanoDinamicoSnapshot(tid, chosen, {
+      skipDispatch: true,
+      authoritativeCriterion: Boolean(remote),
+    });
   }
 
   return {

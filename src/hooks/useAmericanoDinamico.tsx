@@ -23,13 +23,21 @@ import {
 } from "../lib/americanoStandings";
 import type { AmericanoDinamicoSnapshotV1 } from "../lib/americanoDinamicoStorage";
 import {
+  DEFAULT_AMERICANO_RANKING_CRITERION,
+  normalizeAmericanoRankingCriterion,
+  type AmericanoRankingCriterion,
+} from "../lib/americano/rankingCriterion";
+import {
   buildAmericanoSnapshotRound,
+  cacheAmericanoRankingCriterion,
   loadAmericanoDinamicoSnapshot,
   resolveAmericanoTournamentId,
 } from "../lib/americanoDinamicoStorage";
 import { applyAmericanoSnapshotToState } from "../lib/americanoDinamicoRestore";
 import {
+  fetchAmericanoDinamicoSnapshotRemote,
   loadAmericanoDinamicoSnapshotMerged,
+  persistAmericanoRankingCriterion,
   persistAmericanoDinamicoMatchScore,
   persistAmericanoDinamicoSnapshot,
   persistAmericanoNewRound,
@@ -167,6 +175,18 @@ export function useAmericanoDinamico(
   const [totalRounds, setTotalRounds] = useState(0);
   const [hydrating, setHydrating] = useState(() => Boolean(resolvedTournamentId));
   const [remoteSyncReady, setRemoteSyncReady] = useState(true);
+  const [rankingCriterion, setRankingCriterion] =
+    useState<AmericanoRankingCriterion>(DEFAULT_AMERICANO_RANKING_CRITERION);
+  const [rankingCriterionPending, setRankingCriterionPending] = useState(false);
+  const [rankingCriterionError, setRankingCriterionError] = useState<
+    string | null
+  >(null);
+  const rankingCriterionRef = useRef<AmericanoRankingCriterion>(
+    DEFAULT_AMERICANO_RANKING_CRITERION
+  );
+  /** Invalida lecturas iniciadas antes de un cambio hecho en este dispositivo. */
+  const criterionEpochRef = useRef(0);
+  const criterionSavingRef = useRef(false);
 
   const baseRosterRef = useRef<AmericanoPlayer[]>([]);
   const totalRoundsRef = useRef(0);
@@ -258,8 +278,49 @@ export function useAmericanoDinamico(
     setRemoteSyncReady(true);
   }, [resolvedTournamentId]);
 
+  const adoptRankingCriterion = useCallback(
+    (value: unknown) => {
+      const next = normalizeAmericanoRankingCriterion(value);
+      if (next === rankingCriterionRef.current) return;
+      rankingCriterionRef.current = next;
+      setRankingCriterion(next);
+      if (resolvedTournamentId) {
+        cacheAmericanoRankingCriterion(resolvedTournamentId, next);
+      }
+    },
+    [resolvedTournamentId]
+  );
+
+  /** Recoge cambios de criterio hechos desde otro dispositivo. */
+  const syncRankingCriterionFromServer = useCallback(
+    (snap: AmericanoDinamicoSnapshotV1 | null | undefined, epoch: number) => {
+      if (!snap || criterionSavingRef.current) return;
+      if (epoch !== criterionEpochRef.current) return;
+      adoptRankingCriterion(snap.rankingCriterion);
+    },
+    [adoptRankingCriterion]
+  );
+
+  const refreshRankingCriterion = useCallback(async () => {
+    if (!resolvedTournamentId) return;
+    const epoch = criterionEpochRef.current;
+    try {
+      const remote = await fetchAmericanoDinamicoSnapshotRemote(
+        resolvedTournamentId
+      );
+      syncRankingCriterionFromServer(remote, epoch);
+    } catch (e) {
+      console.warn("[americano-live] refreshRankingCriterion:", e);
+    }
+  }, [resolvedTournamentId, syncRankingCriterionFromServer]);
+
   const applySnapshot = useCallback(
     (snap: AmericanoDinamicoSnapshotV1) => {
+      const criterion = normalizeAmericanoRankingCriterion(
+        snap.rankingCriterion
+      );
+      rankingCriterionRef.current = criterion;
+      setRankingCriterion(criterion);
       applyAmericanoSnapshotToState(
         snap,
         { setPlayers, setRounds, setCurrentRoundIndex, setPhase },
@@ -272,6 +333,9 @@ export function useAmericanoDinamico(
 
   /** Caché local inmediata (mismo dispositivo). */
   useLayoutEffect(() => {
+    rankingCriterionRef.current = DEFAULT_AMERICANO_RANKING_CRITERION;
+    setRankingCriterion(DEFAULT_AMERICANO_RANKING_CRITERION);
+    setRankingCriterionError(null);
     if (!resolvedTournamentId) return;
     const snap = loadAmericanoDinamicoSnapshot(resolvedTournamentId);
     if (!snap) return;
@@ -308,6 +372,17 @@ export function useAmericanoDinamico(
       cancelled = true;
     };
   }, [resolvedTournamentId, applySnapshot]);
+
+  useEffect(() => {
+    if (!resolvedTournamentId || phase === "finished") return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshRankingCriterion();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [resolvedTournamentId, phase, refreshRankingCriterion]);
 
   useEffect(() => {
     roundsRef.current = rounds;
@@ -423,6 +498,7 @@ export function useAmericanoDinamico(
         return true;
       }
 
+      if (criterionSavingRef.current) return false;
       setRoundSyncPending(true);
       setRoundSyncError(null);
       try {
@@ -438,6 +514,7 @@ export function useAmericanoDinamico(
 
         if (result.status === "created") {
           commit(r1);
+          void refreshRankingCriterion();
           return true;
         }
         if (result.status === "exists") {
@@ -445,6 +522,7 @@ export function useAmericanoDinamico(
           // ronda 1 autoritativa del servidor en vez de la generada aquí
           // (mismo principio que reconcileMatchScore para marcadores).
           commit(result.round as unknown as AmericanoRound);
+          void refreshRankingCriterion();
           return true;
         }
         setRoundSyncError(
@@ -461,7 +539,7 @@ export function useAmericanoDinamico(
         setRoundSyncPending(false);
       }
     },
-    [players, resolvedTournamentId]
+    [players, resolvedTournamentId, refreshRankingCriterion]
   );
 
   const persistRebuiltState = useCallback((nextRounds: AmericanoRound[]) => {
@@ -529,6 +607,7 @@ export function useAmericanoDinamico(
         for (const s of scores) {
           const previous = findMatchInRounds(prevRounds, s.matchId);
           const force = previous ? matchAlreadyHasScore(previous) : false;
+          const epoch = criterionEpochRef.current;
           void persistAmericanoDinamicoMatchScore({
             tournamentId: resolvedTournamentId,
             matchId: s.matchId,
@@ -537,7 +616,9 @@ export function useAmericanoDinamico(
             force,
           })
             .then((result) => {
-              if (result.status === "conflict") {
+              if (result.status === "ok") {
+                syncRankingCriterionFromServer(result.snapshot, epoch);
+              } else if (result.status === "conflict") {
                 console.warn(
                   "[americano-live] conflicto en partido, reconciliando con el servidor:",
                   s.matchId
@@ -555,6 +636,7 @@ export function useAmericanoDinamico(
       options?.organizadorId,
       resolvedTournamentId,
       reconcileMatchScore,
+      syncRankingCriterionFromServer,
     ]
   );
 
@@ -589,6 +671,7 @@ export function useAmericanoDinamico(
       if (resolvedTournamentId) {
         const previous = findMatchInRounds(prevRounds, matchId);
         const force = previous ? matchAlreadyHasScore(previous) : false;
+        const epoch = criterionEpochRef.current;
         void persistAmericanoDinamicoMatchScore({
           tournamentId: resolvedTournamentId,
           matchId,
@@ -597,7 +680,9 @@ export function useAmericanoDinamico(
           force,
         })
           .then((result) => {
-            if (result.status === "conflict") {
+            if (result.status === "ok") {
+              syncRankingCriterionFromServer(result.snapshot, epoch);
+            } else if (result.status === "conflict") {
               console.warn(
                 "[americano-live] conflicto en partido, reconciliando con el servidor:",
                 matchId
@@ -614,6 +699,7 @@ export function useAmericanoDinamico(
       options?.organizadorId,
       resolvedTournamentId,
       reconcileMatchScore,
+      syncRankingCriterionFromServer,
     ]
   );
 
@@ -670,6 +756,7 @@ export function useAmericanoDinamico(
       }
 
       try {
+        const epoch = criterionEpochRef.current;
         const result = await persistAmericanoDinamicoMatchScore({
           tournamentId: resolvedTournamentId,
           matchId,
@@ -715,6 +802,8 @@ export function useAmericanoDinamico(
           };
         }
 
+        syncRankingCriterionFromServer(result.snapshot, epoch);
+
         // Solo después de la confirmación del servidor. rebuildStateFromRounds
         // pone las estadísticas en cero y vuelve a aplicar cada marcador vigente.
         persistRebuiltState(nextRounds);
@@ -741,11 +830,11 @@ export function useAmericanoDinamico(
         return { ok: false, error: "No se pudo guardar la corrección." };
       }
     },
-    [persistRebuiltState, resolvedTournamentId, options?.organizadorId]
+    [persistRebuiltState, resolvedTournamentId, options?.organizadorId, syncRankingCriterionFromServer]
   );
 
   const nextRound = useCallback(async (): Promise<boolean> => {
-    if (phase !== "playing") return false;
+    if (phase !== "playing" || criterionSavingRef.current) return false;
     const prevRounds = roundsRef.current;
     const idx = currentRoundIndexRef.current;
     const cur = prevRounds[idx];
@@ -787,6 +876,7 @@ export function useAmericanoDinamico(
           ) {
             continue;
           }
+          const epoch = criterionEpochRef.current;
           const result = await persistAmericanoDinamicoMatchScore({
             tournamentId: resolvedTournamentId,
             matchId: match.id,
@@ -794,9 +884,12 @@ export function useAmericanoDinamico(
             scoreB: match.scoreB,
             force: false,
           });
-          if (result.status === "conflict") {
+          if (result.status === "ok") {
+            syncRankingCriterionFromServer(result.snapshot, epoch);
+          } else if (result.status === "conflict") {
             reconcileMatchScore(match.id, result.scoreA, result.scoreB);
-          } else if (result.status !== "ok") {
+            await refreshRankingCriterion();
+          } else {
             console.warn(
               "[americano-live] flush final match score:",
               match.id,
@@ -808,9 +901,11 @@ export function useAmericanoDinamico(
         const roster = template.map((p) => ({ id: p.id, name: p.name }));
         const sealedRounds = roundsRef.current;
         const sealedRebuilt = rebuildStateFromRounds(sealedRounds, template);
+        const sealedCriterion = rankingCriterionRef.current;
         const sealedRanking = computeAmericanoLiveRanking(
           template,
-          sealedRebuilt.rounds
+          sealedRebuilt.rounds,
+          sealedCriterion
         );
         const ok = await persistAmericanoDinamicoSnapshot(
           resolvedTournamentId,
@@ -822,6 +917,7 @@ export function useAmericanoDinamico(
             plannedCourts:
               courtsRef.current > 1 ? courtsRef.current : undefined,
             roster,
+            rankingCriterion: sealedCriterion,
             ranking: sealedRanking.map((p) => ({
               id: p.id,
               name: p.name,
@@ -906,12 +1002,14 @@ export function useAmericanoDinamico(
 
       if (result.status === "created") {
         commit(newRound);
+        void refreshRankingCriterion();
         return true;
       }
       if (result.status === "exists") {
         // Otra pestaña ya generó esta ronda -- adoptamos la del servidor en
         // vez de la generada aquí, para no divergir del bracket real.
         commit(result.round as unknown as AmericanoRound);
+        void refreshRankingCriterion();
         return true;
       }
       setRoundSyncError(
@@ -927,7 +1025,13 @@ export function useAmericanoDinamico(
     } finally {
       setRoundSyncPending(false);
     }
-  }, [phase, resolvedTournamentId, reconcileMatchScore]);
+  }, [
+    phase,
+    resolvedTournamentId,
+    reconcileMatchScore,
+    refreshRankingCriterion,
+    syncRankingCriterionFromServer,
+  ]);
 
   /**
    * Regenera la ronda actual si aún no tiene marcadores (corrige banca /
@@ -1148,6 +1252,47 @@ export function useAmericanoDinamico(
     [phase]
   );
 
+  /** Cambia el criterio solo tras confirmación del servidor. */
+  const updateRankingCriterion = useCallback(
+    async (next: AmericanoRankingCriterion): Promise<boolean> => {
+      if (phase === "finished" || criterionSavingRef.current) return false;
+      if (roundSyncPending) return false;
+      setRankingCriterionError(null);
+      if (next === rankingCriterionRef.current) return true;
+      if (!resolvedTournamentId) {
+        adoptRankingCriterion(next);
+        return true;
+      }
+
+      criterionSavingRef.current = true;
+      criterionEpochRef.current += 1;
+      setRankingCriterionPending(true);
+      try {
+        const result = await persistAmericanoRankingCriterion(
+          resolvedTournamentId,
+          next
+        );
+        if (result.status === "error") {
+          setRankingCriterionError(result.message);
+          return false;
+        }
+        adoptRankingCriterion(result.criterion);
+        if (result.status === "locked") {
+          setRankingCriterionError(
+            "Este americano ya finalizó; el criterio de ganador quedó fijo."
+          );
+          return false;
+        }
+        return true;
+      } finally {
+        criterionSavingRef.current = false;
+        criterionEpochRef.current += 1;
+        setRankingCriterionPending(false);
+      }
+    },
+    [phase, roundSyncPending, resolvedTournamentId, adoptRankingCriterion]
+  );
+
   const applyFichaNames = useCallback(
     (namesById: Record<string, string | null | undefined>) => {
       const applied = applyLiveNamesToAmericano(
@@ -1176,8 +1321,8 @@ export function useAmericanoDinamico(
     if (phase === "registration") return [];
     const roster = rosterTemplateFromRef(baseRosterRef, players);
     if (roster.length === 0) return [];
-    return computeAmericanoLiveRanking(roster, rounds);
-  }, [phase, rounds, players]);
+    return computeAmericanoLiveRanking(roster, rounds, rankingCriterion);
+  }, [phase, rounds, players, rankingCriterion]);
 
   const rosterForUi = useMemo(
     () => rosterTemplateFromRef(baseRosterRef, players),
@@ -1218,6 +1363,10 @@ export function useAmericanoDinamico(
     seatBenchWithPartner,
     resetTournament,
     updateTotalRounds,
+    rankingCriterion,
+    rankingCriterionPending,
+    rankingCriterionError,
+    updateRankingCriterion,
     ranking,
     rosterForUi,
     applyFichaNames,

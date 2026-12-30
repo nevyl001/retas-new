@@ -228,7 +228,28 @@ export function validateStandings(
 }
 /* eslint-enable no-console */
 
-export const createStandingsComparator = (_matches: MatchResult[]) => {
+export type StandingsSortCriterion = "fav" | "dif" | "pg";
+
+function criterionValue(s: PairStanding, c: StandingsSortCriterion): number {
+  if (c === "pg") return s.PG;
+  if (c === "dif") return s.diferencia;
+  return s.juegosFavor;
+}
+
+/** Sin `order` usa FAV → DIF → PG. El empate total se resuelve por seed. */
+export const createStandingsComparator = (
+  _matches: MatchResult[],
+  order?: readonly StandingsSortCriterion[]
+) => {
+  if (order && order.length > 0) {
+    return (a: PairStanding, b: PairStanding): number => {
+      for (const c of order) {
+        const diff = criterionValue(b, c) - criterionValue(a, c);
+        if (diff !== 0) return diff;
+      }
+      return a.seed - b.seed;
+    };
+  }
   return (a: PairStanding, b: PairStanding): number => {
     if (b.juegosFavor !== a.juegosFavor) return b.juegosFavor - a.juegosFavor;
     if (b.diferencia !== a.diferencia) return b.diferencia - a.diferencia;
@@ -247,9 +268,10 @@ export function ordenarTabla(
 
 export const sortStandings = (
   standings: PairStanding[],
-  matches: MatchResult[]
+  matches: MatchResult[],
+  order?: readonly StandingsSortCriterion[]
 ): PairStanding[] => {
-  const comparator = createStandingsComparator(matches);
+  const comparator = createStandingsComparator(matches, order);
   return [...standings]
     .sort(comparator)
     .map((pair, index) => ({

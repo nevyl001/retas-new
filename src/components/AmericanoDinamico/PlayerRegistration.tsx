@@ -73,6 +73,11 @@ interface PlayerRegistrationProps {
   eventSubtitle?: string | null;
   eyebrow?: string | null;
   userId?: string | null;
+  /** Selector de cómo se define al ganador (paso de configuración). */
+  criterionPanel?: React.ReactNode;
+  /** Mismo selector integrado en los datos de la reta. */
+  criterionSummary?: React.ReactNode;
+  criterionSaving?: boolean;
 }
 
 function stepStatus(
@@ -121,6 +126,9 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
   eventSubtitle = "Parejas rotativas y ranking por puntos. Prepara el registro e inicia.",
   eyebrow,
   userId,
+  criterionPanel,
+  criterionSummary,
+  criterionSaving = false,
 }) => {
   const club = useClubModeEyebrow();
   const clubLabel = eyebrow?.trim() || club;
@@ -633,6 +641,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
           rotan entre rondas.
         </p>
 
+        {criterionPanel}
+
         <div className="americano-registration__config-actions">
           <Button
             type="button"
@@ -707,7 +717,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
     variant: "sidebar" as const,
     label: "Iniciar reta",
     loadingLabel: "Calculando partidos…",
-    disabled: !canStart || starting,
+    disabled: !canStart || starting || criterionSaving,
     loading: starting,
     hint: ctaHint,
     onClick: () => {
@@ -809,6 +819,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
           Editar rondas y canchas
         </Button>
       </div>
+
+      {step !== "config" ? criterionSummary : null}
 
       {tournament ? (
         <div id="americano-convocatoria-inline">

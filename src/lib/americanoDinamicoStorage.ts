@@ -4,6 +4,10 @@
  */
 import type { AmericanoPlayer, AmericanoRound } from "./db/types";
 import { navigateAppTo } from "./appRouting";
+import {
+  isAmericanoRankingCriterion,
+  type AmericanoRankingCriterion,
+} from "./americano/rankingCriterion";
 
 const STORAGE_KEY_PREFIX = "americano_dinamico_snapshot_v1_";
 
@@ -180,6 +184,8 @@ export interface AmericanoDinamicoSnapshotV1 {
   plannedCourts?: number;
   /** Orden de registro al iniciar (no la tabla ordenada). */
   roster?: AmericanoSnapshotRosterEntry[];
+  /** Cómo se determina al ganador. Ausente = FAV → DIF → PG. */
+  rankingCriterion?: AmericanoRankingCriterion;
   ranking: AmericanoSnapshotPlayer[];
   rounds: AmericanoSnapshotRound[];
 }
@@ -187,12 +193,27 @@ export interface AmericanoDinamicoSnapshotV1 {
 export function saveAmericanoDinamicoSnapshot(
   tournamentId: string,
   snapshot: AmericanoDinamicoSnapshotV1,
-  opts?: { skipDispatch?: boolean }
+  opts?: {
+    skipDispatch?: boolean;
+    /** El snapshot trae el criterio autoritativo del servidor (aunque falte). */
+    authoritativeCriterion?: boolean;
+  }
 ): void {
   try {
+    // Igual que el trigger en Supabase: reconstruir el blob no borra el criterio.
+    let toStore = snapshot;
+    if (
+      !opts?.authoritativeCriterion &&
+      !isAmericanoRankingCriterion(snapshot.rankingCriterion)
+    ) {
+      const cached = loadAmericanoDinamicoSnapshot(tournamentId)?.rankingCriterion;
+      if (isAmericanoRankingCriterion(cached)) {
+        toStore = { ...snapshot, rankingCriterion: cached };
+      }
+    }
     localStorage.setItem(
       `${STORAGE_KEY_PREFIX}${tournamentId}`,
-      JSON.stringify(snapshot)
+      JSON.stringify(toStore)
     );
     if (!opts?.skipDispatch) {
       window.dispatchEvent(
@@ -322,6 +343,9 @@ export function buildRegistrationPrepSnapshot(
       totalRounds
     ),
     plannedCourts: plannedCourts > 0 ? plannedCourts : undefined,
+    ...(isAmericanoRankingCriterion(existing?.rankingCriterion)
+      ? { rankingCriterion: existing?.rankingCriterion }
+      : {}),
   };
 }
 
@@ -331,7 +355,8 @@ export function buildAmericanoDinamicoSnapshot(
   rounds: AmericanoRound[],
   tournamentPhase: AmericanoSnapshotTournamentPhase,
   totalRounds: number,
-  roster?: AmericanoPlayer[]
+  roster?: AmericanoPlayer[],
+  rankingCriterion?: AmericanoRankingCriterion
 ): AmericanoDinamicoSnapshotV1 {
   const rosterSource = roster ?? ranking;
   return {
@@ -340,7 +365,24 @@ export function buildAmericanoDinamicoSnapshot(
     tournamentPhase,
     totalRounds: totalRounds > 0 ? totalRounds : undefined,
     roster: rosterSource.map((p) => ({ id: p.id, name: p.name })),
+    ...(rankingCriterion ? { rankingCriterion } : {}),
     ranking: ranking.map(miniPlayer),
     rounds: rounds.map(buildAmericanoSnapshotRound),
   };
+}
+
+/** Fija en la caché local el criterio confirmado por el servidor. */
+export function cacheAmericanoRankingCriterion(
+  tournamentId: string,
+  criterion: AmericanoRankingCriterion
+): void {
+  const tid = tournamentId.trim();
+  const base =
+    loadAmericanoDinamicoSnapshot(tid) ??
+    buildAmericanoDinamicoSnapshot([], [], "registration", 0);
+  saveAmericanoDinamicoSnapshot(
+    tid,
+    { ...base, rankingCriterion: criterion },
+    { skipDispatch: true, authoritativeCriterion: true }
+  );
 }

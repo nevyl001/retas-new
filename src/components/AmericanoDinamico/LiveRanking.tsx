@@ -18,16 +18,18 @@ import {
   TABLA_WRAPPER_CLASS,
 } from "../standings/standingsTableColumns";
 import { RankingCard } from "../platform/RankingCard";
+import type { AmericanoRankingCriterion } from "../../lib/americano/rankingCriterion";
 import "./LiveRanking.css";
 
 interface LiveRankingProps {
-  /** Clasificación ya calculada (FAV → DIF → PG). */
+  /** Clasificación ya calculada con `criterion`. */
   ranked: AmericanoPlayer[];
   /** Plantilla en orden de registro (desempate estable). */
   roster: AmericanoPlayer[];
   rounds?: AmericanoRound[];
   /** Texto bajo el título (p. ej. aclarar que no entra la ronda en curso). */
   caption?: string;
+  criterion?: AmericanoRankingCriterion;
 }
 
 const LEGEND = [
@@ -45,7 +47,9 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
   roster,
   rounds = [],
   caption,
+  criterion,
 }) => {
+  const winsFirst = criterion === "pg_fav_dif";
   const [openId, setOpenId] = useState<string | null>(null);
   const statsMap = useMemo(
     () => computeAmericanoLiveStatsMap(roster, rounds),
@@ -57,7 +61,11 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
       {caption ? (
         <p className="americano-ranking__caption rv-muted">{caption}</p>
       ) : null}
-      <StandingsScoringHelp compact mode="americano" />
+      <StandingsScoringHelp
+        compact
+        mode="americano"
+        americanoCriterion={criterion}
+      />
       <ul className="americano-ranking__legend">
         {LEGEND.map(([key, label]) => (
           <li key={key}>
@@ -102,7 +110,13 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
                     <span className={`te-pub-dif ${difMod}`}>
                       {formatStandingDif(dif)}
                     </span>
-                    <span className="americano-ranking__pts">{st?.puntos ?? 0}</span>
+                    {winsFirst ? (
+                      <span className="americano-ranking__pts">
+                        {st?.pg ?? 0} PG
+                      </span>
+                    ) : (
+                      <span className="americano-ranking__pts">{st?.puntos ?? 0}</span>
+                    )}
                   </button>
                   {open ? (
                     <dl>
@@ -143,7 +157,10 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
           >
             <table className={`${TABLA_RANKING_CLASS} rv-table`}>
               <thead>
-                <StandingsTableHeader entity="jugador" />
+                <StandingsTableHeader
+                  entity="jugador"
+                  criterionOrder={winsFirst ? "americano-pg" : "americano"}
+                />
               </thead>
               <tbody>
                 {ranked.map((player, index) => {

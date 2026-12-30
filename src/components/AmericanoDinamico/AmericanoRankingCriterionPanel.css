@@ -1,0 +1,315 @@
+.am-criterion {
+  --am-criterion-text: var(--qm-ink-text, var(--text-primary, currentColor));
+  --am-criterion-muted: var(--qm-ink-muted, var(--text-secondary, currentColor));
+  --am-criterion-line: color-mix(in srgb, var(--am-criterion-text) 14%, transparent);
+  --am-criterion-fill: color-mix(in srgb, var(--am-criterion-text) 4%, transparent);
+  --am-criterion-accent: var(--am-criterion-text);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  font-family: var(--font-body);
+  color: var(--am-criterion-text);
+}
+
+.am-criterion--card {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--rv-bg-card, var(--ro-bg-card));
+  border: 1px solid var(--ro-border, var(--border-subtle));
+  border-radius: var(--ro-radius-lg);
+}
+
+.am-criterion--inline {
+  padding: 14px 16px;
+  border-top: 1px solid var(--am-criterion-line);
+}
+
+.qm-competition > .am-criterion--card,
+.americano-playing .am-criterion--card,
+.americano-mobile-shell .am-criterion--card,
+.americano-registration__config .am-criterion--card {
+  margin-bottom: 0;
+}
+
+.qm-competition > .americano-live-details:has(+ .am-criterion) {
+  margin-bottom: 0;
+}
+
+.am-criterion__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.am-criterion__head > button {
+  flex: 0 0 auto;
+}
+
+.am-criterion__copy {
+  min-width: 0;
+}
+
+.am-criterion__title {
+  margin: 0 0 4px;
+  font-family: var(--font-body);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--am-criterion-text);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.am-criterion__summary strong {
+  font-weight: 700;
+  color: var(--am-criterion-text);
+}
+
+.am-criterion__summary span {
+  font-size: 0.8125rem;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__hint {
+  display: block;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__copy .am-criterion__hint,
+.am-criterion__saved {
+  margin-top: 4px;
+}
+
+.am-criterion__saved {
+  margin-bottom: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ro-success);
+}
+
+.am-criterion__error {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ro-error);
+}
+
+.am-criterion__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.am-criterion__options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.am-criterion__options legend {
+  margin-bottom: 10px;
+}
+
+.am-criterion__option {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--am-criterion-line);
+  border-radius: var(--ro-radius-md);
+  background: var(--am-criterion-fill);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.am-criterion__option:hover {
+  border-color: color-mix(in srgb, var(--am-criterion-text) 35%, transparent);
+}
+
+.am-criterion__option.is-checked {
+  border-color: var(--am-criterion-accent);
+  box-shadow: inset 0 0 0 1px var(--am-criterion-accent);
+}
+
+.am-criterion__option:focus-within {
+  outline: 2px solid var(--am-criterion-accent);
+  outline-offset: 2px;
+}
+
+.am-criterion__option-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.am-criterion__option-head input[type="radio"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--am-criterion-accent);
+}
+
+.am-criterion__option-label {
+  flex: 1 1 auto;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.am-criterion__badge {
+  padding: 2px 8px;
+  border: 1px solid var(--am-criterion-line);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.am-criterion__steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.am-criterion__steps abbr {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--am-criterion-line);
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.am-criterion__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--am-criterion-line);
+  font-size: 0.8125rem;
+}
+
+.am-criterion__preview-title {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__preview-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.am-criterion__preview-pos {
+  font-weight: 700;
+}
+
+.am-criterion__preview-name {
+  overflow-wrap: anywhere;
+}
+
+.am-criterion__preview-stats {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--am-criterion-muted);
+}
+
+.am-criterion__delta {
+  margin-left: 6px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.am-criterion__delta.is-up {
+  color: var(--ro-success);
+}
+
+.am-criterion__delta.is-down {
+  color: var(--ro-error);
+}
+
+.am-criterion__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.am-criterion__actions .am-criterion__hint {
+  margin-right: auto;
+}
+
+@media (min-width: 720px) {
+  .am-criterion__options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-criterion__option {
+    transition: none;
+  }
+}
+
+/* El workspace de preparación es oscuro aunque el tema base sea claro. */
+/* Con upgrade de club, la selección toma el acento de la marca. */
+html[data-club]:not([data-club="riviera"]):not([data-club="pending"]) .am-criterion {
+  --am-criterion-accent: var(--brand-accent, var(--am-criterion-text));
+}
+
+.qm-ws .am-criterion--card {
+  background: var(--qm-ink-elevated);
+  border-color: var(--qm-ink-border);
+}
