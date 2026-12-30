@@ -45,6 +45,7 @@ import {
 } from "../lib/reta/teamsPublicCopy";
 import type { TeamConfig } from "./RealTimeStandingsTable";
 import { useRealtimeSubscription } from "../hooks/useRealtimeSubscription";
+import { useTournamentMetaRealtime } from "../hooks/useTournamentMetaRealtime";
 import { debugLog } from "../lib/debug/debugLog";
 import type { TournamentWinner } from "../lib/tournamentWinner";
 import {
@@ -468,6 +469,9 @@ const PublicTournamentView: React.FC<PublicTournamentViewProps> = ({
     matchIds,
     // Respaldo 45s vive dentro del hook (evita doble poll aquí).
   });
+
+  // Correcciones de horario, nombre o sede hechas por el organizador.
+  useTournamentMetaRealtime(tournamentId, loadTournamentData);
 
   // Cargar teamConfig desde config pública (anon) lo antes posible
   useEffect(() => {

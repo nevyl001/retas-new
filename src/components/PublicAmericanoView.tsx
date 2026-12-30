@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchAmericanoLivePublic,
-  getTournamentByIdPublic,
   type FetchAmericanoLivePublicResult,
 } from "../lib/database";
 import type {
@@ -34,6 +33,7 @@ import {
 import { isPubDsV2Enabled } from "../config/peds";
 import { isAmericanoPublicInitialLoadPending } from "../lib/americano/americanoPublicLoadState";
 import { useAmericanoLiveRealtime } from "../hooks/useAmericanoLiveRealtime";
+import { useAmericanoPublicMeta } from "../hooks/useAmericanoPublicMeta";
 import { useLivePlayerProfiles } from "../hooks/useLivePlayerProfiles";
 import {
   livePlayerLabel,
@@ -47,7 +47,6 @@ import { useVisiblePolling } from "../hooks/useVisiblePolling";
 import {
   formatPublicEventFechaHorarioLine,
   getPublicEventScheduleStatus,
-  resolvePublicEventLugar,
   resolvePublicMatchStatusVariant,
 } from "../lib/public/eventScheduleStatus";
 import { PublicTorneoExpressShell } from "./torneo-express/public/PublicTorneoExpressShell";
@@ -141,18 +140,18 @@ export const PublicAmericanoView: React.FC<PublicAmericanoViewProps> = ({
   );
   const [fetchStatus, setFetchStatus] =
     useState<FetchAmericanoLivePublicResult | null>(null);
-  const [tournamentName, setTournamentName] = useState<string | null>(null);
-  const [tournamentDescription, setTournamentDescription] = useState<
-    string | null
-  >(null);
-  const [tournamentFinished, setTournamentFinished] = useState(false);
-  const [tournamentStarted, setTournamentStarted] = useState(false);
-  const [programadoEn, setProgramadoEn] = useState<string | null>(null);
-  const [programadoHasta, setProgramadoHasta] = useState<string | null>(null);
-  const [lugarPublico, setLugarPublico] = useState<string | null>(null);
-  const [nivelPublico, setNivelPublico] = useState<string | null>(null);
+  const {
+    name: tournamentName,
+    description: tournamentDescription,
+    isFinished: tournamentFinished,
+    isStarted: tournamentStarted,
+    programadoEn,
+    programadoHasta,
+    lugar: lugarPublico,
+    nivel: nivelPublico,
+    organizadorId,
+  } = useAmericanoPublicMeta(tournamentId);
   const [clockNow, setClockNow] = useState(() => new Date());
-  const [organizadorId, setOrganizadorId] = useState<string | null>(null);
   const [podiumAvatars, setPodiumAvatars] = useState<
     Record<string, string | null>
   >({});
@@ -167,11 +166,6 @@ export const PublicAmericanoView: React.FC<PublicAmericanoViewProps> = ({
     lastMergedFetchRef.current = null;
     setFetchStatus(null);
     setSnapshot(null);
-    setTournamentName(null);
-    setTournamentDescription(null);
-    setTournamentFinished(false);
-    setTournamentStarted(false);
-    setOrganizadorId(null);
     setLoadError(null);
     return () => {
       cancelledRef.current = true;
@@ -193,59 +187,6 @@ export const PublicAmericanoView: React.FC<PublicAmericanoViewProps> = ({
       document.title = defaultTitle;
     };
   }, [tournamentName, organizerNameForTitle]);
-
-  // Metadatos del torneo (nombre, descripción, flags, org): una sola vez por id.
-  // Los polls posteriores solo recargan americano_live.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const tournament = await getTournamentByIdPublic(tournamentId).catch(
-          () => null
-        );
-        if (cancelled || cancelledRef.current) return;
-        if (tournament?.name) setTournamentName(tournament.name);
-        const desc =
-          typeof tournament?.description === "string"
-            ? tournament.description.trim()
-            : "";
-        setTournamentDescription(desc || null);
-        setTournamentFinished(!!tournament?.is_finished);
-        setTournamentStarted(!!tournament?.is_started);
-        setProgramadoEn(
-          typeof tournament?.programado_en === "string" &&
-            tournament.programado_en.trim()
-            ? tournament.programado_en.trim()
-            : null
-        );
-        setProgramadoHasta(
-          typeof tournament?.programado_hasta === "string" &&
-            tournament.programado_hasta.trim()
-            ? tournament.programado_hasta.trim()
-            : null
-        );
-        setLugarPublico(
-          resolvePublicEventLugar({
-            lugar: tournament?.lugar,
-            mostrar_lugar: tournament?.mostrar_lugar,
-          })
-        );
-        setNivelPublico(
-          typeof tournament?.nivel === "string" && tournament.nivel.trim()
-            ? tournament.nivel.trim()
-            : null
-        );
-        setOrganizadorId(
-          typeof tournament?.user_id === "string" ? tournament.user_id : null
-        );
-      } catch {
-        /* metadatos opcionales; el live sigue funcionando */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tournamentId]);
 
   const loadLive = useCallback(async () => {
     try {

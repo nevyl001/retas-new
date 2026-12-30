@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchAmericanoLivePublic,
-  getTournamentByIdPublic,
   type FetchAmericanoLivePublicResult,
 } from "../lib/database";
 import type { AmericanoDinamicoSnapshotV1 } from "../lib/americanoDinamicoStorage";
@@ -16,6 +15,7 @@ import {
   useOrganizerDisplayName,
 } from "../club-experience";
 import { useAmericanoLiveRealtime } from "../hooks/useAmericanoLiveRealtime";
+import { useAmericanoPublicMeta } from "../hooks/useAmericanoPublicMeta";
 import { useVisiblePolling } from "../hooks/useVisiblePolling";
 import { AmericanoTournamentSummary } from "./AmericanoDinamico/AmericanoTournamentSummary";
 import "./PublicAmericanoResultsBoard.css";
@@ -71,11 +71,11 @@ export const PublicAmericanoResultsBoard: React.FC<
   const [snapshot, setSnapshot] = useState<AmericanoDinamicoSnapshotV1 | null>(
     null
   );
-  const [tournamentName, setTournamentName] = useState<string | null>(null);
-  const [tournamentDescription, setTournamentDescription] = useState<
-    string | null
-  >(null);
-  const [organizadorId, setOrganizadorId] = useState<string | null>(null);
+  const {
+    name: tournamentName,
+    description: tournamentDescription,
+    organizadorId,
+  } = useAmericanoPublicMeta(tournamentId);
   const organizerName = useOrganizerDisplayName(organizadorId ?? undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const lastMergedRef = useRef<FetchAmericanoLivePublicResult | null>(null);
@@ -85,39 +85,9 @@ export const PublicAmericanoResultsBoard: React.FC<
     cancelledRef.current = false;
     lastMergedRef.current = null;
     setSnapshot(null);
-    setTournamentName(null);
-    setTournamentDescription(null);
-    setOrganizadorId(null);
     setLoadError(null);
     return () => {
       cancelledRef.current = true;
-    };
-  }, [tournamentId]);
-
-  // Metadatos del torneo una sola vez; el poll solo refresca americano_live.
-  useEffect(() => {
-    let cancelled = false;
-    const tid = tournamentId.trim();
-    if (!tid) return;
-    (async () => {
-      try {
-        const tournament = await getTournamentByIdPublic(tid).catch(() => null);
-        if (cancelled || cancelledRef.current) return;
-        if (tournament?.name) setTournamentName(tournament.name);
-        const desc =
-          typeof tournament?.description === "string"
-            ? tournament.description.trim()
-            : "";
-        setTournamentDescription(desc || null);
-        setOrganizadorId(
-          typeof tournament?.user_id === "string" ? tournament.user_id : null
-        );
-      } catch {
-        /* opcional */
-      }
-    })();
-    return () => {
-      cancelled = true;
     };
   }, [tournamentId]);
 
