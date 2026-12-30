@@ -400,29 +400,45 @@ export async function checkPartidosProgramadoColumnAvailable(
 
 async function fetchPartidosForGrupoIds(
   client: typeof supabase | typeof readClient,
-  grupoIds: string[]
+  grupoIds: string[],
+  scope: "full" | "court" = "full"
 ): Promise<TorneoExpressPartido[]> {
-  if (grupoIds.length === 0) return [];
-
-  let { data, error } = await client
-    .from("torneo_express_partidos")
-    .select("*")
-    .in("grupo_id", grupoIds)
-    .order("orden", { ascending: true });
-
-  if (isMissingColumnError(error, "torneo_express_partidos", "orden")) {
-    partidosOrdenColumnKnown = false;
-    ({ data, error } = await client
-      .from("torneo_express_partidos")
-      .select("*")
-      .in("grupo_id", grupoIds)
-      .order("created_at", { ascending: true }));
-  } else if (!error) {
-    partidosOrdenColumnKnown = true;
+  const required = "id,grupo_id,pareja_local_id,pareja_visitante_id,puntos_local,puntos_visitante,ganador_id,estado,created_at";
+  const optional = new Set(["orden", "ronda", "cancha", "programado_en"]);
+  // La ocupación de canchas no necesita los JSON históricos del resultado.
+  if (scope === "full") {
+    optional.add("sets_resultado");
+    optional.add("participantes");
   }
 
-  throwIfError(error, "fetchTorneoExpressBundle.partidos");
-  return dedupePartidosExpress((data ?? []) as TorneoExpressPartido[]);
+  const rows: TorneoExpressPartido[] = [];
+  for (const batch of idBatches(grupoIds)) {
+    const pageRows = await readPages<TorneoExpressPartido>(async (from, to) => {
+      for (;;) {
+        const { data, error } = await client
+          .from("torneo_express_partidos")
+          .select([required].concat(Array.from(optional)).join(","))
+          .in("grupo_id", batch)
+          .order(optional.has("orden") ? "orden" : "created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
+
+        // En esquemas anteriores se retira solo la columna ausente, una vez.
+        const missing = error && Array.from(optional).find(column =>
+          isMissingColumnError(error, "torneo_express_partidos", column)
+        );
+        if (missing) {
+          optional.delete(missing);
+          continue;
+        }
+        throwIfError(error, "fetchTorneoExpressBundle.partidos");
+        return { data, error };
+      }
+    });
+    rows.push(...pageRows);
+  }
+  if (grupoIds.length) partidosOrdenColumnKnown = optional.has("orden");
+  return dedupePartidosExpress(rows);
 }
 
 async function insertTorneoExpressRow(
@@ -1473,7 +1489,7 @@ async function loadCourtCheckPartidosForTorneos(
   const grupoIds = Array.from(grupoToTorneo.keys());
   const grupoPartidos =
     grupoIds.length > 0
-      ? await fetchPartidosForGrupoIds(supabase, grupoIds)
+      ? await fetchPartidosForGrupoIds(supabase, grupoIds, "court")
       : [];
 
   let elimPartidos: TorneoExpressEliminatoriaPartido[] = [];
