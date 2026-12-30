@@ -267,17 +267,9 @@ async function proxyHlsFile(originBase, file, assignmentId, res, grant) {
   }
   res.statusCode = 200;
   res.setHeader("Content-Type", ct);
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Access-Control-Allow-Credentials", "true");
   res.end(body);
-}
-
-function buildHlsProxyUrl(assignmentId, grant) {
-  let url = `/api/rivieracam/live?assignmentId=${encodeURIComponent(
-    assignmentId
-  )}&file=index.m3u8`;
-  if (grant) url += `&grant=${encodeURIComponent(grant)}`;
-  return url;
 }
 
 module.exports = async function handler(req, res) {

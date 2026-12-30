@@ -1010,6 +1010,44 @@ function Composer({ version }: { version: number }) {
   );
 }
 
+// Inicio y Mi actividad comparten la misma regla: una lectura anterior nunca
+// puede volver a publicar un mensaje que ya desapareció de la bandeja.
+function usePlayerInbox(rid: string) {
+  const [data, setData] = useState<Inbox>();
+  const [failed, setFailed] = useState(false);
+  const reads = React.useRef({ version: 0, active: false }).current;
+  const refresh = React.useCallback(async () => {
+    if (document.hidden || !reads.active) return;
+    const current = ++reads.version;
+    try {
+      const next = await request<Inbox>({ action: "clubInbox", rivieraId: rid, operation: "inbox" });
+      if (current !== reads.version) return;
+      if (!Array.isArray(next?.messages)) throw new Error();
+      setData(next);
+      setFailed(false);
+    } catch {
+      if (current !== reads.version) return;
+      setData(undefined);
+      setFailed(true);
+    }
+  }, [rid, reads]);
+  useEffect(() => {
+    reads.active = true;
+    setData(undefined);
+    setFailed(false);
+    void refresh();
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      reads.active = false;
+      reads.version++;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refresh, reads]);
+  return { data, failed, refresh };
+}
+
 export function PlayerInbox({
   rid,
   plan = "ID",
@@ -1027,7 +1065,7 @@ export function PlayerInbox({
   focusNonce?: number;
   onPromotions?: () => void;
 }) {
-  const [data, set] = useState<Inbox>();
+  const { data, failed, refresh } = usePlayerInbox(rid);
   const hashTarget = window.location.hash.match(/^#mensajes\/(.+)$/)?.[1];
   const target = focusMessageId || hashTarget;
   const focusedKey = React.useRef("");
@@ -1049,38 +1087,13 @@ export function PlayerInbox({
   const [status, say] = useState("");
   const call = <T,>(operation: string, args = {}) =>
     request<T>({ action: "clubInbox", rivieraId: rid, operation, ...args });
-  useEffect(() => {
-    let live = true;
-    const load = () =>
-      request<Inbox>({
-        action: "clubInbox",
-        rivieraId: rid,
-        operation: "inbox",
-      })
-        .then((v) => {
-          if (!Array.isArray(v?.messages)) throw new Error();
-          if (live) set(v);
-        })
-        .catch(() => {
-          if (live) say("No se pudieron cargar tus mensajes.");
-        });
-    void load();
-    const refresh = () => { if (!document.hidden) void load(); };
-    const timer = window.setInterval(refresh, 15000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      live = false;
-    };
-  }, [rid]);
   async function change(operation: string, args = {}) {
     if (busy) return;
     wait(true);
     say("");
     try {
       await call(operation, args);
-      set(await call<Inbox>("inbox"));
+      await refresh();
     } catch {
       say("No se pudo confirmar el cambio. Vuelve a abrir Mi actividad.");
     } finally {
@@ -1103,16 +1116,7 @@ export function PlayerInbox({
           operation: "read",
           id: target,
         })
-          .then(() =>
-            request<Inbox>({
-              action: "clubInbox",
-              rivieraId: rid,
-              operation: "inbox",
-            }),
-          )
-          .then((next) => {
-            if (Array.isArray(next?.messages)) set(next);
-          })
+          .then(refresh)
           .catch(() => {});
       }
       const item = document.getElementById("invitation-" + target);
@@ -1122,7 +1126,7 @@ export function PlayerInbox({
     } else if (hashTarget) {
       say("Esta invitación ya no está disponible.");
     }
-  }, [data, target, hashTarget, focusNonce, all, rid]);
+  }, [data, target, hashTarget, focusNonce, all, rid, refresh]);
   function openMessage(m: Inbox["messages"][number]) {
     alerts.promptOnce();
     setExpandedIds((prev) => ({ ...prev, [m.id]: true }));
@@ -1177,7 +1181,7 @@ export function PlayerInbox({
                   .toLocaleLowerCase("es-MX")
                   .includes(perk.label.toLocaleLowerCase("es-MX"));
                 const lockedBlack =
-                  perk && perk.eligibility === "BLACK" && plan !== "BLACK";
+                  perk && perk.eligibility === "BLACK" && (plan !== "BLACK" || perk.unlocked === false);
                 const prevMsg = idx > 0 ? data.messages[idx - 1] : null;
                 const nextMsg =
                   idx + 1 < data.messages.length ? data.messages[idx + 1] : null;
@@ -1376,6 +1380,7 @@ export function PlayerInbox({
           {prefs && <>{alerts.preferences}{alerts.toggle}</>}
         </fieldset>
       ) : (
+        failed ? <p role="status">No se pudieron cargar tus mensajes.</p> :
         !status && <p className="ci-empty">Consultando mensajes…</p>
       )}
       {(status || alerts.error) && (
@@ -1399,36 +1404,9 @@ export function HomeInvitations({
   plan: "BLACK" | "ID";
   onInbox: (messageId?: string, expandAll?: boolean) => void;
 }) {
-  const [home, setHome] = useState<Inbox>();
+  const { data: home } = usePlayerInbox(rid);
   const allMessages = home?.messages || [];
   useInvitationAlerts(rid, home?.publicKey, home?.push, home?.pushOff);
-  useEffect(() => {
-    let current = true;
-    async function refresh() {
-      if (document.hidden) return;
-      try {
-        const data = await request<Inbox>({
-          action: "clubInbox",
-          rivieraId: rid,
-          operation: "inbox",
-        });
-        if (current && Array.isArray(data?.messages)) {
-          setHome(data);
-        }
-      } catch {
-        if (current) setHome(undefined);
-      }
-    }
-    void refresh();
-    const timer = window.setInterval(refresh, 15000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      current = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [rid]);
-
   const unread = allMessages.filter((m) => !m.read_at);
   const primaryTarget = unread[0] || allMessages[0];
 

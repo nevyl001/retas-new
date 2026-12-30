@@ -20,7 +20,7 @@ function json(res, status, body, extraHeaders = {}) {
   const payload = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "private, no-store");
   for (const [k, v] of Object.entries(extraHeaders)) {
     res.setHeader(k, v);
   }

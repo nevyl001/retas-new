@@ -290,6 +290,34 @@ test.each([
   }
 });
 
+test("diez suscripciones simultáneas comparten una sola revalidación del catálogo", async () => {
+  jest.useFakeTimers();
+  const subscribe = jest.fn().mockReturnThis();
+  const channel = jest.fn(() => ({ on: jest.fn().mockReturnThis(), subscribe }));
+  const removeChannel = jest.fn();
+  Object.assign(supabase, { channel, removeChannel });
+  try {
+    const clubs = Array.from({ length: 10 }, (_, i) => ({
+      ...club, club: String(i), steps: [{ id: "s", min_checkins: 1, eligibility: "ALL", reward_label: "Agua" }],
+    }));
+    api.mockResolvedValue({ clubs, plan: "ID" });
+    const { unmount } = render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+    await act(async () => undefined);
+    expect(channel).toHaveBeenCalledTimes(10);
+    await act(async () => {
+      for (const [notify] of subscribe.mock.calls) notify("SUBSCRIBED");
+      jest.advanceTimersByTime(500);
+    });
+    unmount();
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(removeChannel).toHaveBeenCalledTimes(10);
+  } finally {
+    Reflect.deleteProperty(supabase, "channel");
+    Reflect.deleteProperty(supabase, "removeChannel");
+    jest.useRealTimers();
+  }
+});
+
 test("la señal de sede revalida y descarta canjes de promociones retiradas", async () => {
   const channel = { on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() };
   const removeChannel = jest.fn();
@@ -310,6 +338,47 @@ test("la señal de sede revalida y descarta canjes de promociones retiradas", as
   } finally {
     Reflect.deleteProperty(supabase, "channel");
     Reflect.deleteProperty(supabase, "removeChannel");
+  }
+});
+
+test("las ofertas personales respetan revocaciones, vigencia y el plan confirmado por el catálogo", async () => {
+  const offer = {
+    id: "solo", name: "Club", whatsapp: "525550000000",
+    perk: { label: "Pista exclusiva", until: "2099-01-01", eligibility: "BLACK", unlocked: true },
+  };
+  api.mockResolvedValue({ clubs: [], plan: "ID", revoked: ["old"], personal: [
+    offer,
+    { ...offer, id: "old", perk: { ...offer.perk, label: "Retirada" } },
+    { ...offer, id: "expired", perk: { ...offer.perk, label: "Vencida", until: "2000-01-01" } },
+  ] });
+  render(<ClubPromotions rid="RIV-00000011" plan="BLACK" onPrivileges={jest.fn()} />);
+  expect(await screen.findByText("Pista exclusiva")).toBeVisible();
+  expect(screen.queryByText(/Retirada|Vencida/)).toBeNull();
+  expect(screen.getByText("Bloqueada")).toBeVisible();
+  expect(screen.queryByRole("link")).toBeNull();
+  api.mockResolvedValue({ clubs: [], plan: "BLACK", personal: [offer] });
+  await act(async () => { notifyPromoRefresh(); });
+  expect(screen.getByRole("link", { name: "Canjear por WhatsApp" })).toBeVisible();
+});
+
+test("el canje personal vence a medianoche del centro de México sin otra consulta", async () => {
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date("2027-01-01T05:59:59.000Z"));
+    api.mockResolvedValue({ clubs: [], plan: "ID", personal: [{
+      id: "fin", name: "Club", whatsapp: "525550000000",
+      perk: { label: "Cortesía", until: "2026-12-31", eligibility: "ALL", unlocked: true },
+    }] });
+    render(<ClubPromotions rid="RIV-00000011" plan="ID" onPrivileges={jest.fn()} />);
+    await act(async () => undefined);
+    act(() => { jest.advanceTimersByTime(999); });
+    expect(screen.getByRole("link", { name: "Canjear por WhatsApp" })).toBeVisible();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText("Cortesía")).toBeNull();
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
   }
 });
 
