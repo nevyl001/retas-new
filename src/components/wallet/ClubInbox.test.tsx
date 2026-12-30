@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ClubInvitations, HomeInvitations, PlayerInbox } from "./ClubInbox";
 import { request } from "./client";
 jest.mock("./client", () => ({ request: jest.fn() }));
@@ -18,6 +18,38 @@ function inboxQueue(responses: unknown[]) {
 beforeEach(() => {
   api.mockReset();
 });
+test.each(["inicio", "actividad"])("una consulta anterior no repone un envío retirado en %s", async panel => {
+  let finish!: (reply: unknown) => void;
+  api.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ messages: [] });
+  render(panel === "inicio"
+    ? <HomeInvitations rid="RIV-00000002" plan="ID" onInbox={jest.fn()} />
+    : <PlayerInbox rid="RIV-00000002" />);
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(api).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    finish({ messages: [{ id: "old", name: "Club retirado", body: "Oferta antigua", sent_at: "2026-01-01" }] });
+  });
+  expect(screen.queryByText(/Club retirado|Oferta antigua/)).toBeNull();
+});
+
+test("la bandeja pausa la carga oculta y retira el aviso de error cuando vuelve a consultar", async () => {
+  const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    api.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ messages: [] });
+    render(<PlayerInbox rid="RIV-00000002" />);
+    expect(api).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.getByText(/No se pudieron cargar tus mensajes/)).toBeVisible();
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.getByText(/Aún no tienes invitaciones/)).toBeVisible();
+    expect(screen.queryByText(/No se pudieron cargar tus mensajes/)).toBeNull();
+  } finally {
+    hidden.mockRestore();
+  }
+});
+
 test("La recepción no consulta el padrón al abrir check-in", async () => {
   inboxQueue([
     {
@@ -345,7 +377,7 @@ test("Mensajes de clubes nombra la elegibilidad abierta como Para ti", async () 
   expect(screen.queryByText("Todos")).toBeNull();
 });
 
-test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para socios ESSENTIAL", async () => {
+test.each(["ID", "BLACK"] as const)("Mensajes de clubes conserva el candado del servidor con plan local %s", async plan => {
   api.mockResolvedValueOnce({
     clubs: [],
     messages: [
@@ -369,7 +401,7 @@ test("Mensajes de clubes muestra perks con tipo, vigencia y candado BLACK para s
     ],
   });
 
-  render(<PlayerInbox rid="RIV-00000002" plan="ID" defaultOpen />);
+  render(<PlayerInbox rid="RIV-00000002" plan={plan} defaultOpen />);
   expect(await screen.findByText("Acceso anticipado")).toBeInTheDocument();
   expect(screen.getAllByText("Inscripción 24h antes").length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText("Solo BLACK")).toBeInTheDocument();

@@ -66,6 +66,20 @@ function stepStartsLater(step: PromoStep, now = Date.now()) {
   return Number.isFinite(starts) && starts > now;
 }
 
+// La vigencia personal incluye el día completo en el centro de México.
+function personalEnd(offer: PersonalOffer) {
+  return Date.parse(offer.perk.until + "T23:59:59.999-06:00") + 1;
+}
+
+function visibleCatalog(catalog: PromoCatalog): PromoCatalog {
+  const now = Date.now();
+  const revoked = new Set(catalog.revoked);
+  const personal = (catalog.personal || []).filter(offer =>
+    !revoked.has(offer.id) && personalEnd(offer) > now,
+  );
+  return { ...catalog, personal, clubs: visiblePromotions(catalog.clubs, now) };
+}
+
 async function closeRevokedAlerts(ids: string[]) {
   if (!ids.length || !navigator.serviceWorker?.getRegistrations) return;
   const tags = new Set(ids.map(id => "riviera-clubs-" + id));
@@ -83,21 +97,31 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
   const clubIds = catalog?.clubs.map(c => c.club).sort().join(",") || "";
   useEffect(() => {
     if (!clubIds || !supabase.channel) return;
+    // Cada canal confirma por separado, pero la consulta ya incluye todas las sedes.
+    let revalidate: number | undefined;
     const channels = clubIds.split(",").map(id =>
       supabase.channel("club-promos-" + id)
         .on("broadcast", { event: "refresh" }, notifyPromoRefresh)
-        .subscribe(status => { if (status === "SUBSCRIBED") notifyPromoRefresh(); }),
+        .subscribe(status => {
+          if (status !== "SUBSCRIBED") return;
+          window.clearTimeout(revalidate);
+          revalidate = window.setTimeout(notifyPromoRefresh, 150);
+        }),
     );
-    return () => { channels.forEach(channel => void supabase.removeChannel(channel)); };
+    return () => {
+      window.clearTimeout(revalidate);
+      channels.forEach(channel => void supabase.removeChannel(channel));
+    };
   }, [clubIds]);
 
   useEffect(() => {
     if (!catalog) return;
     const ends = catalog.clubs.flatMap(c => c.steps.map(s => Date.parse(s.ends_at || ""))).filter(Number.isFinite);
+    ends.push(...(catalog.personal || []).map(personalEnd));
     if (!ends.length) return;
     const delay = Math.max(0, Math.min(...ends) - Date.now());
     const timer = window.setTimeout(() => {
-      setCatalog(prev => prev && { ...prev, clubs: visiblePromotions(prev.clubs) });
+      setCatalog(prev => prev && visibleCatalog(prev));
     }, Math.min(delay, 2147483647));
     return () => window.clearTimeout(timer);
   }, [catalog]);
@@ -116,7 +140,7 @@ export function useClubPromotions(rid: string, refreshKey: unknown = 0) {
           setFailed(false);
           // Delivery in the card does not depend on browser notification permissions.
           void closeRevokedAlerts(v.revoked || []).catch(() => undefined);
-          setCatalog({ ...v, clubs: visiblePromotions(v.clubs) });
+          setCatalog(visibleCatalog(v));
         })
         .catch(() => {
           if (!live || current !== version) return;
@@ -245,7 +269,7 @@ export function ClubPromotions({
   })).filter(club => club.steps.length);
   const personal = (catalog.personal || []).map(offer => ({
     ...offer,
-    locked: offer.perk.eligibility === "BLACK" && (plan !== "BLACK" || !offer.perk.unlocked),
+    locked: offer.perk.eligibility === "BLACK" && (effectivePlan !== "BLACK" || !offer.perk.unlocked),
   })).filter(offer => matches(filter, offer.locked ? "black" : "ready", offer.perk.eligibility));
 
   return (

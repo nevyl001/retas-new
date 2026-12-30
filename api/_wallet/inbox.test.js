@@ -503,11 +503,24 @@ test("Promociones escalonadas · validación, elegibilidad real, snapshot congel
   assert.equal(await sql("club_promo_delivery($1,'revoke',$2)", p, { id: msg.id }), null);
   const log = () => sql("club_invitation_log($1,null,null)", club);
   assert.equal((await log()).items.length, 1);
-  await asClub("revoke", { id: msg.id });
+  const invalidations = [];
+  await inbox({
+    ...rpc(),
+    channel: topic => ({ httpSend: async (event, payload) => invalidations.push({ topic, event, payload }) }),
+    removeChannel: async () => {},
+  }, { command: "revoke", id: msg.id }, club, null);
+  assert.deepEqual(invalidations, [{ topic: "club-promos-" + club, event: "refresh", payload: {} }]);
   assert.deepEqual((await log()).items, []);
   assert.deepEqual(await visible(), []);
   assert.deepEqual((await asPlayer()).personal, []);
   assert.deepEqual((await asPlayer()).revoked, [msg.id]);
+  const stale = await inbox({
+    rpc: async () => ({ data: {
+      clubs: [], plan: "BLACK", revoked: [msg.id],
+      personal: [{ id: msg.id, body: msg.body, name: "Club" }],
+    } }),
+  }, { operation: "steps", rivieraId: rid }, null, session);
+  assert.deepEqual(stale.personal, []);
   assert.equal(await sql("club_inbox_card($1,$2,'accept',$3)", session, rid, { id: msg.id }), null);
   assert.equal(await sql("has_function_privilege('authenticated','club_promo_delivery(uuid,text,jsonb)','execute')"), false);
   assert.equal(await sql("has_function_privilege('authenticated','club_invitation_send(uuid,jsonb)','execute')"), false);

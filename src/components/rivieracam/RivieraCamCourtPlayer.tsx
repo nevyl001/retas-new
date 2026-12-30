@@ -559,6 +559,7 @@ export function RivieraCamCourtPlayer({
     let cancelled = false;
     let retryTimer: number | null = null;
     let attempt = 0;
+    let inFlight = false;
 
     const applyLive = (live: Awaited<ReturnType<typeof loadLiveSession>>) => {
       if (cancelled) return;
@@ -601,12 +602,19 @@ export function RivieraCamCourtPlayer({
     };
 
     const refreshLive = async (opts?: { soft?: boolean }) => {
+      if (cancelled || document.hidden || inFlight) return;
+      if (retryTimer != null) window.clearTimeout(retryTimer);
+      retryTimer = null;
       if (!opts?.soft) {
         // Soft = reintento/poll: no desmonta el player si ya hay URL.
         setLiveUi((prev) => (prev.phase === "live" ? prev : { phase: "loading" }));
       }
-      const live = await loadLiveSession(assignmentId);
-      applyLive(live);
+      inFlight = true;
+      try {
+        applyLive(await loadLiveSession(assignmentId));
+      } finally {
+        inFlight = false;
+      }
     };
 
     void refreshLive();
@@ -638,7 +646,9 @@ export function RivieraCamCourtPlayer({
     const ac = new AbortController();
     let cancelled = false;
     let pollTimer: number | null = null;
-    const startedAt = Date.now();
+    let startedAt = Date.now();
+    let pausedAt: number | null = document.hidden ? startedAt : null;
+    let waiting = true;
     const TERMINAL_MS = 90_000;
     const POLL_MS = 2500;
 
@@ -656,6 +666,8 @@ export function RivieraCamCourtPlayer({
     ]);
 
     const tick = async () => {
+      if (cancelled || document.hidden || !waiting) return;
+      waiting = false;
       const detail = await loadCoverageDetail(
         court.id,
         assignmentId,
@@ -671,7 +683,7 @@ export function RivieraCamCourtPlayer({
       }
 
       if (detail.status === "searching" || detail.status === "pending") {
-        if (Date.now() - startedAt >= TERMINAL_MS) {
+        if ((pausedAt ?? Date.now()) - startedAt >= TERMINAL_MS) {
           setCoverageStatus("error");
           setCoverageMessage(
             "No se pudo completar el inventario. Revisa la conexión e inténtalo de nuevo."
@@ -680,9 +692,8 @@ export function RivieraCamCourtPlayer({
         }
         setCoverageStatus("searching");
         setCoverageMessage(null);
-        pollTimer = window.setTimeout(() => {
-          void tick();
-        }, POLL_MS);
+        waiting = true;
+        if (!document.hidden) pollTimer = window.setTimeout(tick, POLL_MS);
         return;
       }
 
@@ -698,9 +709,22 @@ export function RivieraCamCourtPlayer({
       setCoverageMessage(detail.message || null);
     };
 
+    // Solo reanudar si quedaba una búsqueda pendiente, nunca repetir una respuesta final.
+    const visibility = () => {
+      if (document.hidden) {
+        pausedAt ??= Date.now();
+        if (pollTimer != null) window.clearTimeout(pollTimer);
+      } else if (pausedAt !== null) {
+        startedAt += Date.now() - pausedAt;
+        pausedAt = null;
+        void tick();
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
     void tick();
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", visibility);
       ac.abort();
       if (pollTimer != null) window.clearTimeout(pollTimer);
     };

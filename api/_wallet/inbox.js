@@ -192,7 +192,9 @@ async function promoSteps(db, op, x, actor, session, player, body) {
   }
   if (!actor) {
     result.clubs = visiblePromotions(result.clubs);
+    const revoked = new Set(result.revoked || []);
     result.personal = (result.personal || []).flatMap(({ id, name, body, whatsapp }) => {
+      if (revoked.has(id)) return [];
       const { perk } = parseInboxPerkMessage(body, { plan: result.plan });
       return perk && !perk.expired ? [{ id, name, perk, whatsapp }] : [];
     });
@@ -208,6 +210,7 @@ async function inbox(db, body, actor, session, credentialId = null) {
       check(uuid.test(body.id));
       const result = await data(db.rpc("club_promo_delivery", { p_actor: actor, op, x: { id: body.id } }));
       check(result?.ok, 403, "forbidden");
+      await signalPromotions(db, actor).catch(() => undefined);
       return { ok: true };
     }
     if (op === "history") {

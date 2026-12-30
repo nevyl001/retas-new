@@ -439,13 +439,13 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     const leftBtn = screen.getByRole("button", { name: "Fondo izquierdo" });
     fireEvent.click(leftBtn);
     expect(onAngleChange).toHaveBeenCalledWith("asg-2");
-    const crumb = document.querySelector(".rcam-breadcrumb");
-    expect(crumb?.textContent || "").toMatch(/Padelito Warehouse/);
-    expect(crumb?.textContent || "").toMatch(/Cancha 1/);
-    expect(crumb?.textContent || "").toMatch(/09:45–11:15/);
-    expect(crumb?.textContent || "").not.toMatch(/Fondo derecho/i);
-    const previewVenue = document.querySelector(".rcam-studio-preview__venue");
-    expect(previewVenue?.textContent || "").not.toMatch(/Fondo derecho/i);
+    const crumb = screen.getByText((_, el) => el?.classList.contains("rcam-breadcrumb") ?? false);
+    expect(crumb).toHaveTextContent(/Padelito Warehouse/);
+    expect(crumb).toHaveTextContent(/Cancha 1/);
+    expect(crumb).toHaveTextContent(/09:45–11:15/);
+    expect(crumb).not.toHaveTextContent(/Fondo derecho/i);
+    const previewVenue = screen.getByText(/Padelito Warehouse · Cancha 1/, { selector: ".rcam-studio-preview__venue" });
+    expect(previewVenue).not.toHaveTextContent(/Fondo derecho/i);
     // Replay Studio limpio sin directo superpuesto; selector de modo protagonista En vivo / Grabaciones pasadas
     expect(screen.queryByTestId("mock-live-video")).not.toBeInTheDocument();
     expect(screen.queryByText("EN VIVO")).not.toBeInTheDocument();
@@ -462,11 +462,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
     fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Hoy$/i }));
-    await waitFor(() => {
-      expect(
-        document.querySelector(".rcam-studio-preview__venue")?.textContent || ""
-      ).toMatch(/09:45–11:15/);
-    });
+    expect(await screen.findByText(/09:45–11:15/, { selector: ".rcam-studio-preview__venue" })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Elegir fecha en calendario/i })
     ).toBeNull();
@@ -813,6 +809,37 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
   });
 
+  it.each(["live", "find"] as const)("pausa los reintentos de %s en segundo plano y reanuda una vez", async sessionView => {
+    jest.useFakeTimers();
+    const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(false);
+    try {
+      const request = sessionView === "live" ? mockLoadLiveSession : mockLoadCoverageDetail;
+      request.mockResolvedValueOnce({ status: sessionView === "live" ? "offline" : "searching" });
+      const { unmount } = render(
+        <RivieraCamCourtPlayer club={CLUB} court={COURT} camera={CAMERA} assignmentId="asg-1"
+          timeZone="America/Mexico_City" selectedDate={FIXED_TODAY} selectedMin={600}
+          sessionView={sessionView} onBack={jest.fn()} onDateChange={jest.fn()} onMinutesChange={jest.fn()} />
+      );
+      await act(async () => undefined);
+      expect(request).toHaveBeenCalledTimes(1);
+      hidden.mockReturnValue(true);
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        jest.advanceTimersByTime(4000);
+      });
+      expect(request).toHaveBeenCalledTimes(1);
+      hidden.mockReturnValue(false);
+      await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(request).toHaveBeenCalledTimes(2);
+      unmount();
+      jest.advanceTimersByTime(60_000);
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      hidden.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it("mantiene el sello Riviera Open en pantalla completa y bloquea adelantos fuera de maxCloudTime", async () => {
     jest.useFakeTimers();
     try {
@@ -995,7 +1022,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
       const fsExitBtn = screen
         .getAllByRole("button", { name: /^Salir de pantalla completa$/i })[0];
-      const stageEl = fsExitBtn.parentElement as HTMLDivElement;
+      const stageEl = screen.getByText((_, el) => el?.classList.contains("rcam-player__stage") ?? false);
       fireEvent.click(fsExitBtn);
       const stageFsSpy = jest.fn().mockResolvedValue(undefined);
       Object.defineProperty(stageEl, "requestFullscreen", {
