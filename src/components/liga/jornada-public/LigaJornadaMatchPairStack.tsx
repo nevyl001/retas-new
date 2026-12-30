@@ -33,7 +33,6 @@ export const LigaJornadaMatchPairStack: React.FC<
     <div className="liga-jornada-match-pair-half__column">
       {heading ? (
         <p className="pub-pair-tag" aria-hidden="true">
-          <span className="pub-pair-tag__dot" />
           {heading}
         </p>
       ) : null}

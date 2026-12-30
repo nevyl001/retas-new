@@ -50,6 +50,8 @@ export const PublicAmericanoMatchCard: React.FC<{
   playerRatings?: Record<string, number>;
   playerFotos?: Record<string, string | null>;
   playerNames?: Record<string, string>;
+  /** Acento del club con upgrade; sin él se usa el tono neutro. */
+  pairAccent?: string | null;
 }> = ({
   match: m,
   live,
@@ -58,6 +60,7 @@ export const PublicAmericanoMatchCard: React.FC<{
   playerRatings,
   playerFotos,
   playerNames,
+  pairAccent,
 }) => {
   const played =
     typeof m.scoreA === "number" && typeof m.scoreB === "number";
@@ -78,7 +81,12 @@ export const PublicAmericanoMatchCard: React.FC<{
           : ""
       }`}
       data-match-state={matchState}
-      style={{ animationDelay: `${0.12 + index * 0.07}s` }}
+      style={
+        {
+          animationDelay: `${0.12 + index * 0.07}s`,
+          ...(pairAccent ? { "--pub-pair-accent": pairAccent } : {}),
+        } as React.CSSProperties
+      }
     >
       <header className="reta-sb-card__meta">
         <p className="reta-sb-card__meta-line">

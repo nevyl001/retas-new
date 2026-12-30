@@ -54,6 +54,7 @@ import { StatusBadge } from "./platform/StatusBadge";
 import { PublicHero } from "./public/peds";
 import { resolvePlayerAvatars } from "../lib/rivieraJugadores/publicPlayerAvatars";
 import { PublicAmericanoMatchCard } from "./public/PublicAmericanoMatchCard";
+import { clubAccentOnDark } from "../lib/public/readableAccentOnDark";
 import "./public/public-duel-match.css";
 import { PublicAmericanoPodiumCard } from "./public/PublicAmericanoPodiumCard";
 import { PublicAmericanoStandingsSection } from "./public/PublicAmericanoStandingsSection";
@@ -562,7 +563,8 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
 }) => {
   const nameOf = (id: string, fallback: string) =>
     livePlayerLabel(playerNames, id, fallback);
-  const { isClubBranded } = useClubExperience();
+  const { isClubBranded, manifest, canPaintScopedBrand } = useClubExperience();
+  const pairAccent = clubAccentOnDark(manifest, canPaintScopedBrand);
   const organizerName = useOrganizerDisplayName(organizadorId ?? undefined);
   const initialLoadPending = isAmericanoPublicInitialLoadPending(
     fetchStatus,
@@ -854,6 +856,7 @@ const AmericanoPublicBody: React.FC<AmericanoPublicBodyProps> = ({
                         playerRatings={playerRatings}
                         playerFotos={playerFotos}
                         playerNames={playerNames}
+                        pairAccent={pairAccent}
                       />
                     );
                   })}

@@ -39,7 +39,7 @@ export const PublicDuelMatchBoard: React.FC<{
   scoreA: number | null;
   scoreB: number | null;
   hasResult: boolean;
-  /** Agrupa cada lado con etiqueta "Pareja 1/2" y un tono propio. */
+  /** Agrupa cada lado en un recuadro con etiqueta "Pareja 1/2". */
   showPairTags?: boolean;
 }> = ({
   sideA,
