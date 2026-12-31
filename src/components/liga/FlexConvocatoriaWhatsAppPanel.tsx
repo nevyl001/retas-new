@@ -12,6 +12,7 @@ import {
   validateFlexConvocatoria,
 } from "../../lib/ligaFlex/flexConvocatoriaMessage";
 import type { FlexConvocatoriaTemplate } from "../../lib/ligaFlex/flexConvocatoriaMessage";
+import { costoMensajeJornada } from "../../lib/liga/flex/costoJornada";
 
 export type FlexConvocatoriaOption = {
   id: string;
@@ -34,6 +35,7 @@ export type FlexConvocatoriaStanding = {
 };
 
 type Props = {
+  costoMxn?: number | null;
   ligaId: string;
   ligaNombre?: string;
   jornadaId: string;
@@ -159,6 +161,7 @@ export function FlexConvocatoriaWhatsAppPanel(props: Props) {
 
 const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   messageKey,
+  costoMxn,
   ligaId,
   ligaNombre,
   jornadaId,
@@ -201,7 +204,15 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   );
   const [savedMessage, setSavedMessage] = useState<string | null>(() => {
     try {
-      return window.localStorage.getItem(messageKey);
+      const stored = window.localStorage.getItem(messageKey);
+      if (!stored) return stored;
+      // Al reabrir un borrador, actualizar solo la línea de costo de la plantilla.
+      // No sobrescribir el texto libre del organizador ni el original guardado.
+      const costo = costoMensajeJornada(costoMxn);
+      return stored.replace(
+        /^Costo: (?:Gratis|\$[\d,]+(?:\.\d{2})? MXN por jugador)(\r?\n|$)/gm,
+        (_, lineBreak) => costo ? `Costo: ${costo}${lineBreak}` : ""
+      );
     } catch {
       return null;
     }
@@ -267,6 +278,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
     }))
   );
   const generated = buildFlexConvocatoriaMessage({
+    costoMxn,
     ligaNombre,
     jornadaNumero,
     totalJornadas,

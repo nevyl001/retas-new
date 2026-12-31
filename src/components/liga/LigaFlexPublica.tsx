@@ -26,6 +26,7 @@ import { getLigaById, publicLigaJornadaUrl } from "../../services/ligaService";
 import { PublicModeShell } from "../platform/PublicModeShell";
 import { JugadorAvatar } from "../jugadores/JugadorAvatar";
 import { buildPublicJugadorByRivieraIdPath } from "../jugadores/jugadoresPublicNav";
+import { costoJornadaLabel, resolveCostoJornada } from "../../lib/liga/flex/costoJornada";
 import { RIVIERA_ISOTIPO_SRC } from "../jugadores/JugadorPhotoFallback";
 import { isPhotographicSplitVsFoto } from "./jornada-public/ligaJornadaMatchNames";
 import {
@@ -502,6 +503,11 @@ const LigaFlexPublicaBody: React.FC<{ detalle: LigaDetalle }> = ({
                         focusFlex?.horaFin
                       )}
                 </span>
+                {bundle && focusJornada.estado === "upcoming" ? (
+                  <span className="flex-liga-matchday__schedule">
+                    Costo · {costoJornadaLabel(resolveCostoJornada(focusFlex?.costoMxn, bundle.config?.participacionJornadaMxn))}
+                  </span>
+                ) : null}
               </div>
 
               <a

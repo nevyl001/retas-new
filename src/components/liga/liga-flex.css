@@ -1326,8 +1326,93 @@
   gap: 12px;
 }
 
+.liga-flex-config-card .liga-flex-cost {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--lf-border);
+  border-radius: 12px;
+  background: var(--lf-surface);
+}
+
+.liga-flex-config-card .liga-flex-cost__switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lf-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.liga-flex-config-card .liga-flex-cost__switch:only-child {
+  grid-column: 1 / -1;
+}
+
+.liga-flex-config-card .liga-flex-cost__switch:focus-visible {
+  outline: 2px solid var(--lf-text);
+  outline-offset: 4px;
+}
+
+.liga-flex-config-card .liga-flex-cost__switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.liga-flex-config-card .liga-flex-cost small {
+  display: block;
+  margin-top: 3px;
+  color: var(--lf-text-secondary);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.liga-flex-config-card .liga-flex-cost input {
+  font-variant-numeric: tabular-nums;
+}
+
+.liga-flex-config-card .liga-flex-cost input[aria-invalid="true"] + small {
+  color: var(--lf-danger);
+}
+
+.liga-flex-config-card .liga-flex-cost__track {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--lf-border-strong);
+  color: var(--lf-text);
+}
+
+.liga-flex-config-card .liga-flex-cost__track::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.liga-flex-config-card .liga-flex-cost__switch[aria-checked="true"] .liga-flex-cost__track {
+  justify-content: flex-end;
+  background: var(--lf-text);
+  color: var(--lf-bg);
+}
+
 @media (max-width: 480px) {
-  .liga-flex-config-grid {
+  .liga-flex-config-grid,
+  .liga-flex-config-card .liga-flex-cost {
     grid-template-columns: minmax(0, 1fr);
   }
 }

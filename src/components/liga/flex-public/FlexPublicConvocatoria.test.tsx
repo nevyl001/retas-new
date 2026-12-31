@@ -35,6 +35,16 @@ const base = {
 };
 
 describe("FlexPublicConvocatoria", () => {
+  it("muestra un único importe por jugador y distingue gratis de pendiente", () => {
+    const { rerender } = render(<FlexPublicConvocatoria {...base} costoMxn={250.5} />);
+    expect(screen.getAllByText("$250.50 MXN")).toHaveLength(1);
+    rerender(<FlexPublicConvocatoria {...base} costoMxn={0} />);
+    expect(screen.getByText("Gratis")).toBeInTheDocument();
+    rerender(<FlexPublicConvocatoria {...base} costoMxn={null} />);
+    expect(screen.getByText("Por confirmar")).toBeInTheDocument();
+    expect(screen.queryByText(/MXN/)).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     preview.mockReset();
     join.mockReset();
@@ -183,6 +193,7 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Copiar lista actualizada" })
     );
+    expect(await screen.findByText(/Lista copiada/)).toBeInTheDocument();
     const msg = writeText.mock.calls[0][0] as string;
     expect(msg).toContain("1. Jugador 1");
     expect(msg).toContain("11. Jugador 11");
@@ -315,6 +326,7 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Copiar lista actualizada" })
     );
+    expect(await screen.findByText(/Lista copiada/)).toBeInTheDocument();
     const msgReserve1 = writeText.mock.calls[0][0] as string;
     expect(msgReserve1).toContain("12. Jugador 12");
     expect(msgReserve1).toContain("Reserva:\n1.- Reserva Uno\n2.-");
@@ -340,6 +352,7 @@ describe("FlexPublicConvocatoria", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Copiar lista actualizada" })
     );
+    expect(await screen.findByText(/Lista copiada/)).toBeInTheDocument();
     const msgReserve2 = writeText.mock.calls[1][0] as string;
     expect(msgReserve2).toContain("1. Jugador 1");
     expect(msgReserve2).toContain("12. Jugador 12");
@@ -379,6 +392,7 @@ describe("FlexPublicConvocatoria", () => {
       name: "Copiar lista actualizada",
     });
     fireEvent.click(copyAfterLeave);
+    expect(await screen.findByText(/Lista copiada/)).toBeInTheDocument();
     const msgAfterLeave = writeText.mock.calls[2][0] as string;
     expect(msgAfterLeave).toContain("12. Reserva Uno");
     expect(msgAfterLeave).toContain("Reserva:\n1.- Reserva Dos\n2.-");
