@@ -30,6 +30,7 @@ export type FlexConvocatoriaInput = {
   includeLink: boolean;
   publicUrl: string | null;
   template: FlexConvocatoriaTemplate;
+  variation?: number;
 };
 
 export type FlexConvocatoriaValidation = {
@@ -217,9 +218,71 @@ function linkLine(input: FlexConvocatoriaInput): string[] {
   return [`Convocatoria:\n\n${input.publicUrl.trim()}`];
 }
 
+// El punto de partida cambia con la jornada. Cada tono conserva su propio avance.
+function convocatoriaOpenings(template: FlexConvocatoriaTemplate, sede: string): string[] {
+  if (template === "corta") return [
+    "¿Jugamos? Nos vemos en la pista.",
+    "Una fecha más para sumar. ¿Te apuntas?",
+    "Pala en mano. Nos vemos en la red.",
+    "Tu próximo partido empieza aquí.",
+    "¿Quién se apunta a la próxima ronda?",
+    "Nos espera una buena jornada de pádel.",
+    "Vuelve la liga. ¿Contamos contigo?",
+    "Nos vemos del otro lado de la red.",
+    "Aparta un rato para el pádel.",
+    "Es día de hacer equipo. ¿Vienes?",
+    "¿Una ronda más? Se viene otra fecha de liga.",
+    "¿Listos para jugar el siguiente punto?",
+    "Trae tu pala. El resto se juega en equipo.",
+    "La liga nos reúne de nuevo. ¿Te sumas?",
+    "Que ruede la pelota. Nos vemos en la cancha.",
+  ];
+  if (template === "competitiva") return [
+    "Una devolución profunda cambia el punto desde el inicio. Entra a la cancha con un plan.",
+    "Una buena pareja sabe cuándo acelerar y cuándo darle tiempo al punto. ¿Quién marcará el ritmo?",
+    "La clasificación se mueve en la cancha. Ven a disputar cada juego hasta la última bola.",
+    "La ventaja se construye antes del remate. Gana la red y defiende tu posición.",
+    "A veces el partido cambia con un globo que cae en la última línea. Ven a buscar ese punto.",
+    "La presión llega con el marcador igualado. Ahí se nota quién elige mejor el siguiente golpe.",
+    "Lee el saque, encuentra el espacio y juega con intención. Hay posiciones en disputa.",
+    "La tabla cuenta lo que ya pasó. El próximo lugar se disputa en la cancha.",
+    "¿Quién se queda con la red? Trae tu mejor devolución y ven a pelear por la clasificación.",
+    "Dos rivales, una pareja y una decisión en cada golpe. Elige bien cuándo atacar.",
+    "El punto más largo también vale uno. Recupera el aire y compite por el siguiente.",
+    "Una volea al centro puede abrir la cancha entera. Pon a prueba tu estrategia en la liga.",
+    "En los juegos cerrados, la paciencia pesa tanto como la potencia. ¿Quién impondrá su ritmo?",
+    "El reto de esta fecha es sostener tu juego cuando sube la presión.",
+    "Hasta el último intercambio hay margen para cambiar el marcador. Ven a disputar la jornada.",
+  ];
+  return [
+    "Hay partidos que se recuerdan por un solo punto. Ven a jugar ese intercambio que después todos quieren contar.",
+    "Se juega en pareja, se aprende con cada rival y se disfruta entre todos. Nos vemos en la cancha.",
+    "Volver a la pista también es una forma de medir cuánto has avanzado. Trae ese golpe que llevas semanas practicando.",
+    `En ${sede} nos reúne el gusto por competir. Elige un reto para esta jornada y compártelo con tu pareja antes del primer saque.`,
+    "Una pelota que parecía perdida, una carrera hasta el fondo y otra oportunidad de ganar el punto. Por jugadas así volvemos.",
+    "Conocer a tu pareja de juego lleva tiempo. A veces basta una mirada para saber quién va por la siguiente pelota.",
+    "Si hace tiempo que no juegas, esta es una buena fecha para volver. Si vienes cada jornada, nos dará gusto encontrarte otra vez.",
+    "Hay partidos que se siguen platicando mucho después del último punto. Ven a jugar uno de esos. Nos vemos en la cancha.",
+    "El mejor momento del partido puede llegar después de un error. Respira, habla con tu pareja y vuelve a intentarlo.",
+    "Cada rival te invita a mirar la cancha de otra manera. Ven a descubrir una jugada que todavía no has probado.",
+    `La cita es en ${sede}. Trae tu mejor juego y las ganas de compartir una buena jornada con quienes disfrutan el pádel tanto como tú.`,
+    "¿Qué quieres probar esta fecha? Quizá sea llegar antes a la red, confiar en tu revés o jugar con un poco más de calma.",
+    "A veces el avance se nota en una decisión pequeña. Esperar una pelota más, levantar la vista y encontrar el espacio.",
+    "Hay algo especial en volver a cruzarte con quien te hizo jugar tu mejor partido. Quizá esta jornada les toque hacer equipo.",
+    "Los puntos quedan en la tabla. Las remontadas, las risas y los buenos partidos se quedan con nosotros. Nos vemos en la cancha.",
+  ];
+}
+
+function convocatoriaOpening(input: FlexConvocatoriaInput): string {
+  const options = convocatoriaOpenings(input.template, input.sede.trim() || "el club");
+  const offset = input.variation ?? 0;
+  const index = Math.max(0, input.jornadaNumero - 1) + offset;
+  return options[index % options.length] ?? options[0]!;
+}
+
 export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): string {
   const categoria = input.categoria.trim();
-  const sede = input.sede.trim() || "el club";
+  const opening = convocatoriaOpening(input);
   const title = (input.ligaNombre?.trim() || "Riviera League Flex").toUpperCase();
   const header = `🎾 *${title} · JORNADA ${input.jornadaNumero} DE ${input.totalJornadas}*`;
   const blocks: string[][] = [];
@@ -231,24 +294,17 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
     blocks.push([
       header,
       categoria,
+      opening,
       ...logistics(input),
       `Confirmados: ${input.confirmados.length}. En reserva: ${reserveCount}/${FLEX_CONVOCATORIA_RESERVE_SLOTS}.`,
     ]);
-  } else if (input.template === "competitiva") {
-    const pressure = leaderPressure(input.standings);
-    blocks.push([
-      header,
-      categoria,
-      pressure ??
-        "La tabla todavía no tiene líderes con puntos. Esta jornada es la primera oportunidad de abrirla.",
-      `En ${sede} cada partido suma en la liga.`,
-    ]);
   } else {
-    blocks.push([
-      header,
-      categoria,
-      `La temporada avanza y cada fecha define quién pelea arriba. En Riviera Open todo cuenta: cada partido suma en la tabla de la liga, impulsa tu ranking en ${sede} y actualiza tu nivel oficial. Súmate a la siguiente jornada.`,
-    ]);
+    blocks.push([header, categoria]);
+    blocks.push([opening]);
+    if (input.template === "competitiva" && input.includeTop3) {
+      const pressure = leaderPressure(input.standings);
+      if (pressure) blocks.push([pressure]);
+    }
   }
 
   const top = input.template === "corta" ? [] : topBlock(input);

@@ -3615,6 +3615,14 @@
   container-type: inline-size;
 }
 
+.liga-flex-wa__preview-col .liga-flex-wa__preview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
 .liga-flex-wa__preview-actions {
   display: flex;
   flex-wrap: wrap;

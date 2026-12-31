@@ -106,6 +106,55 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     host.remove();
   });
 
+  it("rota con cada toque del tono y con Otra versión, copia la vista y recuerda la elección por jornada", async () => {
+    const { host, root, show } = renderPanel();
+    const panel = within(host);
+    const text = () => (panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement).value;
+    const click = (name: string) => fireEvent.click(panel.getByRole("button", { name }));
+    show(4, "liga-1", 250);
+    const seen = new Set([text()]);
+    for (const tone of ["Motivante", "Competitiva", "Corta", "Motivante", "Competitiva", "Corta"]) {
+      click(tone);
+      expect(seen.has(text())).toBe(false);
+      seen.add(text());
+      click("Otra versión");
+      expect(seen.has(text())).toBe(false);
+      expect(text()).toContain("Costo: $250 MXN por jugador");
+      seen.add(text());
+    }
+    const selected = text();
+    await act(async () => { panel.getAllByRole("button", { name: "Copiar mensaje" })[0].click(); });
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(selected);
+    expect(text()).toBe(selected);
+    show(5);
+    show(4, "liga-1", 250);
+    expect(text()).toBe(selected);
+    click("Guardar mensaje");
+    expect(host.textContent).toContain("Mensaje guardado en este navegador");
+    click("Otra versión");
+    expect(text()).not.toBe(selected);
+    show(5);
+    show(4, "liga-1", 250);
+    expect(text()).toBe(selected);
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("permite recuperar un borrador sin guardar después de probar varios tonos", () => {
+    const { host, root } = renderPanel();
+    const panel = within(host);
+    const text = panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    fireEvent.change(text, { target: { value: "Mi invitación sin guardar" } });
+    fireEvent.click(panel.getByRole("button", { name: "Motivante" }));
+    fireEvent.click(panel.getByRole("button", { name: "Competitiva" }));
+    expect(text.value).toContain("JORNADA 4 DE 12");
+    fireEvent.click(panel.getByRole("button", { name: "Volver a mi texto" }));
+    expect(text.value).toBe("Mi invitación sin guardar");
+    expect(host.textContent).toContain("Cambios sin guardar");
+    act(() => root.unmount());
+    host.remove();
+  });
+
   it("guarda y copia el texto exacto por liga y jornada, aun al cambiar opciones", async () => {
     const { host, root, show } = renderPanel();
     const panel = within(host);
@@ -118,6 +167,8 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
     fireEvent.click(save());
     expect(host.textContent).toContain("Mensaje guardado en este navegador");
     fireEvent.click(panel.getByRole("button", { name: "Corta" }));
+    expect(text().value).toContain("Confirmados: 2");
+    fireEvent.click(panel.getByRole("button", { name: "Volver a mi texto" }));
     expect(text().value).toBe(custom);
     show(5);
     expect(text().value).toContain("JORNADA 5 DE 12");
