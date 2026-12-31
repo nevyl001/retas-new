@@ -1,6 +1,7 @@
 import {
   computeStandingDif,
   formatStandingDif,
+  resolvedStandingPe,
 } from "./standingsDisplay";
 import { getHeadToHead } from "./standings";
 
@@ -14,6 +15,13 @@ describe("standingsDisplay", () => {
     expect(formatStandingDif(6)).toBe("+6");
     expect(formatStandingDif(-3)).toBe("-3");
     expect(formatStandingDif(0)).toBe("0");
+  });
+
+  it("PE usa el valor guardado o el resto de PJ", () => {
+    expect(resolvedStandingPe(1, 5, 4, 0)).toBe(1);
+    expect(resolvedStandingPe(undefined, 5, 4, 0)).toBe(1);
+    expect(resolvedStandingPe(null, 5, 1, 3)).toBe(1);
+    expect(resolvedStandingPe(0, 5, 4, 1)).toBe(0);
   });
 });
 

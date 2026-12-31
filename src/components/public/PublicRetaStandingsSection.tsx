@@ -6,6 +6,7 @@ import {
   getDecidingCriterionBetween,
 } from "../../utils/standingsCriterionHighlight";
 import { StandingsScoringHelp } from "../standings/StandingsScoringHelp";
+import { resolvedStandingPe } from "../../utils/standingsDisplay";
 import type { StandingsHelpMode } from "../../lib/standingsHelpMode";
 import { TeamLogo } from "../reta/equipos/TeamLogo";
 import "../../styles/standings-scoring-help.css";
@@ -17,6 +18,7 @@ export type PublicRetaStandingRow = {
   name: string;
   pj: number;
   pg: number;
+  pe?: number;
   pp: number;
   fav: number;
   con: number;
@@ -83,6 +85,7 @@ export const PublicRetaStandingsSection: React.FC<{
             >
               PG
             </th>
+            <th title="Partidos empatados">PE</th>
             <th>PP</th>
             <th
               className={criterionHeaderClass("fav", criterionOrder)}
@@ -187,6 +190,9 @@ export const PublicRetaStandingsSection: React.FC<{
                     .join(" ")}
                 >
                   {row.pg}
+                </td>
+                <td className="te-pub-standings-row__stat">
+                  {resolvedStandingPe(row.pe, row.pj, row.pg, row.pp)}
                 </td>
                 <td className="te-pub-standings-row__stat">{row.pp}</td>
                 <td
@@ -300,6 +306,10 @@ export const PublicRetaStandingsSection: React.FC<{
               </span>
               <span>
                 <small>PG</small> {row.pg}
+              </span>
+              <span>
+                <small>PE</small>{" "}
+                {resolvedStandingPe(row.pe, row.pj, row.pg, row.pp)}
               </span>
               <span>
                 <small>PP</small> {row.pp}

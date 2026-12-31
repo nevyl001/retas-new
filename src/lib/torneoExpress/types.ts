@@ -297,6 +297,8 @@ export interface StandingRowExpress {
   tie: StandingTie;
   pj: number;
   pg: number;
+  /** Partidos empatados. Opcional en fixtures antiguos. */
+  pe?: number;
   pp: number;
   ptsFav: number;
   ptsCon: number;

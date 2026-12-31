@@ -10,6 +10,7 @@ import {
   COL_CON,
   COL_ENTITY,
   COL_FAV,
+  COL_PE,
   COL_PG,
   COL_PJ,
   COL_POS,
@@ -35,6 +36,7 @@ interface LiveRankingProps {
 const LEGEND = [
   ["PJ", "Partidos jugados"],
   ["PG", "Partidos ganados"],
+  ["PE", "Partidos empatados"],
   ["PP", "Partidos perdidos"],
   ["FAV", "Juegos a favor"],
   ["CON", "Juegos en contra"],
@@ -129,6 +131,10 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
                         <dd>{st?.pg ?? 0}</dd>
                       </div>
                       <div>
+                        <dt>PE</dt>
+                        <dd>{st?.pe ?? 0}</dd>
+                      </div>
+                      <div>
                         <dt>PP</dt>
                         <dd>{st?.pp ?? 0}</dd>
                       </div>
@@ -178,6 +184,7 @@ export const LiveRanking: React.FC<LiveRankingProps> = ({
                         {st?.pj ?? player.stats.gamesPlayed}
                       </td>
                       <td className={COL_PG}>{st?.pg ?? 0}</td>
+                      <td className={COL_PE}>{st?.pe ?? 0}</td>
                       <td className={COL_PP}>{st?.pp ?? 0}</td>
                       <td className={COL_FAV}>{ptsFav}</td>
                       <td className={COL_CON}>{ptsCon}</td>

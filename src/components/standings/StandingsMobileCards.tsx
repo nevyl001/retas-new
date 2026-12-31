@@ -18,6 +18,8 @@ export type StandingsMobileCardRow = {
   label: string;
   matchesPlayed: number;
   pg: number;
+  /** Partidos empatados. Si falta, la tarjeta no muestra PE. */
+  pe?: number;
   pp: number;
   points: number;
   pointsReceived: number;
@@ -188,6 +190,19 @@ export const StandingsMobileCards: React.FC<{
                   {row.pg}
                 </span>
               </div>
+              {row.pe != null ? (
+                <div className="standings-mobile-card__stat">
+                  <span
+                    className="standings-mobile-card__stat-label"
+                    title="Partidos empatados"
+                  >
+                    PE
+                  </span>
+                  <span className="standings-mobile-card__stat-value">
+                    {row.pe}
+                  </span>
+                </div>
+              ) : null}
               <div className="standings-mobile-card__stat">
                 <span className="standings-mobile-card__stat-label">PJ</span>
                 <span className="standings-mobile-card__stat-value">

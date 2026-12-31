@@ -9,6 +9,7 @@ import {
   COL_CON,
   COL_ENTITY,
   COL_FAV,
+  COL_PE,
   COL_PG,
   COL_PJ,
   COL_POS,
@@ -21,6 +22,7 @@ import type {
   StandingRowExpress,
   TorneoExpressClasificacionModo,
 } from "../../lib/torneoExpress/types";
+import { resolvedStandingPe } from "../../utils/standingsDisplay";
 import "../../styles/standings-mobile-cards.css";
 
 interface TablaGrupoProps {
@@ -111,6 +113,9 @@ export const TablaGrupo: React.FC<TablaGrupoProps> = ({
                 )}
                 <td className={COL_PJ}>{row.pj}</td>
                 <td className={COL_PG}>{row.pg}</td>
+                <td className={COL_PE}>
+                  {resolvedStandingPe(row.pe, row.pj, row.pg, row.pp)}
+                </td>
                 <td className={COL_PP}>{row.pp}</td>
                 <td className={COL_FAV}>{row.ptsFav}</td>
                 <td className={COL_CON}>{row.ptsCon}</td>

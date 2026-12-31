@@ -6,6 +6,7 @@ import type {
   TorneoExpressClasificacionModo,
 } from "../../../lib/torneoExpress/types";
 import { PublicStandingsScoringHelp } from "./PublicStandingsScoringHelp";
+import { resolvedStandingPe } from "../../../utils/standingsDisplay";
 
 function DifPill({ ptsFav, ptsCon }: { ptsFav: number; ptsCon: number }) {
   const dif = computeStandingDif(ptsFav, ptsCon);
@@ -58,6 +59,7 @@ export const PublicStandingsSection: React.FC<{
               {showGrupoColumn && <th>GRUPO</th>}
               <th>PJ</th>
               <th>PG</th>
+              <th title="Partidos empatados">PE</th>
               <th>PP</th>
               <th>FAV</th>
               <th>CON</th>
@@ -100,6 +102,7 @@ export const PublicStandingsSection: React.FC<{
                   )}
                   <td>{row.pj}</td>
                   <td>{row.pg}</td>
+                  <td>{resolvedStandingPe(row.pe, row.pj, row.pg, row.pp)}</td>
                   <td>{row.pp}</td>
                   <td>{row.ptsFav}</td>
                   <td>{row.ptsCon}</td>
@@ -165,6 +168,10 @@ export const PublicStandingsSection: React.FC<{
                 </span>
                 <span>
                   <small>PG</small> {row.pg}
+                </span>
+                <span>
+                  <small>PE</small>{" "}
+                  {resolvedStandingPe(row.pe, row.pj, row.pg, row.pp)}
                 </span>
                 <span>
                   <small>PP</small> {row.pp}

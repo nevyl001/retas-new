@@ -94,8 +94,9 @@
 .new-standings-table th:nth-child(5),
 .new-standings-table th:nth-child(6),
 .new-standings-table th:nth-child(7),
-.new-standings-table th:nth-child(8) {
-  width: 12%;
+.new-standings-table th:nth-child(8),
+.new-standings-table th:nth-child(9) {
+  width: 10%;
 }
 
 .new-standings-table tbody tr {

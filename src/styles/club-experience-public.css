@@ -477,13 +477,13 @@
 
 [data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th.standings-criterion-col--rank-1,
 [data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th.standings-criterion-col--rank-1,
-[data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th:nth-child(6),
-[data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th:nth-child(6) {
+[data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th:nth-child(7),
+[data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table thead th:nth-child(7) {
   color: color-mix(in srgb, var(--brand-accent) 58%, #ffffff) !important;
 }
 
-[data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody td:nth-child(6),
-[data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody td:nth-child(6),
+[data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody td:nth-child(7),
+[data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody td:nth-child(7),
 [data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody .te-pub-standings-row__fav,
 [data-brand="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody .te-pub-standings-row__fav,
 [data-club="padelito-warehouse"].club-experience-scope .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--rank-1,

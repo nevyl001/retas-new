@@ -5,6 +5,7 @@ import {
   COL_DIF,
   COL_ENTITY,
   COL_FAV,
+  COL_PE,
   COL_PG,
   COL_PJ,
   COL_POS,
@@ -65,6 +66,9 @@ export const StandingsTableHeader: React.FC<StandingsTableHeaderProps> = ({
         }
       >
         PG
+      </th>
+      <th className={COL_PE} title="Partidos empatados">
+        PE
       </th>
       <th className={COL_PP} title="Partidos perdidos">
         PP

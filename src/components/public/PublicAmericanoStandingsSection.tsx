@@ -140,6 +140,8 @@ export const PublicAmericanoStandingsSection: React.FC<{
         <p className="am-pub-standings__legend" aria-hidden>
           <span>PJ</span>
           <span>PG</span>
+          <span>PE</span>
+          <span>PP</span>
           <span>FAV</span>
           <span>CON</span>
           <span>DIF</span>
@@ -199,6 +201,8 @@ export const PublicAmericanoStandingsSection: React.FC<{
               : (live?.ptsCon ?? row.stats.pointsAgainst);
             const pj = preferRow ? rowPj : (live?.pj ?? rowPj);
             const pg = live?.pg ?? 0;
+            const pe = live?.pe ?? 0;
+            const pp = live?.pp ?? 0;
             const label = showWinner
               ? `${pos}. ${row.name}, ganador. Ver desempeño`
               : `${pos}. ${row.name}. Ver desempeño`;
@@ -250,6 +254,8 @@ export const PublicAmericanoStandingsSection: React.FC<{
                     <span className="am-pub-standings__stats">
                       <StatCell label="PJ">{pj}</StatCell>
                       <StatCell label="PG" primary={winsFirst}>{pg}</StatCell>
+                      <StatCell label="PE">{pe}</StatCell>
+                      <StatCell label="PP">{pp}</StatCell>
                       <StatCell label="FAV" primary={Boolean(criterion) && !winsFirst}>{fav}</StatCell>
                       <StatCell label="CON">{con}</StatCell>
                       <StatCell label="DIF" emphasize>

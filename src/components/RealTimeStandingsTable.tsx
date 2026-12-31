@@ -30,6 +30,7 @@ import {
   getDecidingCriterionBetween,
   criterionCellClass,
 } from "../utils/standingsCriterionHighlight";
+import { resolvedStandingPe } from "../utils/standingsDisplay";
 import { matchesForStandingsTable } from "../lib/resolveTournamentOutcome";
 import { resolveRetaStandingsHelpMode } from "../lib/standingsHelpMode";
 import {
@@ -49,6 +50,7 @@ import {
   COL_CON,
   COL_ENTITY,
   COL_FAV,
+  COL_PE,
   COL_PG,
   COL_PJ,
   COL_POS,
@@ -340,6 +342,7 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
         label: row.name,
         matchesPlayed: row.matchesPlayed,
         pg: row.pg,
+        pe: resolvedStandingPe(row.pe, row.matchesPlayed, row.pg, row.pp),
         pp: row.pp,
         points: row.points,
         pointsReceived: row.pointsReceived,
@@ -353,6 +356,7 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
       label: `${pairPlayer1DisplayName(pair)} / ${pairPlayer2DisplayName(pair)}`,
       matchesPlayed: pair.matchesPlayed,
       pg: pair.pg,
+      pe: resolvedStandingPe(pair.pe, pair.matchesPlayed, pair.pg, pair.pp),
       pp: pair.pp,
       points: pair.points,
       pointsReceived: pair.pointsReceived,
@@ -463,6 +467,7 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
                 <th>Diferencia</th>
                 <th>Partidos jugados</th>
                 <th>Partidos ganados</th>
+                <th>Partidos empatados</th>
                 <th>Partidos perdidos</th>
               </tr>
             </thead>
@@ -482,6 +487,13 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
                   <td>{row.gameDifference > 0 ? `+${row.gameDifference}` : row.gameDifference}</td>
                   <td>{row.matchesPlayed}</td>
                   <td>{row.matchesWon}</td>
+                  <td>
+                    {row.matchesDrawn ??
+                      Math.max(
+                        0,
+                        row.matchesPlayed - row.matchesWon - row.matchesLost
+                      )}
+                  </td>
                   <td>{row.matchesLost}</td>
                 </tr>
               ))}
@@ -556,6 +568,14 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
                   >
                     {row.pg}
                   </td>
+                  <td className={COL_PE}>
+                    {resolvedStandingPe(
+                      row.pe,
+                      row.matchesPlayed,
+                      row.pg,
+                      row.pp
+                    )}
+                  </td>
                   <td className={COL_PP}>{row.pp}</td>
                   <td
                     className={`${COL_FAV} te-pub-standings-row__fav ${criterionCellClass(
@@ -619,6 +639,14 @@ const RealTimeStandingsTable: React.FC<RealTimeStandingsTableProps> = ({
                   }`}
                 >
                   {pair.pg}
+                </td>
+                <td className={COL_PE}>
+                  {resolvedStandingPe(
+                    pair.pe,
+                    pair.matchesPlayed,
+                    pair.pg,
+                    pair.pp
+                  )}
                 </td>
                 <td className={COL_PP}>{pair.pp}</td>
                 <td

@@ -54,6 +54,7 @@ export function teStandingRowToMobileRow(row: StandingRowExpress, _index: number
     label: row.parejaLabel,
     matchesPlayed: row.pj,
     pg: row.pg,
+    pe: row.pe ?? Math.max(0, row.pj - row.pg - row.pp),
     pp: row.pp,
     points: row.ptsFav,
     pointsReceived: row.ptsCon,

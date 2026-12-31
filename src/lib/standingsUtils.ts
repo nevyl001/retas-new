@@ -264,6 +264,7 @@ export interface TeamStandingRow {
   setsLost: number;
   matchesPlayed: number;
   pg: number;
+  pe: number;
   pp: number;
   puntosTorneo: number;
 }
@@ -284,6 +285,7 @@ export function computeTeamStandings(
     setsLost: number;
     matchesPlayed: number;
     pg: number;
+    pe: number;
     pp: number;
     puntosTorneo: number;
   }> = Array.from({ length: n }, () => ({
@@ -295,6 +297,7 @@ export function computeTeamStandings(
     setsLost: 0,
     matchesPlayed: 0,
     pg: 0,
+    pe: 0,
     pp: 0,
     puntosTorneo: 0,
   }));
@@ -309,6 +312,7 @@ export function computeTeamStandings(
       totals[t].setsLost += pair.setsLost;
       totals[t].matchesPlayed += pair.matchesPlayed;
       totals[t].pg += pair.pg;
+      totals[t].pe += pair.pe ?? Math.max(0, pair.matchesPlayed - pair.pg - pair.pp);
       totals[t].pp += pair.pp;
       totals[t].puntosTorneo += pair.puntosTorneo;
     }
@@ -324,6 +328,7 @@ export function computeTeamStandings(
     setsLost: tot.setsLost,
     matchesPlayed: tot.matchesPlayed,
     pg: tot.pg,
+    pe: tot.pe,
     pp: tot.pp,
     puntosTorneo: tot.puntosTorneo,
   }));

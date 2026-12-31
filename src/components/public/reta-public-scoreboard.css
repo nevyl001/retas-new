@@ -1324,7 +1324,7 @@
 }
 
 /* DIF / criterios secundarios: neutros */
-.te-public--reta .te-pub-standings-table tbody td:nth-child(8),
+.te-public--reta .te-pub-standings-table tbody td:nth-child(9),
 .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--rank-2,
 .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--rank-3 {
   color: rgba(255, 255, 255, 0.82) !important;
@@ -1335,14 +1335,14 @@
 
 /* FAV = 1.er criterio: presencia clara en todas las filas */
 .te-public--reta .te-pub-standings-table thead th.standings-criterion-col--rank-1,
-.te-public--reta .te-pub-standings-table thead th:nth-child(6) {
+.te-public--reta .te-pub-standings-table thead th:nth-child(7) {
   color: rgba(255, 255, 255, 0.95) !important;
   font-weight: 800 !important;
   font-size: 0.78rem !important;
   letter-spacing: 0.06em;
 }
 
-.te-public--reta .te-pub-standings-table tbody td:nth-child(6),
+.te-public--reta .te-pub-standings-table tbody td:nth-child(7),
 .te-public--reta .te-pub-standings-table tbody .te-pub-standings-row__fav,
 .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--rank-1,
 .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--deciding {
@@ -1411,7 +1411,7 @@
     width: 5rem;
   }
 
-  .te-public--reta .te-pub-standings-table thead th:nth-child(6) {
+  .te-public--reta .te-pub-standings-table thead th:nth-child(7) {
     width: 6rem;
   }
 
@@ -1431,7 +1431,7 @@
     font-size: 1.12rem !important;
   }
 
-  .te-public--reta .te-pub-standings-table tbody td:nth-child(6),
+  .te-public--reta .te-pub-standings-table tbody td:nth-child(7),
   .te-public--reta .te-pub-standings-table tbody .te-pub-standings-row__fav,
   .te-public--reta .te-pub-standings-table tbody .standings-criterion-cell--rank-1 {
     font-size: 1.42rem !important;

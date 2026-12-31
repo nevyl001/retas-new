@@ -711,6 +711,8 @@ export interface DynamicTeamStandingRow {
   gameDifference: number;
   matchesPlayed: number;
   matchesWon: number;
+  /** Partidos empatados. Opcional en fixtures del comparador. */
+  matchesDrawn?: number;
   matchesLost: number;
 }
 
@@ -753,6 +755,7 @@ export function computeDynamicTeamStandings(
     gamesAgainst: 0,
     matchesPlayed: 0,
     matchesWon: 0,
+    matchesDrawn: 0,
     matchesLost: 0,
   }));
   pairsWithStats.forEach((pair) => {
@@ -762,6 +765,8 @@ export function computeDynamicTeamStandings(
     totals[t].gamesAgainst += pair.pointsReceived;
     totals[t].matchesPlayed += pair.matchesPlayed;
     totals[t].matchesWon += pair.pg;
+    totals[t].matchesDrawn +=
+      pair.pe ?? Math.max(0, pair.matchesPlayed - pair.pg - pair.pp);
     totals[t].matchesLost += pair.pp;
   });
   const rows: DynamicTeamStandingRow[] = totals.map((tot, teamIndex) => ({
@@ -772,6 +777,7 @@ export function computeDynamicTeamStandings(
     gameDifference: tot.gamesFor - tot.gamesAgainst,
     matchesPlayed: tot.matchesPlayed,
     matchesWon: tot.matchesWon,
+    matchesDrawn: tot.matchesDrawn,
     matchesLost: tot.matchesLost,
   }));
   return [...rows].sort(compareDynamicTeamStandings);
@@ -798,6 +804,9 @@ export function toLegacyTeamStandingRows(
     setsLost: r.matchesLost,
     matchesPlayed: r.matchesPlayed,
     pg: r.matchesWon,
+    pe:
+      r.matchesDrawn ??
+      Math.max(0, r.matchesPlayed - r.matchesWon - r.matchesLost),
     pp: r.matchesLost,
     puntosTorneo: r.gamesFor,
   }));

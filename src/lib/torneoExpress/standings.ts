@@ -40,6 +40,7 @@ function standingToExpressRow(
     tie,
     pj: s.PJ,
     pg: s.PG,
+    pe: s.PE,
     pp: s.PP,
     ptsFav: s.juegosFavor,
     ptsCon: s.juegosContra,

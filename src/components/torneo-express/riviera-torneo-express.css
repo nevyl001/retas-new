@@ -696,6 +696,7 @@
   /* Stats: fila label | valor */
   .torneo-express-page .te-standings-table tbody td.col-pj,
   .torneo-express-page .te-standings-table tbody td.col-pg,
+  .torneo-express-page .te-standings-table tbody td.col-pe,
   .torneo-express-page .te-standings-table tbody td.col-pp,
   .torneo-express-page .te-standings-table tbody td.col-fav,
   .torneo-express-page .te-standings-table tbody td.col-con,
@@ -722,6 +723,10 @@
 
   .torneo-express-page .te-standings-table tbody td.col-pg::before {
     content: "PG";
+  }
+
+  .torneo-express-page .te-standings-table tbody td.col-pe::before {
+    content: "PE";
   }
 
   .torneo-express-page .te-standings-table tbody td.col-pp::before {
