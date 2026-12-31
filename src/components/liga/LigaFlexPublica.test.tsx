@@ -7,6 +7,8 @@ import type { LigaDetalle } from "../../lib/liga/types";
 import * as flexService from "../../services/ligaFlexService";
 import * as avatarResolver from "../../lib/liga/publicParejaAvatars";
 
+jest.mock("../../hooks/useLigaRealtime", () => ({ useLigaRealtime: jest.fn() }));
+
 jest.mock("../../club-experience", () => ({
   ClubExperienceScope: ({ children }: { children: React.ReactNode }) => (
     <div
@@ -142,7 +144,7 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
         categoria: "6ª Alta / 5ª Baja",
         horarioSugerido: "18:00",
         inscripcionTemporadaMxn: null,
-        participacionJornadaMxn: null,
+        participacionJornadaMxn: 300,
         premioCampeon: null,
         premioSubcampeon: null,
         premioTercer: null,
@@ -167,6 +169,7 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
         },
         {
           jornadaId: "jor-2",
+          costoMxn: 250,
           ligaId: "liga-flex-pub-1",
           canchas: 2,
           rondas: 5,
@@ -238,6 +241,7 @@ describe("LigaFlexPublica — rediseño definitivo de vista pública de temporad
     });
     expect(within(matchday).getByText("Jornada 02")).toBeInTheDocument();
     expect(within(matchday).getByText("Fecha por confirmar")).toBeInTheDocument();
+    expect(within(matchday).getByText("Costo · $250 MXN")).toBeInTheDocument();
     expect(
       within(matchday).getByRole("link", { name: /Ver jornada/i })
     ).toBeInTheDocument();

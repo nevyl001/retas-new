@@ -266,6 +266,19 @@
   white-space: nowrap;
 }
 
+.flex-call__meta-row .flex-call__cost {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.flex-call__meta-row .flex-call__cost strong {
+  font-weight: 600;
+  color: var(--flex-call-text);
+  white-space: nowrap;
+}
+
 .flex-call__meta-item svg {
   color: #8e8e93;
   flex-shrink: 0;

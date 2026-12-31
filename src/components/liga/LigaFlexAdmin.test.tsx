@@ -206,6 +206,57 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     jest.restoreAllMocks();
   });
 
+  it("edita, hereda o desactiva el costo solo en la jornada elegida y valida centavos", async () => {
+    const detalle = { ...mockDetalle, jornadas: [mockDetalle.jornadas[1]] };
+    const save = jest.spyOn(ligaFlexService, "saveFlexJornadaSetup").mockResolvedValue();
+    await act(async () => {
+      root.render(<LigaFlexAdmin detalle={detalle} pool={mockPool} onReload={jest.fn()} />);
+    });
+    const find = (selector: string) => container.querySelector<HTMLButtonElement>(selector)!;
+    await act(async () => { find(".liga-flex-subtab").click(); });
+    const toggle = () => find('[role="switch"][aria-label="Activar costo de la jornada"]');
+    const submit = () => find(".liga-flex-config-save-btn");
+    const input = () => container.querySelector<HTMLInputElement>(".liga-flex-cost input")!;
+    const change = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input(), value);
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveAndReload = async (costoMxn: number | null) => {
+      (ligaFlexService.loadFlexLeague as jest.Mock).mockResolvedValueOnce({
+        ...mockBundle, jornadas: [{ ...mockBundle.jornadas[1], costoMxn }],
+      });
+      await act(async () => { submit().click(); });
+      expect(save).toHaveBeenLastCalledWith("jor-2", expect.objectContaining({ costoMxn }));
+    };
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(toggle().textContent).toContain("Precio base de la liga · $300 MXN");
+    expect(input().value).toBe("");
+    for (const amount of ["-200", "10.999", "1e3", "100000000"]) {
+      change(amount);
+      expect(submit().disabled).toBe(true);
+    }
+    change("250,50");
+    expect(submit().disabled).toBe(false);
+    await saveAndReload(250.5);
+    expect(input().value).toBe("250.5");
+    change("275");
+    await saveAndReload(275);
+    change("");
+    await saveAndReload(null);
+    expect(toggle().textContent).toContain("$300 MXN");
+    act(() => { toggle().click(); });
+    expect(input()).toBeNull();
+    await saveAndReload(0);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    expect(toggle().textContent).toContain("Gratis");
+    act(() => { toggle().click(); });
+    await saveAndReload(null);
+    change("0");
+    await saveAndReload(0);
+    expect(toggle().textContent).toContain("Gratis");
+    expect(save).toHaveBeenCalledTimes(6);
+  });
+
   it("resuelve estados reales de jornada (Pendiente, Configurada, En curso, Finalizada)", () => {
     expect(
       resolveFlexJornadaVisualState(

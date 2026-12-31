@@ -27,9 +27,10 @@ function renderPanel() {
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   const onSelectJornada = jest.fn();
-  const show = (numero = 4, ligaId = "liga-1") => act(() => {
+  const show = (numero = 4, ligaId = "liga-1", costoMxn?: number) => act(() => {
     root.render(
       <FlexConvocatoriaWhatsAppPanel
+        costoMxn={costoMxn}
         ligaId={ligaId}
         ligaNombre="Liga Norte"
         jornadaId={`jornada-${numero}`}
@@ -80,6 +81,29 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
   afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("actualiza el costo de la plantilla guardada y conserva las notas", () => {
+    const { host, root, show } = renderPanel();
+    const panel = within(host);
+    const text = () => panel.getByLabelText("Mensaje de convocatoria") as HTMLTextAreaElement;
+    show(4, "liga-1", 250);
+    expect(text().value).toContain("Costo: $250 MXN por jugador");
+    fireEvent.change(text(), { target: { value: text().value + "\nTraer pelotas" } });
+    fireEvent.click(panel.getByRole("button", { name: "Guardar mensaje" }));
+    show(5);
+    show(4, "liga-1", 275);
+    expect(text().value).toContain("Costo: $275 MXN por jugador");
+    show(5);
+    show(4, "liga-1", 0);
+    expect(text().value).toContain("Costo: Gratis");
+    expect(text().value).toContain("Traer pelotas");
+    show(5);
+    show(4);
+    expect(text().value).not.toContain("MXN por jugador");
+    expect(text().value).toContain("Traer pelotas");
+    act(() => root.unmount());
+    host.remove();
   });
 
   it("guarda y copia el texto exacto por liga y jornada, aun al cambiar opciones", async () => {

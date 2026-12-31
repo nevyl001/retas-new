@@ -8,6 +8,7 @@ import {
 } from "../../lib/liga/flex/constants";
 import { clampFlexSeasonJornadas } from "../../lib/liga/flex/season";
 import { resolveFlexJornadaCupo } from "../../lib/liga/flex/cupo";
+import { costoJornadaLabel, parseCostoJornada, resolveCostoJornada } from "../../lib/liga/flex/costoJornada";
 import {
   adjustFlexTarget,
   flexActiveRound,
@@ -2206,6 +2207,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                           Los jugadores se suben hasta este número.
                         </p>
                         <FlexConvocatoriaWhatsAppPanel
+                          costoMxn={resolveCostoJornada(flex?.costoMxn, bundle?.config?.participacionJornadaMxn)}
                           ligaId={detalle.id}
                           ligaNombre={detalle.nombre}
                           jornadaId={jornada.id}
@@ -2550,6 +2552,8 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                         aria-label="Configuración de Jornada"
                       >
                         <ConfigFields
+                          key={jornada.id}
+                          costoBase={bundle?.config?.participacionJornadaMxn ?? null}
                           jornadaNumero={jornada.numero}
                           participantCount={participantIds.length}
                           layoutOk={layout.ok}
@@ -2567,9 +2571,10 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                             jornadaCompleted ||
                             detalle.estado === "completed"
                           }
-                          onSave={(patch) =>
-                            void run(() => saveFlexJornadaSetup(jornada.id, patch))
-                          }
+                          onSave={(patch) => void run(async () => {
+                            await saveFlexJornadaSetup(jornada.id, patch);
+                            setNotice(`Configuración guardada para la jornada ${jornada.numero}.`);
+                          })}
                         />
                       </div>
                     ) : null}
@@ -3200,6 +3205,7 @@ function retaEnd(inicio: string, minutes: number): string | null {
 
 function ConfigFields({
   jornadaNumero,
+  costoBase,
   participantCount,
   layoutOk,
   layoutNote,
@@ -3209,6 +3215,7 @@ function ConfigFields({
   onSave,
 }: {
   jornadaNumero: number;
+  costoBase: number | null;
   participantCount: number;
   layoutOk: boolean;
   layoutNote: string;
@@ -3223,8 +3230,13 @@ function ConfigFields({
     descansoMin: number;
     horaInicio: string | null;
     horaFin: string | null;
+    costoMxn?: number | null;
   }) => void;
 }) {
+  const [mostrarCosto, setMostrarCosto] = useState(flex.costoMxn !== 0);
+  const [importe, setImporte] = useState(flex.costoMxn ? String(flex.costoMxn) : "");
+  const costo = mostrarCosto ? parseCostoJornada(importe) : 0;
+  const costoInvalido = costo === undefined;
   const [dia, setDia] = useState(fecha ?? "");
   const [canchas, setCanchas] = useState(flex.canchas);
   const [rondas, setRondas] = useState(flex.rondas);
@@ -3239,6 +3251,8 @@ function ConfigFields({
     setRondas(flex.rondas);
     setInicio(flex.horaInicio ?? "");
     setTiempo(String(windowMinutes(flex.horaInicio, flex.horaFin) ?? ""));
+    setMostrarCosto(flex.costoMxn !== 0);
+    setImporte(flex.costoMxn ? String(flex.costoMxn) : "");
   }, [flex, fecha]);
 
   const tiempoMin = Number(tiempo);
@@ -3321,6 +3335,49 @@ function ConfigFields({
             onChange={(e) => setTiempo(e.target.value)}
           />
         </label>
+
+        <div className="liga-flex-cost">
+          <button
+            type="button"
+            role="switch"
+            className="liga-flex-cost__switch"
+            aria-checked={mostrarCosto}
+            aria-label="Activar costo de la jornada"
+            disabled={disabled}
+            onClick={() => setMostrarCosto((prev) => !prev)}
+          >
+            <span>
+              <strong>Costo de la jornada</strong>
+              <small>
+                {costo === 0 ? "Gratis" : costo === null
+                  ? costoBase == null ? "Por confirmar" : `Precio base de la liga · ${costoJornadaLabel(costoBase)}`
+                  : "Visible en la convocatoria y en WhatsApp"}
+              </small>
+            </span>
+            <span className="liga-flex-cost__track" aria-hidden="true" />
+          </button>
+          {mostrarCosto ? (
+            <label className="liga-flex-field">
+              <span>Importe por jugador (MXN)</span>
+              <input
+                className="liga-flex-input"
+                inputMode="decimal"
+                aria-label="Importe por jugador (MXN)"
+                placeholder="Ej. 250"
+                value={importe}
+                disabled={disabled}
+                aria-invalid={costoInvalido}
+                aria-describedby="flex-costo-ayuda"
+                onChange={(event) => setImporte(event.target.value)}
+              />
+              <small id="flex-costo-ayuda">
+                {costoInvalido
+                  ? "Usa de 0 a 99,999,999.99 MXN con hasta dos decimales."
+                  : "Déjalo vacío para usar el precio de la liga."}
+              </small>
+            </label>
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -3339,9 +3396,10 @@ function ConfigFields({
         type="button"
         variant="primary"
         className="liga-flex-config-save-btn"
-        disabled={disabled}
+        disabled={disabled || costoInvalido}
         onClick={() =>
           onSave({
+            ...(costo !== (flex.costoMxn ?? null) ? { costoMxn: costo } : {}),
             fecha: dia || null,
             canchas,
             rondas,

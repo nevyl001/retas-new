@@ -12,6 +12,7 @@ import { useVisiblePolling } from "../../../hooks/useVisiblePolling";
 import { honorResolution, rankFlexSeason } from "../../../lib/liga/flex/season";
 import { aplicarRatingsPendientesFlex } from "../../../lib/rivieraJugadores/aplicarRatingPartido";
 import { rankFlexJornada } from "../../../lib/liga/flex/standings";
+import { resolveCostoJornada } from "../../../lib/liga/flex/costoJornada";
 import { flexPublicJornadaEstado } from "../../../lib/liga/flex/publicView";
 import {
   LIGA_FLEX_PUBLIC_LIVE_POLL_INTERVAL_MS,
@@ -697,6 +698,7 @@ const FlexPublicJornadaBody: React.FC<{
       <PublicScopedBrandGate message="Cargando convocatoria…">
         <div className="flex-pub-jornada flex-pub-jornada--convocatoria liga-pantalla App--public-full-width ro-public-view ro-surface-dark">
           <FlexPublicConvocatoria
+            costoMxn={resolveCostoJornada(flex?.costoMxn, bundle?.config?.participacionJornadaMxn)}
             ligaNombre={detalle.nombre}
             club={club || ""}
             categoria={bundle?.config.categoria ?? null}

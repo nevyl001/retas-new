@@ -17,6 +17,7 @@ import {
   type FlexPublicPlayerCard,
 } from "../../../lib/ligaFlex/flexPublicConvocatoria";
 import { buildFlexPublicShareMessage } from "../../../lib/ligaFlex/flexConvocatoriaMessage";
+import { costoJornadaLabel } from "../../../lib/liga/flex/costoJornada";
 
 export const FLEX_CONVOCATORIA_MAX_RESERVES = 2;
 
@@ -35,6 +36,7 @@ type Props = {
   jornadaNumero: number;
   jornadaId: string;
   whenLabel: string;
+  costoMxn?: number | null;
   minJugadores: number | null;
   maxJugadores: number | null;
   closed: boolean;
@@ -267,6 +269,7 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   jornadaNumero,
   jornadaId,
   whenLabel,
+  costoMxn,
   maxJugadores,
   closed,
   ligaHref,
@@ -450,7 +453,9 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
   const hasWhen = Boolean(whenLabel && whenLabel !== "Fecha por confirmar");
   const cleanCategoria = categoria?.trim() || "";
   const cleanClub = club.trim();
+  const costo = costoJornadaLabel(costoMxn);
   const updatedShareMessage = buildFlexPublicShareMessage({
+    costoMxn,
     ligaNombre,
     jornadaNumero,
     categoria: cleanCategoria,
@@ -818,25 +823,26 @@ export const FlexPublicConvocatoria: React.FC<Props> = ({
           </span>
         </p>
         <h1>{ligaNombre}</h1>
-        {hasWhen || cleanClub || cleanCategoria ? (
-          <div className="flex-call__meta-row">
-            {hasWhen ? (
-              <span className="flex-call__meta-item">
-                <CalendarIcon />
-                <span>{whenLabel}</span>
-              </span>
-            ) : null}
-            {cleanClub ? (
-              <span className="flex-call__meta-item">
-                <MapPinIcon />
-                <span>{cleanClub}</span>
-              </span>
-            ) : null}
-            {cleanCategoria ? (
-              <span className="flex-call__meta-chip">{cleanCategoria}</span>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="flex-call__meta-row">
+          {hasWhen ? (
+            <span className="flex-call__meta-item">
+              <CalendarIcon />
+              <span>{whenLabel}</span>
+            </span>
+          ) : null}
+          {cleanClub ? (
+            <span className="flex-call__meta-item">
+              <MapPinIcon />
+              <span>{cleanClub}</span>
+            </span>
+          ) : null}
+          {cleanCategoria ? (
+            <span className="flex-call__meta-chip">{cleanCategoria}</span>
+          ) : null}
+          <span className="flex-call__meta-item flex-call__cost">
+            Costo por jugador <strong>{costo}</strong>
+          </span>
+        </div>
         <p className="flex-call__lead">
           Asegura tu lugar ingresando tu Riviera ID.
         </p>

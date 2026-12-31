@@ -15,6 +15,8 @@ const mockLoadFlexLeague = jest.fn();
 const mockResolveProfiles = jest.fn();
 const mockGetLigaById = jest.fn();
 
+jest.mock("../../../hooks/useLigaRealtime", () => ({ useLigaRealtime: jest.fn() }));
+
 jest.mock("../../../services/ligaService", () => ({
   ...jest.requireActual("../../../services/ligaService"),
   getLigaById: (...args: unknown[]) => mockGetLigaById(...args),
@@ -1015,6 +1017,7 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
       });
       expect(copyBtn).toBeInTheDocument();
       fireEvent.click(copyBtn);
+      expect(await screen.findByText(/Lista copiada/)).toBeInTheDocument();
       const updatedMsg = writeText.mock.calls[0][0] as string;
       expect(updatedMsg).toContain("1. Oswaldo M");
       expect(updatedMsg).toContain("Reserva:\n1.-\n2.-");
@@ -1029,7 +1032,12 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
     }
   });
 
-  it("la convocatoria pública usa el cupo propio de la jornada y no el de la liga", async () => {
+  it.each([
+    { propio: 250.5, base: 300, esperado: "$250.50 MXN" },
+    { propio: null, base: 300, esperado: "$300 MXN" },
+    { propio: 0, base: 300, esperado: "Gratis" },
+    { propio: null, base: null, esperado: "Por confirmar" },
+  ])("la convocatoria usa el cupo propio y muestra solo $esperado", async ({ propio, base, esperado }) => {
     const viewSpy = jest.spyOn(convocatoriaViewModule, "FlexPublicConvocatoria");
     const detalle = buildMockDetalle();
     detalle.jornadas[0] = {
@@ -1064,7 +1072,7 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
         categoria: "6ª alta",
         horarioSugerido: null,
         inscripcionTemporadaMxn: null,
-        participacionJornadaMxn: null,
+        participacionJornadaMxn: base,
         premioCampeon: null,
         premioSubcampeon: null,
         premioTercer: null,
@@ -1072,8 +1080,8 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
         cerradoAt: null,
       },
       jornadas: [
-        { ...jornadaFlex, jornadaId: "j0", cupoMax: 16 },
-        { ...jornadaFlex, jornadaId: "j1", cupoMax: 12 },
+        { ...jornadaFlex, jornadaId: "j0", cupoMax: 16, costoMxn: 475 },
+        { ...jornadaFlex, jornadaId: "j1", cupoMax: 12, costoMxn: propio },
       ],
       participantes: { j1: [] },
       posiciones: [],
@@ -1082,7 +1090,9 @@ describe("FlexPublicJornada — Jornada Pública Riviera Flex League", () => {
 
     try {
       render(<FlexPublicJornada detalle={detalle} numero={1} />);
-      await waitFor(() => expect(viewSpy).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getAllByText(esperado)).toHaveLength(1));
+      expect(screen.getAllByText("Costo por jugador")).toHaveLength(1);
+      expect(screen.queryByText("$475 MXN")).not.toBeInTheDocument();
       const props = viewSpy.mock.calls[viewSpy.mock.calls.length - 1][0];
       expect(props.maxJugadores).toBe(12);
       expect(props.minJugadores).toBe(12);

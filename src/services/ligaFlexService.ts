@@ -68,6 +68,8 @@ export type FlexJornadaRow = {
   calidad: FlexScheduleQuality | null;
   /** Cupo propio de la jornada; null = usa `config.jugadoresMax`. */
   cupoMax?: number | null;
+  /** MXN por jugador. Null hereda el precio base de liga y cero es gratis. */
+  costoMxn?: number | null;
 };
 
 export type FlexPosicionRow = {
@@ -169,8 +171,10 @@ export async function bootstrapFlexLeague(
 
 const MISSING_COLUMN = "42703";
 
-/** Lee la config por jornada; si `cupo_max` aún no existe (migración 0200 pendiente) reintenta sin ella. */
+/** Durante el despliegue, conservar el cupo aunque todavía falte la columna de costo. */
 async function loadFlexJornadaRows(ids: string[], withCupo: string, base: string) {
+  const current = await supabase.from("liga_jornada_flex").select(`${withCupo},costo_mxn`).in("jornada_id", ids);
+  if (current.error?.code !== MISSING_COLUMN) return current;
   const res = await supabase.from("liga_jornada_flex").select(withCupo).in("jornada_id", ids);
   if (res.error?.code !== MISSING_COLUMN) return res;
   return supabase.from("liga_jornada_flex").select(base).in("jornada_id", ids);
@@ -405,10 +409,12 @@ export async function saveFlexJornadaSetup(
     descansoMin: number;
     horaInicio: string | null;
     horaFin: string | null;
+    /** Omitir al editar solo el horario. Null para heredar la tarifa de liga, 0 para gratis. */
+    costoMxn?: number | null;
   }
 ): Promise<void> {
   await requireUserId();
-  const { data, error } = await supabase.rpc("flex_programar_jornada", {
+  const horario = {
     p_jornada_id: jornadaId,
     p_fecha: patch.fecha,
     p_inicio: patch.horaInicio,
@@ -417,7 +423,15 @@ export async function saveFlexJornadaSetup(
     p_rondas: patch.rondas,
     p_duracion: patch.duracionRondaMin,
     p_descanso: patch.descansoMin,
-  });
+  };
+  const { data, error } = patch.costoMxn === undefined
+    ? await supabase.rpc("flex_programar_jornada", horario)
+    : await supabase.rpc("flex_programar_jornada_con_costo", {
+        ...horario, p_costo_mxn: patch.costoMxn,
+      });
+  if (error?.code === "PGRST202" && patch.costoMxn !== undefined) {
+    throw new Error("El servidor aún no permite guardar el costo de esta jornada.");
+  }
   if (error) throw new Error(error.message);
   rpcError(data as { ok?: boolean; error?: string }, "No se pudo programar la jornada.");
 }
@@ -963,5 +977,6 @@ function mapJornada(row: Record<string, unknown>): FlexJornadaRow {
     esFinal: Boolean(row.es_final),
     calidad: (row.calidad as FlexScheduleQuality | null) ?? null,
     cupoMax: row.cupo_max == null ? null : Number(row.cupo_max),
+    costoMxn: row.costo_mxn == null ? null : Number(row.costo_mxn),
   };
 }

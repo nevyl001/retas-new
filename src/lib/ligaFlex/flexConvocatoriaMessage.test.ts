@@ -1,5 +1,6 @@
 import {
   buildFlexConvocatoriaMessage,
+  buildFlexPublicShareMessage,
   flexConvocatoriaStatus,
   flexWhatsAppHref,
   formatFlexTimeRange,
@@ -38,6 +39,18 @@ function input(
 }
 
 describe("flex convocatoria message", () => {
+  it("comparte el costo solo si está publicado para la jornada", () => {
+    for (const template of ["editorial", "corta", "competitiva"] as const) {
+      expect(buildFlexConvocatoriaMessage(input({ template, costoMxn: 250 })))
+        .toContain("Costo: $250 MXN por jugador");
+      expect(buildFlexConvocatoriaMessage(input({ template, costoMxn: 0 }))).toContain("Costo: Gratis");
+      expect(buildFlexConvocatoriaMessage(input({ template, costoMxn: null }))).not.toContain("Costo:");
+    }
+    const share = { ligaNombre: "Flex", jornadaNumero: 8, maxJugadores: 16, confirmados: [], publicUrl: "" };
+    expect(buildFlexPublicShareMessage({ ...share, costoMxn: 250.5 })).toContain("$250.50 MXN por jugador");
+    expect(buildFlexPublicShareMessage(share)).not.toContain("Costo:");
+  });
+
   it("formats the evening range in Spanish", () => {
     expect(formatFlexTimeRange("19:00", "21:00")).toBe("7:00 – 9:00 p.m.");
     expect(formatFlexTimeRange("19:00:00", "21:00:00")).toBe("7:00 – 9:00 p.m.");

@@ -1,3 +1,5 @@
+import { costoMensajeJornada } from "../liga/flex/costoJornada";
+
 export type FlexConvocatoriaTemplate = "editorial" | "competitiva" | "corta";
 
 export type FlexConvocatoriaTopPlayer = {
@@ -8,6 +10,7 @@ export type FlexConvocatoriaTopPlayer = {
 export const FLEX_CONVOCATORIA_RESERVE_SLOTS = 2;
 
 export type FlexConvocatoriaInput = {
+  costoMxn?: number | null;
   ligaNombre?: string;
   jornadaNumero: number;
   totalJornadas: number;
@@ -189,9 +192,11 @@ function logistics(input: FlexConvocatoriaInput): string[] {
     ? formatFlexFecha(input.fecha)
     : "Fecha por confirmar";
   const sede = input.sede.trim() || "Sede por confirmar";
+  const costo = costoMensajeJornada(input.costoMxn);
   return [
     `🗓️ ${fecha} · ${formatFlexTimeRange(input.horaInicio, input.horaFin)}`,
     `📍 ${sede}`,
+    ...(costo ? [`Costo: ${costo}`] : []),
   ];
 }
 
@@ -267,6 +272,7 @@ export function buildFlexConvocatoriaMessage(input: FlexConvocatoriaInput): stri
 }
 
 export type FlexPublicShareMessageInput = {
+  costoMxn?: number | null;
   ligaNombre: string;
   jornadaNumero: number;
   categoria?: string | null;
@@ -295,6 +301,8 @@ export function buildFlexPublicShareMessage(
   }
   const club = input.club?.trim() || "";
   if (club) headerLines.push(`📍 ${club}`);
+  const costo = costoMensajeJornada(input.costoMxn);
+  if (costo) headerLines.push(`Costo: ${costo}`);
 
   const confirmedNames = input.confirmados
     .map((name) => name.trim())
