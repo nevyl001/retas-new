@@ -3233,9 +3233,8 @@ function ConfigFields({
     costoMxn?: number | null;
   }) => void;
 }) {
-  const [mostrarCosto, setMostrarCosto] = useState(flex.costoMxn !== 0);
-  const [importe, setImporte] = useState(flex.costoMxn ? String(flex.costoMxn) : "");
-  const costo = mostrarCosto ? parseCostoJornada(importe) : 0;
+  const [importe, setImporte] = useState(String(flex.costoMxn ?? ""));
+  const costo = parseCostoJornada(importe);
   const costoInvalido = costo === undefined;
   const [dia, setDia] = useState(fecha ?? "");
   const [canchas, setCanchas] = useState(flex.canchas);
@@ -3251,8 +3250,7 @@ function ConfigFields({
     setRondas(flex.rondas);
     setInicio(flex.horaInicio ?? "");
     setTiempo(String(windowMinutes(flex.horaInicio, flex.horaFin) ?? ""));
-    setMostrarCosto(flex.costoMxn !== 0);
-    setImporte(flex.costoMxn ? String(flex.costoMxn) : "");
+    setImporte(String(flex.costoMxn ?? ""));
   }, [flex, fecha]);
 
   const tiempoMin = Number(tiempo);
@@ -3337,46 +3335,33 @@ function ConfigFields({
         </label>
 
         <div className="liga-flex-cost">
-          <button
-            type="button"
-            role="switch"
-            className="liga-flex-cost__switch"
-            aria-checked={mostrarCosto}
-            aria-label="Activar costo de la jornada"
-            disabled={disabled}
-            onClick={() => setMostrarCosto((prev) => !prev)}
-          >
-            <span>
-              <strong>Costo de la jornada</strong>
-              <small>
-                {costo === 0 ? "Gratis" : costo === null
-                  ? costoBase == null ? "Por confirmar" : `Precio base de la liga · ${costoJornadaLabel(costoBase)}`
-                  : "Visible en la convocatoria y en WhatsApp"}
-              </small>
-            </span>
-            <span className="liga-flex-cost__track" aria-hidden="true" />
-          </button>
-          {mostrarCosto ? (
-            <label className="liga-flex-field">
-              <span>Importe por jugador (MXN)</span>
-              <input
-                className="liga-flex-input"
-                inputMode="decimal"
-                aria-label="Importe por jugador (MXN)"
-                placeholder="Ej. 250"
-                value={importe}
-                disabled={disabled}
-                aria-invalid={costoInvalido}
-                aria-describedby="flex-costo-ayuda"
-                onChange={(event) => setImporte(event.target.value)}
-              />
-              <small id="flex-costo-ayuda">
-                {costoInvalido
-                  ? "Usa de 0 a 99,999,999.99 MXN con hasta dos decimales."
-                  : "Déjalo vacío para usar el precio de la liga."}
-              </small>
-            </label>
-          ) : null}
+          <div>
+            <strong>Costo de la jornada</strong>
+            <small>
+              {costo === 0 ? "Gratis" : costo === null
+                ? costoBase == null ? "Por confirmar" : `Precio base de la liga · ${costoJornadaLabel(costoBase)}`
+                : "Visible en la convocatoria y en WhatsApp"}
+            </small>
+          </div>
+          <label className="liga-flex-field">
+            <span>Importe por jugador (MXN)</span>
+            <input
+              className="liga-flex-input"
+              inputMode="decimal"
+              aria-label="Importe por jugador (MXN)"
+              placeholder="Ej. 250"
+              value={importe}
+              disabled={disabled}
+              aria-invalid={costoInvalido}
+              aria-describedby="flex-costo-ayuda"
+              onChange={(event) => setImporte(event.target.value)}
+            />
+            <small id="flex-costo-ayuda">
+              {costoInvalido
+                ? "Usa de 0 a 99,999,999.99 MXN con hasta dos decimales."
+                : "Escribe 0 si es gratis o déjalo vacío para usar el precio de la liga."}
+            </small>
+          </label>
         </div>
       </div>
 
