@@ -206,7 +206,7 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     jest.restoreAllMocks();
   });
 
-  it("edita, hereda o desactiva el costo solo en la jornada elegida y valida centavos", async () => {
+  it("mantiene el importe siempre visible y editable con precio base, propio o gratuito", async () => {
     const detalle = { ...mockDetalle, jornadas: [mockDetalle.jornadas[1]] };
     const save = jest.spyOn(ligaFlexService, "saveFlexJornadaSetup").mockResolvedValue();
     await act(async () => {
@@ -214,7 +214,7 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     });
     const find = (selector: string) => container.querySelector<HTMLButtonElement>(selector)!;
     await act(async () => { find(".liga-flex-subtab").click(); });
-    const toggle = () => find('[role="switch"][aria-label="Activar costo de la jornada"]');
+    const costSection = () => container.querySelector(".liga-flex-cost")!;
     const submit = () => find(".liga-flex-config-save-btn");
     const input = () => container.querySelector<HTMLInputElement>(".liga-flex-cost input")!;
     const change = (value: string) => act(() => {
@@ -228,8 +228,9 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
       await act(async () => { submit().click(); });
       expect(save).toHaveBeenLastCalledWith("jor-2", expect.objectContaining({ costoMxn }));
     };
-    expect(toggle().getAttribute("aria-checked")).toBe("true");
-    expect(toggle().textContent).toContain("Precio base de la liga · $300 MXN");
+    expect(costSection().querySelector('[role="switch"]')).toBeNull();
+    expect(input().disabled).toBe(false);
+    expect(costSection().textContent).toContain("Precio base de la liga · $300 MXN");
     expect(input().value).toBe("");
     for (const amount of ["-200", "10.999", "1e3", "100000000"]) {
       change(amount);
@@ -243,17 +244,18 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     await saveAndReload(275);
     change("");
     await saveAndReload(null);
-    expect(toggle().textContent).toContain("$300 MXN");
-    act(() => { toggle().click(); });
-    expect(input()).toBeNull();
-    await saveAndReload(0);
-    expect(toggle().getAttribute("aria-checked")).toBe("false");
-    expect(toggle().textContent).toContain("Gratis");
-    act(() => { toggle().click(); });
-    await saveAndReload(null);
+    expect(costSection().textContent).toContain("$300 MXN");
     change("0");
     await saveAndReload(0);
-    expect(toggle().textContent).toContain("Gratis");
+    expect(costSection().textContent).toContain("Gratis");
+    expect(input().value).toBe("0");
+    expect(input().disabled).toBe(false);
+    change("250");
+    await saveAndReload(250);
+    expect(input().value).toBe("250");
+    change("");
+    await saveAndReload(null);
+    expect(costSection().textContent).toContain("$300 MXN");
     expect(save).toHaveBeenCalledTimes(6);
   });
 
