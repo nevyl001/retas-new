@@ -39,6 +39,41 @@ function input(
 }
 
 describe("flex convocatoria message", () => {
+  it("ofrece 15 aperturas por tono antes de repetir, sin alterar los datos de la jornada", () => {
+    const all = new Set<string>();
+    for (const template of ["editorial", "competitiva", "corta"] as const) {
+      const create = (variation: number) => buildFlexConvocatoriaMessage(input({
+        template, variation, costoMxn: 250, reservas: ["Luz"],
+      }));
+      const first = create(0);
+      for (let i = 0; i < 15; i += 1) {
+        const text = create(i);
+        all.add(text.split("\n").filter(Boolean)[2]);
+        expect(text).toContain("JORNADA 4 DE 12");
+        expect(text).toContain("7:00 – 9:00 p.m.");
+        expect(text).toContain("📍 Hack Pádel");
+        expect(text.match(/Costo: \$250 MXN por jugador/g)).toHaveLength(1);
+        expect(text).toContain("1. Ana López\n2. Luis Pérez");
+        expect(text).toContain("Reserva:\n1.- Luz");
+        expect(text).toContain("/liga/liga-1/jornada/4");
+      }
+      expect(create(15)).toBe(first);
+    }
+    expect(all.size).toBe(45);
+  });
+
+  it("cada fecha empieza con otra apertura y respeta los datos opcionales", () => {
+    const openings = Array.from({ length: 15 }, (_, index) => buildFlexConvocatoriaMessage(
+      input({ jornadaNumero: index + 1, totalJornadas: 15 })
+    ).split("\n").filter(Boolean)[2]);
+    expect(new Set(openings).size).toBe(15);
+    const hidden = buildFlexConvocatoriaMessage(input({
+      template: "competitiva", variation: 3, includeTop3: false,
+      includeLink: false, includeNumberedList: false,
+    }));
+    expect(hidden).not.toMatch(/Ana López|Luis Pérez|María Ruiz|https:|Reserva:|Top 3/);
+  });
+
   it("comparte el costo solo si está publicado para la jornada", () => {
     for (const template of ["editorial", "corta", "competitiva"] as const) {
       expect(buildFlexConvocatoriaMessage(input({ template, costoMxn: 250 })))
@@ -71,7 +106,7 @@ describe("flex convocatoria message", () => {
     const message = buildFlexConvocatoriaMessage(input());
     expect(message).toContain("*RIVIERA LEAGUE FLEX · JORNADA 4 DE 12*");
     expect(message).toContain("5ta fuerza");
-    expect(message).toContain("impulsa tu ranking en Hack Pádel");
+    expect(message).toContain("En Hack Pádel nos reúne el gusto por competir.");
     expect(message).toContain("1. Ana López — 180 pts");
     expect(message).toContain("3. María Ruiz — 140 pts");
     expect(message).not.toContain("Extra");

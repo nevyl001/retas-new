@@ -75,6 +75,7 @@ type Draft = {
   includeTop3: boolean;
   includeLink: boolean;
   template: FlexConvocatoriaTemplate;
+  variations?: Partial<Record<FlexConvocatoriaTemplate, number>>;
 };
 
 const TEMPLATES: Array<{ id: FlexConvocatoriaTemplate; label: string }> = [
@@ -218,6 +219,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
     }
   });
   const [customMessage, setCustomMessage] = useState(savedMessage);
+  const [previousText, setPreviousText] = useState<string | null>(null);
   const [messageError, setMessageError] = useState("");
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
@@ -301,16 +303,46 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
     includeLink: draft.includeLink,
     publicUrl,
     template: draft.template,
+    variation: draft.variations?.[draft.template],
   });
   const message = customMessage ?? generated;
-  const dirty = customMessage !== savedMessage;
+  const dirty = message !== savedMessage &&
+    (customMessage !== null || draft.variations?.[draft.template] != null);
   const canCopy = validation.ok && Boolean(message.trim());
 
+  function nextMessage(template: FlexConvocatoriaTemplate) {
+    if (customMessage !== null) setPreviousText(customMessage);
+    setCustomMessage(null);
+    setDraft((current) => {
+      const last = current.variations?.[template] ?? (template === current.template ? 0 : -1);
+      return {
+        ...current,
+        template,
+        variations: {
+          ...current.variations,
+          [template]: Number.isSafeInteger(last) && last >= -1 ? last + 1 : 0,
+        },
+      };
+    });
+    setMessageError("");
+    setCopied(false);
+    if (messageRef.current) messageRef.current.scrollTop = 0;
+  }
+
+  function restoreText() {
+    setCustomMessage(previousText);
+    setPreviousText(null);
+    setMessageError("");
+    setCopied(false);
+  }
+
   function saveMessage() {
-    if (!dirty || !customMessage?.trim()) return;
+    if (!dirty || !message.trim()) return;
     try {
-      window.localStorage.setItem(messageKey, customMessage);
-      setSavedMessage(customMessage);
+      window.localStorage.setItem(messageKey, message);
+      setSavedMessage(message);
+      setCustomMessage(message);
+      setPreviousText(null);
       setMessageError("");
     } catch {
       setMessageError("No se pudo guardar en este navegador. Copia el texto antes de salir.");
@@ -629,7 +661,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
               type="button"
               aria-pressed={draft.template === item.id}
               className={draft.template === item.id ? "is-active" : ""}
-              onClick={() => patch({ template: item.id })}
+              onClick={() => nextMessage(item.id)}
             >
               {item.label}
             </button>
@@ -638,7 +670,12 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
         </div>
 
         <div className="liga-flex-wa__preview-col">
-          <p className="liga-flex-wa__group-title">Vista previa para WhatsApp</p>
+          <div className="liga-flex-wa__preview-heading">
+            <p className="liga-flex-wa__group-title">Vista previa para WhatsApp</p>
+            <button type="button" onClick={() => nextMessage(draft.template)}>
+              Otra versión
+            </button>
+          </div>
           <div className="liga-flex-wa__bubble">
             <textarea
               ref={messageRef}
@@ -653,7 +690,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
           </div>
           <p className="liga-flex-wa__note" role="status">
             {messageError || (
-              customMessage === null ? "Plantilla automática"
+              customMessage === null ? "Toca el mismo tono para generar otra versión."
               : !message.trim() ? "Escribe un mensaje para guardarlo."
               : dirty ? "Cambios sin guardar · Solo en este navegador"
               : "Mensaje guardado en este navegador · No se actualiza automáticamente"
@@ -661,8 +698,9 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
           </p>
           <div className="liga-flex-wa__preview-actions">
             <button type="button" className="liga-flex-wa__reset"
-              disabled={customMessage === null} onClick={resetMessage}>
-              Restablecer plantilla
+              disabled={customMessage === null && previousText === null}
+              onClick={previousText === null ? resetMessage : restoreText}>
+              {previousText === null ? "Restablecer plantilla" : "Volver a mi texto"}
             </button>
             <button type="button" className="liga-flex-wa__save"
               disabled={!dirty || !message.trim()} onClick={saveMessage}>
