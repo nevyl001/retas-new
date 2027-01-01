@@ -7,16 +7,17 @@
 /* ── Contenedor principal de la página ── */
 .rrw-page {
   width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 1.25rem 1rem 4rem;
+  max-width: var(--ops-shell-max, 1680px);
+  margin: 0 auto;
+  padding: 1.25rem var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 4rem;
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
   box-sizing: border-box;
 }
 
 @media (min-width: 768px) {
   .rrw-page {
-    padding: 1.5rem clamp(1.5rem, 2.5vw, 2.25rem) 5rem;
+    padding: 1.5rem var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 5rem;
   }
 }
 

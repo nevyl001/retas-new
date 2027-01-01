@@ -8,6 +8,7 @@
 .main-layout:has(> .ops-root) {
   padding-top: clamp(20px, 2.4vw, 30px);
   padding-bottom: clamp(20px, 2.8vw, 32px);
+  padding-inline: var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
 }
 
 html[data-brand="padelito-warehouse"] .main-layout:has(> .ops-root),
@@ -21,14 +22,14 @@ html[data-club="acapulco-padel-tour"] .main-layout:has(> .ops-root) {
   background:
     radial-gradient(
       ellipse 78% 42% at 50% -12%,
-      color-mix(in srgb, var(--brand-accent, #ffffff) 6%, rgba(255, 255, 255, 0.04)) 0%,
-      rgba(255, 255, 255, 0.018) 38%,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.015) 38%,
       transparent 72%
     ),
     linear-gradient(
       180deg,
-      color-mix(in srgb, #060608 92%, var(--brand-surface, #060608)) 0%,
-      color-mix(in srgb, #060608 96%, var(--brand-surface, #060608)) 100%
+      color-mix(in srgb, #060608 70%, var(--brand-surface, #060608)) 0%,
+      color-mix(in srgb, #060608 82%, var(--brand-surface, #060608)) 100%
     );
 }
 
@@ -105,7 +106,7 @@ html[data-club="acapulco-padel-tour"] .ops-root,
 
 .ops-dashboard {
   width: 100%;
-  max-width: none;
+  max-width: var(--ops-shell-max, 1680px);
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -254,7 +255,7 @@ html[data-club="acapulco-padel-tour"] .ops-root,
 
 .ops-root .ops-card.game-mode-card:focus-visible,
 .ops-root .ops-card.home-access-card:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--brand-accent, var(--ops-text)) 70%, var(--ops-text));
+  outline: 2px solid var(--ops-border-hover);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -310,8 +311,8 @@ html[data-club="acapulco-padel-tour"] .ops-root,
 .ops-live__item:hover .ops-card__icon,
 .ops-live__item:focus-visible .ops-card__icon {
   color: var(--ops-text);
-  border-color: color-mix(in srgb, var(--brand-accent, var(--ops-border-hover)) 34%, var(--ops-border-hover));
-  background: color-mix(in srgb, var(--brand-accent, #ffffff) 10%, var(--ops-icon-bg));
+  border-color: var(--ops-border-hover);
+  background: color-mix(in srgb, var(--ops-text) 8%, var(--ops-icon-bg));
 }
 
 .ops-card__copy {

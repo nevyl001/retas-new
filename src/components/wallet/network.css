@@ -180,13 +180,13 @@ body:has(.rn-reception) {
 }
 .rn-masthead .user-header-content {
   width: 100%;
-  max-width: 1680px;
+  max-width: var(--ops-shell-max, 1680px);
   margin: 0 auto;
-  padding: 10px 16px;
+  padding: 10px var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
 }
 @media (min-width: 1024px) {
   .rn-masthead .user-header-content {
-    padding: 12px 32px;
+    padding: 12px var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
   }
 }
 @media (min-width: 769px) {
@@ -261,14 +261,14 @@ body:has(.rn-reception) {
 
 .rn-reception__shell {
   width: 100%;
-  max-width: 1680px;
+  max-width: var(--ops-shell-max, 1680px);
   margin: 0 auto;
-  padding: 16px 16px 40px;
+  padding: 16px var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 40px;
   box-sizing: border-box;
 }
 @media (min-width: 1024px) {
   .rn-reception__shell {
-    padding: 24px 32px 48px;
+    padding: 24px var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 48px;
   }
 }
 
@@ -917,4 +917,174 @@ body:has(.rn-reception) {
   .rn-reception .rid-network .rn-filter .rn-filter__action {
     width: auto;
   }
+}
+
+/* ============================================================================
+   RIVIERA NETWORK — AISLAMIENTO PARA CUENTAS CLARAS (RIVIERA MADRE / VALVIDUB)
+   Evita forzar obsidiana oscura en cuentas claras; conserva el chrome propio.
+   ============================================================================ */
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  body:has(.rn-reception) {
+  background-color: var(--ro-bg-base, #e9e4dc);
+  color: var(--ro-text-primary, #14161a);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rid-pilot-screen.rn-reception {
+  color: var(--ro-text-primary, #14161a);
+  background-color: var(--ro-bg-base, #e9e4dc);
+  background-image: none;
+  color-scheme: light;
+  --rn-surface: var(--ro-bg-card, #ffffff);
+  --rn-surface-elevated: var(--ro-bg-inset, #f4f1eb);
+  --rn-border: var(--ro-border, #ddd8d0);
+  --rn-border-strong: var(--ro-border-strong, #cbc4b9);
+  --rn-ink: var(--ro-text-primary, #14161a);
+  --rn-muted: var(--ro-text-secondary, #55595f);
+  --rn-subtle: var(--ro-text-muted, #7e828a);
+  --rn-emerald: #256644;
+  --rn-highlight: var(--ro-text-primary, #14161a);
+  --rn-brand-trace: color-mix(in srgb, var(--brand-accent, #14161a) 22%, transparent);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  section.rid-network {
+  --rn-ink: var(--ro-text-primary, #14161a);
+  --rn-paper: var(--ro-bg-card, #ffffff);
+  --rid-ink: var(--ro-text-primary, #14161a);
+  --rid-paper: var(--ro-bg-card, #ffffff);
+  --rid-line: var(--ro-border, #ddd8d0);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  :is(.ops-head h1, .rid-network header h2, .rn-arrivals h3, .rn-clear strong, .rn-arrival strong, .rid-network summary, .rn-overview h3, .rn-today strong, .rn-row__title) {
+  color: var(--ro-text-primary, #14161a);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  :is(.rn-manual summary, .rn-overview summary, .rn-row__meta, .rn-arrival > span) {
+  color: var(--ro-text-secondary, #55595f);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  :is(.rn-queue, .rn-desk > *, section.rid-network > details) {
+  background: var(--ro-bg-card, #ffffff);
+  border-color: var(--ro-border, #ddd8d0);
+  box-shadow: var(--ro-shadow-sm, 0 1px 2px rgba(20, 22, 26, 0.06));
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  :is(.rn-status-pill, .rn-arrivals h3 span, .rn-clear__icon, .rid-network dl div) {
+  background: var(--ro-bg-inset, #f4f1eb);
+  border-color: var(--ro-border, #ddd8d0);
+  color: var(--ro-text-primary, #14161a);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  :is(.rn-arrival, .rn-clear, .rn-manual, .rn-overview details, .rn-today span + span, .rn-today span) {
+  border-color: var(--ro-border-subtle, #e7e2db);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  .rid-network
+  :is(input, select) {
+  background: var(--ro-bg-input, #ffffff);
+  border-color: var(--ro-border, #ddd8d0);
+  color: var(--ro-text-primary, #14161a);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  .rid-network
+  button:not(.rn-main):not(.rn-arrival__cta) {
+  background: var(--ro-bg-inset, #f4f1eb);
+  border-color: var(--ro-border, #ddd8d0);
+  color: var(--ro-text-primary, #14161a);
+}
+
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  .rid-network
+  :is(button.rn-main, button.rn-arrival__cta),
+html:not([data-brand="padelito-warehouse"]):not([data-club="padelito-warehouse"]):not(
+    [data-brand="hack-padel"]
+  ):not([data-club="hack-padel"]):not([data-brand="padel-court-series"]):not(
+    [data-club="padel-court-series"]
+  ):not([data-brand="acapulco-padel-tour"]):not([data-club="acapulco-padel-tour"])
+  .rn-reception
+  .rid-network
+  :is(button.rn-main, button.rn-arrival__cta):not(:disabled) {
+  background: var(--ro-text-primary, #14161a);
+  color: var(--ro-bg-card, #ffffff);
+  border-color: transparent;
+}
+
+html[data-brand="valvidub-sports"] .rn-masthead.user-header,
+html[data-club="valvidub-sports"] .rn-masthead.user-header {
+  background: var(--ro-chrome-bg, #f4ede4);
+  border-bottom-color: var(--ro-border, #d9c8b8);
+}
+
+html[data-brand="valvidub-sports"] .rn-masthead .rn-home,
+html[data-club="valvidub-sports"] .rn-masthead .rn-home {
+  background: var(--ro-bg-card, #fffbf7);
+  border-color: var(--ro-border, #d9c8b8);
+  color: var(--ro-text-primary, #2a1c16);
+}
+
+html[data-brand="valvidub-sports"] .rn-reception .rid-network :is(button.rn-main, button.rn-arrival__cta),
+html[data-club="valvidub-sports"] .rn-reception .rid-network :is(button.rn-main, button.rn-arrival__cta) {
+  background: var(--brand-accent, #a66042);
+  color: #fffbf7;
 }

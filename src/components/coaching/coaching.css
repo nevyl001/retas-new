@@ -8,11 +8,19 @@
   width: 100%;
   max-width: none;
   margin-inline: 0;
-  padding: 1.5rem clamp(1.5rem, 2.5vw, 2.25rem) 4rem; /* Márgenes exteriores uniformes 24–36px */
+  padding: 1.5rem var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 4rem;
   box-sizing: border-box;
   /* Riviera: marfil de la cuenta principal. Un upgrade ya redefine --ro-bg-base. */
   background: var(--ro-bg-base, #e9e4dc);
   color: var(--ro-text-primary, #14161a);
+  font-variant-numeric: tabular-nums;
+}
+
+.coaching-page > * {
+  width: 100%;
+  max-width: var(--ops-shell-max, 1680px);
+  margin-inline: auto;
+  box-sizing: border-box;
 }
 
 @media (max-width: 768px) {
@@ -6936,6 +6944,160 @@
     width: 100%;
     justify-content: center;
   }
+}
+
+/* ============================================================================
+   RIVIERA COACHING — CAPA MADRE + AISLAMIENTO POR CUENTA (CLARAS Y OSCURAS)
+   ============================================================================ */
+.coaching-page .coaching-back {
+  border-color: var(--ro-border);
+  background: var(--ro-bg-card);
+  color: var(--ro-text-primary);
+}
+
+.coaching-page .coaching-tabs {
+  background: var(--ro-bg-card);
+  border-color: var(--ro-border);
+}
+
+.coaching-page .coaching-tab.is-active {
+  background: var(--ro-bg-inset);
+  border-color: var(--ro-border-strong);
+  color: var(--ro-text-primary);
+  box-shadow: none;
+}
+
+.coaching-page .coaching-kpi,
+.coaching-page .coaching-guide-card,
+.coaching-page .coaching-card {
+  background: var(--ro-bg-card);
+  border: 1px solid var(--ro-border);
+  box-shadow: none;
+}
+
+.coaching-page .coaching-kpi__icon,
+.coaching-page .coaching-guide-step__badge,
+.coaching-page .coaching-tab__count {
+  background: var(--ro-bg-inset);
+  color: var(--ro-text-primary);
+}
+
+.coaching-page .coaching-guide-step {
+  background: var(--ro-bg-inset);
+  border: 1px solid var(--ro-border-subtle);
+}
+
+.coaching-page .coaching-kpi__value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cuentas oscuras — obsidiana refinada manteniendo la identidad base del club */
+html[data-brand="padelito-warehouse"] .coaching-page,
+html[data-club="padelito-warehouse"] .coaching-page,
+html[data-brand="hack-padel"] .coaching-page,
+html[data-club="hack-padel"] .coaching-page,
+html[data-brand="padel-court-series"] .coaching-page,
+html[data-club="padel-court-series"] .coaching-page,
+html[data-brand="acapulco-padel-tour"] .coaching-page,
+html[data-club="acapulco-padel-tour"] .coaching-page {
+  --ch-surface: color-mix(in srgb, #0e0e12 88%, var(--brand-surface-alt, #0e0e12));
+  --ch-inset: rgba(255, 255, 255, 0.035);
+  --ch-border: color-mix(in srgb, var(--brand-border, rgba(255, 255, 255, 0.12)) 18%, rgba(255, 255, 255, 0.09));
+  --ch-border-hover: rgba(255, 255, 255, 0.22);
+  background:
+    radial-gradient(
+      ellipse 78% 40% at 50% -10%,
+      rgba(255, 255, 255, 0.035) 0%,
+      transparent 72%
+    ),
+    color-mix(in srgb, #060608 70%, var(--brand-surface, #060608));
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page .coaching-back,
+html[data-club="padelito-warehouse"] .coaching-page .coaching-back,
+html[data-brand="hack-padel"] .coaching-page .coaching-back,
+html[data-club="hack-padel"] .coaching-page .coaching-back,
+html[data-brand="padel-court-series"] .coaching-page .coaching-back,
+html[data-club="padel-court-series"] .coaching-page .coaching-back,
+html[data-brand="acapulco-padel-tour"] .coaching-page .coaching-back,
+html[data-club="acapulco-padel-tour"] .coaching-page .coaching-back {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--ch-border);
+  color: rgba(250, 250, 250, 0.9);
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page .coaching-tabs,
+html[data-club="padelito-warehouse"] .coaching-page .coaching-tabs,
+html[data-brand="hack-padel"] .coaching-page .coaching-tabs,
+html[data-club="hack-padel"] .coaching-page .coaching-tabs,
+html[data-brand="padel-court-series"] .coaching-page .coaching-tabs,
+html[data-club="padel-court-series"] .coaching-page .coaching-tabs,
+html[data-brand="acapulco-padel-tour"] .coaching-page .coaching-tabs,
+html[data-club="acapulco-padel-tour"] .coaching-page .coaching-tabs {
+  background: var(--ch-surface);
+  border-color: var(--ch-border);
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page .coaching-tab.is-active,
+html[data-club="padelito-warehouse"] .coaching-page .coaching-tab.is-active,
+html[data-brand="hack-padel"] .coaching-page .coaching-tab.is-active,
+html[data-club="hack-padel"] .coaching-page .coaching-tab.is-active,
+html[data-brand="padel-court-series"] .coaching-page .coaching-tab.is-active,
+html[data-club="padel-court-series"] .coaching-page .coaching-tab.is-active,
+html[data-brand="acapulco-padel-tour"] .coaching-page .coaching-tab.is-active,
+html[data-club="acapulco-padel-tour"] .coaching-page .coaching-tab.is-active {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fafafa;
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-club="padelito-warehouse"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-brand="hack-padel"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-club="hack-padel"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-brand="padel-court-series"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-club="padel-court-series"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-brand="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card),
+html[data-club="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi, .coaching-guide-card, .coaching-card) {
+  background: var(--ch-surface);
+  border-color: var(--ch-border);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-club="padelito-warehouse"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-brand="hack-padel"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-club="hack-padel"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-brand="padel-court-series"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-club="padel-court-series"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-brand="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi, .coaching-card):hover,
+html[data-club="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi, .coaching-card):hover {
+  border-color: var(--ch-border-hover);
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-club="padelito-warehouse"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-brand="hack-padel"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-club="hack-padel"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-brand="padel-court-series"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-club="padel-court-series"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-brand="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count),
+html[data-club="acapulco-padel-tour"] .coaching-page :is(.coaching-kpi__icon, .coaching-guide-step__badge, .coaching-tab__count) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fafafa;
+}
+
+html[data-brand="padelito-warehouse"] .coaching-page .coaching-guide-step,
+html[data-club="padelito-warehouse"] .coaching-page .coaching-guide-step,
+html[data-brand="hack-padel"] .coaching-page .coaching-guide-step,
+html[data-club="hack-padel"] .coaching-page .coaching-guide-step,
+html[data-brand="padel-court-series"] .coaching-page .coaching-guide-step,
+html[data-club="padel-court-series"] .coaching-page .coaching-guide-step,
+html[data-brand="acapulco-padel-tour"] .coaching-page .coaching-guide-step,
+html[data-club="acapulco-padel-tour"] .coaching-page .coaching-guide-step {
+  background: var(--ch-inset);
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 

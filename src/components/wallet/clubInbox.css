@@ -830,13 +830,24 @@
 }
 .rn-reception[data-custom="true"] .ci-panel {
   --ci-accent: var(--brand-accent, var(--rn-ink));
-  --rn-surface: var(--brand-surface);
-  --rn-surface-elevated: var(--brand-surface-alt);
-  --rn-border: var(--brand-border);
-  --rn-border-strong: color-mix(in srgb, var(--brand-text) 14%, var(--brand-border));
-  --rn-ink: var(--brand-text);
-  --rn-muted: var(--brand-muted);
+  --rn-surface: color-mix(in srgb, #0e0e12 88%, var(--brand-surface-alt, #0e0e12));
+  --rn-surface-elevated: color-mix(in srgb, #14141a 88%, var(--brand-surface-alt, #14141a));
+  --rn-border: color-mix(in srgb, var(--brand-border, rgba(255, 255, 255, 0.12)) 20%, rgba(255, 255, 255, 0.09));
+  --rn-border-strong: rgba(255, 255, 255, 0.22);
+  --rn-ink: var(--brand-text, rgba(250, 250, 250, 0.96));
+  --rn-muted: rgba(255, 255, 255, 0.62);
   color: var(--rn-ink);
+}
+
+html[data-brand="valvidub-sports"] .rn-reception[data-custom="true"] .ci-panel,
+html[data-club="valvidub-sports"] .rn-reception[data-custom="true"] .ci-panel {
+  --ci-accent: var(--brand-accent, #a66042);
+  --rn-surface: var(--ro-bg-card, #fffbf7);
+  --rn-surface-elevated: var(--ro-bg-inset, #ebe1d4);
+  --rn-border: var(--ro-border, #d9c8b8);
+  --rn-border-strong: var(--ro-border-strong, #c4a892);
+  --rn-ink: var(--ro-text-primary, #2a1c16);
+  --rn-muted: var(--ro-text-secondary, #6b5348);
 }
 .rn-reception .ci-panel .ci-areas {
   display: grid;

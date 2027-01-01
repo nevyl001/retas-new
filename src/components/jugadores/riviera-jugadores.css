@@ -13,16 +13,16 @@
 
 .rj-page__inner {
   width: 100%;
-  max-width: none;
+  max-width: var(--ops-shell-max, 1680px);
   min-width: 0;
-  margin: 0;
-  padding: 1rem 1.5rem 2.5rem;
+  margin: 0 auto;
+  padding: 1rem var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 2.5rem;
   box-sizing: border-box;
 }
 
 @media (min-width: 1024px) {
   .rj-page__inner {
-    padding: 1.5rem clamp(1.5rem, 2.5vw, 2.25rem) 3rem;
+    padding: 1.5rem var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px)) 3rem;
   }
 }
 
@@ -137,6 +137,17 @@
 .rj-btn--ghost:hover:not(:disabled) {
   background: var(--ro-bg-inset);
   border-color: var(--ro-border);
+}
+
+html[data-brand="padelito-warehouse"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-club="padelito-warehouse"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-brand="hack-padel"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-club="hack-padel"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-brand="padel-court-series"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-club="padel-court-series"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-brand="acapulco-padel-tour"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card),
+html[data-club="acapulco-padel-tour"] .rj-page :is(.rj-btn--ghost, .rj-search, .rj-checkbox-pill, .rj-card) {
+  border-color: color-mix(in srgb, var(--brand-border, rgba(255, 255, 255, 0.12)) 20%, rgba(255, 255, 255, 0.09));
 }
 
 .rj-btn--danger {
