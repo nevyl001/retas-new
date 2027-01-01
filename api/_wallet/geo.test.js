@@ -366,6 +366,8 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
     db.exec(
       `insert into wallet_visits(id,credential,player_key,profile_id,riviera_id,club,actor,method,plan) select gen_random_uuid(),credential,player_key,profile_id,riviera_id,club,actor,'gps',plan from (select * from wallet_visits limit 1) v cross join generate_series(1,${n})`,
     );
+  // Tras probar las 24 h, las dos visitas de la prueba de cupo deben estar en el mes vigente.
+  await db.exec("update wallet_visits set visited_at=clock_timestamp()");
   await fill(8);
   await assert.rejects(near(), /quota/);
   await sql("membership_admin($1,'gift',$2)", p, {

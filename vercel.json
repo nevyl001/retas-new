@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "chore/ci-node24-acciones": false,
+      "docs/recuperar-0229": false
+    }
+  },
   "rewrites": [
     { "source": "/api/wallet-pass/v1/:walletPath*", "destination": "/api/wallet?walletPath=:walletPath*" },
     { "source": "/s/:slug", "destination": "/api/share-og?slug=:slug" },
