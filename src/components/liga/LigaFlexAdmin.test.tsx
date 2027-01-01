@@ -423,6 +423,63 @@ describe("LigaFlexAdmin — Rediseño Integral Premium", () => {
     expect(container.textContent).toContain("RIV-00000102");
   });
 
+  it("conserva el motivo tras un fallo y actualiza R05 · C4 aun con jornada y temporada cerradas", async () => {
+    const detalle: LigaDetalle = {
+      ...mockDetalle,
+      estado: "completed",
+      jornadas: [{
+        ...mockDetalle.jornadas[0],
+        partidos: [{
+          id: "partido-5-4", jornada_id: "jor-1", ronda: 5, cancha: 4,
+          pareja1_id: "par-1", pareja2_id: "par-2", estado: "completed",
+          score_pareja1: 6, score_pareja2: 0, created_at: "2026-11-10T00:00:00Z",
+        }],
+      }],
+    };
+    const reload = jest.fn();
+    const correct = jest.spyOn(ligaFlexService, "correctFlexMatch")
+      .mockRejectedValueOnce(new Error("Comprueba tu conexión."))
+      .mockResolvedValueOnce({});
+    await act(async () => {
+      root.render(<LigaFlexAdmin detalle={detalle} pool={mockPool} onReload={reload} />);
+    });
+    const click = async (name: string) => {
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (el) => el.getAttribute("aria-label") === name || el.textContent?.trim() === name
+      );
+      expect(button).toBeDefined();
+      await act(async () => { button?.click(); });
+    };
+    const change = (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const score = (pair: number) =>
+      container.querySelector<HTMLInputElement>(`[aria-label="Marcador pareja ${pair} ronda 5 cancha 4"]`)!;
+    await click("Editar partido ronda 5 cancha 4");
+    act(() => {
+      change(score(1), "0");
+      change(score(2), "6");
+    });
+    await click("Guardar cambios");
+    const reason = document.querySelector<HTMLInputElement>(".liga-flex-correction-modal input")!;
+    act(() => { change(reason, "error captura"); });
+    await click("Confirmar corrección");
+    expect(document.body.textContent).toContain("Comprueba tu conexión.");
+    expect(reason.value).toBe("error captura");
+    expect(reload).not.toHaveBeenCalled();
+
+    await click("Confirmar corrección");
+    expect(correct).toHaveBeenLastCalledWith({
+      partidoId: "partido-5-4", scoreA: 0, scoreB: 6, motivo: "error captura",
+    });
+    expect(document.querySelector(".liga-flex-correction-modal")).toBeNull();
+    expect([score(1).value, score(2).value]).toEqual(["0", "6"]);
+    expect(score(1).disabled).toBe(true);
+    expect(ligaFlexService.loadFlexLeague).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("filtra partidos por Todos / Pendientes / Jugados en la sub-pestaña Partidos", async () => {
     const detalleConPartidos: LigaDetalle = {
       ...mockDetalle,

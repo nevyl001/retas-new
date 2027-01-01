@@ -54,6 +54,7 @@ type Props = {
   jornadas: readonly FlexConvocatoriaOption[];
   nextJornadaId: string | null;
   onSelectJornada: (jornadaId: string) => void;
+  scheduleLocked?: boolean;
   onPersistSchedule?: (schedule: {
     fecha: string;
     horaInicio: string;
@@ -135,14 +136,10 @@ function readDraft(
         : defaults.categoria,
       // El cupo se guarda por jornada en BD; un borrador local nunca lo reemplaza.
       maxText: defaults.maxText,
-      horaInicio: normalizeFlexClock(
-        typeof parsed.horaInicio === "string" ? parsed.horaInicio : defaults.horaInicio,
-        defaults.horaInicio
-      ),
-      horaFin: normalizeFlexClock(
-        typeof parsed.horaFin === "string" ? parsed.horaFin : defaults.horaFin,
-        defaults.horaFin
-      ),
+      // Un borrador antiguo nunca es fuente de la programación oficial.
+      fecha: defaults.fecha,
+      horaInicio: defaults.horaInicio,
+      horaFin: defaults.horaFin,
       template:
         parsed.template === "competitiva" || parsed.template === "corta"
           ? parsed.template
@@ -181,6 +178,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   jornadas,
   nextJornadaId,
   onSelectJornada,
+  scheduleLocked = false,
   onPersistSchedule,
 }) => {
   const defaults = useMemo<Draft>(
@@ -229,8 +227,13 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   const [format, setFormat] = useState<FlexCardFormat>("convocatoria");
   const persistRef = useRef(onPersistSchedule);
   persistRef.current = onPersistSchedule;
+  const scheduleEdited = useRef(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
 
   useEffect(() => {
+    scheduleEdited.current = false;
+    setScheduleError("");
     setDraft(readDraft(ligaId, jornadaId, defaults));
   }, [defaults, jornadaId, ligaId]);
 
@@ -238,7 +241,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
     try {
       window.localStorage.setItem(
         flexConvocatoriaStorageKey(ligaId, jornadaId),
-        JSON.stringify(draft)
+        JSON.stringify({ ...draft, fecha: undefined, horaInicio: undefined, horaFin: undefined })
       );
     } catch {
       // Si el navegador bloquea el almacenamiento, aún se puede editar y copiar.
@@ -256,20 +259,28 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   });
 
   useEffect(() => {
-    if (!validation.ok || !/^\d{4}-\d{2}-\d{2}$/.test(draft.fecha)) return undefined;
+    if (scheduleLocked) scheduleEdited.current = false;
+    if (!scheduleEdited.current || !validation.ok || !/^\d{4}-\d{2}-\d{2}$/.test(draft.fecha)) return;
+    if (draft.fecha === defaults.fecha && draft.horaInicio === defaults.horaInicio &&
+        draft.horaFin === defaults.horaFin) {
+      scheduleEdited.current = false;
+      return;
+    }
     const timer = window.setTimeout(() => {
       const persist = persistRef.current;
-      if (!persist) return;
+      if (!persist || !scheduleEdited.current) return;
+      scheduleEdited.current = false;
+      setSavingSchedule(true);
       void persist({
         fecha: draft.fecha,
         horaInicio: draft.horaInicio,
         horaFin: draft.horaFin,
       }).catch(() => {
-        setImageNote("No se pudo guardar la fecha de la convocatoria.");
-      });
+        setScheduleError("No se pudo guardar el horario. Verifica la configuración antes de compartir.");
+      }).finally(() => setSavingSchedule(false));
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [draft.fecha, draft.horaFin, draft.horaInicio, validation.ok]);
+  }, [defaults, draft.fecha, draft.horaFin, draft.horaInicio, scheduleLocked, validation.ok]);
 
   const leaders = selectFlexCardLeaders(
     standings.map((row) => ({
@@ -438,6 +449,10 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
   );
 
   const patch = (partial: Partial<Draft>) => {
+    if ("fecha" in partial || "horaInicio" in partial || "horaFin" in partial) {
+      scheduleEdited.current = true;
+      setScheduleError("");
+    }
     setDraft((current) => ({ ...current, ...partial }));
   };
 
@@ -563,6 +578,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
             Fecha
             <input
               type="date"
+              disabled={scheduleLocked || savingSchedule}
               value={draft.fecha}
               onChange={(event) => patch({ fecha: event.target.value })}
             />
@@ -571,6 +587,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
             Inicio
             <input
               type="time"
+              disabled={scheduleLocked || savingSchedule}
               value={draft.horaInicio}
               onChange={(event) =>
                 patch({
@@ -583,6 +600,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
             Cierre
             <input
               type="time"
+              disabled={scheduleLocked || savingSchedule}
               value={draft.horaFin}
               onChange={(event) =>
                 patch({
@@ -610,6 +628,7 @@ const JornadaPanel: React.FC<Props & { messageKey: string }> = ({
           </label>
         </div>
 
+        {scheduleError && <p className="liga-flex-wa__note" role="alert">{scheduleError}</p>}
         <p className="liga-flex-wa__group-title">Qué incluye el mensaje</p>
         <div className="liga-flex-wa__toggles">
           <label>

@@ -3,6 +3,7 @@ import path from "path";
 import { FLEX_MAX_ROUNDS } from "./constants";
 import {
   adjustFlexTarget,
+  flexRoundEditMode,
   flexScoredRoundFloor,
   nextFlexRoundAction,
   resetFlexJornadaGuard,
@@ -14,6 +15,13 @@ const sql = fs.readFileSync(
 );
 
 describe("control de rondas Flex", () => {
+  it("al cerrar la temporada solo permite corregir resultados ya confirmados", () => {
+    const round = { seasonClosed: true, round: 5, confirmedRounds: [4], jornadaCompleted: false };
+    expect(flexRoundEditMode(round)).toBe("locked");
+    expect(flexRoundEditMode({ ...round, round: 4 })).toBe("confirmed");
+    expect(flexRoundEditMode({ ...round, jornadaCompleted: true })).toBe("confirmed");
+  });
+
   it("no baja el objetivo por debajo de una ronda con marcador", () => {
     const matches = [
       { round: 1, scoreA: 6, scoreB: 4 },

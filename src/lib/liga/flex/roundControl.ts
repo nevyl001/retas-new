@@ -94,7 +94,7 @@ export function nextFlexRoundAction(input: {
  * - capture: ronda abierta. Se captura con Guardar.
  * - confirmed: ronda confirmada o jornada finalizada. Solo se cambia con
  *   Editar y una corrección con motivo.
- * - locked: la temporada ya tiene campeón. Solo lectura hasta reabrirla.
+ * - locked: no admitir capturas nuevas en una temporada cerrada.
  */
 export type FlexRoundEditMode = "capture" | "confirmed" | "locked";
 
@@ -104,11 +104,11 @@ export function flexRoundEditMode(input: {
   jornadaCompleted: boolean;
   seasonClosed: boolean;
 }): FlexRoundEditMode {
-  if (input.seasonClosed) return "locked";
   if (input.jornadaCompleted) return "confirmed";
   if (input.round != null && input.confirmedRounds.includes(input.round)) {
     return "confirmed";
   }
+  if (input.seasonClosed) return "locked";
   return "capture";
 }
 

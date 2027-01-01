@@ -27,7 +27,8 @@ function renderPanel() {
   document.body.appendChild(host);
   const root: Root = createRoot(host);
   const onSelectJornada = jest.fn();
-  const show = (numero = 4, ligaId = "liga-1", costoMxn?: number) => act(() => {
+  const persist = jest.fn().mockResolvedValue(undefined);
+  const show = (numero = 4, ligaId = "liga-1", costoMxn?: number, inicio = "19:00") => act(() => {
     root.render(
       <FlexConvocatoriaWhatsAppPanel
         costoMxn={costoMxn}
@@ -37,7 +38,7 @@ function renderPanel() {
         jornadaNumero={numero}
         totalJornadas={12}
         fecha="2026-12-18"
-        horaInicio="19:00"
+        horaInicio={inicio}
         horaFin="21:00"
         sedeDefault="Hack Pádel"
         categoriaDefault="5ta fuerza"
@@ -58,11 +59,12 @@ function renderPanel() {
         ]}
         nextJornadaId="jornada-5"
         onSelectJornada={onSelectJornada}
+        onPersistSchedule={persist}
       />
     );
   });
   show();
-  return { host, root, onSelectJornada, show };
+  return { host, root, onSelectJornada, show, persist };
 }
 
 describe("FlexConvocatoriaWhatsAppPanel", () => {
@@ -81,6 +83,76 @@ describe("FlexConvocatoriaWhatsAppPanel", () => {
   afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("ignora horarios antiguos sin perder el texto y no reprograma al abrir o cambiar el tono", () => {
+    const key = "ro-flex-convocatoria:liga-1:jornada-4";
+    localStorage.setItem(key, JSON.stringify({
+      fecha: "2026-12-01", horaInicio: "11:00", horaFin: "12:00", includeTop3: false,
+    }));
+    localStorage.setItem(key + ":mensaje", "Mensaje del club");
+    const { host, root, persist, show } = renderPanel();
+    const panel = within(host);
+    const value = (label: string) => (panel.getByLabelText(label) as HTMLInputElement).value;
+    expect(value("Fecha")).toBe("2026-12-18");
+    expect(value("Inicio")).toBe("19:00");
+    expect(value("Cierre")).toBe("21:00");
+    expect(value("Mensaje de convocatoria")).toBe("Mensaje del club");
+    act(() => { jest.advanceTimersByTime(1000); });
+    fireEvent.click(panel.getByRole("button", { name: "Otra versión" }));
+    show(4, "liga-1", 250, "18:30");
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(value("Inicio")).toBe("18:30");
+    expect(persist).not.toHaveBeenCalled();
+    const stored = JSON.parse(localStorage.getItem(key)!);
+    expect(stored.includeTop3).toBe(false);
+    expect(stored.fecha).toBeUndefined();
+    expect(stored.horaInicio).toBeUndefined();
+    expect(stored.horaFin).toBeUndefined();
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("guarda una edición válida una vez y cancela al cambiar de jornada o recibir otro horario", async () => {
+    const { host, root, persist, show } = renderPanel();
+    const change = (label: string, value: string) =>
+      fireEvent.change(within(host).getByLabelText(label), { target: { value } });
+    change("Inicio", "18:00");
+    show(4, "liga-1", 250, "19:30");
+    act(() => { jest.advanceTimersByTime(800); });
+    change("Fecha", "2026-12-20");
+    show(5);
+    act(() => { jest.advanceTimersByTime(800); });
+    change("Cierre", "16:00");
+    act(() => { jest.advanceTimersByTime(800); });
+    expect(persist).not.toHaveBeenCalled();
+    change("Inicio", "17:00");
+    change("Cierre", "19:00");
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledWith({
+      fecha: "2026-12-18", horaInicio: "17:00", horaFin: "19:00",
+    });
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("avisa si falla el horario y no vuelve a enviarlo al cambiar el mensaje", async () => {
+    const { host, root, persist } = renderPanel();
+    const panel = within(host);
+    persist.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.change(panel.getByLabelText("Inicio"), { target: { value: "18:00" } });
+    await act(async () => { jest.advanceTimersByTime(800); });
+    fireEvent.click(panel.getByRole("button", { name: "Otra versión" }));
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(panel.getByText(/No se pudo guardar el horario/)).toBeTruthy();
+    expect(persist).toHaveBeenCalledTimes(1);
+    fireEvent.change(panel.getByLabelText("Inicio"), { target: { value: "18:30" } });
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(panel.queryByText(/No se pudo guardar el horario/)).toBeNull();
+    expect(persist).toHaveBeenCalledTimes(2);
+    act(() => root.unmount());
+    host.remove();
   });
 
   it("actualiza el costo de la plantilla guardada y conserva las notas", () => {

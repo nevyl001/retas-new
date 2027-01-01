@@ -202,6 +202,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
   } | null>(null);
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [savedMatchId, setSavedMatchId] = useState<string | null>(null);
+  const [confirmedScores, setConfirmedScores] = useState<Record<string, LigaPartido>>({});
   const [reopenMotivo, setReopenMotivo] = useState("");
   const [calendarTarget, setCalendarTarget] = useState(FLEX_MIN_SEASON_JORNADAS);
   const [copiedLinkKey, setCopiedLinkKey] = useState<"liga" | "jornada" | null>(null);
@@ -275,9 +276,15 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
   }, [pool, detalle.jugadores]);
 
   const jornada = sortedJornadas.find((item) => item.id === selectedId) ?? sortedJornadas[0] ?? null;
+  // Hasta que el padre entregue el detalle actualizado, mostrar el resultado
+  // confirmado por la RPC sin mutar las props ni adelantar cambios al servidor.
+  useEffect(() => setConfirmedScores({}), [detalle.jornadas]);
   const partidos = useMemo(
-    () => hydrateFlexPartidos(jornada?.partidos ?? [], jornada?.parejas ?? []),
-    [jornada]
+    () => hydrateFlexPartidos(
+      (jornada?.partidos ?? []).map((p) => confirmedScores[p.id] ?? p),
+      jornada?.parejas ?? []
+    ),
+    [jornada, confirmedScores]
   );
   const flex = bundle?.jornadas.find((item) => item.jornadaId === jornada?.id) ?? null;
   const participantIds = useMemo(
@@ -360,7 +367,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
   };
 
   const submitCorrection = async () => {
-    if (!correction) return;
+    if (busy || !correction) return;
     setBusy(true);
     setCorrectionError(null);
     try {
@@ -377,14 +384,28 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
         return;
       }
       const partidoId = correction.partido.id;
+      setConfirmedScores((prev) => ({
+        ...prev,
+        [partidoId]: {
+          ...correction.partido,
+          score_pareja1: correction.scoreA,
+          score_pareja2: correction.scoreB,
+          estado: "completed",
+        },
+      }));
       closeCorrection();
       setEditingMatchId(null);
       setSavedMatchId(partidoId);
       setError(null);
-      setNotice(
-        "Marcador corregido. La clasificación se actualizó y los puntos anteriores fueron sustituidos."
-      );
-      await refresh();
+      setNotice(null);
+      try {
+        await refresh();
+        setNotice(jornadaCompleted
+          ? "Marcador corregido. Se actualizaron la clasificación y los puntos."
+          : "Marcador corregido. Clasificación provisional actualizada.");
+      } catch {
+        setError("El marcador se guardó. No se pudo actualizar la clasificación. Vuelve a abrir la jornada para consultarla.");
+      }
       onReload();
     } catch (err) {
       setCorrectionError(
@@ -2149,7 +2170,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
 
                         {jornada.estado === "completed" && detalle.estado === "completed" ? (
                           <p className="liga-flex-closed-hint">
-                            La temporada ya tiene campeón. Reábrela con motivo antes de corregir un marcador.
+                            Puedes corregir un marcador con motivo. El podio se actualizará sin reabrir la temporada.
                           </p>
                         ) : null}
                       </div>
@@ -2250,8 +2271,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                           }))}
                           nextJornadaId={nextJornada?.id ?? null}
                           onSelectJornada={setSelectedId}
+                          scheduleLocked={!flex || jornadaCompleted || seasonClosed || hasScores}
                           onPersistSchedule={async (schedule) => {
-                            if (!flex) return;
+                            if (!flex || jornadaCompleted || seasonClosed || hasScores) return;
                             await saveFlexJornadaSetup(jornada.id, {
                               fecha: schedule.fecha,
                               horaInicio: schedule.horaInicio,
@@ -2261,6 +2283,13 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
                               duracionRondaMin: flex.duracionRondaMin,
                               descansoMin: flex.descansoMin,
                             });
+                            setBundle((current) => current && ({
+                              ...current,
+                              jornadas: current.jornadas.map((item) => item.jornadaId === jornada.id
+                                ? { ...item, horaInicio: schedule.horaInicio, horaFin: schedule.horaFin }
+                                : item),
+                            }));
+                            if (schedule.fecha !== jornada.fecha) onReload();
                           }}
                         />
                         </section>
@@ -3154,6 +3183,7 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
               <input
                 className="liga-flex-input"
                 value={correctionMotivo}
+                maxLength={300}
                 disabled={busy}
                 placeholder="Motivo de la corrección (mínimo 4 caracteres)"
                 autoFocus
@@ -3168,7 +3198,9 @@ export const LigaFlexAdmin: React.FC<Props> = ({ detalle, pool, onReload, onDato
             ) : null}
 
             <p className="liga-flex-correction-modal__info">
-              La clasificación se actualizará automáticamente. Los puntos anteriores serán sustituidos sin duplicar registros.
+              {jornadaCompleted
+                ? "La clasificación se actualizará automáticamente. Los puntos anteriores se sustituirán sin duplicar registros."
+                : "Se actualizará la clasificación provisional. Los puntos se asignarán al finalizar la jornada."}
             </p>
           </div>
         ) : null}
@@ -3561,9 +3593,9 @@ function ScoreRow({
     a.trim() !== "" &&
     b.trim() !== "" &&
     Number.isInteger(parsedA) &&
-    parsedA >= 0 &&
+    parsedA >= 0 && parsedA <= 99 &&
     Number.isInteger(parsedB) &&
-    parsedB >= 0;
+    parsedB >= 0 && parsedB <= 99;
 
   const canEditInputs =
     !busy && (mode === "capture" || (mode === "confirmed" && editing));
@@ -3651,7 +3683,7 @@ function ScoreRow({
           </Button>
         ) : null}
 
-        {mode === "confirmed" && !editing ? (
+        {mode === "confirmed" && hasCaptured && !editing ? (
           <button
             type="button"
             className="liga-flex-match-row__edit"

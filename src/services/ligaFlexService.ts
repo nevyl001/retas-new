@@ -748,36 +748,54 @@ export async function applyFlexJornada(input: {
   };
 }
 
+async function submitFlexCorrection(
+  rpc: "flex_corregir_marcador" | "flex_corregir_jornada",
+  params: Record<string, unknown>
+) {
+  await requireUserId();
+  const networkMessage =
+    "No se pudo confirmar la corrección. Comprueba tu conexión y verifica el marcador antes de reintentar.";
+  const { data, error } = await Promise.resolve(supabase.rpc(rpc, params)).catch(() => {
+    throw new Error(networkMessage);
+  });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883" || /schema cache/i.test(error.message)) {
+      throw new Error("La corrección de resultados aún no está disponible en el servidor. Avisa al administrador.");
+    }
+    if (error.code === "42501") throw new Error("Sin permiso para corregir este marcador.");
+    if (!error.code || /fetch|network|timeout/i.test(error.message)) throw new Error(networkMessage);
+    throw new Error("El servidor no pudo guardar la corrección. Inténtalo de nuevo.");
+  }
+  return (data ?? {}) as {
+    ok?: boolean;
+    unchanged?: boolean;
+    error?: string;
+    needs_resolution?: boolean;
+    ties?: string[][];
+  };
+}
+
 export async function correctFlexJornada(input: {
   jornadaId: string;
   marcadores: Array<{ partidoId: string; scoreA: number; scoreB: number }>;
   motivo: string;
   orden?: string[];
 }): Promise<FlexServerResult> {
-  await requireUserId();
-  const { data, error } = await supabase.rpc("flex_corregir_jornada", {
+  const body = await submitFlexCorrection("flex_corregir_jornada", {
     p_jornada_id: input.jornadaId,
     p_marcadores: input.marcadores.map((row) => ({
       partido_id: row.partidoId,
       score_a: row.scoreA,
       score_b: row.scoreB,
     })),
-    p_motivo: input.motivo,
+    p_motivo: input.motivo.trim(),
     p_orden: input.orden ?? null,
   });
-  if (error) throw new Error(error.message);
-  const body = (data ?? {}) as {
-    ok?: boolean;
-    error?: string;
-    needs_resolution?: boolean;
-    ties?: string[][];
-  };
   if (body.needs_resolution) {
-    await syncFlexJornadaRatings(input.jornadaId);
     return { needsResolution: true, error: body.error, ties: body.ties };
   }
   if (!body.ok) throw new Error(body.error || "No se pudo corregir la jornada.");
-  await syncFlexJornadaRatings(input.jornadaId);
+  if (!body.unchanged) await syncFlexJornadaRatings(input.jornadaId);
   return {};
 }
 
@@ -793,26 +811,18 @@ export async function correctFlexMatch(input: {
   motivo: string;
   orden?: string[];
 }): Promise<FlexServerResult> {
-  await requireUserId();
-  const { data, error } = await supabase.rpc("flex_corregir_marcador", {
+  const body = await submitFlexCorrection("flex_corregir_marcador", {
     p_partido_id: input.partidoId,
     p_score_a: input.scoreA,
     p_score_b: input.scoreB,
-    p_motivo: input.motivo,
+    p_motivo: input.motivo.trim(),
     p_orden: input.orden && input.orden.length > 0 ? input.orden : null,
   });
-  if (error) throw new Error(error.message);
-  const body = (data ?? {}) as {
-    ok?: boolean;
-    error?: string;
-    needs_resolution?: boolean;
-    ties?: string[][];
-  };
   if (body.needs_resolution) {
     return { needsResolution: true, error: body.error, ties: body.ties };
   }
   if (!body.ok) throw new Error(body.error || "No se pudo corregir el marcador.");
-  await syncFlexMatchRating(input.partidoId);
+  if (!body.unchanged) await syncFlexMatchRating(input.partidoId);
   return {};
 }
 

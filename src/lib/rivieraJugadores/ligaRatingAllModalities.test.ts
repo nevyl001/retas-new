@@ -452,6 +452,32 @@ describe("ligaFlexService y ligaService rating hooks", () => {
     });
   });
 
+  const correction = { partidoId: PARTIDO_1, scoreA: 0, scoreB: 6, motivo: "error captura" };
+
+  it("envía la firma exacta de flex_corregir_marcador y evita repetir el sync si no cambió", async () => {
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: { ok: true, unchanged: true }, error: null,
+    });
+    await correctFlexMatch(correction);
+    expect(supabase.rpc).toHaveBeenCalledWith("flex_corregir_marcador", {
+      p_partido_id: PARTIDO_1, p_score_a: 0, p_score_b: 6, p_motivo: "error captura", p_orden: null,
+    });
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it("distingue el RPC ausente de una respuesta perdida y no sincroniza una corrección sin confirmar", async () => {
+    (supabase.rpc as jest.Mock)
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "schema cache" } })
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ data: { ok: false, needs_resolution: true }, error: null });
+    await expect(correctFlexMatch(correction)).rejects.toThrow("no está disponible en el servidor");
+    await expect(correctFlexMatch(correction)).rejects.toThrow("Comprueba tu conexión");
+    await expect(correctFlexJornada({
+      jornadaId: JORNADA_1, marcadores: [correction], motivo: correction.motivo,
+    })).resolves.toMatchObject({ needsResolution: true });
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
   it("confirmFlexRound, applyFlexJornada, correctFlexJornada, saveFlexMatchScore y correctFlexMatch disparan sync y nunca bloquean si rating falla", async () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const queriedTables: string[] = [];
