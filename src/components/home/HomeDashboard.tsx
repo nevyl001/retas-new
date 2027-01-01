@@ -9,6 +9,8 @@ import {
   persistAmericanoActiveTournamentId,
 } from "../../lib/americanoDinamicoStorage";
 import { useAccountFeatures } from "../../contexts/AccountFeaturesContext";
+import { useUser } from "../../contexts/UserContext";
+import { deriveAccountPlanSummary } from "../../lib/admin/accountPlan";
 import { GAME_MODE_LABELS } from "../../lib/admin/organizadorGameModes";
 import { navigateLiga } from "../liga/ligaNav";
 import { navigateDuelo2v2, duelo2v2GestionarPath } from "../duelo-2v2/duelo2v2Nav";
@@ -35,11 +37,13 @@ import { saveRetaConfig } from "../../lib/reta/updateRetaConfig";
 import { CompetitionModes, OrganizeModes } from "./GameModesGrid";
 import { HomeContinueStrip } from "./HomeContinueStrip";
 import { QuickStartSheet, type QuickStartPayload } from "./QuickStartSheet";
+import { AccountUpgradeModal } from "./AccountUpgradeModal";
 import { DashboardActionCard } from "./dashboard/DashboardActionCard";
 import { AppSiteFooter } from "../legal/AppSiteFooter";
 import {
   getAccountModeDisabledMessage,
   useBranding,
+  useClubExperience,
 } from "../../club-experience";
 import "./home.css";
 import "./dashboard/dashboard.css";
@@ -58,11 +62,37 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onShowAllRetas,
 }) => {
   const { nombre: organizerName } = useBranding();
-  const { isModeEnabled } = useAccountFeatures();
+  const { isClubBranded } = useClubExperience();
+  const { user, userProfile } = useUser();
+  const {
+    isModeEnabled,
+    enabledModes = null,
+    premiumBrandingEnabled = false,
+    loading: featuresLoading = false,
+  } = useAccountFeatures();
   const [createModeId, setCreateModeId] = useState<GameModeId | null>(null);
+  const [upgradeModeId, setUpgradeModeId] = useState<GameModeId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retas, setRetas] = useState<HomeRetaItem[]>([]);
+
+  const accountClubName =
+    organizerName?.trim() || userProfile?.name?.trim() || "Riviera Open";
+  const planSummary = useMemo(
+    () =>
+      deriveAccountPlanSummary({
+        enabledModes,
+        loading: featuresLoading,
+        isClubBranded,
+        premiumBrandingEnabled,
+      }),
+    [enabledModes, featuresLoading, isClubBranded, premiumBrandingEnabled]
+  );
+
+  const handleUpgradeRequest = useCallback((modeId: GameModeId) => {
+    setError(null);
+    setUpgradeModeId(modeId);
+  }, []);
 
   useEffect(() => {
     if (!userId) {
@@ -244,9 +274,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
         <HomeContinueStrip items={activeRetas} onContinue={handleContinueItem} />
 
-        <OrganizeModes onModeSelect={handleModeSelect} isModeEnabled={isModeEnabled} />
+        <OrganizeModes
+          onModeSelect={handleModeSelect}
+          onUpgradeRequest={handleUpgradeRequest}
+          isModeEnabled={isModeEnabled}
+        />
 
-        <CompetitionModes onModeSelect={handleModeSelect} isModeEnabled={isModeEnabled} />
+        <CompetitionModes
+          onModeSelect={handleModeSelect}
+          onUpgradeRequest={handleUpgradeRequest}
+          isModeEnabled={isModeEnabled}
+        />
 
         <section className="ops-section home-access" aria-labelledby="ops-admin-title">
           <h2 id="ops-admin-title">Administración del club</h2>
@@ -266,6 +304,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </section>
 
         <AppSiteFooter />
+
+        <AccountUpgradeModal
+          open={upgradeModeId !== null}
+          onClose={() => setUpgradeModeId(null)}
+          clubName={accountClubName}
+          email={user?.email ?? userProfile?.email ?? null}
+          planSummary={planSummary}
+          focusModeId={upgradeModeId}
+        />
       </div>
     </div>
   );

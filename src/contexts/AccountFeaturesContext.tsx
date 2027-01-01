@@ -16,6 +16,8 @@ interface AccountFeaturesContextType {
   permiteAjustePuntosManuales: boolean;
   visibleRankingOficial: boolean;
   coachingEnabled: boolean;
+  premiumBrandingEnabled: boolean;
+  brandingKey: string | null;
   loading: boolean;
   isModeEnabled: (modeId: GameModeId) => boolean;
   refreshModes: () => Promise<void>;
@@ -65,6 +67,8 @@ export const AccountFeaturesProvider: React.FC<{ children: React.ReactNode }> = 
     useState(true);
   const [visibleRankingOficial, setVisibleRankingOficial] = useState(false);
   const [coachingEnabled, setCoachingEnabled] = useState(true);
+  const [premiumBrandingEnabled, setPremiumBrandingEnabled] = useState(false);
+  const [brandingKey, setBrandingKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshModes = useCallback(async () => {
@@ -73,6 +77,8 @@ export const AccountFeaturesProvider: React.FC<{ children: React.ReactNode }> = 
       setPermiteAjustePuntosManuales(true);
       setVisibleRankingOficial(false);
       setCoachingEnabled(true);
+      setPremiumBrandingEnabled(false);
+      setBrandingKey(null);
       setLoading(false);
       return;
     }
@@ -88,12 +94,16 @@ export const AccountFeaturesProvider: React.FC<{ children: React.ReactNode }> = 
       setPermiteAjustePuntosManuales(settings.permiteAjustePuntosManuales);
       setVisibleRankingOficial(settings.visibleRankingOficial);
       setCoachingEnabled(settings.coachingEnabled ?? true);
+      setPremiumBrandingEnabled(settings.premiumBrandingEnabled === true);
+      setBrandingKey(settings.brandingKey ?? null);
     } catch {
       // Mantener caché/previo si existe; null solo si nunca hubo dato.
       setEnabledModes((prev) => prev ?? readCachedModes(user.id));
       setPermiteAjustePuntosManuales(true);
       setVisibleRankingOficial(false);
       setCoachingEnabled(true);
+      setPremiumBrandingEnabled(false);
+      setBrandingKey(null);
     } finally {
       setLoading(false);
     }
@@ -114,6 +124,8 @@ export const AccountFeaturesProvider: React.FC<{ children: React.ReactNode }> = 
       permiteAjustePuntosManuales,
       visibleRankingOficial,
       coachingEnabled,
+      premiumBrandingEnabled,
+      brandingKey,
       loading,
       isModeEnabled: isModeEnabledFn,
       refreshModes,
@@ -123,6 +135,8 @@ export const AccountFeaturesProvider: React.FC<{ children: React.ReactNode }> = 
       permiteAjustePuntosManuales,
       visibleRankingOficial,
       coachingEnabled,
+      premiumBrandingEnabled,
+      brandingKey,
       loading,
       isModeEnabledFn,
       refreshModes,
@@ -144,4 +158,8 @@ export function useAccountFeatures(): AccountFeaturesContextType {
     );
   }
   return ctx;
+}
+
+export function useAccountFeaturesOptional(): AccountFeaturesContextType | undefined {
+  return useContext(AccountFeaturesContext);
 }
