@@ -111,7 +111,7 @@ type Props = {
   onStudioChromeChange?: (chrome: StudioChromeState | null) => void;
   onBack: () => void;
   onDateChange: (date: string) => void;
-  onMinutesChange: (minutes: number) => void;
+  onMinutesChange: (minutes: number, durationMin?: MatchDurationMin) => void;
   onDurationChange?: (durationMin: MatchDurationMin) => void;
   onAngleChange?: (assignmentId: string) => void;
   onConfirmReplay?: (opts: {
@@ -2487,16 +2487,17 @@ export function RivieraCamCourtPlayer({
     userSelectedTimeRef.current = true;
     setActiveDaypart(daypartForMinute(target));
     setGapNotice(null);
-    const key = r2KeyForMinute(target);
-    if (!key || duration !== offeredDuration || !availableStarts.includes(target)) {
-      onMinutesChange(target);
-      return;
-    }
-    if (duration !== matchDurationMin) updateMatchDurationMin(duration);
-    confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${target}|${duration}`;
-    // El cambio de minuto actualiza primero el borrador y luego se confirma la URL del visor.
-    startReplayAt(target, key);
-    onConfirmReplay?.({ date: selectedDate, minutes: target, durationMin: duration });
+    // Un horario sugerido puede cambiar también la duración. Guardar ambos como borrador.
+    setInternalDurationMin(duration);
+    onMinutesChange(target, duration);
+  };
+
+  const confirmSelectedReplay = () => {
+    const key = r2KeyForMinute(selectedSlotStart);
+    if (!key || offeredDuration !== matchDurationMin || !availableStarts.includes(selectedSlotStart)) return;
+    confirmedWatchKeyRef.current = `${assignmentId}|${selectedDate}|${selectedSlotStart}|${matchDurationMin}`;
+    startReplayAt(selectedSlotStart, key);
+    onConfirmReplay?.({ date: selectedDate, minutes: selectedSlotStart, durationMin: matchDurationMin });
     window.scrollTo?.({ top: 0, behavior: "auto" });
   };
 
@@ -3390,7 +3391,7 @@ export function RivieraCamCourtPlayer({
                     type="button"
                     className="rcam__btn rcam__btn--primary"
                     aria-label={`Ver grabación · ${matchSummary.startLabel} – ${matchSummary.endLabel}`}
-                    onClick={() => selectScheduleMinutes(selectedSlotStart)}
+                    onClick={confirmSelectedReplay}
                   >
                     Ver grabación
                   </button>

@@ -672,9 +672,10 @@ export const RivieraCamExperience: React.FC<Props> = ({
     }
   };
 
-  const selectFindMinutes = (nextMinutes: number) => {
+  const selectFindMinutes = (nextMinutes: number, duration?: MatchDurationMin) => {
     const clamped = clampTimelineMin(nextMinutes);
     setSelectedMin(clamped);
+    if (duration != null) setSelectedDurationMin(duration);
     if (club && court) {
       syncRivieraCamHistory(
         {
@@ -684,7 +685,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
           date: selectedDate,
           minutes: clamped,
-          duration: selectedDurationMin,
+          duration: duration ?? selectedDurationMin,
         },
         "replace"
       );
@@ -692,21 +693,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
   };
 
   const selectDuration = (nextDuration: MatchDurationMin) => {
-    setSelectedDurationMin(nextDuration);
-    if (club && court) {
-      syncRivieraCamHistory(
-        {
-          view: currentCourtView(),
-          clubId: club.id,
-          courtId: court.id,
-          cameraId: selectedCamera?.assignmentId || cameraAssignmentId,
-          date: selectedDate,
-          minutes: clampTimelineMin(selectedMin),
-          duration: nextDuration,
-        },
-        "replace"
-      );
-    }
+    selectFindMinutes(selectedMin, nextDuration);
   };
 
   const selectAngle = (assignmentId: string) => {

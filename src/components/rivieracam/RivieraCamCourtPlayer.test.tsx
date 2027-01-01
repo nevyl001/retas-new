@@ -642,7 +642,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     [60, "13:00–14:00"],
     [60, "Ir al último horario disponible"],
     [90, "Ir al último horario disponible"],
-  ] as const)("desde 07:45 (%i min), %s abre solo el intervalo completo", async (duration, action) => {
+  ] as const)("desde 07:45 (%i min), %s solo selecciona hasta pulsar Ver grabación", async (duration, action) => {
     // El último bloque aislado a las 15:00 no forma un partido completo.
     const slots = [...makeCloudSlots(465, 1), ...makeCloudSlots(780, 4), ...makeCloudSlots(900, 1)];
     mockLoadCoverageDetail.mockResolvedValue({
@@ -662,7 +662,11 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
           club={CLUB} court={COURT} camera={CAMERA} assignmentId="asg-1"
           timeZone="America/Mexico_City" selectedDate={FIXED_TODAY}
           selectedMin={minutes} selectedDurationMin={length}
-          onBack={jest.fn()} onDateChange={jest.fn()} onMinutesChange={setMinutes}
+          onBack={jest.fn()} onDateChange={jest.fn()}
+          onMinutesChange={(next, nextDuration) => {
+            setMinutes(next);
+            if (nextDuration != null) setLength(nextDuration);
+          }}
           onDurationChange={setLength} onConfirmReplay={confirm}
         />
       );
@@ -672,7 +676,20 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(screen.queryByRole("button", { name: /Ver grabación/i })).toBeNull();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Grabación histórica")).toBeNull();
+    const play = () => screen.getByRole("button", { name: "Ver grabación · 13:00 – 14:00" });
+    expect(play()).toBeVisible();
+    // Volver a una hora disponible por cualquiera de los controles sigue siendo una edición.
+    for (const name of ["12", "13", ":15", ":00", "Sumar 15 minutos", "Restar 15 minutos", "90 min", "60 min"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    }
+    fireEvent.click(play());
     expect(await screen.findByLabelText("Grabación histórica")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledWith({ date: FIXED_TODAY, minutes: 780, durationMin: 60 });
     expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Grabación parcial/i)).toBeNull();
