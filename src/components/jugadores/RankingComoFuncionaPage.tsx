@@ -9,6 +9,7 @@ import {
   PUNTOS_RETA_EQUIPOS,
 } from "../../lib/rivieraJugadores/rivieraRankingPoints";
 import { navigateToAppHome } from "../../lib/appRouting";
+import { TablerIcon } from "../ui/TablerIcon";
 import { JugadoresPublicShell } from "./JugadoresPublicShell";
 import "./ranking-como-funciona.css";
 
@@ -22,7 +23,7 @@ interface PuntosRow {
 }
 
 interface FormatoCardProps {
-  icon: string;
+  iconName: string;
   title: string;
   subtitle?: string;
   star?: boolean;
@@ -31,6 +32,8 @@ interface FormatoCardProps {
   footer: { label: string; value: string }[];
   delayMs: number;
 }
+
+const OFFICIAL_ISOTIPO = "/riviera-open-isotipo-white.png";
 
 const L = PUNTOS_LIGA;
 const R = PUNTOS_RETA;
@@ -74,7 +77,7 @@ function PuntosValue({ text, tone = "default" }: { text: string; tone?: PuntosTo
 }
 
 function FormatoCard({
-  icon,
+  iconName,
   title,
   subtitle,
   star,
@@ -90,39 +93,42 @@ function FormatoCard({
     >
       <header className="rkcf-card__head">
         <span className="rkcf-card__icon" aria-hidden>
-          {icon}
+          <TablerIcon name={iconName} size={20} />
         </span>
-        <div>
+        <div className="rkcf-card__titles">
           <h3 className="rkcf-card__title">{title}</h3>
-          {subtitle && <p className="rkcf-card__sub">{subtitle}</p>}
+          {subtitle ? <p className="rkcf-card__sub">{subtitle}</p> : null}
         </div>
-        {star && (
-          <span className="rkcf-card__badge">Formato estrella</span>
-        )}
+        {star ? <span className="rkcf-card__badge">Formato estrella</span> : null}
       </header>
-      {note && <p className="rkcf-card__note">{note}</p>}
-      <table className="rkcf-table rkcf-table--3col">
-        <thead>
-          <tr>
-            <th scope="col">Concepto</th>
-            <th scope="col">Cuándo</th>
-            <th scope="col">Puntos</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={`${row.concepto}-${row.cuando}`}>
-              <td className="rkcf-table__concepto">{row.concepto}</td>
-              <td className="rkcf-table__meta" data-label="Cuándo">
-                {row.cuando}
-              </td>
-              <td className="rkcf-table__meta rkcf-table__meta--pts" data-label="Puntos">
-                <PuntosValue text={row.puntos} tone={row.tone} />
-              </td>
+      {note ? <p className="rkcf-card__note">{note}</p> : null}
+      <div className="rkcf-table-wrap">
+        <table className="rkcf-table rkcf-table--3col">
+          <thead>
+            <tr>
+              <th scope="col">Concepto</th>
+              <th scope="col">Cuándo</th>
+              <th scope="col">Puntos</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.concepto}-${row.cuando}`}>
+                <td className="rkcf-table__concepto">{row.concepto}</td>
+                <td className="rkcf-table__meta" data-label="Cuándo">
+                  {row.cuando}
+                </td>
+                <td
+                  className="rkcf-table__meta rkcf-table__meta--pts"
+                  data-label="Puntos"
+                >
+                  <PuntosValue text={row.puntos} tone={row.tone} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <footer className="rkcf-card__footer">
         {footer.map((f) => (
           <div key={f.label} className="rkcf-card__stat">
@@ -139,47 +145,74 @@ export const RankingComoFuncionaPage: React.FC = () => {
   return (
     <JugadoresPublicShell variant="ranking" layout="rules">
       <div className="rkcf rkcf--page">
+        <nav className="rkcf-topbar" aria-label="Navegación de ranking">
+          <div className="rkcf-topbar__brand">
+            <img
+              src={OFFICIAL_ISOTIPO}
+              alt="Riviera Open"
+              className="rkcf-topbar__logo"
+            />
+            <span className="rkcf-topbar__wordmark">Riviera Open</span>
+          </div>
+          <button
+            type="button"
+            className="rkcf-topbar__back"
+            onClick={() => navigateToAppHome()}
+          >
+            <TablerIcon name="arrow-left" size={15} />
+            <span>Volver al inicio</span>
+          </button>
+        </nav>
+
         <section className="rkcf-hero">
-          <div className="rkcf-hero__grid" aria-hidden />
           <div className="rkcf-hero__inner">
             <span className="rkcf-hero__badge">
               <span className="rkcf-hero__badge-dot" aria-hidden />
-              Temporada activa
+              Temporada activa · Sistema oficial de puntos
             </span>
             <h1 className="rkcf-hero__title">Ranking Riviera Open</h1>
             <p className="rkcf-hero__sub">
               Todo lo que juegas suma. Sin puntos negativos.
             </p>
           </div>
-        </section>
 
-        <section className="rkcf-rules" aria-label="Reglas generales">
-          <ul className="rkcf-rules__list">
+          <ul className="rkcf-rules__list" aria-label="Reglas generales">
             <li className="rkcf-rules__chip rkcf-reveal" style={{ animationDelay: "0ms" }}>
-              Los puntos se asignan al terminar cada evento
+              <span className="rkcf-rules__icon" aria-hidden>
+                <TablerIcon name="calendar-check" size={18} />
+              </span>
+              <span>Los puntos se asignan al terminar cada evento</span>
             </li>
-            <li className="rkcf-rules__chip rkcf-reveal" style={{ animationDelay: "80ms" }}>
-              Todo suma al mismo ranking global
+            <li className="rkcf-rules__chip rkcf-reveal" style={{ animationDelay: "60ms" }}>
+              <span className="rkcf-rules__icon" aria-hidden>
+                <TablerIcon name="trophy" size={18} />
+              </span>
+              <span>Todo suma al mismo ranking global</span>
             </li>
-            <li className="rkcf-rules__chip rkcf-reveal" style={{ animationDelay: "160ms" }}>
-              Sin puntos negativos — siempre ganas algo
+            <li className="rkcf-rules__chip rkcf-reveal" style={{ animationDelay: "120ms" }}>
+              <span className="rkcf-rules__icon" aria-hidden>
+                <TablerIcon name="trending-up" size={18} />
+              </span>
+              <span>Sin puntos negativos — siempre ganas algo</span>
             </li>
           </ul>
         </section>
 
         <section className="rkcf-formats" aria-labelledby="rkcf-formats-title">
-          <h2 id="rkcf-formats-title" className="rkcf-section-title rkcf-reveal">
-            Puntos por formato
-          </h2>
-          <p className="rkcf-section-sub rkcf-reveal">
-            Mismas reglas que usa la app al cerrar retas, ligas, americanos y torneos.
-          </p>
+          <div className="rkcf-formats__head">
+            <h2 id="rkcf-formats-title" className="rkcf-section-title rkcf-reveal">
+              Puntos por formato
+            </h2>
+            <p className="rkcf-section-sub rkcf-reveal">
+              Mismas reglas que usa la app al cerrar retas, ligas, americanos y torneos.
+            </p>
+          </div>
 
           <div className="rkcf-formats__grid">
             <FormatoCard
-              icon="🏆"
+              iconName="trophy"
               title="Liga Riviera Open"
-              subtitle="Formato estrella"
+              subtitle="Temporada con jornadas y tabla acumulada"
               star
               note="Sin tope de jornadas: el calendario se genera según inscritos (p. ej. 8 jugadores → 7 jornadas). Cada vez que tu pareja gana la jornada sumas +50 al cerrarla."
               delayMs={0}
@@ -234,134 +267,17 @@ export const RankingComoFuncionaPage: React.FC = () => {
                   value: `${L.BASE_INSCRIPCION + L.PRIMER_LUGAR}`,
                 },
                 {
-                  label: "Ej. 5 jornadas ganadas + 1.º",
+                  label: "Ej. 5 jornadas + 1.º",
                   value: `${L.BASE_INSCRIPCION + 5 * L.GANAR_JORNADA + L.PRIMER_LUGAR}`,
                 },
               ]}
             />
 
             <FormatoCard
-              icon="⚔️"
-              title="Reta / Round Robin"
-              delayMs={80}
-              rows={[
-                {
-                  concepto: "Podio — 1.º",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${R.PRIMER_LUGAR}`,
-                  tone: "gold",
-                },
-                {
-                  concepto: "Podio — 2.º",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${R.SEGUNDO_LUGAR}`,
-                  tone: "silver",
-                },
-                {
-                  concepto: "Podio — 3.º",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${R.TERCER_LUGAR}`,
-                  tone: "bronze",
-                },
-                {
-                  concepto: "4.º en adelante",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${R.PARTICIPACION} (participar)`,
-                  tone: "base",
-                },
-              ]}
-              footer={[
-                { label: "Solo participar", value: `${R.PARTICIPACION}` },
-                { label: "Campeón (1.º)", value: `${R.PRIMER_LUGAR}` },
-                { label: "Subcampeón (2.º)", value: `${R.SEGUNDO_LUGAR}` },
-              ]}
-            />
-
-            <FormatoCard
-              icon="👥"
-              title="Reta por equipos"
-              delayMs={160}
-              rows={[
-                {
-                  concepto: "Podio — 1.º equipo",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${RE.PRIMER_LUGAR} c/u`,
-                  tone: "gold",
-                },
-                {
-                  concepto: "Podio — 2.º equipo",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${RE.SEGUNDO_LUGAR} c/u`,
-                  tone: "silver",
-                },
-                {
-                  concepto: "Podio — 3.º equipo",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${RE.TERCER_LUGAR} c/u`,
-                  tone: "bronze",
-                },
-                {
-                  concepto: "4.º equipo en adelante",
-                  cuando: "Al finalizar reta",
-                  puntos: `+${RE.PARTICIPACION} c/u (participar)`,
-                  tone: "base",
-                },
-              ]}
-              footer={[
-                { label: "Solo participar", value: `${RE.PARTICIPACION}` },
-                { label: "Equipo campeón", value: `${RE.PRIMER_LUGAR}` },
-              ]}
-            />
-
-            <FormatoCard
-              icon="🔄"
-              title="Americano"
-              delayMs={240}
-              rows={[
-                {
-                  concepto: "Participar",
-                  cuando: "Al finalizar sesión",
-                  puntos: `+${A.PARTICIPACION}`,
-                  tone: "base",
-                },
-                {
-                  concepto: "Por victoria (PG)",
-                  cuando: "Al finalizar sesión",
-                  puntos: `+${A.POR_VICTORIA} c/u`,
-                  tone: "win",
-                },
-                {
-                  concepto: "Podio 1.º",
-                  cuando: "Al finalizar sesión",
-                  puntos: `+${A.PRIMER_LUGAR}`,
-                  tone: "gold",
-                },
-                {
-                  concepto: "Podio 2.º",
-                  cuando: "Al finalizar sesión",
-                  puntos: `+${A.SEGUNDO_LUGAR}`,
-                  tone: "silver",
-                },
-                {
-                  concepto: "Podio 3.º",
-                  cuando: "Al finalizar sesión",
-                  puntos: `+${A.TERCER_LUGAR}`,
-                  tone: "bronze",
-                },
-              ]}
-              footer={[
-                { label: "Solo jugar", value: `${A.PARTICIPACION}` },
-                {
-                  label: "Ej. campeón 6 vict.",
-                  value: `${A.PARTICIPACION + 6 * A.POR_VICTORIA + A.PRIMER_LUGAR}`,
-                },
-              ]}
-            />
-
-            <FormatoCard
-              icon="⚡"
+              iconName="bolt"
               title="Torneo Express"
-              delayMs={320}
+              subtitle="Fase de grupos y llaves de eliminatoria"
+              delayMs={60}
               rows={[
                 {
                   concepto: "Participar (base)",
@@ -414,21 +330,139 @@ export const RankingComoFuncionaPage: React.FC = () => {
               ]}
               footer={[
                 { label: "Solo jugar", value: `${E.PARTICIPACION}` },
-                {
-                  label: "Clasifica, pierde en cuartos",
-                  value: `${expressCuartos}`,
-                },
-                { label: "Campeón (total)", value: `${expressCampeon}` },
-                { label: "Finalista (total)", value: `${expressFinalista}` },
-                { label: "3.º–4.º (total)", value: `${expressSemiPodio}` },
+                { label: "Cuartos", value: `${expressCuartos}` },
+                { label: "Campeón", value: `${expressCampeon}` },
+                { label: "Finalista", value: `${expressFinalista}` },
+                { label: "3.º–4.º", value: `${expressSemiPodio}` },
               ]}
             />
 
             <FormatoCard
-              icon="⚔️"
+              iconName="refresh"
+              title="Reta / Round Robin"
+              subtitle="Todos contra todos por parejas"
+              delayMs={120}
+              rows={[
+                {
+                  concepto: "Podio — 1.º",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${R.PRIMER_LUGAR}`,
+                  tone: "gold",
+                },
+                {
+                  concepto: "Podio — 2.º",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${R.SEGUNDO_LUGAR}`,
+                  tone: "silver",
+                },
+                {
+                  concepto: "Podio — 3.º",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${R.TERCER_LUGAR}`,
+                  tone: "bronze",
+                },
+                {
+                  concepto: "4.º en adelante",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${R.PARTICIPACION} (participar)`,
+                  tone: "base",
+                },
+              ]}
+              footer={[
+                { label: "Solo participar", value: `${R.PARTICIPACION}` },
+                { label: "Campeón (1.º)", value: `${R.PRIMER_LUGAR}` },
+                { label: "Subcampeón (2.º)", value: `${R.SEGUNDO_LUGAR}` },
+              ]}
+            />
+
+            <FormatoCard
+              iconName="users"
+              title="Reta por equipos"
+              subtitle="Parejas agrupadas por equipos"
+              delayMs={180}
+              rows={[
+                {
+                  concepto: "Podio — 1.º equipo",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${RE.PRIMER_LUGAR} c/u`,
+                  tone: "gold",
+                },
+                {
+                  concepto: "Podio — 2.º equipo",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${RE.SEGUNDO_LUGAR} c/u`,
+                  tone: "silver",
+                },
+                {
+                  concepto: "Podio — 3.º equipo",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${RE.TERCER_LUGAR} c/u`,
+                  tone: "bronze",
+                },
+                {
+                  concepto: "4.º equipo en adelante",
+                  cuando: "Al finalizar reta",
+                  puntos: `+${RE.PARTICIPACION} c/u (participar)`,
+                  tone: "base",
+                },
+              ]}
+              footer={[
+                { label: "Solo participar", value: `${RE.PARTICIPACION}` },
+                { label: "Equipo campeón", value: `${RE.PRIMER_LUGAR}` },
+              ]}
+            />
+
+            <FormatoCard
+              iconName="ball-tennis"
+              title="Americano"
+              subtitle="Rotación dinámica por rondas"
+              delayMs={240}
+              rows={[
+                {
+                  concepto: "Participar",
+                  cuando: "Al finalizar sesión",
+                  puntos: `+${A.PARTICIPACION}`,
+                  tone: "base",
+                },
+                {
+                  concepto: "Por victoria (PG)",
+                  cuando: "Al finalizar sesión",
+                  puntos: `+${A.POR_VICTORIA} c/u`,
+                  tone: "win",
+                },
+                {
+                  concepto: "Podio 1.º",
+                  cuando: "Al finalizar sesión",
+                  puntos: `+${A.PRIMER_LUGAR}`,
+                  tone: "gold",
+                },
+                {
+                  concepto: "Podio 2.º",
+                  cuando: "Al finalizar sesión",
+                  puntos: `+${A.SEGUNDO_LUGAR}`,
+                  tone: "silver",
+                },
+                {
+                  concepto: "Podio 3.º",
+                  cuando: "Al finalizar sesión",
+                  puntos: `+${A.TERCER_LUGAR}`,
+                  tone: "bronze",
+                },
+              ]}
+              footer={[
+                { label: "Solo jugar", value: `${A.PARTICIPACION}` },
+                {
+                  label: "Ej. campeón 6 vict.",
+                  value: `${A.PARTICIPACION + 6 * A.POR_VICTORIA + A.PRIMER_LUGAR}`,
+                },
+              ]}
+            />
+
+            <FormatoCard
+              iconName="swords"
               title="Duelo 2 vs 2"
               subtitle="Encuentro entre dos parejas del registro"
-              delayMs={400}
+              delayMs={300}
               rows={[
                 {
                   concepto: "Victoria",
@@ -457,14 +491,14 @@ export const RankingComoFuncionaPage: React.FC = () => {
             className="rkcf-cta__btn"
             onClick={() => navigateToAppHome()}
           >
-            Volver al home
+            Volver al inicio
           </button>
           <p className="rkcf-cta__note">
             Los puntos se actualizan automáticamente al cerrar cada evento.
           </p>
         </section>
 
-        <footer className="rkcf-foot">Riviera Open · Vive el pádel diferente</footer>
+        <footer className="rkcf-foot">Riviera Open · Elevando el nivel del pádel.</footer>
       </div>
     </JugadoresPublicShell>
   );
