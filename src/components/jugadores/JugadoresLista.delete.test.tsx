@@ -334,6 +334,8 @@ describe("JugadoresLista — Eliminar jugador sin romper FK ni historial deporti
 
     await waitFor(() => {
       expect(screen.getByText("Jugador A Prueba")).toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.queryByText("Jugador B Prueba")).not.toBeInTheDocument();
     });
 
@@ -387,6 +389,8 @@ describe("JugadoresLista — Eliminar jugador sin romper FK ni historial deporti
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.queryByText("Jugador A Prueba")).not.toBeInTheDocument();
     });
 
@@ -446,6 +450,8 @@ describe("JugadoresLista — Eliminar jugador sin romper FK ni historial deporti
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.queryByText("Sin Historial")).not.toBeInTheDocument();
     });
     expect(mockDeleteRivieraJugador).toHaveBeenCalledTimes(2);
@@ -498,6 +504,8 @@ describe("JugadoresLista — Eliminar jugador sin romper FK ni historial deporti
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.queryByText("Jugador Cedido")).not.toBeInTheDocument();
     });
 

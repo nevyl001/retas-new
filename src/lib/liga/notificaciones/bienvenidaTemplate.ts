@@ -86,16 +86,6 @@ export function logoSeguro(url: string | null | undefined): string | null {
   }
 }
 
-function filaDato(etiqueta: string, valor: string | null): string {
-  if (!valor?.trim()) return "";
-  return (
-    `<tr><td style="padding:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#a3a3a3;">` +
-    `${escapeHtml(etiqueta)}</td></tr>` +
-    `<tr><td style="padding:0 0 18px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.4;color:#f5f5f5;">` +
-    `${escapeHtml(valor.trim())}</td></tr>`
-  );
-}
-
 export function renderBienvenidaEmail(input: BienvenidaTemplateInput): {
   asunto: string;
   html: string;

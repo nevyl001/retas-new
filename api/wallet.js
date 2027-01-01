@@ -353,12 +353,20 @@ const web = handler(async (req, res, db) => {
         : { active: false },
     );
   }
+  // El cierre global solo conoce la cookie HttpOnly. Nunca elige al titular por ID.
+  if (action === "logout") {
+    const sessionToken = parseCookies(req)[cookie];
+    check(sessionToken, 401, "session");
+    await data(db.rpc("wallet_logout", { p_session: hash(sessionToken) }));
+    setSession(res, "");
+    return res.json({ ok: true });
+  }
   check(typeof rivieraId === "string" && rid.test(rivieraId));
   if (action === "sendOtp" || action === "confirmOtp") {
     await limit(db, req, "otp", 8);
     return require("./_wallet/otp").otp(db, req, res, setSession);
   }
-  if (action !== "logout") check(admitted(rivieraId), 403, "not_invited");
+  check(admitted(rivieraId), 403, "not_invited");
   if (action === "status") {
     let active = false;
     if (publicCard()) {
@@ -441,11 +449,6 @@ const web = handler(async (req, res, db) => {
   const token = parseCookies(req)[cookie];
   check(token, 401, "session");
   const session = hash(token);
-  if (action === "logout") {
-    await data(db.rpc("wallet_logout", { p_session: session }));
-    setSession(res, "");
-    return res.json({ ok: true });
-  }
   const credential = await data(
     db
       .from("wallet_credentials")

@@ -51,6 +51,10 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     }
     const path = url.pathname.split("/").pop();
     const payload = opts.body ? JSON.parse(opts.body) : {};
+    if (path === "wallet_logout") {
+      assert.deepEqual(payload, { p_session: session });
+      return new Response(null, { status: 204 });
+    }
     if (path === "check_rate_limit") {
       const qr = payload.p_max_requests === 10 && payload.p_window_seconds === 60;
       return Response.json({ allowed: allowed && (!qr || qrAllowed) });
@@ -286,6 +290,15 @@ test("API local con transporte Supabase de prueba: sesión, límites, tarea y pr
     403,
   );
   const coaching = { action: "coaching", rivieraId, jugadorId: "ignored" };
+  const logout = { action: "logout" };
+  assert.equal((await send(logout)).code, 401);
+  assert.equal((await send(logout, { cookie, origin: "https://other.invalid" })).code, 403);
+  const globalLogout = await send(logout, { cookie });
+  assert.equal(globalLogout.code, 200);
+  assert.deepEqual(globalLogout.body, { ok: true });
+  assert.match(globalLogout.headers["Set-Cookie"], /Max-Age=0/);
+  assert.match(globalLogout.headers["Cache-Control"], /private, no-store/);
+  assert.equal((await send({ ...logout, rivieraId }, { cookie })).code, 200);
   assert.equal((await send(coaching)).code, 401);
   delete process.env.RIVIERA_BLACK_COACHING;
   assert.equal((await send(coaching, { cookie })).code, 503);
