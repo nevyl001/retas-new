@@ -289,6 +289,13 @@ it("agrupa el doble cierre y reintenta sin acumular puntos ni rating", async () 
   expect(ratings.size).toBe(60);
   const reports = window.__pipelineTelemetryReports ?? [];
   expect(reports).toHaveLength(2);
+  expect(result.retaCloseTelemetry).toEqual({
+    durationMs: result.durationMs,
+    totalRequests: reports[0].requests.length,
+    stageRequestCounts: reports[0].stageRequestCounts,
+    rpcCounts: reports[0].rpcCounts,
+    usedCatalogFallback: false,
+  });
   for (const report of reports) {
     expect(report.requests.length).toBeLessThanOrEqual(90);
     expect(report.rpcCounts.aplicar_rating_partido).toBe(15);

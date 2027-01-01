@@ -1,4 +1,5 @@
 import { dedupeInflight } from "../../async/dedupeInflight";
+import { summarizeRetaClose } from "./retaCloseTelemetry";
 import { loadRetaCloseRoster } from "./retaCloseRoster";
 import { clearOrganizerDisplayNameCache } from "../../organizer/organizerDisplayName";
 import { errorLogPayload, errorMessage } from "../../errors/normalizeError";
@@ -30,6 +31,8 @@ import type {
 import { CAREER_EVENT_KIND_TO_TIPO, getAssertionSeverity } from "./types";
 
 const LOG_PREFIX = "[career-event-pipeline]";
+// El colector es global. No guardar mediciones mezcladas de cierres simultáneos.
+let telemetryRuns = 0;
 
 async function refreshJugadorStatsBatch(
   jugadorIds: Iterable<string>
@@ -124,9 +127,11 @@ export async function processCareerEvent(
   if (!options.telemetry) return processCareerEventInner(input);
 
   armPipelineTelemetry();
+  telemetryRuns++;
   try {
     return await processCareerEventInner(input);
   } finally {
+    telemetryRuns--;
     if (isPipelineTelemetryArmed()) {
       // El cuerpo no llegó a desarmar (excepción no capturada dentro) --
       // igual se cierra y se loguea lo que se alcanzó a medir.
@@ -312,7 +317,12 @@ async function processCareerEventInner(
       syncResult?.context.eventoId || "",
       touchedJugadorIds.length
     );
-    if (report) logPipelineTelemetryReport(report);
+    if (report) {
+      logPipelineTelemetryReport(report);
+      if (input.kind === "reta" && result.careerSynced && telemetryRuns === 1) {
+        result.retaCloseTelemetry = summarizeRetaClose(report, durationMs, !roster);
+      }
+    }
   }
 
   if (!ok) {
