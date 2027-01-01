@@ -15,6 +15,7 @@ import "@testing-library/jest-dom";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getMatches, getPairs, updateTournament } from "../lib/database";
+import { RETA_CLOSE_STORAGE_KEY } from "../lib/rivieraJugadores/careerEventPipeline/retaCloseTelemetry";
 import { finalizeCareerEvent } from "../lib/rivieraJugadores/careerEventPipeline";
 import { loadUserRetasForHome } from "../lib/retasList";
 import { TournamentManager } from "./TournamentManager";
@@ -94,6 +95,13 @@ function okResult() {
     criticalFailures: [],
     warnings: [],
     durationMs: 10,
+    retaCloseTelemetry: {
+      durationMs: 10,
+      totalRequests: 1,
+      usedCatalogFallback: false,
+      stageRequestCounts: { ratingMs: 1 },
+      rpcCounts: { aplicar_rating_partido: 1 },
+    },
     context: {
       kind: "reta",
       organizadorId: "org-1",
@@ -118,6 +126,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  localStorage.removeItem(RETA_CLOSE_STORAGE_KEY);
 });
 
 function renderManager() {
@@ -189,6 +198,19 @@ describe("Finalizar reta — resiliencia de UI", () => {
     });
 
     await waitFor(() => expect(mockUpdateTournament).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      const stored = localStorage.getItem(RETA_CLOSE_STORAGE_KEY);
+      expect(JSON.parse(stored ?? "[]")).toEqual([okResult().retaCloseTelemetry]);
+    });
+  });
+
+  it("no guarda un cierre si el marcado final falla", async () => {
+    mockFinalize.mockResolvedValueOnce(okResult());
+    mockUpdateTournament.mockRejectedValueOnce({ status: 403, message: "Denegado" });
+    renderManager();
+    await userEvent.click(await findFinishButton());
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(localStorage.getItem(RETA_CLOSE_STORAGE_KEY)).toBeNull();
   });
 
   it("muestra el mensaje real de un PostgrestError, nunca [object Object]", async () => {
@@ -281,6 +303,7 @@ describe("Finalizar reta — resiliencia de UI", () => {
       expect(mockFinalize).toHaveBeenCalledTimes(2);
     });
     expect(mockUpdateTournament).not.toHaveBeenCalled();
+    expect(localStorage.getItem(RETA_CLOSE_STORAGE_KEY)).toBeNull();
   });
 
   it("permite reintentar después de un error y cerrar correctamente", async () => {

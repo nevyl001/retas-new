@@ -12,6 +12,7 @@ import {
   formatCareerPipelineSuccessMessage,
   type CareerEventPipelineResult,
 } from "../lib/rivieraJugadores/careerEventPipeline";
+import { saveRetaCloseTelemetry } from "../lib/rivieraJugadores/careerEventPipeline/retaCloseTelemetry";
 import { repairRetaCareerSync } from "../lib/rivieraJugadores/repairCareerClose";
 import {
   getRetaCreatedAt,
@@ -381,6 +382,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
       const markFinishedStart = performance.now();
       await markFinished();
       const markFinishedMs = Math.round(performance.now() - markFinishedStart);
+      if (pipelineResult.retaCloseTelemetry) {
+        saveRetaCloseTelemetry(pipelineResult.retaCloseTelemetry);
+      }
       // Éxito confirmado y crítico ya persistido (resultados, participaciones,
       // rating, ledger, is_finished) -- la tarjeta ya muestra "Finalizada" en
       // este punto. No hay reload de "Mis retas" en el camino feliz: la lista

@@ -1,3 +1,4 @@
+import type { RetaCloseTelemetry } from "./retaCloseTelemetry";
 import type { Match, Pair, Tournament } from "../../database";
 import type { AmericanoPlayer, AmericanoRound } from "../../db/types";
 import type { Duelo2v2 } from "../../duelo2v2/types";
@@ -90,6 +91,8 @@ export type CareerEventContext = {
 };
 
 export type CareerEventPipelineResult = {
+  /** Resumen anónimo para conservar solo al confirmar el cierre de la reta. */
+  retaCloseTelemetry?: RetaCloseTelemetry;
   /** true si no hay fallas críticas (warnings diagnósticos no lo invalidan). */
   ok: boolean;
   processed: boolean;
