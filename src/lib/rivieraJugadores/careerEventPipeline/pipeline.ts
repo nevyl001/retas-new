@@ -1,3 +1,5 @@
+import { dedupeInflight } from "../../async/dedupeInflight";
+import { loadRetaCloseRoster } from "./retaCloseRoster";
 import { clearOrganizerDisplayNameCache } from "../../organizer/organizerDisplayName";
 import { errorLogPayload, errorMessage } from "../../errors/normalizeError";
 import { isCareerIntegrityException } from "../careerIntegrity";
@@ -99,6 +101,11 @@ function normalizeFailures(
 export async function finalizeCareerEvent(
   input: FinalizeCareerEventInput
 ): Promise<CareerEventPipelineResult> {
+  if (input.kind === "reta" && input.options?.identityCache) {
+    // Solo peticiones idénticas y simultáneas. Un marcador modificado o un
+    // reintento posterior tiene que volver a pasar por los RPC de cierre.
+    return dedupeInflight("career:reta:" + JSON.stringify(input), () => processCareerEvent(input));
+  }
   return processCareerEvent(input);
 }
 
@@ -148,9 +155,18 @@ async function processCareerEventInner(
     organizadorId: input.organizadorId,
   });
 
-  if (!options.skipIdentityEnsure) {
+  const roster = input.kind === "reta" && options.identityCache &&
+    !options.skipIdentityEnsure && !options.skipAssertions
+    ? await withStage("resolveIdentitiesMs", () =>
+        loadRetaCloseRoster(input.organizadorId, input.pairs).catch(() => undefined)
+      )
+    : undefined;
+
+  if (!options.skipIdentityEnsure && !roster) {
     try {
-      await prepareParticipacionIdentityForOrganizer(input.organizadorId);
+      await withStage("resolveIdentitiesMs", () =>
+        prepareParticipacionIdentityForOrganizer(input.organizadorId)
+      );
     } catch (e) {
       console.warn(LOG_PREFIX, "prepareParticipacionIdentityForOrganizer:", e);
     }
@@ -168,7 +184,7 @@ async function processCareerEventInner(
   // cierres, no se comparte entre eventos) -- solo se generalizó A QUÉ kinds
   // aplica, no se cambió su alcance ni su semántica.
   const identityCache = options.identityCache
-    ? createCloseIdentityCache(input.organizadorId)
+    ? createCloseIdentityCache(input.organizadorId, roster)
     : undefined;
 
   let syncResult: Awaited<ReturnType<typeof runCareerEventSync>> | null = null;
@@ -180,18 +196,19 @@ async function processCareerEventInner(
     const preClose = await withStage("validateParticipantsMs", () =>
       validateCareerEventPreClose(
         input,
-        async (ref, organizadorId) =>
-          resolveJugadorIdForParticipacion(
-            {
-              organizadorId,
-              jugadorId: ref.jugadorId,
-              nombre: ref.nombre,
-              legacyPlayerId: ref.legacyPlayerId,
-              legacyLigaJugadorId: ref.legacyLigaJugadorId,
-              tipoEvento: input.kind,
-            },
-            identityCache
-          ),
+        async (ref, organizadorId) => {
+          const params = {
+            organizadorId,
+            jugadorId: ref.jugadorId,
+            nombre: ref.nombre,
+            legacyPlayerId: ref.legacyPlayerId,
+            legacyLigaJugadorId: ref.legacyLigaJugadorId,
+            tipoEvento: input.kind,
+          };
+          return identityCache?.retaRoster
+            ? identityCache.resolveJugadorId(params)
+            : resolveJugadorIdForParticipacion(params, identityCache);
+        },
         identityCache
       )
     );
@@ -239,14 +256,17 @@ async function processCareerEventInner(
   }
 
   if (!options.skipAssertions && syncResult && touchedJugadorIds.length > 0) {
-    const assertionFailures = await assertCareerEventIntegrity({
-      context: syncResult.context,
-      touchedJugadorIds,
-      requireRating: options.requireRating ?? defaultRequireRating(input),
-      ratingPartidoRefs:
-        options.ratingPartidoRefs ?? defaultRatingPartidoRefs(input),
-      identityCache,
-    });
+    const { context } = syncResult;
+    const assertionFailures = await withStage("historyMs", () =>
+      assertCareerEventIntegrity({
+        context,
+        touchedJugadorIds,
+        requireRating: options.requireRating ?? defaultRequireRating(input),
+        ratingPartidoRefs:
+          options.ratingPartidoRefs ?? defaultRatingPartidoRefs(input),
+        identityCache,
+      })
+    );
     if (assertionFailures?.length) {
       failures.push(...assertionFailures);
     }

@@ -1,5 +1,6 @@
 import type { Match, Pair } from "../database";
 import type { Game } from "../database";
+import { idBatches, readPages } from "../db/readPages";
 import { isValidUuid } from "../db/schemaHelpers";
 import { supabase } from "../supabaseClient";
 import { getMatchScoresForStandings } from "../standingsUtils";
@@ -260,11 +261,30 @@ export async function resolverRivieraIdsDesdePair(
   ]);
   if (!j1Op || !j2Op) return null;
 
-  const [j1, j2] = await Promise.all([
-    resolveJugadorIdForRating(organizadorId, j1Op),
-    resolveJugadorIdForRating(organizadorId, j2Op),
-  ]);
+  const ratingId = identityCache?.resolveRatingId ??
+    ((id: string) => resolveJugadorIdForRating(organizadorId, id));
+  const [j1, j2] = await Promise.all([ratingId(j1Op), ratingId(j2Op)]);
   return [j1, j2];
+}
+
+// El lote solo evita lecturas. Ante IDs distintos, reconciliar siempre
+// sobre una lectura fresca del partido, nunca sobre la instantánea.
+async function readRetaRatingIds(matches: Match[]) {
+  const history = new Map<string, Set<string>>();
+  for (const refs of idBatches(matches.map(m => "reta:" + m.id))) {
+    const rows = await readPages<{ partido_ref: string; jugador_id: string }>(
+      (from, to) => supabase.from("rating_historial")
+        .select("partido_ref,jugador_id")
+        .in("partido_ref", refs)
+        .order("partido_ref").order("jugador_id").range(from, to)
+    );
+    for (const row of rows) {
+      const ids = history.get(row.partido_ref) ?? new Set<string>();
+      ids.add(row.jugador_id);
+      history.set(row.partido_ref, ids);
+    }
+  }
+  return history;
 }
 
 export async function aplicarRatingDesdePairs(
@@ -278,6 +298,7 @@ export async function aplicarRatingDesdePairs(
     descripcion?: string;
     /** Perf batch-1: caché de identidad de este cierre (opcional). */
     identityCache?: CloseIdentityCache;
+    ratingHistory?: ReadonlyMap<string, ReadonlySet<string>>;
   }
 ): Promise<void> {
   // pairA y pairB son los dos lados de UN MISMO partido -- por definición no
@@ -291,9 +312,13 @@ export async function aplicarRatingDesdePairs(
   const [b1, b2] = resB ?? [];
   if (!a1 || !a2 || !b1 || !b2) return;
 
-  await reconcileRatingPartidoRef(opts.partidoRef, [a1, a2, b1, b2]);
-
-  await aplicarRatingPartido({
+  const ids = [a1, a2, b1, b2];
+  const previous = opts.ratingHistory?.get(opts.partidoRef);
+  if (!opts.ratingHistory || (previous &&
+      (previous.size !== new Set(ids).size || ids.some(id => !previous.has(id))))) {
+    await reconcileRatingPartidoRef(opts.partidoRef, ids);
+  }
+  const applied = await aplicarRatingPartido({
     j1: a1,
     j2: a2,
     j3: b1,
@@ -303,6 +328,9 @@ export async function aplicarRatingDesdePairs(
     partidoRef: opts.partidoRef,
     descripcion: opts.descripcion,
   });
+  if (!applied && opts.identityCache?.retaRoster) {
+    throw new Error("No se pudo confirmar el rating de la reta.");
+  }
 }
 
 async function resolveLigaSlotJugadorId(
@@ -1057,9 +1085,13 @@ export async function aplicarRatingRetaFinishedMatches(params: {
   const { organizadorId, pairs, matches, gamesByMatchId, descripcion, identityCache } =
     params;
   const pairById = new Map(pairs.map((p) => [p.id, p]));
+  const finished = matches.filter(m => m.status === "finished");
+  const ratingHistory = identityCache?.retaRoster
+    ? await readRetaRatingIds(finished).catch(() => undefined)
+    : undefined;
   let applied = 0;
-
-  for (const match of matches.filter((m) => m.status === "finished")) {
+  // El rating de un partido depende del anterior. Solo se agrupan lecturas.
+  for (const match of finished) {
     const pair1 = pairById.get(match.pair1_id);
     const pair2 = pairById.get(match.pair2_id);
     if (!pair1 || !pair2) continue;
@@ -1079,10 +1111,12 @@ export async function aplicarRatingRetaFinishedMatches(params: {
           partidoRef: `reta:${match.id}`,
           descripcion: descripcion ?? "Reta Round Robin",
           identityCache,
+          ratingHistory,
         }
       );
       applied += 1;
     } catch (e) {
+      if (identityCache?.retaRoster) throw e;
       console.warn("[rating] reta partido", match.id, e);
     }
   }

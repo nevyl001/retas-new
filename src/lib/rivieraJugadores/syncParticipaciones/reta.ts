@@ -1,6 +1,7 @@
 import type { Match, Pair, Tournament } from "../../db/types";
 import { errorMessageWithCode } from "../../errors/normalizeError";
 import { getGames, getMatches, getPairs, getTournaments } from "../../database";
+import { loadCloseGames } from "../buildRetaPartidosDetalleHelpers";
 import { latestIsoTimestamp } from "../../matchDate";
 import { supabase } from "../../supabaseClient";
 import {
@@ -32,7 +33,7 @@ import {
   toExcludedJugadorIdSet,
   type PlayerParticipacionSyncResult,
 } from "../careerEventPipeline/careerEventPlayerSync";
-import { addStageMs, withStage } from "../careerEventPipeline/pipelineTelemetry";
+import { finishStage, withStage } from "../careerEventPipeline/pipelineTelemetry";
 import type { CloseIdentityCache } from "../careerEventPipeline/closeIdentityCache";
 import {
   runRetaPairLegacyRepairsGrouped,
@@ -78,6 +79,7 @@ async function syncRetaParticipacionesInner(params: {
   // sí es una operación distinta (linkea legacy players del registro propio,
   // no de grants) y se conserva.
   await withStage("resolveIdentitiesMs", async () => {
+    if (identityCache?.retaRoster) return;
     try {
       const { syncLegacyPlayersFromRivieraRegistry } = await import(
         "../playerPoolSync"
@@ -128,10 +130,9 @@ async function syncRetaParticipacionesInner(params: {
     ...finishedMatches.map((match) => match.created_at),
     tournament.created_at
   );
-  const { gamesByMatchId, allGames } = await loadGamesByMatchId(
-    finishedMatches,
-    getGames
-  );
+  const { gamesByMatchId, allGames } = identityCache
+    ? await loadCloseGames(finishedMatches)
+    : await loadGamesByMatchId(finishedMatches, getGames);
 
   for (const match of finishedMatches) {
     const pair1 = pairById.get(match.pair1_id);
@@ -209,7 +210,7 @@ async function syncRetaParticipacionesInner(params: {
     gamesByMatchId,
     regularRoundsMax
   );
-  addStageMs("collectPlayerRefsMs", performance.now() - collectPlayerRefsStart);
+  finishStage("collectPlayerRefsMs", collectPlayerRefsStart);
 
   const esEquipos = tournament.format === "teams";
   const modalidad = esEquipos ? "reta_equipos" : "round_robin";
@@ -272,7 +273,7 @@ async function syncRetaParticipacionesInner(params: {
       excluded,
       identityCache,
     });
-  addStageMs("resolveIdentitiesMs", performance.now() - legacyRepairStart);
+  finishStage("resolveIdentitiesMs", legacyRepairStart);
 
   const registerParticipationsStart = performance.now();
   const parallelOutcome = await runParallelPlayerParticipacionSync(
@@ -328,11 +329,13 @@ async function syncRetaParticipacionesInner(params: {
         // Perf batch-1 (2026-08-08): antes eran 2 SELECT separados a
         // riviera_jugadores para el MISMO jugadorId (uno por legacy_player_id
         // /nombre, otro más abajo por categoria) -- se combinan en 1.
-        const { data: jugadorRiviera } = await supabase
+        const linked = identityCache?.retaRoster?.byLegacy.get(st.legacyPlayerId ?? "");
+        const verified = linked?.id === jugadorId ? linked : undefined;
+        const jugadorRiviera = verified ?? (await supabase
           .from("riviera_jugadores")
           .select("legacy_player_id, nombre, categoria")
           .eq("id", jugadorId)
-          .maybeSingle();
+          .maybeSingle()).data;
 
         const canonicalLegacyPlayerId =
           jugadorRiviera?.legacy_player_id?.trim() || st.legacyPlayerId || null;
@@ -453,6 +456,9 @@ async function syncRetaParticipacionesInner(params: {
 
         const persisted = await registrarPuntosRanking({
           jugadorId,
+          precomputedRankingState: verified
+            ? { sumaRanking: verified.suma_ranking, estado: verified.estado }
+            : undefined,
           tipoEvento: "reta",
           eventoId: tournament.id,
           eventoNombre: tournament.name,
@@ -479,10 +485,7 @@ async function syncRetaParticipacionesInner(params: {
   // supabase/migrations/0005_participacion_con_ledger.sql) -- no hay un
   // round-trip de red separado para ledger que medir aparte de
   // registerParticipationsMs en este pipeline.
-  addStageMs(
-    "registerParticipationsMs",
-    performance.now() - registerParticipationsStart
-  );
+  finishStage("registerParticipationsMs", registerParticipationsStart);
 
   const syncFailures = [...repairFailures, ...parallelOutcome.syncFailures];
   const touchedJugadorIds = Array.from(new Set(parallelOutcome.touchedJugadorIds));
@@ -514,9 +517,12 @@ async function syncRetaParticipacionesInner(params: {
       });
     }
   } catch (e) {
+    if (identityCache?.retaRoster) {
+      syncFailures.push({ code: "sync_failed", message: "Rating pendiente. Reintenta finalizar la reta." });
+    }
     console.warn("[rating] sync reta:", e);
   } finally {
-    addStageMs("ratingMs", performance.now() - ratingStart);
+    finishStage("ratingMs", ratingStart);
   }
 
   return {
