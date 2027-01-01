@@ -249,6 +249,13 @@ export async function assertCareerEventIntegrity(
           ])
         );
 
+  let statsIds: Set<string> | undefined;
+  if (identityCache?.retaRoster && jugadorIdsToCheck.length && jugadorIdsToCheck.length <= 64) {
+    const { data, error } = await supabase.from("jugador_stats")
+      .select("jugador_id")
+      .in("jugador_id", jugadorIdsToCheck);
+    if (!error && data) statsIds = new Set(data.map(row => String(row.jugador_id)));
+  }
   for (const jugadorId of jugadorIdsToCheck) {
     const rowsForJugador = participaciones.filter(
       (p) => p.jugador_id === jugadorId
@@ -373,7 +380,7 @@ export async function assertCareerEventIntegrity(
       );
     }
 
-    const hasStats = await hasJugadorStats(jugadorId);
+    const hasStats = statsIds?.has(jugadorId) ?? await hasJugadorStats(jugadorId);
     if (!hasStats) {
       failures.push(
         withSeverity({

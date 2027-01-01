@@ -26,6 +26,7 @@ export type PipelineStageName =
 export type PipelineRequestRecord = {
   name: string;
   kind: "rpc" | "table";
+  stage?: PipelineStageName;
   startedAtMs: number;
   durationMs: number;
   ok: boolean;
@@ -34,6 +35,7 @@ export type PipelineRequestRecord = {
 export type PipelineTelemetryReport = {
   tournamentId: string;
   totalMs: number;
+  stageRequestCounts: Partial<Record<PipelineStageName | "unassigned", number>>;
   stages: Partial<Record<PipelineStageName, number>>;
   rpcCounts: Record<string, number>;
   requestCounts: Record<string, number>;
@@ -186,23 +188,18 @@ export async function withStage<T>(
   try {
     return await fn();
   } finally {
-    if (active) {
-      active.stages[stage] = (active.stages[stage] ?? 0) + (performance.now() - start);
-    }
+    finishStage(stage, start);
   }
 }
 
-/**
- * Suma `elapsedMs` a una etapa sin envolver el bloque medido en un closure
- * -- para tramos de código existentes donde envolverlos en una función
- * cambiaría el scoping de variables usadas después. Uso:
- *   const t0 = performance.now();
- *   ...código existente sin tocar...
- *   addStageMs("collectPlayerRefsMs", performance.now() - t0);
- */
-export function addStageMs(stage: PipelineStageName, elapsedMs: number): void {
+/** Para tramos sin closure. Etiqueta las llamadas por su inicio, no por su
+ * duración: las lecturas paralelas no deben sumar tiempo varias veces. */
+export function finishStage(stage: PipelineStageName, start: number): void {
   if (!active) return;
-  active.stages[stage] = (active.stages[stage] ?? 0) + elapsedMs;
+  active.stages[stage] = (active.stages[stage] ?? 0) + performance.now() - start;
+  for (const request of active.requests) {
+    if (!request.stage && request.startedAtMs >= start) request.stage = stage;
+  }
 }
 
 /** Cierra la captura y devuelve el reporte; deja el telemetry desarmado. */
@@ -216,7 +213,10 @@ export function disarmPipelineTelemetry(
 
   const rpcCounts: Record<string, number> = {};
   const requestCounts: Record<string, number> = {};
+  const stageRequestCounts: PipelineTelemetryReport["stageRequestCounts"] = {};
   for (const req of collector.requests) {
+    const stage = req.stage ?? "unassigned";
+    stageRequestCounts[stage] = (stageRequestCounts[stage] ?? 0) + 1;
     const bucket = req.kind === "rpc" ? rpcCounts : requestCounts;
     bucket[req.name] = (bucket[req.name] ?? 0) + 1;
   }
@@ -225,6 +225,7 @@ export function disarmPipelineTelemetry(
     tournamentId,
     totalMs: performance.now() - collector.startedAt,
     stages: collector.stages,
+    stageRequestCounts,
     rpcCounts,
     requestCounts,
     players,
@@ -261,6 +262,7 @@ export function logPipelineTelemetryReport(report: PipelineTelemetryReport): voi
       requests.map((r) => ({
         name: r.name,
         kind: r.kind,
+        stage: r.stage,
         durationMs: Math.round(r.durationMs),
         ok: r.ok,
       }))

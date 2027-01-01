@@ -22,7 +22,8 @@ import { ensureRivieraIdentity } from "../careerIdentity";
 import type { RivieraIdentityEnsureResult } from "../careerIdentity.types";
 import { ensureOfficialProfileLinkForParticipacion } from "../orphanProfileLink";
 import type { ProfileLinkResolution } from "../careerIntegrity";
-import { listRevokedGrantLocalJugadorIds } from "../organizerPlayerAccess";
+import type { RetaCloseRoster } from "./retaCloseRoster";
+import { listRevokedGrantLocalJugadorIds, resolveJugadorIdForRating } from "../organizerPlayerAccess";
 
 function memoizeAsync<K, V>(
   loader: (key: K) => Promise<V>,
@@ -44,6 +45,8 @@ function memoizeAsync<K, V>(
 }
 
 export type CloseIdentityCache = {
+  retaRoster?: RetaCloseRoster;
+  resolveRatingId?: (jugadorId: string) => Promise<string>;
   resolveJugadorId: (
     params: ResolveJugadorIdForParticipacionParams
   ) => Promise<string | null>;
@@ -59,7 +62,8 @@ export type CloseIdentityCache = {
 };
 
 export function createCloseIdentityCache(
-  organizadorId: string
+  organizadorId: string,
+  retaRoster?: RetaCloseRoster
 ): CloseIdentityCache {
   const ensureIdentity = memoizeAsync(
     (jugadorId: string) => ensureRivieraIdentity(jugadorId),
@@ -94,7 +98,14 @@ export function createCloseIdentityCache(
     ),
     ensureIdentity,
     ensureProfileLink,
-    revokedLocalIds: listRevokedGrantLocalJugadorIds(organizadorId),
+    retaRoster,
+    resolveRatingId: memoizeAsync(
+      async (id: string) => retaRoster?.ratingIds.get(id) ?? resolveJugadorIdForRating(organizadorId, id),
+      id => id
+    ),
+    revokedLocalIds: retaRoster
+      ? Promise.resolve(retaRoster.revoked)
+      : listRevokedGrantLocalJugadorIds(organizadorId),
   };
 
   return cache;

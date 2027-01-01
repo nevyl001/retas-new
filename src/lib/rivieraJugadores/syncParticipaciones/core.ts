@@ -190,6 +190,7 @@ export function playerSyncFromPersist(
 
 export async function registrarPuntosRanking(params: {
   jugadorId: string;
+  precomputedRankingState?: { sumaRanking: boolean; estado: string | null };
   tipoEvento: JugadorTipoEvento;
   eventoId: string;
   eventoNombre: string;
@@ -228,7 +229,8 @@ export async function registrarPuntosRanking(params: {
   // se resuelve aquí el estado de ranking UNA vez -- se reenvía a
   // upsertParticipacionRanking/safeRegistrar para que no repitan el mismo
   // RPC/SELECT para este mismo jugador dentro de esta misma llamada.
-  const rankingState = await readJugadorSumaRankingState(params.jugadorId);
+  const rankingState = params.precomputedRankingState ??
+    await readJugadorSumaRankingState(params.jugadorId);
 
   const { total, desglose } = calcularPuntosEventoDesglose({
     formato: params.formato,
@@ -357,7 +359,7 @@ export async function safeRegistrar(params: {
       "registrar_participacion_jugador_con_ledger no devolvió participacion_id"
     );
   }
-  if (rankingState.sumaRanking) {
+  if (rankingState.sumaRanking && !(params.tipoEvento === "reta" && rankingState.estado === "activo")) {
     await ensureRivieraJugadorVisibleEnRanking(params.jugadorId);
   }
   return participacionId;
