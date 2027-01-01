@@ -42,6 +42,7 @@ describe("clearAllSessions", () => {
     localStorage.setItem("sb-xyz-auth-token", "legacy");
     localStorage.setItem(LEGACY_ADMIN_SESSION_KEY, "admin");
     localStorage.setItem("unrelated_pref", "keep");
+    localStorage.setItem("riviera_last_id", "RIV-12345678");
     sessionStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, "session-token");
 
     clearAuthStorage();
@@ -52,6 +53,20 @@ describe("clearAllSessions", () => {
     expect(localStorage.getItem(LEGACY_ADMIN_SESSION_KEY)).toBeNull();
     expect(sessionStorage.getItem(SUPABASE_AUTH_STORAGE_KEY)).toBeNull();
     expect(localStorage.getItem("unrelated_pref")).toBe("keep");
+    expect(localStorage.getItem("riviera_last_id")).toBeNull();
+  });
+
+  it("limpia sessionStorage aunque el navegador bloquee localStorage", () => {
+    sessionStorage.setItem(LEGACY_ADMIN_SESSION_KEY, "legacy");
+    const blocked = jest.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("Storage disabled");
+    });
+    try {
+      clearAuthStorage();
+      expect(sessionStorage.getItem(LEGACY_ADMIN_SESSION_KEY)).toBeNull();
+    } finally {
+      blocked.mockRestore();
+    }
   });
 
   it("revoca Supabase, cierra cookies de RivieraCam y Wallet y limpia branding", async () => {

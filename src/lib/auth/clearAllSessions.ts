@@ -4,12 +4,13 @@ import { supabase } from "../supabaseClient";
 export const SUPABASE_AUTH_STORAGE_KEY = "riviera-app-auth";
 export const LEGACY_ADMIN_SESSION_KEY = "admin_session";
 
-function clearStorage(storage: Storage | undefined): void {
-  if (!storage) return;
+function clearStorage(area: "localStorage" | "sessionStorage"): void {
   try {
+    const storage = window[area];
     for (const key of Object.keys(storage)) {
       if (
         key === SUPABASE_AUTH_STORAGE_KEY ||
+        key === "riviera_last_id" ||
         key.startsWith(`${SUPABASE_AUTH_STORAGE_KEY}-`) ||
         (key.startsWith("sb-") && key.includes("auth")) ||
         key === LEGACY_ADMIN_SESSION_KEY
@@ -24,15 +25,15 @@ function clearStorage(storage: Storage | undefined): void {
 
 export function clearAuthStorage(): void {
   if (typeof window === "undefined") return;
-  clearStorage(window.localStorage);
-  clearStorage(window.sessionStorage);
+  clearStorage("localStorage");
+  clearStorage("sessionStorage");
 }
 
 /**
  * Cierre de sesión total: revoca Supabase (global + fallback local),
  * limpia tokens en localStorage/sessionStorage (`riviera-app-auth`, `sb-*auth*`,
  * `admin_session`), cierra cookies HttpOnly auxiliares (RivieraCam y Wallet)
- * y limpia el branding de tenant. Nunca deja una sesión abierta si la red falla.
+ * y limpia el branding de tenant. La revocación remota requiere conexión.
  */
 export async function clearAllSessions(): Promise<void> {
   let signOutFailed = false;
