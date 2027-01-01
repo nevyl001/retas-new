@@ -138,7 +138,14 @@ select official_player_key,'${p}',riviera_id,now(),now(),'${session}',now()+inte
   assert.equal(await visits(), 2);
 
   await age("24 hours 1 minute");
-  assert.equal((await gps(x)).remaining, 7);
+  const accepted = await gps(x);
+  assert.equal(await visits(), 3);
+  // Las dos visitas previas pueden pertenecer al mes anterior en CDMX.
+  const sameMonth = await sql(`(select
+    date_trunc('month', min(visited_at) at time zone 'America/Mexico_City') =
+    date_trunc('month', max(visited_at) at time zone 'America/Mexico_City')
+    from wallet_visits)`);
+  assert.equal(accepted.remaining, sameMonth ? 7 : 9);
   assert.equal((await qr(x)).error, "duplicate");
   await age("24 hours 1 minute");
   assert.ok((await qr(x)).id);
