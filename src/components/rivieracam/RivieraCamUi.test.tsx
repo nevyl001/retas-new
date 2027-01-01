@@ -127,22 +127,22 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
       ],
     });
 
-    const { container } = render(
+    render(
       <RivieraCamExperience playerName="Nevyl" onLogout={jest.fn()} />
     );
 
-    await waitFor(() => {
-      expect(screen.getByText("Hackpadel")).toBeInTheDocument();
-      expect(screen.getByText("Padelito Warehouse")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Hackpadel")).toBeInTheDocument();
+    expect(await screen.findByText("Padelito Warehouse")).toBeInTheDocument();
 
     // Escena arquitectónica decorativa
-    const scene = container.querySelector(".rcam-scene");
+    const scene = screen.getByText("", { selector: ".rcam-scene" });
     expect(scene).toHaveAttribute("aria-hidden", "true");
 
     // Ambos logos dentro del marco compartido .rcam-logo-frame
-    const logoImgs = container.querySelectorAll(".rcam-logo-frame__img");
+    const logoImgs = screen.getAllByRole("button", { name: /Hackpadel|Padelito Warehouse/i })
+      .map((club) => within(club).getByAltText(""));
     expect(logoImgs).toHaveLength(2);
+    logoImgs.forEach((logo) => expect(logo).toHaveClass("rcam-logo-frame__img"));
     expect(logoImgs[0]).toHaveAttribute("src", "/hackpadel-horizontal.png");
     expect(logoImgs[1]).toHaveAttribute("src", "/padelito-square.png");
 
@@ -328,21 +328,17 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
       { id: "c1", name: "Cancha 1", cameras: [] },
     ]);
 
-    const { container } = render(<AdminRivieraCamPanel />);
+    render(<AdminRivieraCamPanel />);
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("option", { name: "Padelito Warehouse · 1 cancha" })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("option", { name: "Hackpadel · 2 canchas" })
-      ).toBeInTheDocument();
-    });
+    expect(await screen.findByRole("option", { name: "Padelito Warehouse · 1 cancha" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Hackpadel · 2 canchas" })).toBeInTheDocument();
 
     // Vista previa de tarjeta pública usa .rcam-logo-frame con el logo guardado
-    const previewImg = container.querySelector(
-      ".admin-rcam__club-preview .rcam-logo-frame__img"
-    );
+    const previewLogo = () => within(
+      screen.getByLabelText(/Vista previa de tarjeta pública de/i)
+    ).getByAltText("");
+    const previewImg = previewLogo();
+    expect(previewImg).toHaveClass("rcam-logo-frame__img");
     expect(previewImg).toHaveAttribute("src", "/saved-padelito.png");
     expect(screen.getByRole("button", { name: "Cambiar logo" })).toBeInTheDocument();
     expect(
@@ -350,23 +346,27 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     ).toBeInTheDocument();
 
     // Elegir archivo actualiza vista previa y muestra Guardar / Cancelar
-    const fileInput = container.querySelector(
-      'input[type="file"]'
-    ) as HTMLInputElement;
+    const picker = jest.spyOn(HTMLInputElement.prototype, "click");
+    let fileInput: unknown;
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Cambiar logo" }));
+      expect(picker).toHaveBeenCalledTimes(1);
+      fileInput = picker.mock.instances[0];
+      expect(fileInput).toHaveAttribute("type", "file");
+    } finally {
+      picker.mockRestore();
+    }
+    if (!(fileInput instanceof HTMLInputElement)) throw new Error("Falta el selector de logo");
     const fakeFile = new File(["png"], "nuevo.png", { type: "image/png" });
     fireEvent.change(fileInput, { target: { files: [fakeFile] } });
 
-    expect(
-      container.querySelector(".admin-rcam__club-preview .rcam-logo-frame__img")
-    ).toHaveAttribute("src", "blob:preview-new-logo");
+    expect(previewLogo()).toHaveAttribute("src", "blob:preview-new-logo");
     expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
 
     // Cancelar conserva el logo anterior sin guardar
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(
-      container.querySelector(".admin-rcam__club-preview .rcam-logo-frame__img")
-    ).toHaveAttribute("src", "/saved-padelito.png");
+    expect(previewLogo()).toHaveAttribute("src", "/saved-padelito.png");
     expect(mockAdminSetClubLogo).not.toHaveBeenCalled();
   });
 });

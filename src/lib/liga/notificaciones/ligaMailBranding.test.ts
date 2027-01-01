@@ -37,7 +37,7 @@ describe("Rediseño Premium de Templates de Correo", () => {
     expect(branding.brandSupportLabel).toBe("by Riviera Open");
     expect(branding.brandAccentColor).toBe("#bfff00");
 
-    const email = renderBienvenidaEmail({
+    const { asunto, html } = renderBienvenidaEmail({
       clubNombre: "Hack Pádel",
       logoUrl: branding.brandLogoUrl,
       acentoHex: branding.brandAccentColor,
@@ -52,15 +52,15 @@ describe("Rediseño Premium de Templates de Correo", () => {
       branding,
     });
 
-    expect(email.asunto).toBe("Bienvenido a Liga 5ta Advance");
-    expect(email.html).toContain("brands/hack-padel/logo-transparent.png");
-    expect(email.html).toContain("by Riviera Open");
-    expect(email.html).toContain("Liga 5ta Advance");
-    expect(email.html).toContain("Edgardo T");
-    expect(email.html).toContain("#bfff00");
-    expect(email.html).toContain("VER MI PERFIL");
-    expect(email.html).toContain("Enviado por Hack Pádel");
-    expect(email.html).toContain("Gestionado con Riviera Open");
+    expect(asunto).toBe("Bienvenido a Liga 5ta Advance");
+    expect(html).toContain("brands/hack-padel/logo-transparent.png");
+    expect(html).toContain("by Riviera Open");
+    expect(html).toContain("Liga 5ta Advance");
+    expect(html).toContain("Edgardo T");
+    expect(html).toContain("#bfff00");
+    expect(html).toContain("VER MI PERFIL");
+    expect(html).toContain("Enviado por Hack Pádel");
+    expect(html).toContain("Gestionado con Riviera Open");
   });
 
   it("2. Render de correo con club sin logo (monograma y badge tipográfico)", () => {
@@ -75,7 +75,7 @@ describe("Rediseño Premium de Templates de Correo", () => {
     expect(branding.initials).toBe("CDP");
     expect(branding.brandSupportLabel).toBe("by Riviera Open");
 
-    const email = renderComunicacionEmail({
+    const { html } = renderComunicacionEmail({
       clubNombre: "Club Deportivo Padel San Juan",
       ligaNombre: "Liga Nocturna",
       jugadorNombre: "Carlos",
@@ -85,12 +85,12 @@ describe("Rediseño Premium de Templates de Correo", () => {
       branding,
     });
 
-    expect(email.html).toContain("CDP");
-    expect(email.html).toContain("Club Deportivo Padel San Juan");
-    expect(email.html).toContain("by Riviera Open");
-    expect(email.html).toContain("Aviso de Liga Nocturna");
-    expect(email.html).toContain("Próxima fecha confirmada para el viernes.");
-    expect(email.html).toContain("Enviado por Club Deportivo Padel San Juan");
+    expect(html).toContain("CDP");
+    expect(html).toContain("Club Deportivo Padel San Juan");
+    expect(html).toContain("by Riviera Open");
+    expect(html).toContain("Aviso de Liga Nocturna");
+    expect(html).toContain("Próxima fecha confirmada para el viernes.");
+    expect(html).toContain("Enviado por Club Deportivo Padel San Juan");
   });
 
   it("3. Render de correo con club sin colores configurados (paleta oscura premium por defecto)", () => {
@@ -104,7 +104,7 @@ describe("Rediseño Premium de Templates de Correo", () => {
     expect(branding.brandSecondaryColor).toBe("#232830");
     expect(branding.brandAccentColor).toBe("#BFFF00");
 
-    const email = renderVerificacionEmail({
+    const { html } = renderVerificacionEmail({
       clubNombre: "Padel Point",
       logoUrl: null,
       acentoHex: null,
@@ -116,10 +116,10 @@ describe("Rediseño Premium de Templates de Correo", () => {
       branding,
     });
 
-    expect(email.html).toContain("Padel Point");
-    expect(email.html).toContain("VERIFICAR MI CORREO");
-    expect(email.html).toContain("Confirma tu correo electrónico");
-    expect(email.html).toContain("Torneo Primavera");
+    expect(html).toContain("Padel Point");
+    expect(html).toContain("VERIFICAR MI CORREO");
+    expect(html).toContain("Confirma tu correo electrónico");
+    expect(html).toContain("Torneo Primavera");
   });
 
   it("4. Render directo desde Riviera Open (sin redundancia de co-branding)", () => {
@@ -131,7 +131,7 @@ describe("Rediseño Premium de Templates de Correo", () => {
     expect(branding.brandSupportLabel).toBe("");
     expect(branding.brandName).toBe("Riviera Open");
 
-    const email = renderBienvenidaEmail({
+    const { html } = renderBienvenidaEmail({
       clubNombre: "Riviera Open",
       logoUrl: null,
       acentoHex: null,
@@ -147,13 +147,13 @@ describe("Rediseño Premium de Templates de Correo", () => {
     });
 
     // No debe aparecer "Riviera Open by Riviera Open"
-    expect(email.html).not.toContain("by Riviera Open");
-    expect(email.html).toContain("Enviado por Riviera Open");
-    expect(email.html).toContain("Gestionado con Riviera Open");
+    expect(html).not.toContain("by Riviera Open");
+    expect(html).toContain("Enviado por Riviera Open");
+    expect(html).toContain("Gestionado con Riviera Open");
   });
 
   it("5. Compatibilidad móvil (layout centrado, responsive, max-width 640px, sin flex/grid)", () => {
-    const email = renderComunicacionEmail({
+    const { html } = renderComunicacionEmail({
       clubNombre: "Hack Pádel",
       ligaNombre: "Liga 5ta Advance",
       jugadorNombre: "Edgardo",
@@ -162,15 +162,15 @@ describe("Rediseño Premium de Templates de Correo", () => {
       vistaPrevia: false,
     });
 
-    expect(email.html).toContain('name="viewport"');
-    expect(email.html).toContain("max-width:640px");
-    expect(email.html).toContain('role="presentation"');
-    expect(email.html).not.toContain("display:flex");
-    expect(email.html).not.toContain("display:grid");
+    expect(html).toContain('name="viewport"');
+    expect(html).toContain("max-width:640px");
+    expect(html).toContain('role="presentation"');
+    expect(html).not.toContain("display:flex");
+    expect(html).not.toContain("display:grid");
   });
 
   it("6. Textos largos no rompen el layout y se escapan correctamente", () => {
-    const email = renderComunicacionEmail({
+    const { html } = renderComunicacionEmail({
       clubNombre: "Club <Acento & Más>",
       ligaNombre: "Liga <Prueba>",
       jugadorNombre: "Jugador <X>",
@@ -181,11 +181,11 @@ describe("Rediseño Premium de Templates de Correo", () => {
       vistaPrevia: true,
     });
 
-    expect(email.html).toContain("VISTA PREVIA");
-    expect(email.html).not.toContain("<script>");
-    expect(email.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(email.html).toContain("&lt;Prueba&gt;");
-    expect(email.html).toContain("Párrafo 2 con texto extremadamente largo");
+    expect(html).toContain("VISTA PREVIA");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("&lt;Prueba&gt;");
+    expect(html).toContain("Párrafo 2 con texto extremadamente largo");
   });
 
   it("7. getClubInitials genera iniciales correctas para distintos tipos de nombres", () => {

@@ -245,7 +245,7 @@ describe("Clasificación de ajustes manuales, Flex League, filtros y paginación
       const allItems = within(screen.getByRole("list")).getAllByRole("listitem");
       expect(allItems).toHaveLength(13);
       const titles = allItems.map(
-        (li) => li.querySelector(".rjp-hist-row__name")?.textContent
+        (li) => within(li).getByText(/^(Torneo (Primavera|Verano)|Reta Empatada \d{2})$/).textContent
       );
       expect(new Set(titles).size).toBe(13);
       expect(titles[0]).toBe("Torneo Primavera");

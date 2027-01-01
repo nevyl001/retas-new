@@ -1,12 +1,3 @@
-jest.mock("./database", () => {
-  const actual = jest.requireActual("./database") as Record<string, unknown>;
-  return {
-    ...actual,
-    upsertAmericanoLivePublic: jest.fn(async () => true),
-    fetchAmericanoLivePublic: jest.fn(async () => null),
-  };
-});
-
 import {
   mergeAmericanoPrepSnapshots,
   mergeAmericanoScoreRevisions,
@@ -17,6 +8,15 @@ import {
 import type { AmericanoDinamicoSnapshotV1 } from "./americanoDinamicoStorage";
 import { loadAmericanoDinamicoSnapshot } from "./americanoDinamicoStorage";
 import { upsertAmericanoLivePublic } from "./database";
+
+jest.mock("./database", () => {
+  const actual = jest.requireActual("./database") as Record<string, unknown>;
+  return {
+    ...actual,
+    upsertAmericanoLivePublic: jest.fn(async () => true),
+    fetchAmericanoLivePublic: jest.fn(async () => null),
+  };
+});
 
 function snap(
   savedAt: string,

@@ -1,4 +1,5 @@
 import React from "react";
+import App from "./App";
 import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 
@@ -136,8 +137,6 @@ jest.mock("./hooks/useWinnerCalculation", () => ({
   }),
 }));
 
-import App from "./App";
-
 describe("App direct /login navigation with existing session (black screen regression)", () => {
   beforeEach(() => {
     mockUser = null;
@@ -154,7 +153,11 @@ describe("App direct /login navigation with existing session (black screen regre
 
     await waitFor(() => {
       expect(window.location.pathname).toBe("/");
+    });
+    await waitFor(() => {
       expect(screen.getByTestId("main-layout")).toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.getByTestId("user-header")).toBeInTheDocument();
     });
   });

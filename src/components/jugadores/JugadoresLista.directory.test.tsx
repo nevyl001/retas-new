@@ -175,13 +175,11 @@ describe("JugadoresLista — Directorio compacto, Riviera ID copiable y búsqued
       const copyBtn = screen.getByRole("button", {
         name: "Copiar Riviera ID de Aldo Quintero",
       });
-      await act(async () => {
-        fireEvent.click(copyBtn);
-      });
+      fireEvent.click(copyBtn);
 
       expect(writeTextMock).toHaveBeenCalledWith("RIV-00000050");
       expect(mockNavigateJugadorFicha).not.toHaveBeenCalled();
-      expect(screen.getByText("Copiado")).toBeInTheDocument();
+      expect(await screen.findByText("Copiado")).toBeInTheDocument();
 
       act(() => {
         jest.advanceTimersByTime(2100);
@@ -236,6 +234,8 @@ describe("JugadoresLista — Directorio compacto, Riviera ID copiable y búsqued
 
     await waitFor(() => {
       expect(screen.getByText("Jugador 29")).toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.getByText("RIV-00000029")).toBeInTheDocument();
     });
   });
