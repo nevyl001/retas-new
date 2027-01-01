@@ -418,15 +418,23 @@ describe("useUnsavedChangesGuard — Atrás y Adelante (historial real de jsdom 
   it("desmontar tras interceptar un salto devuelve el historial a la entrada protegida", async () => {
     await stackAtE();
     const index = readHistoryIndex();
-    const { unmount } = renderHook(() => useUnsavedChangesGuard(true));
+    // Observar el salto antes de que la puerta detenga su propagación.
+    // La promesa se reanuda después de que los listeners procesen el evento.
+    const nextPop = () => new Promise<void>((resolve) => {
+      window.addEventListener("popstate", () => resolve(), { capture: true, once: true });
+    });
+    uninstallGate();
+    const forward = nextPop();
+    uninstallGate = installPopStateGate();
+    const { result, unmount } = renderHook(() => useUnsavedChangesGuard(true));
     await act(async () => {
       window.history.forward();
-      await new Promise((resolve) => setTimeout(resolve, 5)); // antes de que corra la corrección
+      await forward;
     });
+    expect(result.current.isPending).toBe(true);
+    const restored = nextPop();
     unmount();
-    await act(async () => {
-      await tick();
-    });
+    await restored;
     expect(window.location.pathname).toBe("/e");
     expect(readHistoryIndex()).toBe(index);
   });
