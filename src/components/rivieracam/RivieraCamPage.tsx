@@ -12,10 +12,18 @@ import type {
 } from "../../lib/rivieracam/types";
 import { RivieraCamExperience } from "./RivieraCamExperience";
 import "./rivieracam.css";
+import { RivieraCamIntro } from "./RivieraCamIntro";
 
 type Step = "welcome" | "authed";
 
-export const RivieraCamPage: React.FC = () => {
+export const RivieraCamPage: React.FC = () => (
+  <>
+    <RivieraCamIntro />
+    <RivieraCamContent />
+  </>
+);
+
+const RivieraCamContent: React.FC = () => {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("welcome");
@@ -206,7 +214,7 @@ export const RivieraCamPage: React.FC = () => {
   }
 
   return (
-    <div className="rcam">
+    <div className="rcam rcam--welcome">
       <div className="rcam__shell">
         <header className="rcam__brand">
           <img
