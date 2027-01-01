@@ -1,3 +1,108 @@
+/* ============================================================================
+   CENTRO DE OPERACIONES — CAPA MADRE + AISLAMIENTO POR CUENTA
+   Estructura unificada para todas las cuentas; colores/superficies respetan
+   el tema de cada club (claro u oscuro) sin fugas entre cuentas.
+   ============================================================================ */
+
+/* Integración ambiental superior sutil (solo en Centro de operaciones) */
+.main-layout:has(> .ops-root) {
+  padding-top: clamp(20px, 2.4vw, 30px);
+  padding-bottom: clamp(20px, 2.8vw, 32px);
+}
+
+html[data-brand="padelito-warehouse"] .main-layout:has(> .ops-root),
+html[data-club="padelito-warehouse"] .main-layout:has(> .ops-root),
+html[data-brand="hack-padel"] .main-layout:has(> .ops-root),
+html[data-club="hack-padel"] .main-layout:has(> .ops-root),
+html[data-brand="padel-court-series"] .main-layout:has(> .ops-root),
+html[data-club="padel-court-series"] .main-layout:has(> .ops-root),
+html[data-brand="acapulco-padel-tour"] .main-layout:has(> .ops-root),
+html[data-club="acapulco-padel-tour"] .main-layout:has(> .ops-root) {
+  background:
+    radial-gradient(
+      ellipse 78% 42% at 50% -12%,
+      color-mix(in srgb, var(--brand-accent, #ffffff) 6%, rgba(255, 255, 255, 0.04)) 0%,
+      rgba(255, 255, 255, 0.018) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, #060608 92%, var(--brand-surface, #060608)) 0%,
+      color-mix(in srgb, #060608 96%, var(--brand-surface, #060608)) 100%
+    );
+}
+
+.ops-root {
+  --ops-surface: var(--bg-card, var(--ro-bg-card, #ffffff));
+  --ops-surface-hover: var(--bg-card-hover, var(--ro-bg-card-hover, #f4f1eb));
+  --ops-border: var(--ro-border, #ddd8d0);
+  --ops-border-hover: color-mix(
+    in srgb,
+    var(--brand-accent, var(--ro-text-primary, #14161a)) 36%,
+    var(--ro-border-strong, #cbc4b9)
+  );
+  --ops-icon-bg: var(--bg-inset, var(--ro-bg-inset, #f4f1eb));
+  --ops-icon-border: transparent;
+  --ops-text: var(--text-primary, var(--ro-text-primary, #14161a));
+  --ops-text-secondary: var(--text-secondary, var(--ro-text-secondary, #55595f));
+  --ops-text-muted: var(--text-muted, var(--ro-text-muted, #7e828a));
+
+  --ops-upgrade-bg: rgba(181, 136, 63, 0.09);
+  --ops-upgrade-border: rgba(181, 136, 63, 0.34);
+  --ops-upgrade-ink: #7d5a22;
+  --ops-upgrade-card-bg: linear-gradient(
+    160deg,
+    rgba(181, 136, 63, 0.06) 0%,
+    var(--ops-surface) 58%
+  );
+  --ops-upgrade-card-border: rgba(181, 136, 63, 0.24);
+  --ops-upgrade-card-hover: rgba(181, 136, 63, 0.44);
+
+  --ops-active-bg: rgba(47, 125, 83, 0.09);
+  --ops-active-border: rgba(47, 125, 83, 0.24);
+  --ops-active-ink: #256644;
+  --ops-active-dot: #2f7d53;
+
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cuentas con tema oscuro — obsidiana editorial sin neones ni bordes azules saturados */
+html[data-brand="padelito-warehouse"] .ops-root,
+html[data-club="padelito-warehouse"] .ops-root,
+html[data-brand="hack-padel"] .ops-root,
+html[data-club="hack-padel"] .ops-root,
+html[data-brand="padel-court-series"] .ops-root,
+html[data-club="padel-court-series"] .ops-root,
+html[data-brand="acapulco-padel-tour"] .ops-root,
+html[data-club="acapulco-padel-tour"] .ops-root,
+.ro-surface-dark .ops-root {
+  --ops-surface: color-mix(in srgb, #0e0e12 92%, var(--brand-surface-alt, #0e0e12));
+  --ops-surface-hover: color-mix(in srgb, #14141a 92%, var(--brand-surface-alt, #14141a));
+  --ops-border: rgba(255, 255, 255, 0.09);
+  --ops-border-hover: rgba(255, 255, 255, 0.22);
+  --ops-icon-bg: rgba(255, 255, 255, 0.045);
+  --ops-icon-border: rgba(255, 255, 255, 0.08);
+  --ops-text: #fafafa;
+  --ops-text-secondary: #a1a1aa;
+  --ops-text-muted: #71717a;
+
+  --ops-upgrade-bg: rgba(212, 197, 168, 0.06);
+  --ops-upgrade-border: rgba(212, 197, 168, 0.28);
+  --ops-upgrade-ink: #e8dec8;
+  --ops-upgrade-card-bg: linear-gradient(
+    158deg,
+    rgba(212, 197, 168, 0.055) 0%,
+    rgba(14, 14, 18, 0.98) 54%
+  );
+  --ops-upgrade-card-border: rgba(212, 197, 168, 0.17);
+  --ops-upgrade-card-hover: rgba(212, 197, 168, 0.36);
+
+  --ops-active-bg: rgba(16, 185, 129, 0.08);
+  --ops-active-border: rgba(16, 185, 129, 0.24);
+  --ops-active-ink: #6ee7b7;
+  --ops-active-dot: #10b981;
+}
+
 .ops-dashboard {
   width: 100%;
   max-width: none;
@@ -5,7 +110,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 40px;
+  gap: 28px;
 }
 
 .ops-dashboard h1,
@@ -14,21 +119,26 @@
   margin: 0;
 }
 
+.ops-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .ops-head h1 {
-  font-family: var(--font-body, var(--ro-font-body), Manrope, sans-serif);
-  font-size: clamp(1.75rem, 2.2vw, 2.125rem);
-  font-weight: 650;
+  font-family: var(--font-body, var(--ro-font-body), "Inter", sans-serif);
+  font-size: clamp(1.625rem, 2.2vw, 2.05rem);
+  font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.15;
-  color: var(--text-primary, var(--ro-text-primary));
+  line-height: 1.12;
+  color: var(--ops-text);
 }
 
 .ops-head p {
-  max-width: 38rem;
-  margin-top: 8px;
-  color: var(--text-secondary, var(--ro-text-secondary));
-  font-size: 1rem;
-  line-height: 1.5;
+  max-width: 40rem;
+  color: var(--ops-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.48;
 }
 
 .ops-section {
@@ -39,18 +149,19 @@
 }
 
 .ops-section h2 {
-  font-family: var(--font-body, var(--ro-font-body), Manrope, sans-serif);
-  font-size: 0.75rem;
+  font-family: var(--font-body, var(--ro-font-body), "Inter", sans-serif);
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--text-muted, var(--ro-text-muted));
+  color: var(--ops-text-muted);
 }
 
 .ops-grid {
   display: grid;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
+  align-items: stretch;
 }
 
 .ops-grid--primary,
@@ -58,49 +169,66 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* ADMINISTRACIÓN DEL CLUB: 1 col móvil, 2 cols tablet, estricto 3 × 2 en escritorio */
 .ops-admin {
   display: grid;
   gap: 12px;
   min-width: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 
-/* Gana a .home-inner .game-mode-card y a la variante compacta de competencias. */
+.ops-admin > .rid-network {
+  grid-column: 1 / -1;
+}
+
+/* Tarjeta base unificada (gana sobre reglas legacy de home.css) */
 .ops-root .ops-card.game-mode-card,
 .ops-root .ops-card.game-mode-card.game-mode-card--competencia,
 .ops-root .ops-card.home-access-card {
+  position: relative;
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-start;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  min-height: 132px;
+  min-height: 98px;
   margin: 0;
-  padding: 20px;
-  border: 1px solid var(--border-subtle, var(--ro-border-subtle));
-  border-radius: 16px;
-  background: var(--bg-card, var(--ro-bg-card));
-  box-shadow: none;
-  color: var(--text-primary, var(--ro-text-primary));
-  font-family: var(--font-body, var(--ro-font-body), Manrope, sans-serif);
+  padding: 18px 16px;
+  border: 1px solid var(--ops-border);
+  border-radius: 15px;
+  background: var(--ops-surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  color: var(--ops-text);
+  font-family: var(--font-body, var(--ro-font-body), "Inter", sans-serif);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
   opacity: 1;
   animation: none;
+  box-sizing: border-box;
   touch-action: manipulation;
   transition:
     border-color 180ms ease,
     background-color 180ms ease,
-    transform 180ms ease;
+    box-shadow 180ms ease,
+    transform 160ms ease;
 }
 
+/* Competencias: alto horizontal compacto sin espacio muerto */
+.ops-root .ops-card.game-mode-card.game-mode-card--competencia {
+  min-height: 82px;
+  padding: 16px 20px;
+}
+
+/* Administración del club: compacto, limpio y de una sola línea */
 .ops-root .ops-card.home-access-card {
   align-items: center;
-  min-height: 72px;
-  padding: 16px 18px;
+  min-height: 66px;
+  padding: 14px 18px;
+  border-radius: 14px;
 }
 
 .ops-root .home-access {
@@ -109,30 +237,58 @@
   border-top: 0;
 }
 
-.ops-root .ops-card.game-mode-card:hover {
-  border-color: color-mix(in srgb, var(--brand-accent, var(--border-default)) 50%, var(--border-default, var(--ro-border)));
-  background: var(--bg-card-hover, var(--bg-elevated, var(--ro-bg-card)));
-  transform: translateY(-2px);
-}
-
-.ops-root .home-access-card:hover {
-  border-color: color-mix(in srgb, var(--brand-accent, var(--border-default)) 50%, var(--border-default, var(--ro-border)));
-  background: var(--bg-card-hover, var(--bg-elevated, var(--ro-bg-card)));
-}
-
+.ops-root .ops-card.game-mode-card:hover,
 .ops-root .ops-card.home-access-card:hover {
-  transform: translateY(-2px);
+  border-color: var(--ops-border-hover);
+  background: var(--ops-surface-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 28px -18px rgba(0, 0, 0, 0.5);
+}
+
+.ops-root .ops-card.game-mode-card:active,
+.ops-root .ops-card.home-access-card:active {
+  transform: translateY(0);
 }
 
 .ops-root .ops-card.game-mode-card:focus-visible,
 .ops-root .ops-card.home-access-card:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--text-primary));
-  outline-offset: 3px;
+  outline: 2px solid color-mix(in srgb, var(--brand-accent, var(--ops-text)) 70%, var(--ops-text));
+  outline-offset: 2px;
   box-shadow: none;
 }
 
-.ops-root .ops-card[aria-disabled="true"] {
-  opacity: 0.72;
+/* Módulo pendiente de upgrade: diferenciado con elegancia champán-titanio (no gris plano) */
+.ops-root .ops-card.ops-card--upgrade,
+.ops-root .ops-card.game-mode-card--disabled {
+  cursor: pointer;
+  opacity: 1;
+  background: var(--ops-upgrade-card-bg);
+  border-color: var(--ops-upgrade-card-border);
+}
+
+.ops-root .ops-card.ops-card--upgrade:hover,
+.ops-root .ops-card.game-mode-card--disabled:hover {
+  border-color: var(--ops-upgrade-card-hover);
+  background: var(--ops-upgrade-card-bg);
+  transform: translateY(-1px);
+}
+
+.ops-root .ops-card.ops-card--upgrade .ops-card__title {
+  color: var(--ops-text);
+  opacity: 0.92;
+}
+
+.ops-root .ops-card.ops-card--upgrade .ops-card__desc {
+  color: var(--ops-text-secondary);
+  opacity: 0.78;
+}
+
+.ops-root .ops-card.ops-card--upgrade .ops-card__icon {
+  border-color: var(--ops-upgrade-border);
+  background: var(--ops-upgrade-bg);
+  color: var(--ops-upgrade-ink);
 }
 
 .ops-card__icon {
@@ -140,65 +296,132 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--bg-inset, var(--ro-bg-inset));
-  color: var(--text-secondary, var(--ro-text-secondary));
-  transition: color 180ms ease, background-color 180ms ease;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--ops-icon-border);
+  background: var(--ops-icon-bg);
+  color: var(--ops-text-secondary);
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 
-.ops-root .ops-card:hover .ops-card__icon,
-.ops-root .ops-card:focus-visible .ops-card__icon,
+.ops-root .ops-card:not(.ops-card--upgrade):hover .ops-card__icon,
+.ops-root .ops-card:not(.ops-card--upgrade):focus-visible .ops-card__icon,
 .ops-live__item:hover .ops-card__icon,
 .ops-live__item:focus-visible .ops-card__icon {
-  color: var(--brand-accent, var(--text-primary));
-  background: color-mix(in srgb, var(--brand-accent, var(--border-default)) 14%, transparent);
+  color: var(--ops-text);
+  border-color: color-mix(in srgb, var(--brand-accent, var(--ops-border-hover)) 34%, var(--ops-border-hover));
+  background: color-mix(in srgb, var(--brand-accent, #ffffff) 10%, var(--ops-icon-bg));
 }
 
 .ops-card__copy {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
 }
 
 .ops-card__title {
-  color: var(--text-primary, var(--ro-text-primary));
-  font-size: 1rem;
+  color: var(--ops-text);
+  font-size: 0.95rem;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ops-card__desc {
-  color: var(--text-secondary, var(--ro-text-secondary));
-  font-size: 0.875rem;
+  color: var(--ops-text-secondary);
+  font-size: 0.785rem;
   font-weight: 450;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+  line-height: 1.38;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-card__trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .ops-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex: 0 0 auto;
-  color: var(--text-muted, var(--ro-text-muted));
-  font-size: 0.6875rem;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.08em;
+  line-height: 1;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ops-card__badge--upgrade {
+  border: 1px solid var(--ops-upgrade-border);
+  background: var(--ops-upgrade-bg);
+  color: var(--ops-upgrade-ink);
+}
+
+.ops-card__badge-icon {
+  flex-shrink: 0;
+}
+
+.ops-card__badge--active {
+  border: 1px solid var(--ops-active-border);
+  background: var(--ops-active-bg);
+  color: var(--ops-active-ink);
+  letter-spacing: 0.06em;
+}
+
+.ops-card__active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ops-active-dot);
+  flex-shrink: 0;
 }
 
 .ops-card__go {
   flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--text-muted, var(--ro-text-muted));
+  color: var(--ops-text-muted);
+  transition: transform 160ms ease, color 160ms ease;
 }
 
+.ops-root .ops-card:hover .ops-card__go {
+  color: var(--ops-text);
+  transform: translateX(2px);
+}
+
+.ops-root .ops-card.ops-card--upgrade:hover .ops-card__go {
+  color: var(--ops-upgrade-ink);
+}
+
+/* En 4 columnas estrechas (1024-1280px), apila el badge UPGRADE limpio arriba-derecha si aplica */
+.ops-grid--primary .ops-card--upgrade {
+  flex-wrap: wrap;
+}
+
+/* Footer equilibrado sin espacio muerto excesivo */
+.ops-root .app-site-foot {
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top-color: var(--ops-border);
+}
+
+/* ── En curso / Retas activas ── */
 .ops-live h2 {
-  font-size: 0.8125rem;
-  color: var(--text-primary, var(--ro-text-primary));
+  font-size: 0.72rem;
+  color: var(--ops-text-muted);
 }
 
 .ops-live__list {
@@ -212,77 +435,90 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 92px;
-  padding: 18px 20px;
-  border: 1px solid color-mix(in srgb, var(--brand-accent, var(--border-default)) 55%, var(--border-default, var(--ro-border)));
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--brand-accent, var(--border-default)) 10%, var(--bg-card, var(--ro-bg-card)));
-  color: var(--text-primary, var(--ro-text-primary));
-  font-family: var(--font-body, var(--ro-font-body), Manrope, sans-serif);
+  min-height: 82px;
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--brand-accent, var(--ops-border-hover)) 42%, var(--ops-border));
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--brand-accent, #ffffff) 6%, var(--ops-surface));
+  color: var(--ops-text);
+  font-family: var(--font-body, var(--ro-font-body), "Inter", sans-serif);
   text-align: left;
   cursor: pointer;
-  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 160ms ease;
 }
 
 .ops-live__icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  color: var(--brand-accent, var(--text-primary));
-  background: color-mix(in srgb, var(--brand-accent, var(--border-default)) 16%, transparent);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--ops-text);
+  border-color: color-mix(in srgb, var(--brand-accent, var(--ops-border-hover)) 36%, var(--ops-border));
+  background: color-mix(in srgb, var(--brand-accent, #ffffff) 12%, var(--ops-icon-bg));
 }
 
 .ops-live__copy {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .ops-live__kicker {
-  color: var(--brand-accent, var(--text-secondary));
+  color: var(--ops-text-secondary);
   font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
 .ops-live__item:hover {
-  border-color: color-mix(in srgb, var(--brand-accent, var(--border-default)) 70%, var(--border-default, var(--ro-border)));
-  background: color-mix(in srgb, var(--brand-accent, var(--border-default)) 16%, var(--bg-card, var(--ro-bg-card)));
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--brand-accent, var(--ops-border-hover)) 60%, var(--ops-border-hover));
+  background: color-mix(in srgb, var(--brand-accent, #ffffff) 10%, var(--ops-surface-hover));
+  transform: translateY(-1px);
 }
 
 .ops-live__item:focus-visible {
-  outline: 2px solid var(--brand-accent, var(--text-primary));
-  outline-offset: 3px;
+  outline: 2px solid color-mix(in srgb, var(--brand-accent, var(--ops-text)) 70%, var(--ops-text));
+  outline-offset: 2px;
 }
 
 .ops-live__name {
   min-width: 0;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ops-live__cta {
   flex: 0 0 auto;
-  color: var(--text-primary, var(--ro-text-primary));
-  font-size: 0.875rem;
-  font-weight: 650;
+  color: var(--ops-text);
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .ops-error {
   margin: 0;
-  color: var(--ro-danger, var(--ro-text-primary));
-  font-size: 0.9375rem;
+  color: var(--ro-danger, var(--ops-text));
+  font-size: 0.875rem;
+}
+
+/* ── Responsive breakpoints exactos ── */
+@media (min-width: 640px) {
+  .ops-grid--primary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ops-admin {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 768px) {
-  .ops-grid--primary,
   .ops-grid--competitions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -292,13 +528,51 @@
   }
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1024px) {
   .ops-grid--primary {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+
+  .ops-admin {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
 }
 
-@media (max-width: 640px) {
+@media (min-width: 1024px) and (max-width: 1360px) {
+  .ops-grid--primary .ops-card.game-mode-card {
+    padding: 16px 13px;
+    gap: 10px;
+  }
+
+  .ops-grid--primary .ops-card__icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .ops-grid--primary .ops-card__desc {
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .ops-dashboard {
+    gap: 24px;
+  }
+
+  .ops-root .ops-card.game-mode-card,
+  .ops-root .ops-card.game-mode-card.game-mode-card--competencia {
+    min-height: 78px;
+    padding: 15px 15px;
+    gap: 12px;
+  }
+
+  .ops-root .ops-card.home-access-card {
+    min-height: 60px;
+    padding: 13px 15px;
+    gap: 12px;
+  }
+
   .ops-live__cta {
     position: absolute;
     width: 1px;
@@ -310,14 +584,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ops-root .ops-card,
+  .ops-card__go,
+  .ops-card__icon,
   .ops-live__item {
     transition: none;
   }
 
-  .ops-live__item:hover {
-    transform: none;
-  }
-
+  .ops-live__item:hover,
   .ops-root .ops-card.game-mode-card:hover,
   .ops-root .ops-card.home-access-card:hover {
     transform: none;
