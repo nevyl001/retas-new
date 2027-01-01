@@ -343,13 +343,9 @@ export const RivieraCamExperience: React.FC<Props> = ({
   const [selectedDurationMin, setSelectedDurationMin] =
     useState<MatchDurationMin>(90);
   const [courtEntrySeq, setCourtEntrySeq] = useState(0);
-  const [studioHeaderMeta, setStudioHeaderMeta] = useState<{
-    mode: "live" | "replay";
-    session: "schedule" | "watch";
-    slotRange: string | null;
-    statusLabel: string;
-    statusTone: "ready" | "warn" | "idle";
-  } | null>(null);
+  const [studioHeaderMeta, setStudioHeaderMeta] = useState<
+    Omit<StudioChromeState, "onBackToSchedule"> | null
+  >(null);
   const studioBackHandlerRef = useRef<(() => void) | null>(null);
   const handleStudioChromeChange = useCallback(
     (next: StudioChromeState | null) => {
@@ -363,9 +359,7 @@ export const RivieraCamExperience: React.FC<Props> = ({
           prev &&
           prev.mode === next.mode &&
           prev.session === next.session &&
-          prev.slotRange === next.slotRange &&
-          prev.statusLabel === next.statusLabel &&
-          prev.statusTone === next.statusTone
+          prev.slotRange === next.slotRange
         ) {
           return prev;
         }
@@ -373,8 +367,6 @@ export const RivieraCamExperience: React.FC<Props> = ({
           mode: next.mode,
           session: next.session,
           slotRange: next.slotRange,
-          statusLabel: next.statusLabel,
-          statusTone: next.statusTone,
         };
       });
     },
@@ -822,12 +814,6 @@ export const RivieraCamExperience: React.FC<Props> = ({
     if (catalogUi.phase === "error") {
       return { label: "Sin conexión", tone: "warn" };
     }
-    if (inCourtStudio && studioHeaderMeta) {
-      return {
-        label: studioHeaderMeta.statusLabel,
-        tone: studioHeaderMeta.statusTone,
-      };
-    }
     if (inCourtStudio && !courtHasCameras) {
       return { label: "Próximamente", tone: "idle" };
     }
@@ -1038,17 +1024,20 @@ export const RivieraCamExperience: React.FC<Props> = ({
           {renderBreadcrumbNav()}
 
           <div className="rcam-top__right">
-            <span
-              className={`rcam-top__status rcam-top__status--${globalStatus.tone}`}
-              role="status"
-              aria-label={globalStatus.label}
-              title={globalStatus.label}
-            >
-              <span className="rcam-top__status-dot" aria-hidden="true" />
-              <span className="rcam-top__status-text">{globalStatus.label}</span>
-            </span>
-
-            <span className="rcam-top__divider" aria-hidden="true" />
+            {(!inCourtStudio || !courtHasCameras) && (
+              <>
+                <span
+                  className={`rcam-top__status rcam-top__status--${globalStatus.tone}`}
+                  role="status"
+                  aria-label={globalStatus.label}
+                  title={globalStatus.label}
+                >
+                  <span className="rcam-top__status-dot" aria-hidden="true" />
+                  <span className="rcam-top__status-text">{globalStatus.label}</span>
+                </span>
+                <span className="rcam-top__divider" aria-hidden="true" />
+              </>
+            )}
 
             <div className="rcam-top__player" ref={menuRef}>
               <button

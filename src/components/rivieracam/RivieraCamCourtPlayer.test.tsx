@@ -444,8 +444,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(crumb).toHaveTextContent(/Cancha 1/);
     expect(crumb).toHaveTextContent(/09:45–11:15/);
     expect(crumb).not.toHaveTextContent(/Fondo derecho/i);
-    const previewVenue = screen.getByText(/Padelito Warehouse · Cancha 1/, { selector: ".rcam-studio-preview__venue" });
-    expect(previewVenue).not.toHaveTextContent(/Fondo derecho/i);
+    const selection = screen.getByRole("region", { name: "Grabación seleccionada" });
+    expect(selection).toHaveTextContent("Cancha 1 · Fondo derecho");
     // Replay Studio limpio sin directo superpuesto; selector de modo protagonista En vivo / Grabaciones pasadas
     expect(screen.queryByTestId("mock-live-video")).not.toBeInTheDocument();
     expect(screen.queryByText("EN VIVO")).not.toBeInTheDocument();
@@ -462,7 +462,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     expect(within(fechaGroup).getByRole("button", { name: /^Hoy$/i })).toBeInTheDocument();
     expect(within(fechaGroup).getByRole("button", { name: /^Ayer$/i })).toBeInTheDocument();
     fireEvent.click(within(fechaGroup).getByRole("button", { name: /^Hoy$/i }));
-    expect(await screen.findByText(/09:45–11:15/, { selector: ".rcam-studio-preview__venue" })).toBeInTheDocument();
+    expect(selection).toHaveTextContent("09:45 – 11:15");
     expect(
       screen.queryByRole("button", { name: /Elegir fecha en calendario/i })
     ).toBeNull();
@@ -488,12 +488,14 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     fireEvent.mouseMove(slider, { clientX: 500 });
     expect(screen.getByText("10:30:00")).toBeInTheDocument();
 
-    // Sello HUD sobre el reproductor solo cuando el video está reproduciendo y Clip rápido Últimos 25s
+    // El estado de reproducción queda en la barra, fuera del video.
     expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
     const video = screen.getByLabelText("Grabación histórica") as HTMLVideoElement;
     fireEvent.playing(video);
-    expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
-    expect(screen.getByText("en Riviera Open")).toBeInTheDocument();
+    expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
+    expect(screen.queryByText("en Riviera Open")).not.toBeInTheDocument();
+    expect(screen.getByText("GRABACIÓN")).toBeVisible();
+    expect(screen.getByText("Cancha 1 · Fondo derecho")).toBeVisible();
     Object.defineProperty(video, "currentTime", { value: 45, configurable: true });
     fireEvent.click(screen.getByRole("button", { name: /Últimos 25s/i }));
     expect(screen.getByText(/· 25s$/)).toBeInTheDocument();
@@ -636,8 +638,48 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     });
   });
 
+  it.each([
+    [60, "13:00–14:00"],
+    [60, "Ir al último horario disponible"],
+    [90, "Ir al último horario disponible"],
+  ] as const)("desde 07:45 (%i min), %s abre solo el intervalo completo", async (duration, action) => {
+    // El último bloque aislado a las 15:00 no forma un partido completo.
+    const slots = [...makeCloudSlots(465, 1), ...makeCloudSlots(780, 4), ...makeCloudSlots(900, 1)];
+    mockLoadCoverageDetail.mockResolvedValue({
+      status: "ready", segments: slots, cloudSlots: slots, recordedDates: [FIXED_TODAY],
+    });
+    mockRequestPlaybackAt.mockResolvedValueOnce({
+      status: "ready", playbackUrl: "https://example.test/hist/window.mp4",
+      windowStartAt: "2026-12-03T19:00:00.000Z", windowEndAt: "2026-12-03T19:15:00.000Z",
+      windowSec: 900,
+    });
+    const confirm = jest.fn();
+    function Schedule() {
+      const [minutes, setMinutes] = React.useState(465);
+      const [length, setLength] = React.useState<60 | 90 | 120>(duration);
+      return (
+        <RivieraCamCourtPlayer
+          club={CLUB} court={COURT} camera={CAMERA} assignmentId="asg-1"
+          timeZone="America/Mexico_City" selectedDate={FIXED_TODAY}
+          selectedMin={minutes} selectedDurationMin={length}
+          onBack={jest.fn()} onDateChange={jest.fn()} onMinutesChange={setMinutes}
+          onDurationChange={setLength} onConfirmReplay={confirm}
+        />
+      );
+    }
+    render(<Schedule />);
+    expect(await screen.findByText(`Grabación parcial · 1/${duration / 15} bloques`)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Ver grabación/i })).toBeNull();
+    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(await screen.findByLabelText("Grabación histórica")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledWith({ date: FIXED_TODAY, minutes: 780, durationMin: 60 });
+    expect(mockRequestPlaybackAt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Grabación parcial/i)).toBeNull();
+  });
+
   it("no solicita video en el selector, maneja cobertura parcial/vacía y conserva borrador con Cambiar horario", async () => {
-    // Escenario A: cobertura vacía -> sin solicitudes de video, motivo visible y botón deshabilitado
+    // Escenario A: cobertura vacía -> sin solicitudes de video, motivo visible y sin CTA de reproducción
     mockLoadCoverageDetail.mockResolvedValueOnce({
       status: "gap",
       segments: [{ startMin: 420, endMin: 1380, kind: "gap" }],
@@ -661,18 +703,8 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       />
     );
 
-    const emptyBtn = await screen.findByRole("button", {
-      name: /Sin grabación en este horario|Ver grabación/i,
-    });
-    await waitFor(() => {
-      expect(
-        screen.getAllByText(
-          /Sin grabaciones disponibles para este día|Sin grabación en este horario|Sin grabación/i
-        ).length
-      ).toBeGreaterThan(0);
-    });
-    expect(emptyBtn).toBeDisabled();
-    expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
+    expect(await screen.findByText("Sin grabación completa")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Ver grabación/i })).toBeNull();
     // Sin grabación no dispara replay ni directo automático
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).not.toHaveBeenCalled();
@@ -721,20 +753,11 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
 
     render(<PartialPlayer />);
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Solo 1\/6 bloques subidos para 09:15–10:45/i)
-      ).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(
-        screen.getAllByText(/Grabación parcial/i).length
-      ).toBeGreaterThan(0);
-    });
-    const blockedCta = screen.getByRole("button", {
-      name: /Sin grabación en este horario|Ver grabación/i,
-    });
-    expect(blockedCta).toBeDisabled();
+    expect(await screen.findByText("Grabación parcial · 1/6 bloques")).toBeVisible();
+    expect(screen.getAllByText(/Grabación parcial/i)).toHaveLength(1);
+    expect(screen.getByText("09:15 – 10:45")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Ver grabación/i })).toBeNull();
+    expect(screen.queryByText("Sin grabación completa")).toBeNull();
     expect(mockRequestPlaybackAt).not.toHaveBeenCalled();
     expect(mockLoadLiveSession).not.toHaveBeenCalled();
     expect(onConfirmReplay).not.toHaveBeenCalled();
@@ -840,7 +863,7 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
     }
   });
 
-  it("mantiene el sello Riviera Open en pantalla completa y bloquea adelantos fuera de maxCloudTime", async () => {
+  it("mantiene el video limpio en pantalla completa y bloquea adelantos fuera de maxCloudTime", async () => {
     jest.useFakeTimers();
     try {
       const slot12Coverage = {
@@ -948,11 +971,11 @@ describe("RivieraCamCourtPlayer — marcas, descarga firmada y velocidad histór
       fireEvent.loadedMetadata(video);
       fireEvent.playing(video);
 
-      // Pantalla completa conserva el sello Riviera Open (tanto expandido iOS como Fullscreen API del contenedor)
+      // Pantalla completa conserva los controles de salida sin superponer la marca.
       const fsBtn = screen.getByRole("button", { name: /^Pantalla completa$/i });
       fireEvent.click(fsBtn);
-      expect(screen.getByText("Vive los mejores puntos")).toBeInTheDocument();
-      expect(screen.getByText("en Riviera Open")).toBeInTheDocument();
+      expect(screen.queryByText("Vive los mejores puntos")).not.toBeInTheDocument();
+      expect(screen.queryByText("en Riviera Open")).not.toBeInTheDocument();
       expect(
         screen.getAllByRole("button", { name: /^Salir de pantalla completa$/i })
       ).toHaveLength(2);
