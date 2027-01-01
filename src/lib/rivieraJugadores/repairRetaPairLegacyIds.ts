@@ -100,7 +100,7 @@ export async function runRetaPairLegacyRepairsGrouped(params: {
       return failure;
     }
 
-    if (jugadorId) {
+    if (jugadorId && identityCache?.retaRoster?.byLegacy.get(player.legacyPlayerId)?.id !== jugadorId) {
       await repairRetaPairLegacyPlayerIds(
         tournamentId,
         player.legacyPlayerId,

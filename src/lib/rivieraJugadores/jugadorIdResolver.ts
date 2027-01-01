@@ -366,7 +366,9 @@ async function finalizeResolvedParticipacionId(
     return null;
   }
 
-  const finalId = await finalizeJugadorIdForRanking(localId);
+  const finalId = identityCache?.retaRoster?.ratingIds.has(localId)
+    ? localId // El lote ya verificó estado activo y suma_ranking.
+    : await finalizeJugadorIdForRanking(localId);
 
   if (finalId) {
     try {
@@ -452,10 +454,10 @@ export async function resolveJugadorIdForParticipacion(
 
   // 2) legacy_player_id
   if (legacyPlayerId) {
-    const byLegacy = await resolveLocalJugadorIdByLegacyPlayerId(
-      organizadorId,
-      legacyPlayerId
-    );
+    const linked = identityCache?.retaRoster?.byLegacy.get(legacyPlayerId);
+    const byLegacy = linked?.organizador_id === organizadorId
+      ? linked.id
+      : await resolveLocalJugadorIdByLegacyPlayerId(organizadorId, legacyPlayerId);
     if (byLegacy) {
       return finalizeResolvedParticipacionId(
         byLegacy,
