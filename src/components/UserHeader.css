@@ -27,20 +27,21 @@ html[data-club="acapulco-padel-tour"] .user-header {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: var(--space-md) clamp(1.5rem, 2.5vw, 2.25rem);
+  max-width: var(--ops-shell-max, 1680px);
+  margin: 0 auto;
+  padding: var(--space-md) var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
   box-sizing: border-box;
 }
 
-/* Prep y modos a sangre: mismo gutter que el workspace, sin columna 1600 */
+/* Prep y modos a sangre: mismo ancho máximo y gutter simétrico que el workspace */
 body:has(.main-layout > .reta-content) .user-header-content,
 body:has(.qm-ws--wide) .user-header-content,
 body:has(.liga-page) .user-header-content,
 body:has(.americano-screen) .user-header-content,
 body:has(.duelo2v2-page:not(.duelo2v2-page--public)) .user-header-content,
 body:has(.torneo-express-page:not(.te-public)) .user-header-content {
-  max-width: none;
+  max-width: var(--ops-shell-max, 1680px);
+  margin: 0 auto;
   padding-top: max(8px, env(safe-area-inset-top, 0px));
   padding-bottom: 8px;
 }
@@ -112,9 +113,10 @@ body:has(.torneo-express-page:not(.te-public)) .user-header-content {
   align-items: center;
   gap: 10px;
   padding: 6px 12px 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.035);
+  box-shadow: none;
   color: var(--text-primary);
   cursor: pointer;
   transition:
@@ -123,16 +125,40 @@ body:has(.torneo-express-page:not(.te-public)) .user-header-content {
     transform var(--transition-fast);
 }
 
-.user-profile-btn:hover {
+.user-profile-btn:hover,
+.user-profile-btn[aria-expanded="true"] {
   border-color: rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
   transform: translateY(-1px);
+}
+
+.user-profile-btn:focus-visible,
+.user-header-mobile-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.34);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 html[data-club="valvidub-sports"] .user-profile-btn,
 html[data-brand="valvidub-sports"] .user-profile-btn {
   border-color: var(--ro-border);
   background: var(--bg-card);
+}
+
+html[data-club="valvidub-sports"] .user-profile-btn:hover,
+html[data-brand="valvidub-sports"] .user-profile-btn:hover,
+html[data-club="valvidub-sports"] .user-profile-btn[aria-expanded="true"],
+html[data-brand="valvidub-sports"] .user-profile-btn[aria-expanded="true"] {
+  border-color: var(--ro-border-strong);
+  background: var(--ro-bg-card-hover);
+}
+
+html[data-club="valvidub-sports"] .user-profile-btn:focus-visible,
+html[data-brand="valvidub-sports"] .user-profile-btn:focus-visible,
+html[data-club="valvidub-sports"] .user-header-mobile-btn:focus-visible,
+html[data-brand="valvidub-sports"] .user-header-mobile-btn:focus-visible {
+  outline-color: var(--brand-accent, var(--ro-text-primary));
 }
 
 .user-avatar {
@@ -268,14 +294,14 @@ html[data-brand="valvidub-sports"] .user-plan-pill--black {
   top: calc(100% + 8px);
   right: 0;
   z-index: 10000;
-  min-width: 256px;
+  min-width: 262px;
   padding: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  background: #0e0e12;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.72);
+  background: color-mix(in srgb, #0e0e12 94%, var(--brand-surface-alt, #0e0e12));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.78);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -469,16 +495,25 @@ html[data-brand="valvidub-sports"] .user-dropdown-divider {
   min-width: 44px;
   min-height: 44px;
   padding: 2px 4px 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.035);
+  box-shadow: none;
   color: var(--text-primary);
   cursor: pointer;
 }
 
-.user-header-mobile-btn:hover {
-  border-color: rgba(255, 255, 255, 0.2);
+.user-header-mobile-btn:hover,
+.user-header-mobile-btn[aria-expanded="true"] {
+  border-color: rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+
+html[data-club="valvidub-sports"] .user-header-mobile-btn,
+html[data-brand="valvidub-sports"] .user-header-mobile-btn {
+  border-color: var(--ro-border);
+  background: var(--bg-card);
 }
 
 .user-plan-pill--mobile {
@@ -491,14 +526,14 @@ html[data-brand="valvidub-sports"] .user-dropdown-divider {
   top: calc(100% + 8px);
   right: 0;
   z-index: 10001;
-  width: min(100vw - 24px, 288px);
+  width: min(calc(100vw - 32px), 288px);
   padding: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  background: #0e0e12;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.72);
+  background: color-mix(in srgb, #0e0e12 94%, var(--brand-surface-alt, #0e0e12));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.78);
   display: flex;
   flex-direction: column;
   gap: 4px;

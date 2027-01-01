@@ -3,14 +3,14 @@
 /* Shell visual: riviera-app-shell.css (.liga-page) */
 
 .liga-page {
-  --mode-shell-pad-x: clamp(1.5rem, 2.5vw, 2.25rem);
+  --mode-shell-pad-x: var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
   font-family: var(--liga-font-body);
   padding-inline: var(--mode-shell-pad-x);
   padding-bottom: max(var(--liga-space-lg, 24px), env(safe-area-inset-bottom));
 }
 
 .liga-page.liga-flex {
-  padding-inline: clamp(12px, 1.4vw, 20px);
+  padding-inline: var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
 }
 
 @media (max-width: 767px) {
@@ -24,9 +24,9 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: none;
+  max-width: var(--ops-shell-max, 1680px);
   min-width: 0;
-  margin: 0;
+  margin: 0 auto;
   box-sizing: border-box;
 }
 
@@ -298,6 +298,14 @@
   margin-bottom: var(--liga-space-sm);
 }
 
+.liga-home .liga-home__back::after {
+  display: none;
+}
+
+.liga-home {
+  font-variant-numeric: tabular-nums;
+}
+
 .liga-home__intro {
   display: flex;
   align-items: flex-start;
@@ -410,29 +418,13 @@
   width: 100%;
   max-width: none;
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
   min-width: 0;
 }
 
-@media (min-width: 640px) {
-  .liga-home__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.85rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .liga-home__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1280px) {
-  .liga-home__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.9rem;
-  }
+.liga-home__grid > .liga-home-card:only-child {
+  max-width: 640px;
 }
 
 .liga-home-card {
@@ -5102,4 +5094,209 @@
   .liga-inscripciones__stats {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================================
+   MIS LIGAS (.liga-home) — CAPA MADRE + AISLAMIENTO POR CUENTA
+   Unifica CTA, bordes y tarjetas respetando el tema propio de cada cuenta.
+   ============================================================================ */
+.liga-home .liga-home__create.rv-button-primary,
+.liga-home .liga-home__create {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: var(--ro-text-primary, #14161a);
+  color: var(--ro-bg-card, #ffffff);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 150ms ease;
+}
+
+.liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+.liga-home .liga-home__create:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ro-text-primary, #14161a) 86%, var(--ro-bg-card, #ffffff));
+  transform: translateY(-1px);
+}
+
+html[data-brand="valvidub-sports"] .liga-home .liga-home__create.rv-button-primary,
+html[data-club="valvidub-sports"] .liga-home .liga-home__create.rv-button-primary,
+html[data-brand="valvidub-sports"] .liga-home .liga-home__create,
+html[data-club="valvidub-sports"] .liga-home .liga-home__create {
+  background: var(--brand-accent, #a66042);
+  color: #fffbf7;
+  border-color: transparent;
+}
+
+html[data-brand="valvidub-sports"] .liga-home .liga-home__create:hover:not(:disabled),
+html[data-club="valvidub-sports"] .liga-home .liga-home__create:hover:not(:disabled) {
+  background: var(--ro-accent-hover, #8f5138);
+}
+
+html[data-brand="padelito-warehouse"] .liga-home,
+html[data-club="padelito-warehouse"] .liga-home,
+html[data-brand="hack-padel"] .liga-home,
+html[data-club="hack-padel"] .liga-home,
+html[data-brand="padel-court-series"] .liga-home,
+html[data-club="padel-court-series"] .liga-home,
+html[data-brand="acapulco-padel-tour"] .liga-home,
+html[data-club="acapulco-padel-tour"] .liga-home {
+  --lh-surface: color-mix(in srgb, #0e0e12 88%, var(--brand-surface-alt, #0e0e12));
+  --lh-surface-hover: color-mix(in srgb, #14141a 88%, var(--brand-surface-alt, #14141a));
+  --lh-border: color-mix(in srgb, var(--brand-border, rgba(255, 255, 255, 0.12)) 20%, rgba(255, 255, 255, 0.09));
+  --lh-border-hover: rgba(255, 255, 255, 0.22);
+  background:
+    radial-gradient(
+      ellipse 78% 40% at 50% -10%,
+      rgba(255, 255, 255, 0.035) 0%,
+      transparent 72%
+    ),
+    color-mix(in srgb, #060608 70%, var(--brand-surface, #060608));
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home__create.rv-button-primary,
+html[data-club="padelito-warehouse"] .liga-home .liga-home__create.rv-button-primary,
+html[data-brand="hack-padel"] .liga-home .liga-home__create.rv-button-primary,
+html[data-club="hack-padel"] .liga-home .liga-home__create.rv-button-primary,
+html[data-brand="padel-court-series"] .liga-home .liga-home__create.rv-button-primary,
+html[data-club="padel-court-series"] .liga-home .liga-home__create.rv-button-primary,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home__create.rv-button-primary,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home__create.rv-button-primary {
+  background: #fafafa;
+  color: #09090b;
+  -webkit-text-fill-color: #09090b;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-club="padelito-warehouse"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-brand="hack-padel"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-club="hack-padel"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-brand="padel-court-series"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-club="padel-court-series"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled),
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home__create.rv-button-primary:hover:not(:disabled) {
+  background: #e4e4e7;
+  color: #09090b;
+  -webkit-text-fill-color: #09090b;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .riviera-btn-back,
+html[data-club="padelito-warehouse"] .liga-home .riviera-btn-back,
+html[data-brand="hack-padel"] .liga-home .riviera-btn-back,
+html[data-club="hack-padel"] .liga-home .riviera-btn-back,
+html[data-brand="padel-court-series"] .liga-home .riviera-btn-back,
+html[data-club="padel-court-series"] .liga-home .riviera-btn-back,
+html[data-brand="acapulco-padel-tour"] .liga-home .riviera-btn-back,
+html[data-club="acapulco-padel-tour"] .liga-home .riviera-btn-back {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--lh-border);
+  color: rgba(250, 250, 250, 0.88);
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .riviera-btn-back:hover,
+html[data-club="padelito-warehouse"] .liga-home .riviera-btn-back:hover,
+html[data-brand="hack-padel"] .liga-home .riviera-btn-back:hover,
+html[data-club="hack-padel"] .liga-home .riviera-btn-back:hover,
+html[data-brand="padel-court-series"] .liga-home .riviera-btn-back:hover,
+html[data-club="padel-court-series"] .liga-home .riviera-btn-back:hover,
+html[data-brand="acapulco-padel-tour"] .liga-home .riviera-btn-back:hover,
+html[data-club="acapulco-padel-tour"] .liga-home .riviera-btn-back:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--lh-border-hover);
+  color: #ffffff;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home__chip,
+html[data-club="padelito-warehouse"] .liga-home .liga-home__chip,
+html[data-brand="hack-padel"] .liga-home .liga-home__chip,
+html[data-club="hack-padel"] .liga-home .liga-home__chip,
+html[data-brand="padel-court-series"] .liga-home .liga-home__chip,
+html[data-club="padel-court-series"] .liga-home .liga-home__chip,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home__chip,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home__chip {
+  border-color: var(--lh-border);
+  background: rgba(255, 255, 255, 0.025);
+  color: #a1a1aa;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home__chip:hover,
+html[data-club="padelito-warehouse"] .liga-home .liga-home__chip:hover,
+html[data-brand="hack-padel"] .liga-home .liga-home__chip:hover,
+html[data-club="hack-padel"] .liga-home .liga-home__chip:hover,
+html[data-brand="padel-court-series"] .liga-home .liga-home__chip:hover,
+html[data-club="padel-court-series"] .liga-home .liga-home__chip:hover,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home__chip:hover,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home__chip:hover {
+  border-color: var(--lh-border-hover);
+  color: #fafafa;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home__chip.is-active,
+html[data-club="padelito-warehouse"] .liga-home .liga-home__chip.is-active,
+html[data-brand="hack-padel"] .liga-home .liga-home__chip.is-active,
+html[data-club="hack-padel"] .liga-home .liga-home__chip.is-active,
+html[data-brand="padel-court-series"] .liga-home .liga-home__chip.is-active,
+html[data-club="padel-court-series"] .liga-home .liga-home__chip.is-active,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home__chip.is-active,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home__chip.is-active {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fafafa;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home-card,
+html[data-club="padelito-warehouse"] .liga-home .liga-home-card,
+html[data-brand="hack-padel"] .liga-home .liga-home-card,
+html[data-club="hack-padel"] .liga-home .liga-home-card,
+html[data-brand="padel-court-series"] .liga-home .liga-home-card,
+html[data-club="padel-court-series"] .liga-home .liga-home-card,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home-card,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home-card {
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--lh-surface);
+  border: 1px solid var(--lh-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home-card:hover,
+html[data-club="padelito-warehouse"] .liga-home .liga-home-card:hover,
+html[data-brand="hack-padel"] .liga-home .liga-home-card:hover,
+html[data-club="hack-padel"] .liga-home .liga-home-card:hover,
+html[data-brand="padel-court-series"] .liga-home .liga-home-card:hover,
+html[data-club="padel-court-series"] .liga-home .liga-home-card:hover,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home-card:hover,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home-card:hover {
+  border-color: var(--lh-border-hover);
+  background: var(--lh-surface-hover);
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home-card__manage,
+html[data-club="padelito-warehouse"] .liga-home .liga-home-card__manage,
+html[data-brand="hack-padel"] .liga-home .liga-home-card__manage,
+html[data-club="hack-padel"] .liga-home .liga-home-card__manage,
+html[data-brand="padel-court-series"] .liga-home .liga-home-card__manage,
+html[data-club="padel-court-series"] .liga-home .liga-home-card__manage,
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home-card__manage,
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home-card__manage,
+html[data-brand="padelito-warehouse"] .liga-home .te-action-menu__trigger,
+html[data-club="padelito-warehouse"] .liga-home .te-action-menu__trigger {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: #fafafa;
+}
+
+html[data-brand="padelito-warehouse"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-club="padelito-warehouse"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-brand="hack-padel"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-club="hack-padel"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-brand="padel-court-series"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-club="padel-court-series"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-brand="acapulco-padel-tour"] .liga-home .liga-home-card__manage:hover:not(:disabled),
+html[data-club="acapulco-padel-tour"] .liga-home .liga-home-card__manage:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
 }

@@ -2,15 +2,16 @@
 
 [data-brand="padelito-warehouse"] .user-header,
 [data-club="padelito-warehouse"] .user-header {
-  background: var(--brand-surface, #000000);
-  border-bottom-color: color-mix(in srgb, var(--brand-border) 55%, transparent);
+  background: color-mix(in srgb, #060608 88%, var(--brand-surface, #000000));
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 [data-brand="padelito-warehouse"] .user-profile-btn:hover,
 [data-club="padelito-warehouse"] .user-profile-btn:hover,
 [data-brand="padelito-warehouse"] .user-header-mobile-btn:hover,
 [data-club="padelito-warehouse"] .user-header-mobile-btn:hover {
-  background: var(--ro-accent-dim);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 [data-brand="padelito-warehouse"] .rv-button-primary,
@@ -57,11 +58,11 @@
   color: var(--brand-muted, #a8b8d8);
 }
 
-[data-brand="padelito-warehouse"] .main-layout .game-mode-card:hover:not(:disabled),
-[data-club="padelito-warehouse"] .main-layout .game-mode-card:hover:not(:disabled),
-[data-brand="padelito-warehouse"] .main-layout .game-mode-card:focus-visible,
-[data-club="padelito-warehouse"] .main-layout .game-mode-card:focus-visible {
-  border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+[data-brand="padelito-warehouse"] .main-layout .game-mode-card:not(.ops-card):hover:not(:disabled),
+[data-club="padelito-warehouse"] .main-layout .game-mode-card:not(.ops-card):hover:not(:disabled),
+[data-brand="padelito-warehouse"] .main-layout .game-mode-card:not(.ops-card):focus-visible,
+[data-club="padelito-warehouse"] .main-layout .game-mode-card:not(.ops-card):focus-visible {
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 [data-brand="padelito-warehouse"] .main-layout .rv-button-primary,

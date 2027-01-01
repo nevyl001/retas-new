@@ -1,8 +1,8 @@
 /* Torneo Express — inicio premium (override torneo-express.css) */
 
 .torneo-express-page.te-inicio-page {
-  --te-inicio-max: none;
-  --te-inicio-pad-x: var(--mode-shell-pad-x);
+  --te-inicio-max: var(--ops-shell-max, 1680px);
+  --te-inicio-pad-x: var(--ops-shell-pad-x, clamp(16px, 2.5vw, 36px));
   --te-inicio-section-gap: var(--mode-section-gap, clamp(20px, 3vw, 28px));
   --te-inicio-page-bg: var(--bg-canvas);
   --te-inicio-surface: var(--ro-bg-elevated);

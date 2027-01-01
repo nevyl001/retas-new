@@ -6,12 +6,13 @@
 
 /* —— Shell: header (Etapa B) —— */
 [data-club="hack-padel"] .user-header {
-  border-bottom-color: color-mix(in srgb, var(--brand-accent) 35%, var(--ro-border));
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 [data-club="hack-padel"] .user-profile-btn:hover,
 [data-club="hack-padel"] .user-header-mobile-btn:hover {
-  border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--ro-border));
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 [data-club="hack-padel"] .club-identity__mother {
@@ -25,17 +26,15 @@
   letter-spacing: 0.12em;
 }
 
-[data-club="hack-padel"] .main-layout .game-mode-card:hover:not(:disabled),
-[data-club="hack-padel"] .main-layout .game-mode-card:focus-visible {
-  border-color: color-mix(in srgb, var(--brand-accent) 50%, var(--ro-border));
-  box-shadow:
-    var(--shadow-card),
-    0 0 0 1px color-mix(in srgb, var(--brand-accent) 22%, transparent);
+[data-club="hack-padel"] .main-layout .game-mode-card:not(.ops-card):hover:not(:disabled),
+[data-club="hack-padel"] .main-layout .game-mode-card:not(.ops-card):focus-visible {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: var(--shadow-card);
 }
 
-[data-club="hack-padel"] .main-layout .home-access-card:hover,
-[data-club="hack-padel"] .main-layout .home-access-card:focus-visible {
-  border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--ro-border));
+[data-club="hack-padel"] .main-layout .home-access-card:not(.ops-card):hover,
+[data-club="hack-padel"] .main-layout .home-access-card:not(.ops-card):focus-visible {
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 [data-club="hack-padel"] .main-layout .recent-reta-card--status-active {

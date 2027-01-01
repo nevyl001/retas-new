@@ -19,15 +19,16 @@
 /* ── Chrome / header ── */
 [data-brand="acapulco-padel-tour"] .user-header,
 [data-club="acapulco-padel-tour"] .user-header {
-  background: var(--brand-surface, #001f4d);
-  border-bottom-color: color-mix(in srgb, var(--brand-border) 55%, transparent);
+  background: color-mix(in srgb, var(--brand-surface, #001f4d) 92%, #000000);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 
 [data-brand="acapulco-padel-tour"] .user-profile-btn:hover,
 [data-club="acapulco-padel-tour"] .user-profile-btn:hover,
 [data-brand="acapulco-padel-tour"] .user-header-mobile-btn:hover,
 [data-club="acapulco-padel-tour"] .user-header-mobile-btn:hover {
-  background: var(--ro-accent-dim);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 /* Banner blanco: logo APT intacto, enmarcado limpio sobre navy */
@@ -93,12 +94,12 @@
 [data-club="acapulco-padel-tour"] .home-mode-card:hover,
 [data-brand="acapulco-padel-tour"] .home-mode-card:focus-visible,
 [data-club="acapulco-padel-tour"] .home-mode-card:focus-visible,
-[data-brand="acapulco-padel-tour"] .main-layout .game-mode-card:hover:not(:disabled),
-[data-club="acapulco-padel-tour"] .main-layout .game-mode-card:hover:not(:disabled),
-[data-brand="acapulco-padel-tour"] .main-layout .game-mode-card:focus-visible,
-[data-club="acapulco-padel-tour"] .main-layout .game-mode-card:focus-visible {
-  border-color: color-mix(in srgb, var(--apt-lime) 55%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--apt-lime) 25%, transparent);
+[data-brand="acapulco-padel-tour"] .main-layout .game-mode-card:not(.ops-card):hover:not(:disabled),
+[data-club="acapulco-padel-tour"] .main-layout .game-mode-card:not(.ops-card):hover:not(:disabled),
+[data-brand="acapulco-padel-tour"] .main-layout .game-mode-card:not(.ops-card):focus-visible,
+[data-club="acapulco-padel-tour"] .main-layout .game-mode-card:not(.ops-card):focus-visible {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
 }
 
 [data-brand="acapulco-padel-tour"] .rv-mode-header__eyebrow,

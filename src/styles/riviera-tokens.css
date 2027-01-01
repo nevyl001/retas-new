@@ -261,10 +261,11 @@
   --te-live: var(--live);
 
   /* ── MODO DE JUEGO — shell premium compartido ───────────────────
-   * Full-bleed + padding (Liga / Torneo / Eventos / Reta).
-   * Sin columna angosta tipo “pantalla reducida”.
+   * Ancho operativo unificado del sistema madre (hasta 1680px) + padding simétrico.
    */
-  --mode-shell-pad-x: clamp(20px, 3.5vw, 72px);
+  --ops-shell-max: 1680px;
+  --ops-shell-pad-x: clamp(16px, 2.5vw, 36px);
+  --mode-shell-pad-x: var(--ops-shell-pad-x);
   --mode-shell-pad-y: clamp(8px, 1.1vw, 14px);
   --mode-shell-pad-bottom: max(
     clamp(16px, 2vw, 24px),
