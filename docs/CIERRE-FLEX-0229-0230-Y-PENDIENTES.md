@@ -4,17 +4,29 @@ Base de la app `b93959aa`. El sitio oficial tiene su propia rama desde `bfaa8b07
 
 ## 1. Conciliación de 0229 y 0230
 
-En el corte auditado, el historial remoto llegaba a 0228. Faltaban ambas versiones en el historial, aunque los cuerpos de las cuatro funciones coincidían con los archivos de referencia y existía la columna de costo. Esto no acredita todos los permisos ni justifica volver a ejecutar SQL.
+### Estado conciliado al 1 de enero de 2027
+
+La auditoría de solo lectura de `padel-app` confirmó las versiones 0228, 0229 y 0230 en el historial. El corte anterior que terminaba en 0228 quedó superado. Este PR recupera [0229](../supabase/migrations/0229_flex_corregir_marcador.sql) para reproducir el esquema desde Git. **En padel-app no se debe volver a ejecutar 0229 ni reparar el historial.** La recuperación se verificó contra el informe local de la auditoría previa, sin nuevas consultas remotas.
+
+Las tres funciones de 0229 coincidieron en firma y valores predeterminados, retorno `jsonb`, propietario `postgres`, `SECURITY DEFINER` y `search_path = pg_catalog, public, pg_temp`. De los roles revisados solo `authenticated` tenía EXECUTE. No tenían acceso directo `PUBLIC`, `anon` ni `service_role`.
+
+| Firma | SHA-256 de prosrc |
+| --- | --- |
+| `flex_guardar_marcador(uuid,integer,integer)` | `d8bf16f0f4688912450b55747d14e8556b032c602ad36141de0a6e270ec0044b` |
+| `flex_corregir_jornada(uuid,jsonb,text,uuid[])` | `6454cd3fea6bfe4e8d1e689fe36cf25e3f8038112b680a20d61370342841e69d` |
+| `flex_corregir_marcador(uuid,integer,integer,text,uuid[])` | `30e37b9bd9f86ee2b720adff2e8295cd3d88aedd17f93213a8d2066fc684d240` |
+
+Las huellas anteriores corresponden al cuerpo entre los delimitadores `AS $$` y `$$;`, incluidos los saltos de línea. Las siguientes corresponden a archivos completos.
 
 | Versión | Fuente de referencia | SHA-256 del archivo |
 | --- | --- | --- |
-| 0229 | Solo en el commit local `6ff4268399933e47ad40df3d3ada24d02a040ea8`, archivo `supabase/migrations/0229_flex_corregir_marcador.sql` | `832c8b87419e4d6514bd8eb49d0ee01596db76ab5e676bec242ccc52e3db1581` |
+| 0229 | Recuperada sin cambios del commit local `6ff4268399933e47ad40df3d3ada24d02a040ea8`, archivo `supabase/migrations/0229_flex_corregir_marcador.sql` | `832c8b87419e4d6514bd8eb49d0ee01596db76ab5e676bec242ccc52e3db1581` |
 | 0230 | En la base de la app, commit `c144bef2d7a0d1d0322766f5cbe610f93b4f840e`, archivo `supabase/migrations/0230_flex_costo_jornada.sql` | `da34b419ab6dadb56445730a4955389b2b2d715c114246c8ad8b0b2862f84968` |
 
-### Antes de solicitar la aprobación de base de datos
+### Checklist histórico para otros entornos con divergencias verificadas
 
 - [ ] Confirmar proyecto, rama, versión de la CLI y responsable. Respaldar el historial de `supabase_migrations.schema_migrations`, las definiciones, propietarios, permisos y restricciones actuales. Guardar el respaldo fuera de Git y ensayar su restauración.
-- [ ] Recuperar 0229 con `git show 6ff42683:supabase/migrations/0229_flex_corregir_marcador.sql`. Verificar ambas huellas. Preparar la incorporación exacta de 0229 en un PR independiente que no ejecute migraciones al publicar. Comprobar que no se reutilizó ninguno de los números.
+- [x] Se verificaron los bytes de 0229 contra el original de Git y las tres huellas de los cuerpos contra el inventario previo.
 - [ ] Comparar en solo lectura los nombres de parámetros, tipos, valores predeterminados, retorno, cuerpo, propietario, modo de seguridad, `search_path`, sobrecargas y permisos efectivos de las cuatro RPC de `public`. Verificar la autorización de organizador por `flex_league_can_write` y el acceso directo de `authenticated`, sin concesiones a `PUBLIC`, `anon` ni `service_role` en estas firmas.
   - `flex_guardar_marcador(uuid,integer,integer)`
   - `flex_corregir_marcador(uuid,integer,integer,text,uuid[])`
