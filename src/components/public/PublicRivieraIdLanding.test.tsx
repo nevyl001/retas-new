@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PublicRivieraIdLanding } from "./PublicRivieraIdLanding";
 
 const mockRpc = jest.fn();
@@ -16,11 +16,13 @@ jest.mock("../../lib/appRouting", () => ({
   navigateAppTo: (...args: unknown[]) => mockNavigateAppTo(...args),
 }));
 
+const mockCardRouteEnabled = jest.fn();
 const mockCurrentSession = jest.fn();
 const mockOpenPath = jest.fn();
 const mockIsStandalone = jest.fn();
 jest.mock("../wallet/session", () => ({
   ...jest.requireActual("../wallet/session"),
+  cardRouteEnabled: () => mockCardRouteEnabled(),
   currentSession: () => mockCurrentSession(),
   openPath: (...args: unknown[]) => mockOpenPath(...args),
   isStandalone: () => mockIsStandalone(),
@@ -38,6 +40,7 @@ describe("PublicRivieraIdLanding", () => {
     window.sessionStorage.clear();
     mockCurrentSession.mockResolvedValue(null);
     mockIsStandalone.mockReturnValue(false);
+    mockCardRouteEnabled.mockReturnValue(true);
   });
 
   it("renders only the Riviera Open logo, exact copy, single field and primary CTA without login or signup links", async () => {
@@ -259,17 +262,17 @@ describe("PublicRivieraIdLanding", () => {
     );
   });
 
-  it("PWA con ID guardado y sin sesión abre solo el perfil público una vez", async () => {
+  it("PWA con ID guardado y sin sesión abre el acceso OTP una sola vez incluso bajo StrictMode", async () => {
     mockIsStandalone.mockReturnValue(true);
     window.localStorage.setItem("riviera_last_id", "RIV-00000011");
-    render(<PublicRivieraIdLanding />);
-    await waitFor(() => expect(mockOpenPath).toHaveBeenCalledWith("/ranking/jugador/RIV-00000011", true));
+    render(<React.StrictMode><PublicRivieraIdLanding /></React.StrictMode>);
+    await waitFor(() => expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000011", true));
     expect(mockOpenPath).toHaveBeenCalledTimes(1);
     expect(mockCurrentSession).toHaveBeenCalledTimes(1);
     expect(screen.queryByLabelText("Riviera ID")).toBeNull();
   });
 
-  it("installed PWA without session (401) shows the landing", async () => {
+  it("installed PWA without session (active false) shows the landing", async () => {
     mockIsStandalone.mockReturnValue(true);
     render(<PublicRivieraIdLanding />);
     expect(await screen.findByRole("button", { name: "Ver mi perfil" })).toBeInTheDocument();
@@ -278,13 +281,71 @@ describe("PublicRivieraIdLanding", () => {
 
   it("installed PWA offers a retry when the session check fails on the network", async () => {
     mockIsStandalone.mockReturnValue(true);
+    window.localStorage.setItem("riviera_last_id", "RIV-00000011");
     mockCurrentSession
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce("RIV-00000077");
     render(<PublicRivieraIdLanding />);
-    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    expect(mockOpenPath).not.toHaveBeenCalled();
+    fireEvent.click(retry);
     await waitFor(() =>
       expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000077", true)
     );
+  });
+
+  it("en standalone la sesión verificada prevalece sobre un ID guardado diferente", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    window.localStorage.setItem("riviera_last_id", "RIV-00000002");
+    mockCurrentSession.mockResolvedValueOnce("RIV-00000001");
+    render(<PublicRivieraIdLanding />);
+    await waitFor(() => expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000001", true));
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("sin ruta de tarjeta habilitada el ID local lleva a la ficha pública", async () => {
+    mockCardRouteEnabled.mockReturnValue(false);
+    mockIsStandalone.mockReturnValue(true);
+    window.localStorage.setItem("riviera_last_id", "RIV-00000002");
+    render(<PublicRivieraIdLanding />);
+    await waitFor(() => expect(mockOpenPath).toHaveBeenCalledWith("/ranking/jugador/RIV-00000002", true));
+  });
+
+  it("al cambiar de ID abre el acceso en blanco y respeta la elección del jugador", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    window.sessionStorage.setItem("riviera_switch_account", "switch");
+    window.localStorage.setItem("riviera_last_id", "RIV-00000002");
+    mockCurrentSession.mockResolvedValueOnce("RIV-00000002");
+    render(<PublicRivieraIdLanding />);
+    await screen.findByText(/Tienes sesión activa/);
+    const input = screen.getByLabelText("Riviera ID");
+    expect(input).toHaveValue("");
+    expect(mockOpenPath).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem("riviera_switch_account")).toBeNull();
+    fireEvent.change(input, { target: { value: "RIV-00000003" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar a Mi Espacio" }));
+    expect(mockOpenPath).toHaveBeenCalledWith("/mi-riviera-card/RIV-00000003");
+  });
+
+  it("Atrás no vuelve a abrir la tarjeta automáticamente", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    window.localStorage.setItem("riviera_last_id", "RIV-00000002");
+    const original = performance.getEntriesByType;
+    performance.getEntriesByType = jest.fn().mockReturnValue([{ type: "back_forward" }]);
+    try {
+      await renderLanding();
+      expect(mockOpenPath).not.toHaveBeenCalled();
+    } finally {
+      performance.getEntriesByType = original;
+    }
+  });
+
+  it("una respuesta tardía tras abandonar la portada no redirige", async () => {
+    mockIsStandalone.mockReturnValue(true);
+    mockCurrentSession.mockResolvedValueOnce("RIV-00000001");
+    const { unmount } = render(<PublicRivieraIdLanding />);
+    unmount();
+    await act(async () => undefined);
+    expect(mockOpenPath).not.toHaveBeenCalled();
   });
 });

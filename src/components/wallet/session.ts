@@ -7,6 +7,13 @@ const SWITCH_KEY = "riviera_switch_account";
 export const isRivieraId = (value: unknown): value is string =>
   typeof value === "string" && RID.test(value);
 
+// La ruta de tarjeta debe estar habilitada en el mismo build que la portada.
+export function cardRouteEnabled() {
+  return process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
+    (process.env.REACT_APP_RIVIERA_WALLET === "true" || process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true") &&
+    process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true";
+}
+
 export const cardPath = (rid: string) =>
   "/mi-riviera-card/" + encodeURIComponent(rid);
 
@@ -48,9 +55,9 @@ export function forgetRid(rid?: string) {
   }
 }
 
-export function markAccountSwitch() {
+export function markAccountSwitch(changeId = false) {
   try {
-    window.sessionStorage.setItem(SWITCH_KEY, "1");
+    window.sessionStorage.setItem(SWITCH_KEY, changeId ? "switch" : "1");
   } catch {
     /* almacenamiento no disponible */
   }
@@ -58,9 +65,10 @@ export function markAccountSwitch() {
 
 export function accountSwitchPending() {
   try {
-    return window.sessionStorage.getItem(SWITCH_KEY) === "1";
+    const flag = window.sessionStorage.getItem(SWITCH_KEY);
+    return flag === "switch" ? "switch" : flag === "1" ? "logout" : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

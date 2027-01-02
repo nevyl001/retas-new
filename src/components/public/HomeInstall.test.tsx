@@ -77,5 +77,6 @@ describe("HomeInstall", () => {
     expect(dialog).toHaveTextContent("Toca Compartir");
     expect(dialog).toHaveTextContent("Agregar a inicio");
     expect(dialog).toHaveTextContent("Toca “Agregar”");
+    expect(dialog).toHaveTextContent("almacenamiento separado de Safari");
   });
 });

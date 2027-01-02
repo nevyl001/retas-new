@@ -1,3 +1,4 @@
+import { cardRouteEnabled } from "./components/wallet/session";
 import { prepareCard } from "./components/wallet/InstallCard";
 import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 import React from "react";
@@ -36,9 +37,7 @@ const root = ReactDOM.createRoot(
 );
 
 const cardPath = window.location.pathname.match(/^\/mi-riviera-card\/(RIV-\d{8})\/?$/);
-const pilotScreen = process.env.REACT_APP_RIVIERA_RESTRICTED === "true" &&
-  (process.env.REACT_APP_RIVIERA_WALLET === "true" || process.env.REACT_APP_RIVIERA_WALLET_PILOT === "true") &&
-  process.env.REACT_APP_RIVIERA_MEMBERSHIPS === "true" &&
+const pilotScreen = cardRouteEnabled() &&
   (cardPath || /^\/riviera-network-check-in\/?$/.test(window.location.pathname));
 
 function renderApp(): void {

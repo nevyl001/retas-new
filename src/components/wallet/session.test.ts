@@ -1,4 +1,4 @@
-import { cardPath, currentSession, isInAppBrowser, lastRid, rememberRid } from "./session";
+import { cardPath, currentSession, isInAppBrowser, isStandalone, lastRid, rememberRid } from "./session";
 import { request } from "./client";
 
 jest.mock("../../lib/supabaseClient", () => ({ supabase: {} }));
@@ -43,4 +43,25 @@ test("detecta navegadores internos de WhatsApp, Instagram, Facebook y TikTok", (
 
 test("la ruta de la tarjeta siempre es interna", () => {
   expect(cardPath("RIV-12345678")).toBe("/mi-riviera-card/RIV-12345678");
+});
+
+test("detecta el modo instalado de iOS incluso sin display-mode standalone", () => {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  Object.defineProperty(nav, "standalone", { value: true, configurable: true });
+  try {
+    expect(isStandalone()).toBe(true);
+  } finally {
+    delete nav.standalone;
+  }
+});
+
+test("el almacenamiento bloqueado no impide el acceso manual", () => {
+  const read = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  try {
+    expect(lastRid()).toBeNull();
+  } finally {
+    read.mockRestore();
+  }
 });

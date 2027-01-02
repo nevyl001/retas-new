@@ -62,7 +62,7 @@ export function InstallCard({ rid }: { rid: string }) {
       {guide && (
         <small role="status" className="rc29-install-hint">
           {ios
-            ? "Safari → Compartir ↑ → Agregar a inicio"
+            ? "Safari → Compartir ↑ → Agregar a inicio. En iOS, la app puede usar almacenamiento separado de Safari y pedirte verificar tu acceso la primera vez."
             : "Menú ⋮ → Instalar aplicación"}
         </small>
       )}

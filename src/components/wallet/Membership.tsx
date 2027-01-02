@@ -141,6 +141,7 @@ const tabs = [
 type Tab = (typeof tabs)[number];
 export function Membership({
   view: base,
+  onSwitchAccount,
   run,
   busy,
 }: {
@@ -149,6 +150,7 @@ export function Membership({
   run: (action: string) => void;
   busy: boolean;
   embedded?: boolean;
+  onSwitchAccount?: () => void;
   onClose?: () => void;
 }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -880,13 +882,24 @@ export function Membership({
                   ↻
                 </span>
               </button>
+              {onSwitchAccount && (
+                <button
+                  type="button"
+                  className="rc29-list-row"
+                  disabled={busy}
+                  onClick={onSwitchAccount}
+                >
+                  <span>Usar otro Riviera ID</span>
+                  <span className="rc29-list-row__chev" aria-hidden="true">→</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="rc29-list-row rc29-list-row--danger"
                 disabled={busy}
                 onClick={() => run("logout")}
               >
-                <span>Cerrar sesión</span>
+                <span>{onSwitchAccount ? "Cerrar acceso" : "Cerrar sesión"}</span>
                 <span className="rc29-list-row__chev" aria-hidden="true">
                   →
                 </span>
