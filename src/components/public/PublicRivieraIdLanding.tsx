@@ -10,6 +10,7 @@ import { navigateAppTo } from "../../lib/appRouting";
 import {
   accountSwitchPending,
   cardPath,
+  cardRouteEnabled,
   clearAccountSwitch,
   currentSession,
   isRivieraId,
@@ -39,18 +40,28 @@ export function normalizeRivieraIdInput(raw: string): string {
 }
 
 export const PublicRivieraIdLanding: React.FC = () => {
-  const [rivieraIdInput, setRivieraIdInput] = useState(() => lastRid() ?? "");
+  const [pending] = useState(accountSwitchPending);
+  const changingId = pending === "switch";
+  const [rivieraIdInput, setRivieraIdInput] = useState(() => pending ? "" : lastRid() ?? "");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [standalone] = useState(isStandalone);
   const [autoEntry] = useState(
-    () => window.location.pathname === "/" && !accountSwitchPending()
+    () => {
+      if (window.location.pathname !== "/" || pending) return false;
+      const navigation = performance.getEntriesByType?.("navigation")[0] as
+        PerformanceNavigationTiming | undefined;
+      return navigation?.type !== "back_forward";
+    }
   );
   const [booting, setBooting] = useState(autoEntry);
   const [sessionRid, setSessionRid] = useState<string | null>(null);
+  const resumeRid = changingId ? null : sessionRid;
   const [sessionFailed, setSessionFailed] = useState(false);
   const checkedAt = useRef(0);
-  const [mode, setMode] = useState<"profile" | "space">("profile");
+  const checking = useRef(false);
+  const mounted = useRef(false);
+  const [mode, setMode] = useState<"profile" | "space">(changingId ? "space" : "profile");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
@@ -69,6 +80,8 @@ export const PublicRivieraIdLanding: React.FC = () => {
 
   const checkSession = useCallback(
     async (entry: boolean) => {
+      if (checking.current) return;
+      checking.current = true;
       checkedAt.current = Date.now();
       let failed = false;
       let owner: string | null = null;
@@ -77,15 +90,20 @@ export const PublicRivieraIdLanding: React.FC = () => {
       } catch {
         failed = true;
       }
+      checking.current = false;
+      if (!mounted.current) return;
       setSessionFailed(failed && standalone);
       setSessionRid(owner);
-      if (entry && owner) {
+      const redirect = entry && window.location.pathname === "/";
+      if (redirect && owner) {
         openPath(cardPath(owner), true);
         return;
       }
-      const saved = entry ? lastRid() : null;
+      // Un fallo de red no confirma que la sesión anterior haya caducado.
+      const saved = redirect && !(standalone && failed) ? lastRid() : null;
       if (saved) {
-        openPath(profilePath(saved), true);
+        const path = standalone && cardRouteEnabled() ? cardPath(saved) : profilePath(saved);
+        openPath(path, true);
         return;
       }
       setBooting(false);
@@ -94,6 +112,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
   );
 
   useEffect(() => {
+    mounted.current = true;
     clearAccountSwitch();
     void checkSession(autoEntry);
     const revisit = () => {
@@ -104,7 +123,10 @@ export const PublicRivieraIdLanding: React.FC = () => {
         void checkSession(false);
     };
     document.addEventListener("visibilitychange", revisit);
-    return () => document.removeEventListener("visibilitychange", revisit);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("visibilitychange", revisit);
+    };
   }, [checkSession, autoEntry]);
 
   const openCard = () => {
@@ -118,8 +140,8 @@ export const PublicRivieraIdLanding: React.FC = () => {
   };
 
   const enterSpaceMode = () => {
-    if (sessionRid) {
-      openPath(cardPath(sessionRid));
+    if (resumeRid) {
+      openPath(cardPath(resumeRid));
       return;
     }
     setErrorMessage(null);
@@ -140,8 +162,8 @@ export const PublicRivieraIdLanding: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading) return;
-    if (sessionRid) {
-      openPath(cardPath(sessionRid));
+    if (resumeRid) {
+      openPath(cardPath(resumeRid));
       return;
     }
     if (space) {
@@ -260,7 +282,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
               )}
             </div>
 
-            {sessionRid || space ? (
+            {resumeRid || space ? (
               <button
                 type="submit"
                 className="rpl-submit"
@@ -287,7 +309,7 @@ export const PublicRivieraIdLanding: React.FC = () => {
                 </button>
               </>
             )}
-            {space && !sessionRid && (
+            {space && !resumeRid && (
               <button
                 type="button"
                 className="rpl-back"

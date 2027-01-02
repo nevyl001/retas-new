@@ -16,6 +16,7 @@ import {
   currentSession,
   forgetRid,
   isInAppBrowser,
+  isStandalone,
   markAccountSwitch,
   openPath,
   rememberRid,
@@ -33,6 +34,8 @@ export default function PlayerWallet({
 }) {
   const editorial = variant === "editorial";
   const desktop = useIsDesktopCardViewport();
+  const cardAccess = shortcut || isStandalone();
+  const switching = useRef(false);
   const restricted = process.env.REACT_APP_RIVIERA_RESTRICTED === "true";
   const [invited, allow] = useState<boolean | null>(restricted ? null : true);
   const [statusPending, setStatusPending] = useState(true);
@@ -73,6 +76,7 @@ export default function PlayerWallet({
     let live = true;
     generation.current++;
     launched.current = false;
+    switching.current = false;
     greet(false);
     setView(null);
     setActive(false);
@@ -153,7 +157,10 @@ export default function PlayerWallet({
         })
         .catch((error) => {
           if (current !== generation.current || attempt !== latest) return;
-          if (error instanceof SessionRequired) setView(null);
+          if (error instanceof SessionRequired) {
+            setView(null);
+            setHasSession(false);
+          }
           else setStale(true);
         })
         .finally(() => {
@@ -230,7 +237,7 @@ export default function PlayerWallet({
       if (action === "logout") {
         setHasSession(false);
         setOtherRid(null);
-        forgetRid();
+        forgetRid(rivieraId);
         markAccountSwitch();
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -243,7 +250,8 @@ export default function PlayerWallet({
         }
         setLogoutPending(false);
         setMessage("Sesión cerrada.");
-        if (shortcut) openPath("/");
+        if (switching.current) markAccountSwitch(true);
+        if (cardAccess) openPath("/", true);
         return;
       }
       if (action === "confirmOtp") {
@@ -332,13 +340,27 @@ export default function PlayerWallet({
     }
   }
 
+  function switchAccount() {
+    if (busy || logoutPending) return;
+    // Con acceso verificado, esperar la revocación igual que al cerrar acceso.
+    // En el formulario OTP solo se descarta la referencia local de esta ficha.
+    if (hasSession || view) {
+      switching.current = true;
+      void run("logout");
+      return;
+    }
+    forgetRid(rivieraId);
+    markAccountSwitch(true);
+    openPath("/", true);
+  }
+
   function openAccess() {
     reset();
     setOpen(true);
     if (desktop) return;
     // Si el servidor ya confirmó que no hay cookie de sesión activa, abre directo
     // el acceso OTP sin disparar un 401 ruidoso ni esperar otra ida a la red.
-    if (hasSession === false || logoutPending) return;
+    if (logoutPending || hasSession === false || (cardAccess && hasSession !== true)) return;
     void run("view");
   }
 
@@ -372,13 +394,29 @@ export default function PlayerWallet({
       </section>
     );
 
+  const switchButton = (
+    <div className="rid-wallet__session-note">
+      <button type="button" onClick={switchAccount}>Usar otro Riviera ID</button>
+    </div>
+  );
+
   if (!invited && shortcut)
     return (
-      <p role="status">
-        {invited === null
-          ? "Comprobando acceso…"
-          : "Piloto no disponible para esta credencial."}
-      </p>
+      <div className="rid-wallet rid-wallet--player">
+        <p role="status">
+          {invited === null
+            ? "Comprobando acceso…"
+            : unavailable
+              ? "No pudimos verificar tu acceso. Revisa tu conexión."
+              : "Piloto no disponible para esta credencial."}
+        </p>
+        {unavailable && (
+          <button type="button" onClick={() => setStatusAttempt((n) => n + 1)}>
+            Reintentar
+          </button>
+        )}
+        {invited === false && switchButton}
+      </div>
     );
   return (
     <section
@@ -459,6 +497,7 @@ export default function PlayerWallet({
           <a href={cardPath(otherRid)}>Abrir mi Riviera Privileges</a>
         </div>
       )}
+      {cardAccess && !open && !busy && !statusPending && !logoutPending && !hasSession && switchButton}
       {open && (
         <dialog
           ref={dialog}
@@ -677,6 +716,7 @@ export default function PlayerWallet({
                 </small>
               </form>
             )}
+            {cardAccess && !view && !busy && !logoutPending && switchButton}
             {view && view.card.rid === rivieraId && (
               <>
                 {stale ? (
@@ -691,6 +731,7 @@ export default function PlayerWallet({
                     view={view}
                     busy={busy}
                     run={run}
+                    onSwitchAccount={cardAccess ? switchAccount : undefined}
                     embedded={!shortcut}
                     onClose={() => dialog.current?.close()}
                   />
@@ -700,7 +741,8 @@ export default function PlayerWallet({
                     <button onClick={() => run("view")}>
                       Actualizar estado
                     </button>
-                    <button onClick={() => run("logout")}>Cerrar sesión</button>
+                    {cardAccess && !busy && switchButton}
+                    <button onClick={() => run("logout")}>{cardAccess ? "Cerrar acceso" : "Cerrar sesión"}</button>
                   </>
                 )}
               </>

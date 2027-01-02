@@ -598,14 +598,14 @@ describe("arranque inteligente y sesión", () => {
   });
 });
 
-describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
+describe("cierre y cambio de acceso de Riviera Card", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     (openPath as jest.Mock).mockClear();
   });
 
-  test("no muestra Usar otro Riviera ID ni en la ficha ni dentro de Mi cuenta", async () => {
+  test("la ficha web incrustada mantiene el cierre habitual", async () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
     routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view);
     render(<PlayerWallet rivieraId={rivieraId} variant="editorial" />);
@@ -643,7 +643,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
     expect(window.localStorage.getItem("riviera_last_id")).toBe(rivieraId);
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar acceso/ }));
     const warning = await screen.findByRole("alert");
     expect(warning).toHaveTextContent(/sesión podría seguir activa en el servidor/);
     expect(warning).toHaveTextContent(/dispositivo compartido/);
@@ -654,7 +654,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     expect(openPath).not.toHaveBeenCalled();
     expect(logout).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre de sesión" }));
-    await waitFor(() => expect(openPath).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(openPath).toHaveBeenCalledWith("/", true));
     expect(logout).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -668,7 +668,7 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
       api.mockImplementationOnce((_, signal: AbortSignal) => new Promise((_resolve, reject) => {
         signal.addEventListener("abort", () => reject(new Error("timeout")));
       }));
-      fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Cerrar acceso/ }));
       await act(async () => { jest.advanceTimersByTime(14_999); });
       expect(screen.getByText("Cerrando sesión…")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Reintentar cierre/ })).toBeNull();
@@ -700,6 +700,33 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     expect(openPath).not.toHaveBeenCalled();
   });
 
+  test("sin sesión cambia el ID desde el formulario sin compact, logout ni envío de código", async () => {
+    window.localStorage.setItem("riviera_last_id", rivieraId);
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: false })
+      .mockResolvedValueOnce({ active: false });
+    render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Usar otro Riviera ID" }));
+    expect(api.mock.calls.map(([body]) => body.action)).toEqual(["status", "session"]);
+    expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
+    expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("switch");
+    expect(openPath).toHaveBeenCalledWith("/", true);
+  });
+
+  test("cambiar desde Mi cuenta revoca primero y conserva un ID distinto guardado por otra pestaña", async () => {
+    routedMock().mockResolvedValueOnce({ active: true, hasSession: true }).mockResolvedValueOnce(view)
+      .mockResolvedValue({ ok: true });
+    render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
+    window.localStorage.setItem("riviera_last_id", "RIV-00000088");
+    expect(screen.getByRole("button", { name: "Cerrar acceso" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Usar otro Riviera ID" }));
+    expect(openPath).not.toHaveBeenCalled();
+    await waitFor(() => expect(openPath).toHaveBeenCalledWith("/", true));
+    expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId }, expect.any(AbortSignal));
+    expect(window.localStorage.getItem("riviera_last_id")).toBe("RIV-00000088");
+    expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("switch");
+  });
+
   test("Cerrar sesión desde /mi-riviera-card (shortcut) revoca sesión, limpia persistencia y vuelve a /", async () => {
     window.localStorage.setItem("riviera_last_id", rivieraId);
     routedMock().mockImplementation(async ({ action, operation }: { action: string; operation?: string }) => {
@@ -710,12 +737,12 @@ describe("cierre de sesión limpio sin Usar otro Riviera ID", () => {
     });
     render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
     fireEvent.click(await screen.findByRole("button", { name: "Mi cuenta" }));
-    fireEvent.click(screen.getByRole("button", { name: /Cerrar sesión/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar acceso/ }));
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith({ action: "logout", rivieraId }, expect.any(AbortSignal));
     expect(window.localStorage.getItem("riviera_last_id")).toBeNull();
     expect(window.sessionStorage.getItem("riviera_switch_account")).toBe("1");
-    expect(openPath).toHaveBeenCalledWith("/");
+    expect(openPath).toHaveBeenCalledWith("/", true);
   });
 });
 

@@ -106,6 +106,12 @@ export function HomeInstall() {
                 </>
               )}
             </ol>
+            {ios && (
+              <p>
+                En iOS, la app puede usar almacenamiento separado de Safari.
+                Al abrirla por primera vez, quizá debas ingresar tu Riviera ID y verificar tu acceso.
+              </p>
+            )}
             <button type="button" className="rpl-install-close" onClick={() => setGuide(false)}>
               Entendido
             </button>
