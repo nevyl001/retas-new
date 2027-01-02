@@ -5,7 +5,8 @@ import {
 } from "../../components/home/gameModesConfig";
 import { isGameModeEnabled } from "./organizadorGameModes";
 
-export type AccountPlanTier = "ESSENTIAL" | "PRO" | "BLACK";
+/** Etiquetas del Centro de operaciones, independientes de la membresía del jugador. */
+export type AccountPlanTier = "BASE" | "PRO";
 
 export interface UpgradeModuleDetail {
   id: GameModeId;
@@ -79,7 +80,7 @@ export const UPGRADE_MODULE_DETAILS: Record<GameModeId, UpgradeModuleDetail> = {
 
 export interface AccountPlanSummary {
   tier: AccountPlanTier;
-  tierLabel: string;
+  tierLabel: AccountPlanTier;
   activeCount: number;
   totalCount: number;
   activeModes: GameModeConfig[];
@@ -118,12 +119,7 @@ export function deriveAccountPlanSummary(input: {
   const activeCount = activeModes.length;
   const resolved = !loading || enabledModes !== null;
 
-  let tier: AccountPlanTier = "ESSENTIAL";
-  if (lockedModes.length === 0 && hasCustomBranding) {
-    tier = "BLACK";
-  } else if (hasCustomBranding || activeCount >= 4) {
-    tier = "PRO";
-  }
+  const tier: AccountPlanTier = hasCustomBranding || activeCount >= 4 ? "PRO" : "BASE";
 
   return {
     tier,
