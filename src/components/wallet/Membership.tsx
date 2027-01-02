@@ -14,7 +14,7 @@ import React, { useEffect, useState } from "react";
 import type { WalletCard } from "./WalletPreview";
 import { GeoCheckin } from "./GeoCheckin";
 import { ActivityPanel } from "./Network";
-import { BlackPayment } from "./BlackPayment";
+import { BlackPayment, buildBlackWhatsAppUrl } from "./BlackPayment";
 import { Privileges } from "./Privileges";
 import { request } from "./client";
 import { RetaDiscountState, resolveRetaDiscountState } from "./clubPerks";
@@ -44,6 +44,7 @@ export type Entitlement = {
   asOf?: string;
   limits: { ID: number; BLACK: number };
   payments: boolean;
+  whatsappBlack?: boolean;
   notifications: boolean;
   benefits?: { title: string; description: string }[];
   notices?: { op: string; at: string }[];
@@ -78,8 +79,29 @@ export const date = (v: string) =>
     month: "short",
     year: "numeric",
   });
-const localDay = (v: string) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(new Date(v));
+const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: zone });
+export const localDay = (v: string) => calendar.format(new Date(v));
+// Los periodos son [inicio, fin). Una medianoche no incluye el día que empieza.
+export const lastIncludedDate = (end: string) =>
+  date(new Date(Date.parse(end) - 1).toISOString());
+
+export function renewalNotice(s: Entitlement): string | null {
+  if (!s.selected || s.plan !== "BLACK" || !s.paidEnd) return null;
+  const end = Date.parse(s.paidEnd);
+  const now = s.asOf ? Date.parse(s.asOf) : Date.now();
+  if (!Number.isFinite(end) || !Number.isFinite(now) || end <= now) return null;
+  if (s.gift && (!s.giftEnd || Date.parse(s.giftEnd) > end)) return null;
+  const lastDay = calendar.format(end - 1);
+  const days = (Date.parse(lastDay) - Date.parse(calendar.format(now))) / 86400000;
+  if (days < 0 || days > 5) return null;
+  const time = calendar.format(end) === lastDay
+    ? " antes de las " + new Date(end).toLocaleTimeString("es-MX", {
+        timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      })
+    : "";
+  return "Renueva BLACK a más tardar el " + lastIncludedDate(s.paidEnd) + time + " (hora de Ciudad de México).";
+}
+
 export function notices(s: Entitlement) {
   const messages: string[] = [];
   if (s.gift)
@@ -90,16 +112,12 @@ export function notices(s: Entitlement) {
     );
   else if (s.hadGift) messages.push("Tu beneficio de cortesía ha finalizado.");
   if (s.paidEnd) {
-    const days = Math.round(
-      (Date.parse(localDay(s.paidEnd)) - Date.parse(s.today)) / 86400000,
-    );
     if (Date.parse(s.paidEnd) <= (s.asOf ? Date.parse(s.asOf) : Date.now())) {
       if (!s.gift)
         messages.push(
           "Tu membresía BLACK ha vencido. Reactívala y recupera tus privilegios.",
         );
-    } else if (days <= 5 && !s.gift)
-      messages.push("Tu membresía BLACK está próxima a vencer.");
+    }
   }
   if (!s.remaining) {
     const extra = s.limits.BLACK - s.used;
@@ -300,6 +318,7 @@ export function Membership({
   useEffect(() => {
     if (!black || !s.selected) showCoaching(false);
   }, [black, s.selected]);
+  const renewal = black ? renewalNotice(s) : null;
   const openCoaching = black && s.coaching ? () => showCoaching(true) : undefined;
   const retaDiscount = resolveRetaDiscountState(s, now);
   if (!s.selected)
@@ -407,6 +426,21 @@ export function Membership({
           </button>
         ))}
       </nav>
+      {renewal && (page === "Mi tarjeta" || full) && (
+        <p className="rc29-notice" role="status">
+          {renewal}{" "}
+          {s.whatsappBlack || s.payments ? (
+            <a
+              className="rc29-inline-link"
+              href={buildBlackWhatsAppUrl(view, true)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Coordinar pago por WhatsApp
+            </a>
+          ) : "Contacta al equipo de Riviera Open para coordinar el pago."}
+        </p>
+      )}
       {page === "Mi tarjeta" && (
         <>
           <HomeInvitations
@@ -530,7 +564,7 @@ export function Membership({
             {black && (
               <small className="rm-expiry">
                 {expiry
-                  ? "Vigente hasta el " + date(expiry)
+                  ? "Vigente hasta el " + lastIncludedDate(expiry)
                   : "Sin vencimiento"}
               </small>
             )}
@@ -863,7 +897,7 @@ export function Membership({
             {black && (
               <small className="rc29-muted">
                 {expiry
-                  ? "Vigente hasta el " + date(expiry)
+                  ? "Vigente hasta el " + lastIncludedDate(expiry)
                   : "Vigencia sin fecha límite"}
               </small>
             )}

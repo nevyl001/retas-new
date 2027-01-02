@@ -547,7 +547,7 @@ const web = handler(async (req, res, db) => {
       const checkins=await readCycleCheckins(db, session, credential, view.state)
       const nativeWallet=native.walletAccess({state:view.state,credential,rid:rivieraId})
       const retaDiscount=require("./_wallet/benefits").evaluateSteppedRetaDiscount(view.state)
-      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,coaching:view.state.plan==="BLACK"&&process.env.RIVIERA_BLACK_COACHING==="true",checkins,retaDiscount,payments:membership.payments(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
+      return res.json({nativeWallet,native:nativeWallet.providers,state:{...view.state,coaching:view.state.plan==="BLACK"&&process.env.RIVIERA_BLACK_COACHING==="true",checkins,retaDiscount,payments:membership.payments(),whatsappBlack:publicCard(),notifications:process.env.RIVIERA_NOTICES==="true"},card:{...(basics||{}),...view.card,qr:undefined}})
     }
     if (action === "refreshQr") {
       check(credential.selected_at && credential.activated_at, 403);
