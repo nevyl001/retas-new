@@ -102,6 +102,23 @@ export async function request<T>(body: Record<string, unknown>, signal?: AbortSi
     body: JSON.stringify(body),
   });
   if (!response.ok) {
+    if (body.admin && body.action === "memberships" && body.operation === "confirmManual") {
+      const payload = await response.json().catch(() => null);
+      const errors: Record<string, string> = {
+        manual_disabled: "El registro manual no está disponible en este piloto.",
+        manual_missing: "Falta habilitar el registro manual en la base de datos. Contacta al administrador.",
+        duplicate_reference: "Este pago ya tiene un registro. Consulta el historial antes de continuar.",
+        stale: "Cambió el precio, la solicitud o la vigencia. Actualiza la ficha y vuelve a verificar el pago.",
+        inactive: "El jugador necesita una tarjeta activa para registrar el pago.",
+        date: "Elige un vencimiento válido que extienda el periodo pagado.",
+        reference: "Usa una referencia válida o deja la referencia vacía y escribe una nota de comprobación.",
+        unverified: "Verifica el importe del pago antes de confirmar.",
+      };
+      if (response.status === 401) throw new Error("La sesión de administrador venció. Vuelve a ingresar.");
+      if (Object.prototype.hasOwnProperty.call(errors, payload?.error)) throw new Error(errors[payload.error]);
+      if (response.status === 403) throw new Error("Sin permiso para registrar BLACK. Verifica el acceso maestro y la habilitación del jugador.");
+      throw new Error("No se pudo confirmar el pago. Revisa el historial antes de reintentar.");
+    }
     if (body.action === "sendOtp") {
       if (response.status === 422) throw new IdentityMismatch();
       if (response.status === 429)

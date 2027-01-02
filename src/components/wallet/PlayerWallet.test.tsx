@@ -3,7 +3,7 @@ import React from "react";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import PlayerWallet from "./PlayerWallet";
 import { VisitQr } from "./VisitQr";
-import { notices, Entitlement } from "./Membership";
+import { renewalNotice, Entitlement } from "./Membership";
 import { request, IdentityMismatch } from "./client";
 import { openPath } from "./session";
 
@@ -173,19 +173,39 @@ test("descarta una respuesta de otra identidad", async () => {
   expect(await screen.findByText(/no corresponde/)).toBeInTheDocument();
   expect(screen.queryByText(view.card.name)).toBeNull();
 });
-test("avisos según fecha en México y cortesía indefinida", () => {
-  for (const day of ["06", "02", "01"]) {
-    expect(
-      notices({ ...state, paidEnd: "2030-02-" + day + "T22:00:00Z" }).join(),
-    ).toContain("Tu membresía BLACK está próxima a vencer.");
+test("BLACK avisa desde cinco días antes del último día incluido en México", () => {
+  const paid = { ...state, plan: "BLACK" as const, paidEnd: "2030-02-07T06:00:00Z" };
+  expect(renewalNotice({ ...paid, asOf: "2030-02-01T05:59:59Z" })).toBeNull();
+  for (const asOf of ["2030-02-01T06:00:00Z", "2030-02-06T12:00:00Z", "2030-02-07T05:59:59Z"]) {
+    expect(renewalNotice({ ...paid, asOf })).toMatch(/6 feb.*2030/);
   }
-  expect(
-    notices({ ...state, paidEnd: "2030-02-07T22:00:00Z" }).join(),
-  ).not.toContain("próxima a vencer");
-  expect(
-    notices({ ...state, gift: true, paidEnd: "2030-02-06T22:00:00Z" }).join(),
-  ).not.toContain("próxima a vencer");
+  expect(renewalNotice({ ...paid, asOf: paid.paidEnd })).toBeNull();
+  expect(renewalNotice({ ...paid, plan: "ID" })).toBeNull();
+  expect(renewalNotice({ ...paid, paidEnd: null })).toBeNull();
+  expect(renewalNotice({ ...paid, paidEnd: "2030-02-06T22:00:00Z" })).toContain("16:00");
+  expect(renewalNotice({ ...paid, gift: true })).toBeNull();
+  expect(renewalNotice({ ...paid, gift: true, giftEnd: "2030-03-01T06:00:00Z" })).toBeNull();
+  expect(renewalNotice({ ...paid, gift: true, giftEnd: "2030-02-03T06:00:00Z" })).toBeTruthy();
 });
+
+test("un solo aviso de renovación en tarjeta y actividad sin depender de campañas ni Clip", async () => {
+  const paid = { ...view, state: { ...state, plan: "BLACK", notifications: false,
+    payments: false, whatsappBlack: true, paidEnd: "2030-02-07T06:00:00Z" } };
+  routedMock().mockImplementation(async ({ action }: { action: string }) => {
+    if (action === "status") return { active: true, hasSession: true };
+    if (action === "compact" || action === "view") return paid;
+    return { items: [], messages: [] };
+  });
+  render(<PlayerWallet rivieraId={rivieraId} shortcut variant="editorial" />);
+  for (const tab of ["Mi tarjeta", "Mi actividad", "Mi tarjeta"]) {
+    fireEvent.click(await screen.findByRole("button", { name: tab }));
+    const link = await screen.findByRole("link", { name: "Coordinar pago por WhatsApp" });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/^https:\/\/wa\.me\//));
+    expect(screen.getAllByText(/Renueva BLACK a más tardar el 6 feb/)).toHaveLength(1);
+  }
+  expect(api).not.toHaveBeenCalledWith(expect.objectContaining({ action: "order" }));
+});
+
 test("la elección y la orden pendiente no simulan BLACK y mantienen cada pestaña limpia", async () => {
   enqueueMock().mockResolvedValueOnce({
     ...view,

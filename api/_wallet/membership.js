@@ -1,8 +1,10 @@
 const { check, data, mac, hash, random, equal, uuid, rid } = require("./core");
-const { admitted } = require("./pilot");
+const { admitted, publicCard, productionPilot } = require("./pilot");
 const enabled = () => process.env.RIVIERA_MEMBERSHIPS === "true";
+// El registro externo del maestro no habilita Clip ni cobros en la app.
+const manualPayments = () => publicCard() || !productionPilot();
 const payments = () =>
-  (require("./pilot").publicCard() || !require("./pilot").productionPilot()) &&
+  manualPayments() &&
   process.env.RIVIERA_PAYMENTS === "true" &&
   process.env.RIVIERA_CLIP_VERIFIED === "true";
 const legacy = () =>
@@ -74,10 +76,11 @@ async function commercial(db, actor, body) {
       "remove",
       "limits",
       "confirm",
+      "confirmManual",
       "reject",
     ].includes(operation),
   );
-  if (require("./pilot").productionPilot())
+  if (productionPilot())
     check(
       operation !== "limits" && (operation !== "confirm" || payments()),
       403,
@@ -89,13 +92,39 @@ async function commercial(db, actor, body) {
     check(rid.test(input.rid) && admitted(input.rid), 403);
   if (!["dashboard", "timeline"].includes(operation))
     check(uuid.test(input.request));
+  if (operation === "confirmManual") {
+    check(manualPayments(), 403, "manual_disabled");
+    check(input.verified === true && Number.isSafeInteger(input.mxn) && input.mxn > 0, 400, "unverified");
+    const reference = typeof input.reference === "string" ? input.reference.trim().toUpperCase() : "";
+    const note = typeof input.note === "string" ? input.note.trim() : "";
+    check((reference ? /^[A-Z0-9_-]{6,100}$/.test(reference) : note.length >= 6) && note.length <= 500, 400, "reference");
+    check(typeof input.end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.end), 400, "date");
+    const { data: receipt, error } = await db.rpc("membership_confirm_manual", {
+      p_actor: actor,
+      p_input: {
+        rid: input.rid, request: input.request, verified: true, mxn: input.mxn,
+        previous: input.previous, order: input.order, end: input.end, reference, note,
+      },
+    });
+    if (error) {
+      check(error.code !== "PGRST202" && error.code !== "42883", 503, "manual_missing");
+      check(error.code !== "23505", 409, "duplicate_reference");
+      check(error.code !== "42501" && error.message !== "forbidden", 403, "forbidden");
+      check(error.message !== "stale", 409, "stale");
+      check(error.message !== "inactive" && error.code !== "P0002", 409, "inactive");
+      check(error.message !== "reference", 400, "reference");
+      check(error.message !== "date" && !["22007", "22008"].includes(error.code), 400, "date");
+    }
+    check(!error && receipt?.ok === true, 503, "manual_unconfirmed");
+    return receipt;
+  }
   const { data: result, error } = await db.rpc("membership_admin", {
     p_actor: actor,
     p_op: operation,
     p_input: input,
   });
   check(!error, error?.code === "23505" ? 409 : 400, "membership");
-  return { ...result, payments: payments() };
+  return { ...result, payments: payments(), manualPayments: manualPayments() };
 }
 async function member(db, session, rivieraId, op) {
   check(["select", "view"].includes(op));
@@ -114,6 +143,7 @@ async function member(db, session, rivieraId, op) {
     notifications,
     notices: notifications ? state.notices : [],
     payments: payments(),
+    whatsappBlack: publicCard(),
   };
 }
 module.exports = {

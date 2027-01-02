@@ -40,7 +40,7 @@ export function BlackPayment({
   const label = renew
     ? "Gestionar BLACK por WhatsApp"
     : "Solicitar BLACK por WhatsApp";
-  if (!s.payments || !s.price || !c.name || !s.selected) {
+  if (!(s.whatsappBlack || s.payments) || !s.price || !c.name || !s.selected) {
     return (
       <button type="button" className="rc29-join rc29-join--disabled" disabled>
         {label}
