@@ -1,11 +1,11 @@
 /* ==========================================================================
    RIVIERA OPEN — ADMIN DASHBOARD STYLES (Resumen, Competencias, Actividad)
-   Compact SaaS density, 90-110px KPI cards, neutral grayscale surfaces.
    ========================================================================== */
 
 .admin-dash__section-stack {
   display: flex;
   flex-direction: column;
+  container: dashboard / inline-size;
   gap: 18px;
   min-width: 0;
 }
@@ -23,10 +23,10 @@
   font-size: 0.84rem;
 }
 
-/* 6 Compact KPI Cards (90-110px max height on desktop) */
+/* Indicadores */
 .admin-dash__kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -34,14 +34,11 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 94px;
-  max-height: 108px;
-  padding: 12px 14px;
+  gap: 6px;
+  padding: 14px 18px;
   border-radius: var(--acc-radius-md);
-  background: var(--acc-surface-1);
+  background: var(--acc-surface-solid);
   border: 1px solid var(--acc-border-subtle);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   min-width: 0;
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
@@ -97,9 +94,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--acc-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .admin-dash__kpi-icon {
@@ -108,23 +103,21 @@
 }
 
 .admin-dash__kpi-value {
-  font-family: var(--acc-font-display);
+  font-family: var(--acc-font-sans);
   font-size: 2rem;
-  font-weight: 400;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.025em;
   color: var(--acc-text-primary);
   font-variant-numeric: tabular-nums;
   margin: 2px 0;
 }
 
 .admin-dash__kpi-sub {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--acc-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* Main 2-column grid in Resumen */
@@ -149,10 +142,8 @@
   gap: 14px;
   padding: 16px 18px;
   border-radius: var(--acc-radius-md);
-  background: var(--acc-surface-1);
+  background: var(--acc-surface-solid);
   border: 1px solid var(--acc-border-subtle);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   min-width: 0;
 }
 
@@ -175,9 +166,9 @@
 
 .admin-dash__panel-title {
   margin: 2px 0 0;
-  font-family: var(--acc-font-display);
-  font-size: 1.25rem;
-  font-weight: 400;
+  font-family: var(--acc-font-sans);
+  font-size: 1.1rem;
+  font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--acc-text-primary);
   line-height: 1.1;
@@ -186,7 +177,7 @@
 /* Format Distribution Table */
 .admin-dash__format-table-wrap {
   width: 100%;
-  overflow-x: auto;
+  overflow-wrap: anywhere;
 }
 
 .admin-dash__format-table {
@@ -229,13 +220,19 @@
 
 .admin-dash__format-name-cell {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .admin-dash__format-name {
-  font-weight: 600;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
   color: var(--acc-text-primary);
 }
 
@@ -245,9 +242,10 @@
 }
 
 .admin-dash__format-total {
-  font-family: var(--acc-font-display);
-  font-size: 1.15rem;
-  letter-spacing: 0.03em;
+  font-family: var(--acc-font-sans);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: var(--acc-text-primary);
 }
 
@@ -274,12 +272,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 110px;
+  min-width: 88px;
 }
 
 .admin-dash__bar-track {
   flex: 1;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
@@ -288,7 +286,7 @@
 .admin-dash__bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--acc-text-secondary);
 }
 
 .admin-dash__bar-pct {
@@ -343,7 +341,8 @@
 .admin-dash__coaching-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
+  justify-content: space-between;
   padding: 10px 12px;
   border-radius: var(--acc-radius-sm);
   background: rgba(255, 255, 255, 0.03);
@@ -359,10 +358,10 @@
 }
 
 .admin-dash__coaching-val {
-  font-family: var(--acc-font-display);
+  font-family: var(--acc-font-sans);
   font-size: 1.55rem;
-  font-weight: 400;
-  letter-spacing: 0.03em;
+  font-weight: 800;
+  letter-spacing: -0.025em;
   color: var(--acc-text-primary);
   line-height: 1.05;
 }
@@ -426,7 +425,8 @@
 .admin-dash__top-club-name-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px 8px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -434,9 +434,7 @@
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--acc-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .admin-dash__upgrade-tag {
@@ -503,7 +501,7 @@
 
 .admin-dash__cat-badge--cuenta {
   background: rgba(255, 255, 255, 0.07);
-  color: var(--acc-text-secondary);
+  color: var(--acc-text-primary);
 }
 
 .admin-dash__cat-badge--coaching {
@@ -522,18 +520,14 @@
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--acc-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .admin-dash__activity-mini-sub {
   margin: 0;
   font-size: 0.73rem;
   color: var(--acc-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* Competencias & Actividad Sections */
@@ -541,8 +535,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  flex-wrap: wrap;
 }
 
 .admin-dash__format-chip {
@@ -553,13 +546,13 @@
   padding: 6px 12px;
   border-radius: var(--acc-radius-sm);
   border: 1px solid var(--acc-border-subtle);
-  background: var(--acc-surface-1);
+  background: var(--acc-surface-solid);
   color: var(--acc-text-secondary);
   font-family: var(--acc-font-sans);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
+  max-width: 100%;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
@@ -579,9 +572,9 @@
 }
 
 .admin-dash__format-chip-count {
-  font-family: var(--acc-font-display);
+  font-family: var(--acc-font-sans);
   font-size: 1rem;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.025em;
 }
 
 .admin-dash__toolbar {
@@ -617,6 +610,10 @@
   color: var(--acc-text-primary);
   font-family: var(--acc-font-sans);
   font-size: 0.82rem;
+}
+
+.admin-dash__search-input::placeholder {
+  color: var(--acc-text-secondary);
 }
 
 .admin-dash__search-input:focus {
@@ -660,7 +657,8 @@
 }
 
 .admin-dash__seg-btn {
-  padding: 5px 11px;
+  min-height: 34px;
+  padding: 6px 12px;
   border-radius: 4px;
   border: 0;
   background: transparent;
@@ -680,7 +678,7 @@
 /* Data Tables */
 .admin-dash__table-wrap {
   width: 100%;
-  overflow-x: auto;
+  overflow-wrap: anywhere;
   border-radius: var(--acc-radius-sm);
   border: 1px solid var(--acc-border-subtle);
 }
@@ -701,7 +699,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--acc-text-muted);
-  white-space: nowrap;
 }
 
 .admin-dash__data-table td {
@@ -804,6 +801,7 @@
 .admin-dash__row-actions {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -846,43 +844,143 @@
   color: var(--acc-text-muted);
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 1280px) {
-  .admin-dash__kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
+/* Cada sección se adapta al espacio que deja la navegación. */
+@container dashboard (max-width: 1060px) {
   .admin-dash__main-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-@media (max-width: 900px) {
-  .admin-dash__activity-preview-grid {
+  .admin-dash__activity-preview-grid,
+  .admin-dash__kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 640px) {
-  .admin-dash__kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+@container dashboard (max-width: 850px) {
+  .admin-dash__data-table,
+  .admin-dash__data-table tbody {
+    display: block;
+  }
+
+  .admin-dash__data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-dash__data-table tr {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px;
+    border-bottom: 1px solid var(--acc-border-default);
+  }
+
+  .admin-dash__data-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .admin-dash__data-table td {
+    max-width: 100%;
+    border: 0;
+    padding: 0;
+  }
+
+  .admin-dash__data-table td.is-right {
+    align-self: flex-end;
+  }
+
+  .admin-dash__data-table .admin-cc__btn {
+    min-height: 40px;
+  }
+}
+
+@container dashboard (max-width: 600px) {
+  .admin-dash__kpi-grid,
+  .admin-dash__activity-preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
   .admin-dash__kpi-card {
-    padding: 10px 12px;
-    min-height: 86px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 14px;
+    gap: 3px 10px;
   }
 
   .admin-dash__kpi-value {
-    font-size: 1.75rem;
-  }
-
-  .admin-dash__activity-preview-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-column: 2;
+    grid-row: 1 / 3;
+    font-size: 1.65rem;
   }
 
   .admin-dash__panel {
     padding: 14px;
+  }
+
+  .admin-dash__format-table,
+  .admin-dash__format-table tbody {
+    display: block;
+  }
+
+  .admin-dash__format-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-dash__format-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 12px 0;
+    gap: 8px;
+    border-top: 1px solid var(--acc-border-subtle);
+  }
+
+  .admin-dash__format-row td {
+    padding: 0;
+    border: 0;
+  }
+
+  .admin-dash__format-row td:first-child,
+  .admin-dash__format-row td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-dash__format-row .is-num {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .admin-dash__format-row .is-num::before {
+    content: attr(data-label);
+    color: var(--acc-text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .admin-dash__toolbar-filters,
+  .admin-dash__select,
+  .admin-dash__segmented {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-dash__segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-dash__seg-btn {
+    padding: 6px;
+    min-height: 40px;
   }
 }
