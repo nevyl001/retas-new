@@ -107,8 +107,8 @@ describe("Centro de operaciones — plan por cuenta y upgrades", () => {
     };
   });
 
-  it("deriva ESSENTIAL, PRO y BLACK únicamente desde entitlements reales por cuenta", () => {
-    const essential = deriveAccountPlanSummary({
+  it("deriva BASE y PRO según los módulos y la marca de la cuenta", () => {
+    const base = deriveAccountPlanSummary({
       enabledModes: {
         "reta-equipos": false,
         "round-robin": true,
@@ -120,9 +120,9 @@ describe("Centro de operaciones — plan por cuenta y upgrades", () => {
       isClubBranded: false,
       premiumBrandingEnabled: false,
     });
-    expect(essential.tier).toBe("ESSENTIAL");
-    expect(essential.activeCount).toBe(2);
-    expect(essential.lockedModes).toHaveLength(4);
+    expect(base.tier).toBe("BASE");
+    expect(base.activeCount).toBe(2);
+    expect(base.lockedModes).toHaveLength(4);
 
     const pro = deriveAccountPlanSummary({
       enabledModes: mockEnabledModes,
@@ -133,7 +133,7 @@ describe("Centro de operaciones — plan por cuenta y upgrades", () => {
     expect(pro.activeCount).toBe(5);
     expect(pro.lockedModes.map((m) => m.id)).toEqual(["mini-torneo"]);
 
-    const black = deriveAccountPlanSummary({
+    const fullPlan = deriveAccountPlanSummary({
       enabledModes: {
         "reta-equipos": true,
         "round-robin": true,
@@ -145,9 +145,54 @@ describe("Centro de operaciones — plan por cuenta y upgrades", () => {
       isClubBranded: true,
       premiumBrandingEnabled: true,
     });
-    expect(black.tier).toBe("BLACK");
-    expect(black.activeCount).toBe(6);
-    expect(black.lockedModes).toHaveLength(0);
+    expect(fullPlan.tier).toBe("PRO");
+    expect(fullPlan.activeCount).toBe(6);
+    expect(fullPlan.lockedModes).toHaveLength(0);
+  });
+
+  it("mantiene PRO en el club completo y vuelve a BASE al cambiar a una comunidad sin upgrades", () => {
+    mockEnabledModes = { ...mockEnabledModes!, "mini-torneo": true };
+    const { rerender } = render(<UserHeader />);
+    const openAccountMenu = () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Menú de cuenta" })[0]);
+    };
+
+    openAccountMenu();
+    for (const menu of screen.getAllByRole("menu")) {
+      expect(within(menu).getByText("PRO")).toHaveClass("user-plan-pill--pro");
+      expect(within(menu).getByText("6/6 módulos activos")).toBeInTheDocument();
+      expect(within(menu).getByRole("menuitem", { name: "Riviera Coaching" })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/ESSENTIAL|BLACK/i);
+    fireEvent.click(screen.getAllByRole("menuitem", { name: /Plan y upgrades/i })[0]);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Plan PRO");
+    expect(dialog).not.toHaveTextContent(/ESSENTIAL|BLACK/i);
+    const request = within(dialog).getByRole("link", { name: /Gestionar upgrade por WhatsApp/i });
+    expect(decodeURIComponent(request.getAttribute("href") ?? "")).toContain("Plan actual: PRO");
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    mockUser = { id: "community", email: "contacto@example.org" };
+    mockClubName = "Comunidad";
+    mockProfile = { name: mockClubName, email: mockUser.email, avatar_url: null };
+    mockIsClubBranded = false;
+    mockPremiumBranding = false;
+    mockEnabledModes = {
+      ...mockEnabledModes,
+      "reta-equipos": false,
+      "mini-torneo": false,
+      americano: false,
+      liga: false,
+    };
+    rerender(<UserHeader />);
+    openAccountMenu();
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/ESSENTIAL|BLACK|\bPRO\b/i);
+    for (const menu of screen.getAllByRole("menu")) {
+      expect(within(menu).getByText("BASE")).not.toHaveClass("user-plan-pill--pro");
+      expect(within(menu).getByText("2/6 módulos activos")).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getAllByRole("menuitem", { name: /Plan y upgrades/i })[0]);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Plan BASE");
   });
 
   it("construye CTA de WhatsApp con club, correo, plan y módulo prellenados", () => {
