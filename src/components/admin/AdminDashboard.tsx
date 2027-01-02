@@ -1,4 +1,3 @@
-import { WebPublications } from "./WebPublications";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "../../contexts/AdminContext";
 import { TablerIcon } from "../ui/TablerIcon";
@@ -26,22 +25,21 @@ const SECTION_TITLES: Record<
   { title: string; eyebrow: string }
 > = {
   resumen: {
-    title: "Resumen General de Plataforma",
+    title: "Resumen general de plataforma",
     eyebrow: "Riviera Open · Control Center",
   },
   cuentas: {
-    title: "Gestión de cuentas de Riviera Open",
+    title: "Gestión de cuentas",
     eyebrow: "Riviera Open · Directorio Oficial",
   },
   competencias: {
-    title: "Competencias y Formatos Deportivos",
+    title: "Competencias y formatos deportivos",
     eyebrow: "Riviera Open · Operación Deportiva",
   },
   actividad: {
-    title: "Actividad del Sistema",
+    title: "Actividad del sistema",
     eyebrow: "Riviera Open · Bitácora Verificable",
   },
-  web: { title: "Sitio oficial", eyebrow: "Riviera Open · Publicaciones" },
   rivieracam: {
     title: "Riviera Cam · Cámaras de clubes",
     eyebrow: "Riviera Open · Control Center",
@@ -296,7 +294,6 @@ export const AdminDashboard: React.FC = () => {
 
       {snapshot && section === "resumen" ? (
         <div className="admin-dash__section-stack">
-          {/* 6 Compact KPI Cards (90-110px desktop height) */}
           <section aria-label="Indicadores clave de la plataforma">
             <div className="admin-dash__kpi-grid">
               <article className="admin-dash__kpi-card">
@@ -334,7 +331,9 @@ export const AdminDashboard: React.FC = () => {
                 </div>
                 <div className="admin-dash__kpi-sub">
                   {snapshot.clubesCount} organizadoras · {snapshot.coachesCount}{" "}
-                  coaches · {snapshot.studentsCount} alumnos
+                  {snapshot.coachesCount === 1 ? "coach" : "coaches"} ·{" "}
+                  {snapshot.studentsCount}{" "}
+                  {snapshot.studentsCount === 1 ? "alumno" : "alumnos"}
                 </div>
               </article>
 
@@ -396,7 +395,7 @@ export const AdminDashboard: React.FC = () => {
                   {snapshot.competenciasActivas}
                 </div>
                 <div className="admin-dash__kpi-sub">
-                  En curso o abiertas en los 8 formatos
+                  En curso o abiertas en los {snapshot.formatList.length} formatos
                 </div>
               </article>
 
@@ -431,13 +430,13 @@ export const AdminDashboard: React.FC = () => {
               <header className="admin-dash__panel-head">
                 <div>
                   <span className="admin-dash__panel-eyebrow">
-                    Cobertura integral · 8 formatos activos
+                    {snapshot.formatList.length} formatos deportivos
                   </span>
                   <h2
                     id="dash-formats-heading"
                     className="admin-dash__panel-title"
                   >
-                    Distribución por formato deportivo
+                    Distribución por formato
                   </h2>
                 </div>
                 <button
@@ -445,7 +444,7 @@ export const AdminDashboard: React.FC = () => {
                   className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
                   onClick={() => handleSelectSection("competencias")}
                 >
-                  <span>Explorar competencias</span>
+                  <span>Ver competencias</span>
                   <TablerIcon name="chevron-right" size={14} />
                 </button>
               </header>
@@ -482,20 +481,23 @@ export const AdminDashboard: React.FC = () => {
                         >
                           <td>
                             <div className="admin-dash__format-name-cell">
-                              <span className="admin-dash__format-name">
+                              <button
+                                type="button"
+                                className="admin-dash__format-name"
+                              >
                                 {fmt.label}
-                              </span>
+                              </button>
                               <span className="admin-dash__format-meta">
                                 {fmt.ruleNote}
                               </span>
                             </div>
                           </td>
-                          <td className="is-num">
+                          <td className="is-num" data-label="Total">
                             <span className="admin-dash__format-total">
                               {fmt.counts.total}
                             </span>
                           </td>
-                          <td className="is-num">
+                          <td className="is-num" data-label="Activas">
                             <span
                               className={`admin-dash__pill${
                                 fmt.counts.active > 0
@@ -506,7 +508,7 @@ export const AdminDashboard: React.FC = () => {
                               {fmt.counts.active}
                             </span>
                           </td>
-                          <td className="is-num">
+                          <td className="is-num" data-label="Finalizadas">
                             <span className="admin-dash__pill">
                               {fmt.counts.finished}
                             </span>
@@ -517,10 +519,7 @@ export const AdminDashboard: React.FC = () => {
                                 <div
                                   className="admin-dash__bar-fill"
                                   style={{
-                                    width: `${Math.max(
-                                      fmt.counts.total > 0 ? 4 : 0,
-                                      pct
-                                    )}%`,
+                                    width: `${pct}%`,
                                   }}
                                 />
                               </div>
@@ -540,26 +539,14 @@ export const AdminDashboard: React.FC = () => {
                 <div className="admin-dash__reconcile-row">
                   <TablerIcon name="info-circle" size={15} />
                   <span>
-                    <strong>Conciliación estadística verificada:</strong> El
-                    total general ({snapshot.competenciasTotal}) suma
-                    exactamente las retas en <code>tournaments</code> (
-                    {snapshot.retasTournamentsTableTotal}), los torneos en{" "}
-                    <code>torneo_express</code> (
-                    {snapshot.formats.torneo_express.total}), las temporadas en{" "}
-                    <code>ligas</code> (
-                    {snapshot.formats.liga_individual.total +
-                      snapshot.formats.liga_parejas.total +
-                      snapshot.formats.liga_flex.total}
-                    ; cada temporada cuenta como 1 competencia sin duplicar
-                    jornadas ni partidos) y los encuentros en{" "}
-                    <code>duelos_2v2</code> ({snapshot.formats.duelo_2v2.total}
-                    ).
+                    <strong>{snapshot.competenciasTotal} competencias.</strong>{" "}
+                    Cada temporada de liga cuenta una vez, sin sumar sus
+                    jornadas ni partidos.
                   </span>
                 </div>
                 <div className="admin-dash__reconcile-row admin-dash__reconcile-row--muted">
                   <span>
-                    <strong>Cancha Reina:</strong> formato sin tabla ni módulo
-                    persistido en base de datos actualmente (0 registros).
+                    <strong>Cancha Reina:</strong> sin registros.
                   </span>
                 </div>
               </footer>
@@ -574,7 +561,7 @@ export const AdminDashboard: React.FC = () => {
                 <header className="admin-dash__panel-head">
                   <div>
                     <span className="admin-dash__panel-eyebrow">
-                      Módulo formativo independiente
+                      Formación
                     </span>
                     <h2
                       id="dash-coaching-heading"
@@ -588,7 +575,7 @@ export const AdminDashboard: React.FC = () => {
                     className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
                     onClick={() => handleSelectSection("cuentas")}
                   >
-                    <span>Ver coaches y alumnos</span>
+                    <span>Ver cuentas</span>
                   </button>
                 </header>
 
@@ -841,7 +828,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="search"
                   className="admin-dash__search-input"
-                  placeholder="Buscar por nombre de competencia, club organizador o formato…"
+                  placeholder="Competencia, club o formato"
                   value={compSearch}
                   onChange={(e) => setCompSearch(e.target.value)}
                   aria-label="Buscar competencias"
@@ -859,7 +846,7 @@ export const AdminDashboard: React.FC = () => {
                   }
                   aria-label="Filtrar por formato"
                 >
-                  <option value="all">Todos los formatos (8)</option>
+                  <option value="all">Todos los formatos ({snapshot.formatList.length})</option>
                   {snapshot.formatList.map((f) => (
                     <option key={f.key} value={f.key}>
                       {f.label} ({f.counts.total})
@@ -887,7 +874,8 @@ export const AdminDashboard: React.FC = () => {
                 </select>
 
                 <span className="admin-dash__result-count">
-                  {filteredCompetitions.length} resultados
+                  {filteredCompetitions.length}{" "}
+                  {filteredCompetitions.length === 1 ? "resultado" : "resultados"}
                 </span>
               </div>
             </div>
@@ -1040,7 +1028,6 @@ export const AdminDashboard: React.FC = () => {
         </div>
       ) : null}
 
-      {section === "web" && <WebPublications />}
       {section === "rivieracam" ? <AdminRivieraCamPanel /> : null}
 
       {snapshot && section === "actividad" ? (
@@ -1056,7 +1043,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="search"
                   className="admin-dash__search-input"
-                  placeholder="Filtrar eventos por nombre, club o formato…"
+                  placeholder="Buscar evento, club o formato"
                   value={actSearch}
                   onChange={(e) => setActSearch(e.target.value)}
                   aria-label="Buscar eventos en bitácora"
@@ -1085,6 +1072,7 @@ export const AdminDashboard: React.FC = () => {
                           ? " admin-dash__seg-btn--active"
                           : ""
                       }`}
+                      aria-pressed={actCategory === tab.id}
                       onClick={() => setActCategory(tab.id)}
                     >
                       {tab.label}
@@ -1092,7 +1080,8 @@ export const AdminDashboard: React.FC = () => {
                   ))}
                 </div>
                 <span className="admin-dash__result-count">
-                  {filteredActivities.length} eventos
+                  {filteredActivities.length}{" "}
+                  {filteredActivities.length === 1 ? "evento" : "eventos"}
                 </span>
               </div>
             </div>

@@ -452,15 +452,17 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             <TablerIcon name="plus" size={16} />
             <span>Crear cuenta</span>
           </button>
-          <button
-            type="button"
-            className="admin-cc__btn"
-            onClick={() => void loadLocalSnapshot()}
-            disabled={loading}
-          >
-            <TablerIcon name="refresh" size={16} />
-            <span>Actualizar</span>
-          </button>
+          {!onRefresh && (
+            <button
+              type="button"
+              className="admin-cc__btn"
+              onClick={() => void loadLocalSnapshot()}
+              disabled={loading}
+            >
+              <TablerIcon name="refresh" size={16} />
+              <span>Actualizar</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -484,10 +486,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             className="user-mgmt__search-input"
             placeholder={
               activeTab === "clubs"
-                ? "Buscar cuenta por nombre, correo, tipo o upgrade…"
+                ? "Nombre, correo, tipo o upgrade"
                 : activeTab === "coaches"
-                ? "Buscar coach por nombre, correo o código…"
-                : "Buscar alumno por nombre, correo o Riviera ID…"
+                ? "Nombre, correo o código"
+                : "Nombre, correo o Riviera ID"
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -644,7 +646,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           <div className="user-mgmt__table-surface">
             <div className="user-mgmt__table-scroll">
               <table
-                className="user-mgmt__table"
+                className="user-mgmt__table user-mgmt__table--clubs"
                 aria-label="Tabla de cuentas organizadoras"
               >
                 <thead>
@@ -755,23 +757,26 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                               <strong className="user-mgmt__activity-total">
                                 {club.competencias_total} competencias
                               </strong>
-                              <span className="user-mgmt__activity-dot">·</span>
                               <span className="user-mgmt__activity-players">
                                 {club.jugadores_total} jugadores
                               </span>
                             </div>
-                            <div className="user-mgmt__format-pills">
-                              <span>RR {club.retas_round_robin_total}</span>
-                              <span>Am {club.retas_americano_total}</span>
-                              <span>Eq {club.retas_teams_total}</span>
-                              <span>TE {club.express_total}</span>
-                              {club.ligas_total > 0 ? (
+                            <details
+                              className="user-mgmt__formats"
+                              aria-label={`Formatos de ${club.name || club.email}`}
+                            >
+                              <summary>Por formato</summary>
+                              <div className="user-mgmt__format-pills">
+                                <span>RR {club.retas_round_robin_total}</span>
+                                <span>Am {club.retas_americano_total}</span>
+                                <span>Eq {club.retas_teams_total}</span>
+                                <span>TE {club.express_total}</span>
                                 <span>Ligas {club.ligas_total}</span>
-                              ) : null}
-                              {club.duelos_total > 0 ? (
-                                <span>D2v2 {club.duelos_total}</span>
-                              ) : null}
-                            </div>
+                                {club.duelos_total > 0 ? (
+                                  <span>D2v2 {club.duelos_total}</span>
+                                ) : null}
+                              </div>
+                            </details>
                           </div>
                         </td>
 

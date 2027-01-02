@@ -11,7 +11,8 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: clip;
+  container: directory / inline-size;
+  overflow-wrap: anywhere;
 }
 
 .user-mgmt__top-bar {
@@ -146,6 +147,10 @@
   font-size: 0.81rem;
 }
 
+.user-mgmt__search-input::placeholder {
+  color: var(--acc-text-secondary);
+}
+
 .user-mgmt__search-input:focus {
   outline: none;
   border-color: var(--acc-border-focus);
@@ -181,12 +186,12 @@
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
-  max-width: 11.5rem;
+  width: 100%;
 }
 
 .user-mgmt__tipo-select {
   width: 100%;
-  max-width: 11.5rem;
+  min-width: 0;
   min-height: 32px;
   padding: 4px 8px;
   border-radius: var(--acc-radius-sm, 6px);
@@ -244,8 +249,6 @@
   border-radius: var(--acc-radius-md);
   background: var(--acc-surface-1);
   border: 1px solid var(--acc-border-subtle);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   overflow: visible;
 }
 
@@ -253,8 +256,6 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: visible;
 }
 
 .user-mgmt__table {
@@ -264,7 +265,7 @@
 }
 
 .user-mgmt__table th {
-  padding: 10px 14px;
+  padding: 12px 10px;
   background: rgba(255, 255, 255, 0.03);
   border-bottom: 1px solid var(--acc-border-subtle);
   text-align: left;
@@ -273,7 +274,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--acc-text-muted);
-  white-space: nowrap;
 }
 
 .user-mgmt__table th.is-right,
@@ -290,7 +290,7 @@
 }
 
 .user-mgmt__table td {
-  padding: 10px 14px;
+  padding: 12px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: middle;
 }
@@ -346,9 +346,7 @@
   font-weight: 700;
   text-align: left;
   cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .user-mgmt__club-name-btn:hover {
@@ -365,9 +363,7 @@
 .user-mgmt__club-email {
   font-size: 0.74rem;
   color: var(--acc-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .user-mgmt__date {
@@ -386,8 +382,8 @@
 
 .user-mgmt__activity-top {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 1px;
   font-size: 0.78rem;
 }
 
@@ -396,8 +392,15 @@
   font-weight: 700;
 }
 
-.user-mgmt__activity-dot {
-  color: var(--acc-text-muted);
+.user-mgmt__formats summary {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--acc-text-secondary);
+  cursor: pointer;
+}
+
+.user-mgmt__formats summary:hover {
+  color: var(--acc-text-primary);
 }
 
 .user-mgmt__activity-players {
@@ -406,6 +409,7 @@
 }
 
 .user-mgmt__format-pills {
+  margin-top: 6px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -460,7 +464,7 @@
   font-size: 0.7rem;
   font-weight: 700;
   color: var(--acc-text-secondary);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .user-mgmt__upgrade-badge--on {
@@ -576,7 +580,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 12px 10px;
   border-radius: var(--acc-radius-md);
   background: var(--acc-surface-1);
   border: 1px solid var(--acc-border-subtle);
@@ -632,10 +636,32 @@
   font-size: 0.82rem;
 }
 
-/* Mobile Adaptive Card Table (< 840px) */
-@media (max-width: 840px) {
+/* Reserva espacio para la opción más larga del selector y las acciones. */
+.user-mgmt__table--clubs {
+  table-layout: fixed;
+}
+
+.user-mgmt__table--clubs th:nth-child(2) { width: 12rem; }
+.user-mgmt__table--clubs th:nth-child(3) { width: 6.75rem; }
+.user-mgmt__table--clubs th:nth-child(4) { width: 8.75rem; }
+.user-mgmt__table--clubs th:nth-child(5) { width: 9.5rem; }
+.user-mgmt__table--clubs th:nth-child(6) { width: 9rem; }
+.user-mgmt__table--clubs th:last-child { width: 10.5rem; }
+
+.user-mgmt .user-mgmt__tipo-select,
+.user-mgmt .user-mgmt__select {
+  font-size: 0.8125rem;
+  min-height: 36px;
+  padding-inline: 8px 24px;
+}
+
+@container directory (max-width: 69rem) {
   .user-mgmt__table thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .user-mgmt__table,
@@ -678,6 +704,7 @@
     text-transform: uppercase;
     color: var(--acc-text-muted);
     text-align: left;
+    max-width: 35%;
     flex-shrink: 0;
   }
 
@@ -686,6 +713,7 @@
   }
 
   .user-mgmt__format-pills {
+  margin-top: 6px;
     justify-content: flex-end;
   }
 
@@ -696,11 +724,66 @@
   }
 
   .user-mgmt__tipo-select {
-    max-width: 12rem;
+    max-width: 13rem;
   }
 
   .user-mgmt__more-btn {
     min-width: 38px;
     min-height: 38px;
+  }
+}
+
+@container directory (max-width: 54rem) {
+  .user-mgmt__filters {
+    width: 100%;
+  }
+
+  .user-mgmt__select {
+    min-width: 0;
+    flex: 1 1 14rem;
+  }
+}
+
+@container directory (max-width: 36rem) {
+  .user-mgmt__tabs,
+  .user-mgmt__filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .user-mgmt__tab:first-child,
+  .user-mgmt__select {
+    grid-column: 1 / -1;
+  }
+
+  .user-mgmt__tab,
+  .user-mgmt__counter {
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .user-mgmt__top-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .user-mgmt__tab,
+  .user-mgmt .user-mgmt__select,
+  .user-mgmt .user-mgmt__tipo-select,
+  .user-mgmt .admin-cc__btn,
+  .user-mgmt .user-mgmt__search-input {
+    min-height: 42px;
+  }
+}
+
+@container directory (max-width: 21rem) {
+  .user-mgmt__table td {
+    flex-wrap: wrap;
+  }
+
+  .user-mgmt__tipo-cell {
+    flex-basis: 100%;
   }
 }

@@ -52,9 +52,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     badgeKey: "actividad",
   },
   {
-    id: "web", label: "Sitio oficial", icon: "world",
-  },
-  {
     id: "rivieracam",
     label: "Riviera Cam",
     icon: "video",
@@ -114,8 +111,6 @@ export const AdminControlLayout: React.FC<AdminControlLayoutProps> = ({
 
   return (
     <div className="admin-cc">
-      <div className="admin-cc__court-bg" aria-hidden="true" />
-
       {mobileMenuOpen ? (
         <div
           className="admin-cc__mobile-backdrop"
@@ -182,13 +177,6 @@ export const AdminControlLayout: React.FC<AdminControlLayoutProps> = ({
               );
             })}
           </nav>
-
-          <div className="admin-cc__sidebar-footer">
-            <div className="admin-cc__system-pill">
-              <span className="admin-cc__system-dot" aria-hidden="true" />
-              <span>Identidad oficial Riviera Open</span>
-            </div>
-          </div>
         </aside>
 
         <div className="admin-cc__workspace">
@@ -223,6 +211,7 @@ export const AdminControlLayout: React.FC<AdminControlLayoutProps> = ({
                   onClick={() => setAccountMenuOpen((v) => !v)}
                   aria-expanded={accountMenuOpen}
                   aria-haspopup="menu"
+                  aria-label={`Cuenta de administrador: ${adminUser?.email ?? "Administrador"}`}
                   title={adminUser?.email ?? "Cuenta administradora"}
                 >
                   <span className="admin-cc__account-avatar">

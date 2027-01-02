@@ -300,6 +300,41 @@ describe("AdminDashboard Control Center", () => {
     mockFetchSnapshot.mockResolvedValue(SAMPLE_SNAPSHOT);
   });
 
+  it("returns legacy web sessions to the overview without publication controls", async () => {
+    window.sessionStorage.setItem("riviera_admin_active_section", "web");
+    render(<AdminDashboard />);
+
+    expect(await screen.findByText("Cuentas organizadoras")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resumen" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(
+      screen.queryByText(
+        /sitio oficial|nuevo torneo|nuevo patrocinador|recargar|torneos y patrocinadores/i
+      )
+    ).toBeNull();
+  });
+
+  it("keeps the activity filters and club access available", async () => {
+    render(<AdminDashboard />);
+    fireEvent.click(await screen.findByText("Actividad"));
+    const categories = [
+      ["Cuentas", 0],
+      ["Coaching", 0],
+      ["Competencias", 1],
+      ["Todos", 1],
+    ] as const;
+    for (const [name, clubLinks] of categories) {
+      const filter = await screen.findByRole("button", { name });
+      fireEvent.click(filter);
+      expect(filter).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryAllByRole("button", { name: "Ver club" })).toHaveLength(
+        clubLinks
+      );
+    }
+  });
+
   it("renders all 6 general KPIs and reconciles all 8 active sports formats + Riviera Coaching", async () => {
     render(<AdminDashboard />);
 
@@ -350,6 +385,12 @@ describe("AdminDashboard Control Center", () => {
     expect(screen.getByText("Hackpadel")).toBeInTheDocument();
     expect(screen.getByText(/Upgrade · Hackpadel/i)).toBeInTheDocument();
     expect(screen.getByText("Estándar")).toBeInTheDocument();
+    const formats = screen.getAllByRole("group", { name: /^Formatos de/ })[0];
+    const summary = screen.getAllByText("Por formato")[0];
+    expect(formats).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    expect(formats).toHaveAttribute("open");
+    expect(formats).toHaveTextContent(/RR .*Am .*Eq .*TE .*Ligas /);
 
     // Destructive delete button is NOT permanently visible on rows until contextual menu (⋯) is opened
     expect(screen.queryByText("Eliminar cuenta")).not.toBeInTheDocument();
