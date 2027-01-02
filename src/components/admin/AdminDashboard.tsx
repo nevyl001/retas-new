@@ -239,28 +239,30 @@ export const AdminDashboard: React.FC = () => {
       eyebrow={currentSectionMeta.eyebrow}
       badges={navBadges}
       headerActions={
-        <>
-          <button
-            type="button"
-            className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-            onClick={() => void loadSnapshot(true)}
-            disabled={loading || refreshing}
-            title="Sincronizar estadísticas e información en tiempo real"
-          >
-            <TablerIcon name="refresh" size={15} />
-            <span>{refreshing ? "Actualizando…" : "Actualizar"}</span>
-          </button>
-          {section !== "cuentas" ? (
+        section !== "rivieracam" && (
+          <>
             <button
               type="button"
-              className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-              onClick={() => handleSelectSection("cuentas")}
+              className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+              onClick={() => void loadSnapshot(true)}
+              disabled={loading || refreshing}
+              title="Sincronizar estadísticas e información en tiempo real"
             >
-              <TablerIcon name="users" size={15} />
-              <span>Gestionar cuentas</span>
+              <TablerIcon name="refresh" size={15} />
+              <span>{refreshing ? "Actualizando…" : "Actualizar"}</span>
             </button>
-          ) : null}
-        </>
+            {section !== "cuentas" ? (
+              <button
+                type="button"
+                className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
+                onClick={() => handleSelectSection("cuentas")}
+              >
+                <TablerIcon name="users" size={15} />
+                <span>Gestionar cuentas</span>
+              </button>
+            ) : null}
+          </>
+        )
       }
     >
       {error ? (

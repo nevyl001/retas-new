@@ -18,6 +18,7 @@ import {
   adminUpdateCameraSource,
   adminUpsertCourt,
   buildClubConnectorSourceRef,
+  parseClubConnectorSourceRef,
   type RivieraCamAdminCameraRow,
   type RivieraCamAdminClub,
   type RivieraCamAdminConnector,
@@ -66,6 +67,26 @@ function formatChecked(iso: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+// Solo nombres del catálogo seleccionado. No mostrar referencias, URL ni credenciales.
+function sourceSummary(
+  cam: RivieraCamAdminCameraRow,
+  connectors: RivieraCamAdminConnector[],
+  clubId: string
+): string {
+  if (cam.sourceKind === "https_playback") return "Reproducción HTTPS";
+  if (cam.sourceKind !== "club_connector") return "Conector pendiente";
+  const { connectorId, channel } = parseClubConnectorSourceRef(cam.sourceRef);
+  const connector = connectors.find(
+    (item) => item.clubId === clubId && item.id === connectorId
+  );
+  if (!connector) return "Conector sin identificar";
+  // El parser usa 0 por defecto, pero el canal 0 también es un canal real.
+  const hasChannel = cam.sourceRef?.split("|").includes(`ch:${channel}`);
+  return hasChannel && Number.isSafeInteger(channel) && channel >= 0
+    ? `${connector.name} · Canal ${channel}`
+    : `${connector.name} · Canal sin definir`;
 }
 
 export const AdminRivieraCamPanel: React.FC = () => {
@@ -698,165 +719,171 @@ export const AdminRivieraCamPanel: React.FC = () => {
     }
   };
 
+  const clubCourts = courts.filter((court) => court.clubId === clubId);
+  const empty = selectedClub && !loading && !busy && !error && !clubCourts.length;
+  const actions = (
+    <div className="admin-rcam__toolbar-actions">
+      <button
+        type="button"
+        className="admin-cc__btn admin-cc__btn--ghost"
+        title="Actualizar la lista de clubes"
+        onClick={() => void refresh()}
+        disabled={loading || busy || logoSaving}
+      >
+        <TablerIcon name="refresh" size={16} />
+        Actualizar
+      </button>
+      {selectedClub && (
+        <button
+          type="button"
+          className="admin-cc__btn admin-cc__btn--primary"
+          onClick={() => setAddCourtOpen(true)}
+          disabled={loading || busy || logoSaving}
+        >
+          <TablerIcon name="plus" size={16} />
+          Agregar cancha
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="admin-dash__section-stack admin-rcam">
-      <section className="admin-dash__panel">
-        <div className="admin-rcam__toolbar">
-          <label className="admin-rcam__club-select">
-            <span>Club</span>
-            <select
-              value={clubId}
-              onChange={(e) => setClubId(e.target.value)}
-              disabled={loading || clubs.length === 0 || logoSaving}
+      <section className="admin-rcam__club" aria-label="Club y vista previa">
+        <label className="admin-rcam__club-select">
+          <span>Club</span>
+          <select
+            value={clubId}
+            onChange={(e) => setClubId(e.target.value)}
+            disabled={loading || clubs.length === 0 || logoSaving}
+          >
+            {clubs.length === 0 ? (
+              <option value="">{loading ? "Cargando…" : "Sin clubes"}</option>
+            ) : (
+              clubs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {formatCourtCount(c.courtCount)}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+
+        {clubId && selectedClub ? (
+          <div className="admin-rcam__logo-block">
+            <div
+              className="admin-rcam__club-preview"
+              role="group"
+              aria-label={`Vista previa de tarjeta pública de ${selectedClub.name}`}
             >
-              {clubs.length === 0 ? (
-                <option value="">Sin clubes</option>
-              ) : (
-                clubs.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {formatCourtCount(c.courtCount)}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-
-          {clubId && selectedClub ? (
-            <div className="admin-rcam__logo-block">
-              <span className="admin-rcam__logo-label">
-                Vista previa en Riviera Cam
-              </span>
-              <div className="admin-rcam__logo-row">
-                <div
-                  className="admin-rcam__club-preview"
-                  aria-label={`Vista previa de tarjeta pública de ${selectedClub.name}`}
-                >
-                  <RivieraCamClubLogoFrame
-                    logoUrl={displayLogoUrl}
-                    clubName={selectedClub.name}
-                    size="card"
-                  />
-                  <div className="admin-rcam__club-preview-copy">
-                    <span className="admin-rcam__club-preview-name">
-                      {selectedClub.name}
-                    </span>
-                    <span className="admin-rcam__club-preview-meta">
-                      {formatCourtCount(selectedClub.courtCount)}
-                    </span>
-                  </div>
-                  <span
-                    className="admin-rcam__club-preview-arrow"
-                    aria-hidden="true"
-                  >
-                    →
-                  </span>
-                </div>
-
-                <div className="admin-rcam__logo-controls">
-                  <div className="admin-rcam__logo-actions">
-                    <input
-                      ref={logoFileRef}
-                      type="file"
-                      accept="image/png,image/webp,image/jpeg"
-                      className="admin-rcam__logo-file"
-                      onChange={(e) =>
-                        onPickLogo(e.target.files?.[0] || null)
-                      }
-                      disabled={logoSaving || !clubId}
-                    />
-                    {!logoDirty ? (
-                      <button
-                        type="button"
-                        className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-                        onClick={() => logoFileRef.current?.click()}
-                        disabled={logoSaving || !clubId}
-                      >
-                        {hasConfiguredLogo || officialLogoUrl
-                          ? "Cambiar logo"
-                          : "Subir logo"}
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-                          onClick={() => void saveLogo()}
-                          disabled={logoSaving}
-                        >
-                          {logoSaving ? "Guardando…" : "Guardar"}
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-                          onClick={cancelLogoDraft}
-                          disabled={logoSaving}
-                        >
-                          Cancelar
-                        </button>
-                      </>
-                    )}
-                    {hasConfiguredLogo && !logoDirty ? (
-                      <button
-                        type="button"
-                        className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-                        onClick={() => void clearConfiguredLogo()}
-                        disabled={logoSaving}
-                      >
-                        Usar logo oficial
-                      </button>
-                    ) : null}
-                  </div>
-                  <p className="admin-rcam__logo-hint">
-                    PNG transparente, WebP o JPG · máx. 5 MB
-                  </p>
-                  <div className="admin-rcam__logo-status" aria-live="polite">
-                    {logoError ? (
-                      <p className="admin-rcam__logo-error" role="alert">
-                        {logoError}{" "}
-                        {logoDraftFile ? (
-                          <button
-                            type="button"
-                            className="admin-rcam__inline-retry"
-                            onClick={() => void saveLogo()}
-                            disabled={logoSaving}
-                          >
-                            Reintentar
-                          </button>
-                        ) : null}
-                      </p>
-                    ) : logoNotice ? (
-                      <p className="admin-rcam__logo-notice" role="status">
-                        {logoNotice}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+              <RivieraCamClubLogoFrame
+                logoUrl={displayLogoUrl}
+                clubName={selectedClub.name}
+                size="card"
+              />
+              <div className="admin-rcam__club-preview-copy">
+                <span className="admin-rcam__logo-label">Vista previa</span>
+                <span className="admin-rcam__club-preview-name">
+                  {selectedClub.name}
+                </span>
+                <span className="admin-rcam__club-preview-meta">
+                  {formatCourtCount(selectedClub.courtCount)}
+                </span>
               </div>
             </div>
-          ) : null}
 
-          <div className="admin-rcam__toolbar-actions">
-            <button
-              type="button"
-              className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-              onClick={() => void refresh()}
-              disabled={loading || busy || logoSaving}
-            >
-              <TablerIcon name="refresh" size={15} />
-              Actualizar
-            </button>
-            <button
-              type="button"
-              className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-              onClick={() => setAddCourtOpen(true)}
-              disabled={!clubId || busy || logoSaving}
-            >
-              <TablerIcon name="plus" size={15} />
-              Agregar cancha
-            </button>
+            <div className="admin-rcam__logo-controls">
+              <div className="admin-rcam__logo-actions">
+                <input
+                  ref={logoFileRef}
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  hidden
+                  aria-label="Archivo del logo"
+                  onChange={(e) =>
+                    onPickLogo(e.target.files?.[0] || null)
+                  }
+                  disabled={logoSaving || !clubId}
+                />
+                {!logoDirty ? (
+                  <button
+                    type="button"
+                    className="admin-cc__btn admin-cc__btn--sm"
+                    onClick={() => logoFileRef.current?.click()}
+                    disabled={logoSaving || !clubId}
+                  >
+                    <TablerIcon name="upload" size={15} />
+                    {hasConfiguredLogo || officialLogoUrl
+                      ? "Cambiar logo"
+                      : "Subir logo"}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
+                      onClick={() => void saveLogo()}
+                      disabled={logoSaving}
+                    >
+                      {logoSaving ? "Guardando…" : "Guardar"}
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                      onClick={cancelLogoDraft}
+                      disabled={logoSaving}
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                )}
+                {hasConfiguredLogo && !logoDirty ? (
+                  <button
+                    type="button"
+                    className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                    onClick={() => void clearConfiguredLogo()}
+                    disabled={logoSaving}
+                  >
+                    Usar logo oficial
+                  </button>
+                ) : null}
+              </div>
+              <p className="admin-rcam__logo-hint">
+                PNG, WebP o JPG · Hasta 5 MB
+              </p>
+              <div className="admin-rcam__logo-status" aria-live="polite">
+                {logoError ? (
+                  <p className="admin-rcam__logo-error" role="alert">
+                    {logoError}{" "}
+                    {logoDraftFile ? (
+                      <button
+                        type="button"
+                        className="admin-rcam__inline-retry"
+                        onClick={() => void saveLogo()}
+                        disabled={logoSaving}
+                      >
+                        Reintentar
+                      </button>
+                    ) : null}
+                  </p>
+                ) : logoNotice ? (
+                  <p className="admin-rcam__logo-notice" role="status">
+                    {logoNotice}
+                  </p>
+                ) : null}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : null}
+      </section>
 
+      <section className="admin-rcam__courts" aria-label="Canchas del club">
+        {!empty && (
+          <header className="admin-rcam__heading">
+            <h2>Canchas</h2>
+            {actions}
+          </header>
+        )}
         {error ? (
           <p className="admin-rcam__error" role="alert">
             {error}
@@ -868,135 +895,124 @@ export const AdminRivieraCamPanel: React.FC = () => {
           </p>
         ) : null}
 
-        {loading ? (
-          <p className="admin-rcam__muted">Cargando Riviera Cam…</p>
+        {loading || (busy && !clubCourts.length) ? (
+          <p className="admin-rcam__muted" role="status">Cargando Riviera Cam…</p>
+        ) : !selectedClub && !error ? (
+          <p className="admin-rcam__muted">No hay clubes disponibles.</p>
         ) : null}
 
-        {!loading && selectedClub && courts.length === 0 ? (
+        {empty && (
           <div className="admin-rcam__empty">
-            <p>Este club aún no tiene canchas en Riviera Cam.</p>
-            <button
-              type="button"
-              className="admin-cc__btn admin-cc__btn--primary admin-cc__btn--sm"
-              onClick={() => setAddCourtOpen(true)}
-            >
-              Agregar cancha
-            </button>
+            <div className="admin-rcam__viewfinder" aria-hidden="true">
+              <TablerIcon name="video" size={32} />
+            </div>
+            <h2>Sin canchas</h2>
+            <p>Agrega la primera cancha del club para vincular una cámara.</p>
+            {actions}
           </div>
-        ) : null}
+        )}
 
-        {courts.length > 0 ? (
-          <div className="admin-rcam__table-wrap">
-            <table className="admin-rcam__table">
-              <thead>
-                <tr>
-                  <th>Cancha</th>
-                  <th>Cámaras</th>
-                  <th>Señal</th>
-                  <th>Grabaciones</th>
-                  <th>Publicación</th>
-                  <th>Última prueba</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {courts.map((court) =>
-                  court.cameras.length === 0 ? (
-                    <tr key={court.id}>
-                      <td>
-                        <strong>{court.name}</strong>
-                      </td>
-                      <td className="admin-rcam__muted">Sin cámara</td>
-                      <td>—</td>
-                      <td>—</td>
-                      <td>—</td>
-                      <td>—</td>
-                      <td>
+        {clubCourts.length > 0 && (
+          <div className="admin-rcam__grid">
+            {clubCourts.map((court) => (
+              <article className="admin-rcam__court" key={court.id} aria-label={court.name}>
+                <header className="admin-rcam__court-head">
+                  <h3>{court.name}</h3>
+                  <button
+                    type="button"
+                    className="admin-cc__btn admin-cc__btn--sm"
+                    onClick={() => openLinkWizard(court.id)}
+                    disabled={busy}
+                  >
+                    <TablerIcon name="plus" size={14} />
+                    Vincular cámara
+                  </button>
+                </header>
+                {!court.cameras.length && (
+                  <p className="admin-rcam__unlinked">
+                    <TablerIcon name="video-off" size={22} />
+                    Sin cámara vinculada
+                  </p>
+                )}
+                {court.cameras.map((cam) => {
+                  const live = cam.offersLive && cam.signalState === "ok";
+                  return (
+                    <section className="admin-rcam__camera" key={cam.assignmentId} aria-label={cam.name}>
+                      <div className="admin-rcam__camera-head">
+                        <div>
+                          <h4>{cam.name}</h4>
+                          <span className="admin-rcam__caption">
+                            {[cam.angleLabel, cam.isPrimary && "Principal"].filter(Boolean).join(" · ")}
+                          </span>
+                        </div>
+                        <span
+                          className="admin-rcam__signal"
+                          data-signal={cam.signalState}
+                          title="Señal registrada en la última prueba"
+                        >
+                          <TablerIcon
+                            name={live ? "broadcast" : cam.signalState === "no_signal" ? "video-off" : "video"}
+                            size={15}
+                          />
+                          {live ? "En vivo" : signalLabel(cam.signalState)}
+                        </span>
+                      </div>
+                      <dl className="admin-rcam__facts">
+                        <div>
+                          <dt>Fuente</dt>
+                          <dd>{sourceSummary(cam, connectors, clubId)}</dd>
+                        </div>
+                        <div>
+                          <dt>Última prueba</dt>
+                          <dd>{formatChecked(cam.lastCheckedAt)}</dd>
+                        </div>
+                        <div>
+                          <dt>Grabaciones</dt>
+                          <dd>{recordingLabel(cam.recordingState, cam.offersLive, cam.offersDvr)}</dd>
+                        </div>
+                        <div>
+                          <dt>Publicación</dt>
+                          <dd>{pubLabel(cam.published)}</dd>
+                        </div>
+                      </dl>
+                      <div className="admin-rcam__actions">
                         <button
                           type="button"
                           className="admin-cc__btn admin-cc__btn--sm"
-                          onClick={() => openLinkWizard(court.id)}
+                          onClick={() => void openTestExisting(court.id, cam)}
                           disabled={busy}
                         >
-                          Vincular cámara
+                          <TablerIcon name="player-play" size={14} />
+                          Probar señal
                         </button>
-                      </td>
-                    </tr>
-                  ) : (
-                    court.cameras.map((cam, idx) => (
-                      <tr key={cam.assignmentId}>
-                        <td>
-                          {idx === 0 ? <strong>{court.name}</strong> : null}
-                        </td>
-                        <td>
-                          <div className="admin-rcam__cam-cell">
-                            <span>
-                              {cam.name}
-                              {cam.angleLabel ? ` · ${cam.angleLabel}` : ""}
-                            </span>
-                            {cam.isPrimary ? (
-                              <span className="admin-rcam__pill">Principal</span>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td>{signalLabel(cam.signalState)}</td>
-                        <td>
-                          {recordingLabel(
-                            cam.recordingState,
-                            cam.offersLive,
-                            cam.offersDvr
-                          )}
-                        </td>
-                        <td>{pubLabel(cam.published)}</td>
-                        <td>{formatChecked(cam.lastCheckedAt)}</td>
-                        <td>
-                          <div className="admin-rcam__actions">
-                            <button
-                              type="button"
-                              className="admin-cc__btn admin-cc__btn--sm"
-                              onClick={() => openLinkWizard(court.id)}
-                              disabled={busy}
-                            >
-                              Vincular
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-cc__btn admin-cc__btn--sm"
-                              onClick={() => void openTestExisting(court.id, cam)}
-                              disabled={busy}
-                            >
-                              Probar señal
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-cc__btn admin-cc__btn--sm"
-                              onClick={() => openEdit(court.id, cam)}
-                              disabled={busy}
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
-                              onClick={() => void onDeactivate(cam.assignmentId)}
-                              disabled={busy}
-                            >
-                              Desactivar
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )
-                )}
-              </tbody>
-            </table>
+                        <button
+                          type="button"
+                          className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                          onClick={() => openEdit(court.id, cam)}
+                          disabled={busy}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-cc__btn admin-cc__btn--ghost admin-cc__btn--sm"
+                          onClick={() => void onDeactivate(cam.assignmentId)}
+                          disabled={busy}
+                        >
+                          Desactivar
+                        </button>
+                      </div>
+                    </section>
+                  );
+                })}
+              </article>
+            ))}
           </div>
-        ) : null}
+        )}
       </section>
 
       {addCourtOpen ? (
-        <div className="admin-rcam__modal" role="dialog" aria-modal="true">
+        <div className="admin-rcam__modal" role="dialog" aria-modal="true" aria-label="Agregar cancha">
           <div className="admin-rcam__modal-card">
             <h3>Agregar cancha</h3>
             <p className="admin-rcam__muted">
@@ -1032,7 +1048,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
       ) : null}
 
       {wizardOpen ? (
-        <div className="admin-rcam__modal" role="dialog" aria-modal="true">
+        <div className="admin-rcam__modal" role="dialog" aria-modal="true" aria-label="Vincular cámara">
           <div className="admin-rcam__modal-card admin-rcam__modal-card--wide">
             <h3>Vincular cámara</h3>
             <p className="admin-rcam__steps">
@@ -1472,7 +1488,7 @@ export const AdminRivieraCamPanel: React.FC = () => {
       ) : null}
 
       {editOpen && editCam ? (
-        <div className="admin-rcam__modal" role="dialog" aria-modal="true">
+        <div className="admin-rcam__modal" role="dialog" aria-modal="true" aria-label="Editar asignación">
           <div className="admin-rcam__modal-card">
             <h3>Editar asignación</h3>
             <p className="admin-rcam__muted">{editCam.name}</p>
@@ -1501,6 +1517,9 @@ export const AdminRivieraCamPanel: React.FC = () => {
                   )
                 }
               >
+                {sourceKind === "club_connector" && (
+                  <option value="club_connector" disabled>Conector del club</option>
+                )}
                 <option value="https_playback">URL HTTPS</option>
                 <option value="pending_connector">Pendiente</option>
               </select>

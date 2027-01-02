@@ -31,11 +31,9 @@ jest.mock("../../lib/rivieracam/adminCamerasApi", () => ({
     (input: { connectorId: string; alias: string; channel: number }) =>
       `connector:${input.connectorId}|alias:${input.alias}|ch:${input.channel}`
   ),
-  parseClubConnectorSourceRef: jest.fn(() => ({
-    connectorId: null,
-    alias: null,
-    channel: 0,
-  })),
+  parseClubConnectorSourceRef: jest.requireActual(
+    "../../lib/rivieracam/adminCamerasApi"
+  ).parseClubConnectorSourceRef,
   adminUpsertCourt: jest.fn(),
   adminLinkCamera: jest.fn(),
   adminUpdateCameraSource: jest.fn(),
@@ -309,6 +307,63 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
     ).toBeInTheDocument();
   });
 
+  it("ofrece una sola acción para agregar la primera cancha y permite cancelar", async () => {
+    mockAdminListCamClubs.mockResolvedValue([{ id: "a", name: "Club A", courtCount: 0 }]);
+    mockAdminListCourtRows.mockResolvedValue([]);
+    render(<AdminRivieraCamPanel />);
+
+    expect(await screen.findByRole("heading", { name: "Sin canchas" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Agregar cancha" }));
+    const dialog = screen.getByRole("dialog", { name: "Agregar cancha" });
+    expect(within(dialog).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("resume las señales y fuentes del club sin exponer referencias ni inventar canales", async () => {
+    mockAdminListCamClubs.mockResolvedValue([{ id: "a", name: "Club A", courtCount: 2 }]);
+    mockAdminListConnectors.mockResolvedValue([
+      { id: "local", clubId: "a", name: "Puente central" },
+      { id: "otro", clubId: "b", name: "Puente ajeno" },
+    ]);
+    const camera = {
+      name: "Fondo", sourceKind: "club_connector", offersLive: true,
+      published: true, signalState: "ok", recordingState: "available",
+    };
+    mockAdminListCourtRows.mockResolvedValue([
+      {
+        id: "uno", clubId: "a", name: "Central",
+        cameras: [
+          { ...camera, assignmentId: "1", sourceRef: "connector:local|alias:privado|ch:0" },
+          { ...camera, assignmentId: "2", name: "Lateral", signalState: "no_signal",
+            sourceRef: "connector:local|alias:privado" },
+          { ...camera, assignmentId: "3", name: "Auxiliar", offersLive: false,
+            sourceRef: "connector:otro|alias:privado|ch:2" },
+        ],
+      },
+      { id: "dos", clubId: "a", name: "Norte", cameras: [] },
+    ]);
+    render(<AdminRivieraCamPanel />);
+
+    const court = within(await screen.findByRole("article", { name: "Central" }));
+    expect(await court.findByText("Puente central · Canal 0")).toBeVisible();
+    expect(court.getByText("Puente central · Canal sin definir")).toBeVisible();
+    expect(court.getByText("Conector sin identificar")).toBeVisible();
+    expect(court.queryByText(/privado|Puente ajeno/)).toBeNull();
+    expect(court.getByText("En vivo")).toBeVisible();
+    expect(court.getByText("Sin señal")).toBeVisible();
+    expect(court.getByText("Se recibió video")).toBeVisible();
+    expect(court.getAllByRole("button", { name: "Probar señal" })).toHaveLength(3);
+    expect(court.getByRole("button", { name: "Vincular cámara" })).toBeVisible();
+    expect(screen.getByText("Sin cámara vinculada")).toBeVisible();
+    fireEvent.click(court.getAllByRole("button", { name: "Editar" })[0]);
+    const editor = within(screen.getByRole("dialog", { name: "Editar asignación" }));
+    expect(editor.getByLabelText("Fuente")).toHaveDisplayValue("Conector del club");
+    fireEvent.click(editor.getByRole("button", { name: "Cancelar" }));
+    expect(mockAdminListCourtRows).toHaveBeenCalledTimes(1);
+    expect(mockAdminListConnectors).toHaveBeenCalledTimes(1);
+  });
+
   it("AdminRivieraCamPanel muestra plural correcto (1 cancha / 2 canchas), vista previa en vivo y conserva logo anterior al cancelar", async () => {
     mockAdminListCamClubs.mockResolvedValue([
       {
@@ -325,7 +380,7 @@ describe("RivieraCamExperience & AdminRivieraCamPanel — visual & functional pa
       },
     ]);
     mockAdminListCourtRows.mockResolvedValue([
-      { id: "c1", name: "Cancha 1", cameras: [] },
+      { id: "c1", clubId: "club-padelito", name: "Cancha 1", cameras: [] },
     ]);
 
     render(<AdminRivieraCamPanel />);
